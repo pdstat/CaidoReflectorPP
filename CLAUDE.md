@@ -139,6 +139,18 @@ Batch requests with `&` and `wait` for throughput. Parallelize finding retrieval
 
 `/mnt/d/hacking/vuln-reflector/reflector-bugs.md` tracks known detection gaps in Reflector++ against this harness.
 
+## Context detection is mirrored in param-repeater
+
+param-repeater (`/mnt/c/Users/pauls/IdeaProjects/param-repeater`, https://github.com/pdstat/param-repeater) labels the reflections of its own replays with this plugin's canonical context names, using a Java port of:
+
+- `payload/responseBodyPayloadGenerator.ts` (`generate()` and its node handlers)
+- `analysis/bodyReflection/contextResolution.ts` (priority order)
+- `analysis/contextMap.ts` (canonical names and aliases)
+- `analysis/bodyReflection/context.ts` (parser-free fallback)
+- `payload/jsResponseBodyPayloadGenerator.ts` (JS response lexer)
+
+When you change how any of these decide a context, or rename a canonical context, tell the param-repeater side: there, `scripts/reflector-parity/generate.sh /path/to/Reflector++` re-runs this code over its parity corpus, and `ReflectorParityTest` shows where the port now differs.
+
 ## Caido SDK & Developer Docs
 
 - Developer documentation: https://developer.caido.io
