@@ -1,10 +1,13 @@
 // Text & encoding related helpers
 import type { LogSdk } from "../core/types.js";
 
+// Starts with a letter: a marker that lands in a tag-name position ("<VAL") must still
+// open a tag, and "<" followed by a digit is parsed as text.
 export const randomValue = (length = 8): string => {
-  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-  let out = '';
-  for (let i = 0; i < length; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  const letters = 'abcdefghijklmnopqrstuvwxyz';
+  const chars = letters + '0123456789';
+  let out = length > 0 ? letters[Math.floor(Math.random() * letters.length)] : '';
+  for (let i = 1; i < length; i++) out += chars[Math.floor(Math.random() * chars.length)];
   return out;
 };
 

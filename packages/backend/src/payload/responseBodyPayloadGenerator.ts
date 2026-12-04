@@ -203,7 +203,19 @@ const ResponseBodyPayloadGenerator = class {
 	// so their raw content must not count here even when the caller excludes nothing.
 	private static _NEVER_TEXT = ["SCRIPT", "STYLE"];
 
+	// True when every occurrence of the marker follows an opening <plaintext>: browsers treat
+	// the rest of the document as text from there on (the element has no end tag), while
+	// node-html-parser drops the element and reports that text as ordinary flow text.
+	private _onlyAfterPlaintext(marker: string): boolean {
+		const bodyLC = this._bodyLower();
+		const open = bodyLC.search(/<plaintext[\s/>]/);
+		if (open === -1) return false;
+		const first = bodyLC.indexOf(marker.toLowerCase());
+		return first !== -1 && first > open;
+	}
+
 	private _containsTextOutsideTags(marker: string, exclude: string[] = ["SCRIPT", "STYLE"]): boolean {
+		if (exclude.includes("PLAINTEXT") && this._onlyAfterPlaintext(marker)) return false;
 		const skip = new Set([...exclude, ...ResponseBodyPayloadGenerator._NEVER_TEXT]);
 		let found = false;
 		for (const { raw, tag } of this._textNodes()) {
@@ -277,6 +289,87 @@ const ResponseBodyPayloadGenerator = class {
 			v === "application/ecmascript" ||
 			v === "text/ecmascript"
 		);
+	}
+
+	// A script element the browser never runs and that no other context covers (not JS,
+	// import map or JSON): its content is inert data until a "</script" ends it.
+	private _isDataBlockScriptType(t?: string | null): boolean {
+		if (this._isJsExecutableScriptType(t)) return false;
+		const v = (t || "").toLowerCase().trim();
+		return v !== "importmap" && !/(?:application|text)\/(?:json|ld\+json)/.test(v);
+	}
+
+	private _markerInDataBlockScript(marker: string): boolean {
+		const markerLC = marker.toLowerCase();
+		for (const el of this._select("script")) {
+			if (!this._isDataBlockScriptType((el.getAttribute?.("type") || "").toString())) continue;
+			const src: string = typeof el.rawText === "string" ? el.rawText : "";
+			if (this._lower(src).includes(markerLC)) return true;
+		}
+		return false;
+	}
+
+	// Where an occurrence at body[pos] sits when it is in a start tag outside any attribute
+	// value: the tag name ("<VAL", "<x-VAL"), the start of an attribute name ("<a VAL"), a
+	// later part of one ("<a data-VAL"), or none of these.
+	private _namePositionAt(pos: number): "tagName" | "attrNameStart" | "attrNamePartial" | null {
+		const tagStart = this.body.lastIndexOf("<", pos);
+		// An end tag name ("</VAL>") is a tag name too: "x><svg onload=...>" breaks out of it.
+		if (tagStart !== -1 && this.body[tagStart + 1] === "/"
+			&& /^[a-z][^\s/>]*$/i.test(this.body.slice(tagStart + 2, pos) || "a")) {
+			return "tagName";
+		}
+		if (this._tagPositionAt(pos) !== "tag") return null;
+		const before = this.body.slice(tagStart + 1, pos);
+		if (/^[^\s/>]*$/.test(before)) return "tagName";
+		return /[\s/]$/.test(before) ? "attrNameStart" : "attrNamePartial";
+	}
+
+	private _handleNamePositions(
+		reflectedValue: string,
+		payloadSet: Set<string>,
+		contextSet: Set<string>
+	): void {
+		const bodyLC = this._bodyLower();
+		const valueLC = reflectedValue.toLowerCase();
+		if (!valueLC || bodyLC.length !== this.body.length) return;
+		let found = false;
+		let elsewhere = false;
+		let pos = bodyLC.indexOf(valueLC);
+		while (pos !== -1) {
+			const where = this._namePositionAt(pos);
+			if (where === "tagName") contextSet.add("tagName");
+			if (where === "attrNameStart" || where === "attrNamePartial") {
+				contextSet.add("attributeName");
+				if (where === "attrNamePartial") contextSet.add("attrNamePartial");
+			}
+			if (where) found = true;
+			else elsewhere = true;
+			pos = bodyLC.indexOf(valueLC, pos + 1);
+		}
+		if (!found) return;
+		for (const ch of [" ", "/", "\t", "\n", "=", ">", "<", '"', "'"]) payloadSet.add(ch);
+		// Probe chars share one request, so after a surviving "=" or ">" the later markers of
+		// the batch land in a value or in text. When the value reflects nowhere else, any
+		// literal marker came from the name position and counts.
+		if (!elsewhere) contextSet.add("namePositionOnly");
+	}
+
+	// True when an occurrence of the marker starts in a tag- or attribute-name position, or
+	// anywhere when the value reflects only in name positions (see _handleNamePositions).
+	private _markerInNamePosition(
+		marker: string, kind: "tagName" | "attributeName", nameOnly: boolean
+	): boolean {
+		if (nameOnly) return this.body.includes(marker);
+		let pos = this.body.indexOf(marker);
+		while (pos !== -1) {
+			const where = this._namePositionAt(pos);
+			if (kind === "tagName" ? where === "tagName" : where !== null && where !== "tagName") {
+				return true;
+			}
+			pos = this.body.indexOf(marker, pos + 1);
+		}
+		return false;
 	}
 
 	private _variantsOf(s: string): string[] {
@@ -497,7 +590,24 @@ const ResponseBodyPayloadGenerator = class {
 		this._detectLessThanPayload(context, prefix, payload, suffix, res);
 		this._detectBackslashOrEmpty(context, prefix, payload, suffix, res);
 		this._detectSpecializedPayload(context, prefix, payload, suffix, res);
+		this._detectNamePosition(context, prefix + payload + suffix, payload, res);
 		return res;
+	}
+
+	// Includes the "" (alphanumeric) payload: a letters-only name reflection is confirmed
+	// too, it just cannot break out.
+	private _detectNamePosition(
+		ctx: { context: string[] },
+		marker: string,
+		payload: string,
+		out: Array<{ char: string; context: string }>
+	): void {
+		const nameOnly = ctx.context.includes("namePositionOnly");
+		for (const kind of ["tagName", "attributeName"] as const) {
+			if (ctx.context.includes(kind) && this._markerInNamePosition(marker, kind, nameOnly)) {
+				out.push({ char: payload, context: kind });
+			}
+		}
 	}
 
 	// ------- detect() helper breakdown -------
@@ -818,7 +928,7 @@ const ResponseBodyPayloadGenerator = class {
 		// rawtext/comment check above already matched the same occurrence. Exclude the
 		// rawtext elements (their content is not flow text) so a textarea/title-only "<"
 		// stays rawtext and does not become a false html breakout.
-		const flowTextExclude = ["SCRIPT", "STYLE", "TEXTAREA", "TITLE", "NOSCRIPT", "XMP", "IFRAME"];
+		const flowTextExclude = ["SCRIPT", "STYLE", ...ResponseBodyPayloadGenerator._RAWTEXT_ELEMENTS];
 		if (markers.some((m) => this._containsTextOutsideTags(m, flowTextExclude))) {
 			out.push({ char: payload, context: "html" });
 		}
@@ -1163,6 +1273,10 @@ const ResponseBodyPayloadGenerator = class {
 			if (this._containsTextOutsideTags(marker, [])) {
 				out.push({ char: payload, context: "mathContext" });
 			}
+		}
+		if (ctx.context.includes("scriptDataBlock") && ["<", "/", ">"].includes(payload)
+			&& this._markerInDataBlockScript(marker)) {
+			out.push({ char: payload, context: "scriptDataBlock" });
 		}
 		const _jsUriChars = new Set(["(", ")", ";", "'", '"', "//", "\\"]);
 		if (ctx.context.includes("jsUri") && _jsUriChars.has(payload)) {
@@ -1509,6 +1623,7 @@ const ResponseBodyPayloadGenerator = class {
 			if (this._handleCommentNode(node, reflectedValue, payloadSet, contextSet)) continue;
 			this._handleAttributes(node, reflectedValue, payloadSet, contextSet);
 		}
+		this._handleNamePositions(reflectedValue, payloadSet, contextSet);
 		this._applyHtmlFallbackIfNeeded(reflectedValue, payloadSet, contextSet);
 		payloadSet.add("");
 		sdk.console.log(`[Reflector++] Generated payloads: ${Array.from(payloadSet).join(", ")}`);
@@ -1593,7 +1708,7 @@ const ResponseBodyPayloadGenerator = class {
 	}
 
 	private static _RAWTEXT_ELEMENTS = new Set([
-		"TEXTAREA", "TITLE", "NOSCRIPT", "XMP", "IFRAME"
+		"TEXTAREA", "TITLE", "NOSCRIPT", "XMP", "IFRAME", "NOEMBED", "NOFRAMES", "PLAINTEXT"
 	]);
 
 	private static _SVG_MATH_ELEMENTS = new Set(["SVG", "MATH"]);
@@ -1609,11 +1724,11 @@ const ResponseBodyPayloadGenerator = class {
 		return null;
 	}
 
-	private _addRawtextProbes(set: Set<string>, closingTag: string) {
+	private _addRawtextProbes(set: Set<string>, closingTag?: string) {
 		set.add("<");
 		set.add(">");
 		set.add("/");
-		set.add(closingTag);
+		if (closingTag) set.add(closingTag);
 	}
 
 	private _addSvgProbes(set: Set<string>) {
@@ -1776,7 +1891,14 @@ const ResponseBodyPayloadGenerator = class {
 			} catch { }
 			return true;
 		}
-		return false;
+		// Any other type (text/x-template, text/plain, speculationrules, ...) is a data
+		// block the browser never runs, but the HTML parser still ends it at "</script",
+		// so a "</script>" breakout is a direct XSS whatever the type.
+		contextSet.add("scriptDataBlock");
+		payloadSet.add("<");
+		payloadSet.add("/");
+		payloadSet.add(">");
+		return true;
 	}
 
 	private _handleStyleText(
@@ -1841,8 +1963,10 @@ const ResponseBodyPayloadGenerator = class {
 					return true;
 				}
 				if (ResponseBodyPayloadGenerator._RAWTEXT_ELEMENTS.has(tag)) {
-					const closingTag = `</${tag.toLowerCase()}>`;
 					contextSet.add("rawtextElement");
+					// <plaintext> has no end tag: everything after it is text, so there is
+					// no closing tag to probe and the reflection stays sealed.
+					const closingTag = tag === "PLAINTEXT" ? undefined : `</${tag.toLowerCase()}>`;
 					this._addRawtextProbes(payloadSet, closingTag);
 					return true;
 				}
@@ -1852,6 +1976,11 @@ const ResponseBodyPayloadGenerator = class {
 				if (svgMathAncestor) {
 					contextSet.add(svgMathAncestor === "SVG" ? "svgContext" : "mathContext");
 					this._addSvgProbes(payloadSet);
+					return true;
+				}
+				if (this._onlyAfterPlaintext(reflectedValue)) {
+					contextSet.add("rawtextElement");
+					this._addRawtextProbes(payloadSet);
 					return true;
 				}
 				this._addHtmlProbes(payloadSet);

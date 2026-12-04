@@ -88,7 +88,7 @@ const JS_STRING_DETECTIONS = new Set(["jsInQuote", "jsInQuoteEscaped", "js", "js
 // "</" sequence (or "/") while leaving a lone "<" and "/" raw, so per-char probes
 // see both survive although "</script>" never can.
 const SCRIPT_TAG_ESCAPE_CONTEXTS = new Set<string>([
-    CONTEXT.JS, CONTEXT.JS_IN_QUOTE, CONTEXT.JS_TEMPLATE_LITERAL,
+    CONTEXT.JS, CONTEXT.JS_IN_QUOTE, CONTEXT.JS_TEMPLATE_LITERAL, CONTEXT.SCRIPT_DATA_BLOCK,
 ]);
 
 function needsScriptCloseProbe(bestContext: string, chars: Set<string>): boolean {
