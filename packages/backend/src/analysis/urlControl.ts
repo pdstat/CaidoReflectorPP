@@ -1,0 +1,107 @@
+import type { SeverityTier, UrlSink } from "../core/types.js";
+
+import { detectRedirectPosition } from "./redirectAnalysis.js";
+
+// Host control in body URL attributes (docs/reflection-gap-plan.md, Q4). The probe value
+// `//<marker>.invalid/?` takes over the host from the start of a URL, from a host position
+// (`https://VAL`) and from a subdomain position (`https://VAL.example.com`, "/" ends the
+// authority). Where it does not, the marker still shows whether the value sits in the
+// subdomain or the path, which scores one tier lower.
+
+export type UrlControlPosition = "host" | "subdomain" | "path";
+
+export const URL_CONTROL_PROBE_SUFFIX = ".invalid/?";
+
+const SINK_LABEL: Record<UrlSink, string> = {
+  script: "script source",
+  "base-script": "base URL, relative scripts follow",
+  base: "base URL",
+  stylesheet: "stylesheet",
+  "form-sensitive": "form target, password or token",
+  form: "form target",
+  "meta-refresh": "meta refresh",
+  frame: "frame source",
+  link: "link",
+  media: "media/resource",
+};
+
+const SINK_TIER: Record<UrlSink, SeverityTier> = {
+  script: "critical",
+  "base-script": "critical",
+  base: "high",
+  stylesheet: "high",
+  "form-sensitive": "high",
+  form: "medium",
+  "meta-refresh": "high",
+  frame: "medium",
+  link: "medium",
+  media: "low",
+};
+
+const ONE_TIER_LOWER: Record<SeverityTier, SeverityTier> = {
+  critical: "high",
+  high: "medium",
+  medium: "low",
+  low: "low",
+  info: "info",
+};
+
+const POSITION_WORD: Record<UrlControlPosition, string> = {
+  host: "Host",
+  subdomain: "Subdomain",
+  path: "Path",
+};
+
+// A base that keeps the probe URL apart from any real host the page could point at.
+const RESOLVE_BASE = "https://base.reflector.invalid/dir/page";
+
+// Where the marker of a `//<marker>.invalid/?` probe ended up in `url`, as a browser
+// resolves it. undefined: query, fragment or a position the value cannot steer.
+export function urlControlPosition(
+  url: string,
+  marker: string,
+): UrlControlPosition | undefined {
+  const host = `${marker}.invalid`.toLowerCase();
+  try {
+    if (new URL(url, RESOLVE_BASE).hostname === host) return "host";
+  } catch {
+    // Not a valid URL (e.g. an encoded "/" left in the authority): classify the text below.
+  }
+  const position = detectRedirectPosition(url, marker, "");
+  if (position === "subdomain") return "subdomain";
+  // A value at the start that does not resolve to the marker host lost its "//": it is a
+  // relative path on the page's own origin.
+  if (position === "path" || position === "full-url") return "path";
+  return undefined;
+}
+
+export function urlControlLabel(
+  position: UrlControlPosition,
+  sink: UrlSink,
+): string {
+  return `URL ${POSITION_WORD[position]} Control (${SINK_LABEL[sink]})`;
+}
+
+const LABEL_RE = /^url (host|subdomain|path) control \((.+)\)$/i;
+
+export function parseUrlControlLabel(
+  label: string,
+): { position: UrlControlPosition; sink: UrlSink } | undefined {
+  const m = LABEL_RE.exec(label.trim());
+  if (!m?.[1] || !m[2]) return undefined;
+  const sinkText = m[2].toLowerCase();
+  const sink = (Object.keys(SINK_LABEL) as UrlSink[]).find(
+    (s) => SINK_LABEL[s].toLowerCase() === sinkText,
+  );
+  if (!sink) return undefined;
+  return { position: m[1].toLowerCase() as UrlControlPosition, sink };
+}
+
+// Host control scores the sink's tier; subdomain or path control one tier lower, so a path
+// in a script source stays high (a CSPT / same-origin JSONP or upload gadget).
+export function urlControlSeverity(label: string): SeverityTier {
+  const parsed = parseUrlControlLabel(label);
+  if (!parsed) return "low";
+  const tier = SINK_TIER[parsed.sink];
+  return parsed.position === "host" ? tier : ONE_TIER_LOWER[tier];
+}

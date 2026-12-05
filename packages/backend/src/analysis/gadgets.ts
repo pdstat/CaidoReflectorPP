@@ -1,6 +1,7 @@
 import type { AnalyzedReflectedParameter, GadgetType } from "../core/types.js";
 
 import { CONTEXT, toCanonical } from "./contextMap.js";
+import { parseUrlControlLabel } from "./urlControl.js";
 
 // Gadget rules from docs/reflection-gap-plan.md. A gadget is a confirmed reflection that is
 // not exploitable on its own but is useful in a chain. The flag is orthogonal to severity:
@@ -22,6 +23,13 @@ export function gadgetFor(
   // A script data block without a "</script>" breakout: inert unless a library reads it.
   if (canonical === CONTEXT.SCRIPT_DATA_BLOCK && p.severity !== "critical") {
     return "inert-script-block";
+  }
+  // The host of an image, media or other passive resource: leaks the Referer and request
+  // timing, and feeds attacker content to whatever reads the resource.
+  if (canonical === CONTEXT.URL_CONTROL) {
+    const parsed = parseUrlControlLabel(p.context);
+    if (parsed?.position === "host" && parsed.sink === "media")
+      return "external-resource-host";
   }
   return undefined;
 }

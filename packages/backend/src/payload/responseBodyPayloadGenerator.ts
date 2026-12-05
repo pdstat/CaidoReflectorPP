@@ -1,6 +1,6 @@
 import { parse, HTMLElement, Node } from "node-html-parser";
 
-import type { LogSdk } from "../core/types.js";
+import type { LogSdk, UrlSink } from "../core/types.js";
 import { urlSchemeIsJavascript } from "../utils/scheme.js";
 
 type RawAttrDetail = { value: string; quote: '"' | "'" | "" };
@@ -344,6 +344,106 @@ const ResponseBodyPayloadGenerator = class {
 			}
 		}
 		return false;
+	}
+
+	// Every URL in an element attribute that carries the marker, with what the URL loads or
+	// navigates to (docs/reflection-gap-plan.md, Q4). analysis/urlControl.ts decides whether
+	// the marker set the host.
+	public urlSinksWith(marker: string): Array<{ url: string; sink: UrlSink }> {
+		const out: Array<{ url: string; sink: UrlSink }> = [];
+		for (const el of this._select("*")) {
+			const attrs: Record<string, string> = this._attrsOf(el);
+			for (const name in attrs) {
+				const value = attrs[name];
+				if (typeof value !== "string" || !value.includes(marker)) continue;
+				const lower = name.toLowerCase();
+				const sink = this._urlSinkOf(el, lower);
+				if (sink) out.push({ url: this._urlCarrying(el, lower, value, marker), sink });
+			}
+		}
+		return out;
+	}
+
+	// The single URL inside an attribute value that holds the marker: the url= part of a meta
+	// refresh, one srcset candidate, one ping entry, else the whole value.
+	private _urlCarrying(el: any, attr: string, value: string, marker: string): string {
+		if (String(el.rawTagName || "").toUpperCase() === "META") {
+			const m = /url\s*=\s*['"]?/i.exec(value);
+			return m ? value.substring(m.index + m[0].length).replace(/['"]\s*$/, "") : value;
+		}
+		if (attr === "srcset" || attr === "ping") {
+			const parts = attr === "srcset" ? value.split(/,\s+/) : value.split(/\s+/);
+			const part = parts.find((s) => s.includes(marker)) ?? value;
+			return part.trim().split(/\s+/)[0] ?? part;
+		}
+		return value;
+	}
+
+	// What a URL in this element attribute loads or navigates to; undefined when the browser
+	// never fetches it (cite, longdesc, data-* ...).
+	private _urlSinkOf(el: any, attr: string): UrlSink | undefined {
+		const tag = String(el.rawTagName || "").toUpperCase();
+		if (["srcset", "poster", "ping", "background", "lowsrc"].includes(attr)) return "media";
+		if (tag === "META" && attr === "content") {
+			const equiv = String(el.getAttribute?.("http-equiv") ?? "").toLowerCase();
+			return equiv === "refresh" ? "meta-refresh" : undefined;
+		}
+		if (attr === "src") return this._srcSink(tag);
+		if (tag === "OBJECT" && attr === "data") return "frame";
+		if (tag === "FORM" && attr === "action") return this._formSink(el);
+		if ((tag === "BUTTON" || tag === "INPUT") && attr === "formaction") {
+			return this._formSink(this._enclosingForm(el));
+		}
+		if (attr === "href" || attr === "xlink:href") return this._hrefSink(el, tag);
+		return undefined;
+	}
+
+	private _srcSink(tag: string): UrlSink | undefined {
+		if (tag === "SCRIPT") return "script";
+		if (tag === "IFRAME" || tag === "FRAME" || tag === "EMBED") return "frame";
+		if (["IMG", "VIDEO", "AUDIO", "SOURCE", "TRACK", "INPUT"].includes(tag)) return "media";
+		return undefined;
+	}
+
+	private _hrefSink(el: any, tag: string): UrlSink | undefined {
+		if (tag === "SCRIPT") return "script";
+		if (tag === "A" || tag === "AREA") return "link";
+		if (tag === "IMAGE" || tag === "USE") return "media";
+		if (tag === "BASE") return this._hasRelativeScript() ? "base-script" : "base";
+		if (tag !== "LINK") return undefined;
+		const rel = String(el.getAttribute?.("rel") ?? "").toLowerCase().split(/\s+/);
+		if (rel.includes("modulepreload")) return "script";
+		if (rel.includes("stylesheet") || rel.includes("import")) return "stylesheet";
+		const fetched = ["icon", "apple-touch-icon", "manifest", "preload", "prefetch"];
+		return rel.some((r) => fetched.includes(r)) ? "media" : undefined;
+	}
+
+	// A <base> host takes over every script whose src is relative.
+	private _hasRelativeScript(): boolean {
+		return this._select("script").some((s) => {
+			const src = s.getAttribute?.("src");
+			return typeof src === "string" && src.trim() !== ""
+				&& !/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(src.trim());
+		});
+	}
+
+	private _enclosingForm(el: any): any {
+		for (let node = el.parentNode; node; node = node.parentNode) {
+			if (String(node.rawTagName || "").toUpperCase() === "FORM") return node;
+		}
+		return undefined;
+	}
+
+	// A form that posts a password or a token-like hidden field sends secrets to the host.
+	private _formSink(form: any): UrlSink {
+		const inputs: any[] = form?.querySelectorAll?.("input") ?? [];
+		const sensitive = inputs.some((i) => {
+			const type = String(i.getAttribute?.("type") ?? "").toLowerCase();
+			if (type === "password") return true;
+			const name = String(i.getAttribute?.("name") ?? i.getAttribute?.("id") ?? "");
+			return type === "hidden" && /csrf|xsrf|token|nonce|auth|session|secret|key/i.test(name);
+		});
+		return sensitive ? "form-sensitive" : "form";
 	}
 
 	private _markerInDataBlockScript(marker: string): boolean {
@@ -1689,6 +1789,7 @@ const ResponseBodyPayloadGenerator = class {
 		"poster",
 		"background",
 		"lowsrc",
+		"ping",
 		"xlink:href",
 	]);
 

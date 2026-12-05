@@ -9,6 +9,7 @@ import { SCHEME_VARIANTS } from "../utils/scheme.js";
 import { prettyPrintContext, toCanonical, CONTEXT } from "./contextMap.js";
 import { mergeEncodedSignals, EncodedSignalEntry } from "./mergeEncodedSignals.js";
 import { getSubdomainBreakoutChars } from "./redirectAnalysis.js";
+import { parseUrlControlLabel } from "./urlControl.js";
 
 export { prettyPrintContext as canonicalizeContext };
 
@@ -107,6 +108,7 @@ function generateAssessment(
     }
     return "JavaScript URI injection (direct XSS)";
   }
+  if (canonical === CONTEXT.URL_CONTROL) return urlControlAssessment(context);
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (chars.includes('$') && chars.includes('{')) {
       return "Template literal expression hole injection (direct execution)";
@@ -207,6 +209,19 @@ function generateAssessment(
   return "Reflection detected";
 }
 
+function urlControlAssessment(context: string): string {
+  const parsed = parseUrlControlLabel(context);
+  if (!parsed) return "URL control";
+  const what = /\((.+)\)$/.exec(context)?.[1] ?? "URL";
+  if (parsed.position === "host") {
+    return `Host control: \`//attacker.example/\` sets the host of the ${what} URL`;
+  }
+  if (parsed.position === "subdomain") {
+    return `Subdomain control in the ${what} URL: the host stays under the site's domain`;
+  }
+  return `Path control in the ${what} URL on a fixed host (path traversal / CSPT gadget)`;
+}
+
 function redirectAssessment(
   position: RedirectPosition | undefined,
   chars: string[]
@@ -261,6 +276,13 @@ function generateTestPayload(
   if (canonical === CONTEXT.JS_URI) {
     const variant = chars.find(c => SCHEME_VARIANTS.includes(c));
     return variant ? `${variant}alert(1)` : `alert(1)//`;
+  }
+  if (canonical === CONTEXT.URL_CONTROL) {
+    const parsed = parseUrlControlLabel(context);
+    if (parsed?.position === "host") {
+      return parsed.sink === "script" ? `//attacker.example/x.js` : `//attacker.example/`;
+    }
+    return parsed?.position === "path" ? `../../` : undefined;
   }
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (chars.includes('$') && chars.includes('{')) return `\${alert(1)}`;

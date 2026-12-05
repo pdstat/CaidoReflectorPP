@@ -1,6 +1,7 @@
 import { CONTEXT, toCanonical } from './contextMap.js';
 import type { SeverityTier, RedirectPosition } from '../core/types.js';
 import { classifyRedirectSeverity } from './redirectAnalysis.js';
+import { urlControlSeverity } from './urlControl.js';
 
 export type { SeverityTier };
 
@@ -106,6 +107,8 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
   if (canonical === CONTEXT.JS_URI) {
     return inp.context.toLowerCase().includes('(hidden link)') ? 'high' : 'critical';
   }
+  // Host, subdomain or path control of a body URL: the sink sets the tier (Q4).
+  if (canonical === CONTEXT.URL_CONTROL) return urlControlSeverity(inp.context);
   const tagEscapeCritical = hasScriptTagEscape(chars) && !inp.isJsResponse;
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (hasExpressionHole(chars) || chars.includes('`') || tagEscapeCritical) {

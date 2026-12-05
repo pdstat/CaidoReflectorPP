@@ -1,0 +1,82 @@
+import {
+  parseUrlControlLabel, urlControlLabel, urlControlPosition, urlControlSeverity,
+} from "../src/analysis/urlControl.js";
+import { gadgetFor } from "../src/analysis/gadgets.js";
+import { toCanonical, prettyPrintContext } from "../src/analysis/contextMap.js";
+import type { UrlSink } from "../src/core/types.js";
+
+const M = "mk7ab9cd";
+const probe = `//${M}.invalid/?`;
+
+describe("urlControlPosition", () => {
+  test.each([
+    ["value starts the URL", probe, "host"],
+    ["host position", `https://${probe}/app.js`, "host"],
+    ["subdomain position, / survives", `https://${probe}.cdn.example.com/x`, "host"],
+    ["leading space and tab are ignored like a browser", ` \t${probe}`, "host"],
+    ["subdomain position, / encoded", `https://%2F%2F${M}.invalid%2F%3F.cdn.example.com/x`, "subdomain"],
+    ["path on a fixed host", `https://cdn.example.com/js/${probe}`, "path"],
+    ["same-origin path", `/static/${probe}`, "path"],
+    ["slashes stripped: a relative path", `${M}.invalid/?`, "path"],
+    ["query", `/app.js?v=${probe}`, undefined],
+    ["fragment", `/page#${probe}`, undefined],
+  ])("%s", (_name, url, expected) => {
+    expect(urlControlPosition(url, M)).toBe(expected);
+  });
+
+  test("the marker host matches case-insensitively", () => {
+    expect(urlControlPosition(`//${M.toUpperCase()}.INVALID/`, M)).toBe("host");
+  });
+});
+
+describe("URL control labels and severity", () => {
+  const sinks: UrlSink[] = [
+    "script", "base-script", "base", "stylesheet", "form-sensitive", "form",
+    "meta-refresh", "frame", "link", "media",
+  ];
+
+  test.each(sinks)("label for %s round-trips and is a urlControl context", (sink) => {
+    for (const position of ["host", "subdomain", "path"] as const) {
+      const label = urlControlLabel(position, sink);
+      expect(parseUrlControlLabel(label)).toEqual({ position, sink });
+      expect(toCanonical(label)).toBe("urlControl");
+      expect(prettyPrintContext(label)).toBe(label);
+    }
+  });
+
+  test.each([
+    ["script", "critical", "high"],
+    ["base-script", "critical", "high"],
+    ["base", "high", "medium"],
+    ["stylesheet", "high", "medium"],
+    ["form-sensitive", "high", "medium"],
+    ["form", "medium", "low"],
+    ["meta-refresh", "high", "medium"],
+    ["frame", "medium", "low"],
+    ["link", "medium", "low"],
+    ["media", "low", "low"],
+  ] as const)("%s: host %s, subdomain/path %s", (sink, host, lower) => {
+    expect(urlControlSeverity(urlControlLabel("host", sink))).toBe(host);
+    expect(urlControlSeverity(urlControlLabel("subdomain", sink))).toBe(lower);
+    expect(urlControlSeverity(urlControlLabel("path", sink))).toBe(lower);
+  });
+
+  test("an unknown sink text is not a URL control label", () => {
+    expect(parseUrlControlLabel("URL Host Control (teapot)")).toBeUndefined();
+    expect(urlControlSeverity("URL Host Control (teapot)")).toBe("low");
+  });
+});
+
+describe("external-resource-host gadget", () => {
+  const p = (context: string, severity: "low" | "medium") =>
+    ({ name: "q", matches: [] as Array<[number, number]>, context, confirmed: true, severity });
+
+  test("host control of a media URL is a gadget", () => {
+    expect(gadgetFor(p(urlControlLabel("host", "media"), "low"))).toBe("external-resource-host");
+  });
+
+  test("a media path or another sink is not", () => {
+    expect(gadgetFor(p(urlControlLabel("path", "media"), "low"))).toBeUndefined();
+    expect(gadgetFor(p(urlControlLabel("host", "link"), "medium"))).toBeUndefined();
+  });
+});

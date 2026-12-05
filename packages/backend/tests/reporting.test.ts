@@ -251,6 +251,30 @@ describe("generateReport scheme control", () => {
   });
 });
 
+describe("generateReport URL control", () => {
+  const report = (context: string, severity: string) => generateReport({
+    name: "u", matches: [[0, 1]], context, severity, confirmed: true, source: "URL", aggressive: ["//"],
+  } as any, "");
+
+  test("host control of a script source suggests an attacker script", () => {
+    const out = report("URL Host Control (script source)", "critical");
+    expect(out).toContain("Host control: `//attacker.example/` sets the host of the script source URL");
+    expect(out).toContain("Test: `//attacker.example/x.js`");
+  });
+
+  test("path control names the fixed host and suggests traversal", () => {
+    const out = report("URL Path Control (script source)", "high");
+    expect(out).toContain("Path control in the script source URL on a fixed host");
+    expect(out).toContain("Test: `../../`");
+  });
+
+  test("subdomain control has no test payload", () => {
+    const out = report("URL Subdomain Control (stylesheet)", "medium");
+    expect(out).toContain("Subdomain control in the stylesheet URL");
+    expect(out).not.toContain("Test:");
+  });
+});
+
 describe("buildFindingTitle", () => {
   test("a gadget with no vulnerability label is named in the title", () => {
     const title = buildFindingTitle([{

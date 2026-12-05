@@ -40,6 +40,7 @@ module.exports = {
   '^../../stores/paramStore\\.js$': '<rootDir>/src/stores/paramStore.ts',
   '^../utils/query\\.js$': '<rootDir>/src/utils/query.ts',
   '^(?:\\.\\./)+utils/scheme\\.js$': '<rootDir>/src/utils/scheme.ts',
+  '^(?:\\./|\\.\\./)urlControl\\.js$': '<rootDir>/src/analysis/urlControl.ts',
   '^./baseTrackedParamStore\.js$': '<rootDir>/src/stores/baseTrackedParamStore.ts',
   '^./trackedParam\.js$': '<rootDir>/src/stores/trackedParam.ts',
   '^../../stores/baseTrackedParamStore\\.js$': '<rootDir>/src/stores/baseTrackedParamStore.ts',

@@ -3,7 +3,12 @@ export type ParamSource = "URL" | "UrlJson" | "Cookie" | "Body" | "BodyJson" | "
 export type SeverityTier = 'critical' | 'high' | 'medium' | 'low' | 'info';
 
 // Gadget catalogue (docs/reflection-gap-plan.md). Add a type only when a rule produces it.
-export type GadgetType = 'name-control' | 'inert-script-block';
+export type GadgetType = 'name-control' | 'inert-script-block' | 'external-resource-host';
+
+// What a URL in a body attribute loads or navigates to (docs/reflection-gap-plan.md, Q4).
+export type UrlSink =
+  | 'script' | 'base-script' | 'base' | 'stylesheet' | 'form-sensitive' | 'form'
+  | 'meta-refresh' | 'frame' | 'link' | 'media';
 
 export type RedirectPosition =
   | 'full-url' | 'scheme' | 'host' | 'subdomain'

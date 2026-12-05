@@ -201,7 +201,7 @@ old-vs-new suite diff (`validation/tools/fullsuite.sh`).
 - [x] 1. False-negative fixes: Q8 `</script>` row, A9 rawtext, Q9 name contexts
 - [x] 2. Gadget channel (Q5)
 - [x] 3. Extended probes toggle (Q23), with the first meaning probe
-- [ ] 4. URL attributes (Q2, Q3, Q4) -- 4a scheme ladder (Q2, Q3) done; 4b host control (Q4) open
+- [x] 4. URL attributes (Q2, Q3, Q4)
 - [ ] 5. Sink-fed JS strings (Q17)
 - [ ] 6. CSTI (Q6, Q8 templating rows, Q21 Knockout/Bootstrap)
 - [ ] 7. SSTI (Q7)
