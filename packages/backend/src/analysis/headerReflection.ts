@@ -1,4 +1,4 @@
-import { RequestParameter, AnalyzedReflectedParameter } from "../core/types.js";
+import { RequestParameter, AnalyzedReflectedParameter, SEVERITY_ORDER, SeverityTier } from "../core/types.js";
 import { classifySeverity } from "./scoring.js";
 import { enumerateRequestParameters } from "../utils/params.js";
 import { sendProbe } from "./bodyReflection/probes.js";
@@ -8,6 +8,7 @@ import { buildEndpoint } from "../utils/http.js";
 import { headerParamsStore } from "../stores/paramStore.js";
 import { UNCONFIRMED_VALUE_CAP } from "../core/constants.js";
 import { ConfigStore } from "../stores/configStore.js";
+import { contentTypeControl } from "./contentType.js";
 import { crlfLabel, runCrlfLadder } from "./crlf.js";
 
 type ReflectedParameter = AnalyzedReflectedParameter;
@@ -94,6 +95,20 @@ export async function confirmHeaderReflection(
   }
 }
 
+// A value reflected in Content-Type that controls the MIME type, charset or parameters
+// (Q10) replaces the plain header finding when it ranks at least as high.
+async function contentTypeOverride(
+  sdk: any, request: any, param: RequestParameter, hdrs: Map<string, string[]>,
+  headerChars: string[], current: SeverityTier
+): Promise<{ label: string; severity: SeverityTier } | undefined> {
+  const ctKey = [...hdrs.keys()].find((k) => k.toLowerCase() === 'content-type');
+  const baselineCt = ctKey ? hdrs.get(ctKey)?.[0] ?? '' : '';
+  const label = await contentTypeControl(sdk, request, param, baselineCt, headerChars);
+  if (!label) return undefined;
+  const severity = classifySeverity({ confirmed: true, allowedChars: headerChars, context: label });
+  return SEVERITY_ORDER[severity] <= SEVERITY_ORDER[current] ? { label, severity } : undefined;
+}
+
 type HeaderTracking = { sdk: any; endpoint: string; probed: RequestParameter[] };
 
 // Marks a completed header probe: the value is tested, and the param is either confirmed
@@ -156,7 +171,7 @@ export async function checkHeaderReflections(
       // A line break that injects a header of its own (Extended probes, Q12).
       const split = ConfigStore.getExtendedProbes() ? await runCrlfLadder(sdk, request, param) : undefined;
       const crlf = split !== undefined;
-      const contextLabel = split ? crlfLabel(split) : "Response Header";
+      let contextLabel = split ? crlfLabel(split) : "Response Header";
       const allowedChars = split ? [split.variant.label] : headerChars;
 
       let redirectPosition;
@@ -185,7 +200,7 @@ export async function checkHeaderReflections(
       }
 
       const allowCredentials = (hdrsJoinedLower.get('access-control-allow-credentials') ?? '').includes('true');
-      const severity = classifySeverity({
+      let severity = classifySeverity({
         confirmed: true,
         allowedChars,
         context: contextLabel,
@@ -194,6 +209,10 @@ export async function checkHeaderReflections(
         redirectPosition,
         allowCredentials
       });
+      if (!crlf && confirmedHeaders.some((h) => h.toLowerCase() === 'content-type')) {
+        const ct = await contentTypeOverride(sdk, request, param, hdrs, headerChars, severity);
+        if (ct) ({ label: contextLabel, severity } = ct);
+      }
       confirmed.push({
         name: param.key,
         matches: syntheticMatches,

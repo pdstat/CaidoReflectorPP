@@ -83,6 +83,7 @@ Reflector++ hooks into Caido's `onInterceptResponse` event. For every proxied re
 | JSON String | JSON string value | Key/value injection |
 | JSON Structure | Unquoted JSON position | Structure manipulation |
 | Response Header | Value in response header | Header injection |
+| Content-Type Control | Value sets the response MIME type, charset or Content-Type parameters (confirmed with `text/html` / `ISO-2022-JP`) | MIME + body `<` critical, MIME high; charset high with a body echo |
 | Response Splitting | CRLF in response header (structural: an injected header comes back) | Full response control; headers only is high |
 
 ## Severity Model
@@ -120,7 +121,7 @@ Each finding includes:
 - **Assessment** -- vulnerability description with a suggested test payload
 - **Snippets** -- up to 3 response body excerpts showing the reflection in surrounding context
 - **Structured data** -- machine-readable JSON in an HTML comment (`<!-- REFLECTOR_DATA [...] -->`) for automation
-- **Gadgets** -- confirmed reflections that are not exploitable alone but useful in a chain (e.g. letters-only tag/attribute name control, the host of an image or other passive resource, a script string that reaches a DOM sink without a breakout, template delimiters with no framework in scope, a library data attribute such as `data-bind` with no library visible, or a template engine error with no evaluated expression) carry `gadget: true` and a `gadgetType`. They are reported even when low-severity findings are hidden, controlled by the "Log gadget findings" setting (on by default)
+- **Gadgets** -- confirmed reflections that are not exploitable alone but useful in a chain (e.g. letters-only tag/attribute name control, the host of an image or other passive resource, a script string that reaches a DOM sink without a breakout, template delimiters with no framework in scope, a library data attribute such as `data-bind` with no library visible, a template engine error with no evaluated expression, or Content-Type charset/parameter control with nothing to re-encode) carry `gadget: true` and a `gadgetType`. They are reported even when low-severity findings are hidden, controlled by the "Log gadget findings" setting (on by default)
 
 Findings are deduplicated by `METHOD:ENDPOINT|param@context`.
 

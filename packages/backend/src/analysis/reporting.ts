@@ -121,6 +121,7 @@ function generateAssessment(
   if (canonical === CONTEXT.JS_SINK) return jsSinkAssessment(context, chars);
   if (canonical === CONTEXT.CSTI) return cstiAssessment(context);
   if (canonical === CONTEXT.SSTI) return sstiAssessment(context);
+  if (canonical === CONTEXT.CONTENT_TYPE) return contentTypeAssessment(context);
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (chars.includes('$') && chars.includes('{')) {
       return "Template literal expression hole injection (direct execution)";
@@ -292,6 +293,32 @@ function cstiAssessment(context: string): string {
   return "`{{ }}` arrive, but no framework scope is visible (gadget)";
 }
 
+function contentTypeAssessment(context: string): string {
+  const l = context.toLowerCase();
+  if (l.includes("(mime, body markup)")) {
+    return "The response MIME type can be set to text/html and a body reflection delivers `<`: "
+      + "the body renders as HTML";
+  }
+  if (l.includes("(mime)")) {
+    return "The response MIME type can be set to text/html; no body reflection here delivers `<`";
+  }
+  if (l.includes("(charset, body reflection)")) {
+    return "The response charset can be set to ISO-2022-JP while a value reaches the body: "
+      + "escape sequences can hide markup from the server's encoding";
+  }
+  if (l.includes("(charset)")) {
+    return "The response charset can be set, but nothing else reaches the body (gadget)";
+  }
+  return "The value reaches the Content-Type parameters (gadget)";
+}
+
+function contentTypePayload(context: string): string | undefined {
+  const l = context.toLowerCase();
+  if (l.includes("(mime")) return "text/html";
+  if (l.includes("(charset, body reflection)")) return "ISO-2022-JP";
+  return undefined;
+}
+
 function sstiAssessment(context: string): string {
   const inner = /\((.+)\)$/.exec(context)?.[1] ?? "";
   const syntax = syntaxOfLabel(context);
@@ -383,6 +410,7 @@ function generateTestPayload(
   if (canonical === CONTEXT.JS_SINK) return jsSinkPayload(context, chars);
   if (canonical === CONTEXT.CSTI) return cstiPayload(context);
   if (canonical === CONTEXT.SSTI) return sstiPayload(context);
+  if (canonical === CONTEXT.CONTENT_TYPE) return contentTypePayload(context);
   if (canonical === CONTEXT.URL_CONTROL) {
     const parsed = parseUrlControlLabel(context);
     if (parsed?.position === "host") {

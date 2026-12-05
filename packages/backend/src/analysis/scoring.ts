@@ -2,6 +2,7 @@ import { CONTEXT, toCanonical } from './contextMap.js';
 import type { SeverityTier, RedirectPosition } from '../core/types.js';
 import { cstiSeverity } from './csti.js';
 import { jsSinkSeverity } from './jsSink.js';
+import { contentTypeSeverity } from './contentType.js';
 import { classifyRedirectSeverity } from './redirectAnalysis.js';
 import { sstiSeverity } from './ssti.js';
 import { urlControlSeverity } from './urlControl.js';
@@ -122,6 +123,8 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
   if (canonical === CONTEXT.CSTI) return cstiSeverity(inp.context);
   // Template arithmetic evaluated by the server, or a template engine error (Q7).
   if (canonical === CONTEXT.SSTI) return sstiSeverity(inp.context);
+  // Control of the response MIME type, charset or Content-Type parameters (Q10).
+  if (canonical === CONTEXT.CONTENT_TYPE) return contentTypeSeverity(inp.context);
   const tagEscapeCritical = hasScriptTagEscape(chars) && !inp.isJsResponse;
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (hasExpressionHole(chars) || chars.includes('`') || tagEscapeCritical) {

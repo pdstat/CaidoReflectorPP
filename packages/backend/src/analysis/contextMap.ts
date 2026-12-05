@@ -1,6 +1,7 @@
 // Canonical context mapping and helpers centralizing normalization logic.
 // This reduces duplication across scoring, reporting, and detection layers.
 
+import { CONTENT_TYPE_LABEL } from "./contentType.js";
 import { CSTI_LABEL } from "./csti.js";
 import { SSTI_LABEL } from "./ssti.js";
 
@@ -18,7 +19,7 @@ export type CanonicalContext =
   | 'importMap' | 'importMapString'
   | 'jsonEscaped'
   | 'scriptDataBlock' | 'tagName' | 'attributeName'
-  | 'urlControl' | 'jsSink' | 'csti' | 'ssti'
+  | 'urlControl' | 'jsSink' | 'csti' | 'ssti' | 'contentType'
   | 'responseHeader' | 'responseSplitting';
 
 // Centralized constant references to avoid string literal drift across modules.
@@ -54,6 +55,7 @@ export const CONTEXT = Object.freeze({
   JS_SINK: 'jsSink' as CanonicalContext,
   CSTI: 'csti' as CanonicalContext,
   SSTI: 'ssti' as CanonicalContext,
+  CONTENT_TYPE: 'contentType' as CanonicalContext,
   RESPONSE_HEADER: 'responseHeader' as CanonicalContext,
   RESPONSE_SPLITTING: 'responseSplitting' as CanonicalContext,
 });
@@ -176,7 +178,7 @@ const CANONICAL_SET = new Set<CanonicalContext>([
   'importMap','importMapString',
   'jsonEscaped','responseHeader','responseSplitting',
   'jsonString','jsonStructure',
-  'scriptDataBlock','tagName','attributeName','urlControl','jsSink','csti','ssti'
+  'scriptDataBlock','tagName','attributeName','urlControl','jsSink','csti','ssti','contentType'
 ]);
 
 // "URL Host Control (script source)" and its subdomain/path forms (analysis/urlControl.ts).
@@ -192,6 +194,7 @@ export function toCanonical(raw?: string): CanonicalContext | undefined {
   if (JS_SINK_LABEL.test(norm)) return 'jsSink';
   if (CSTI_LABEL.test(norm)) return 'csti';
   if (SSTI_LABEL.test(norm)) return 'ssti';
+  if (CONTENT_TYPE_LABEL.test(norm)) return 'contentType';
   // remove common decoration words
   const simplified = norm.replace(/\s+value$/,'').replace(/\s*\(quoted\)/,'');
   // Direct lowercase canonical match (case-insensitive for camelCase entries)
@@ -252,6 +255,7 @@ export function prettyPrintContext(raw?: string): string | undefined {
     case 'jsSink': return raw.trim();
     case 'csti': return raw.trim();
     case 'ssti': return raw.trim();
+    case 'contentType': return raw.trim();
     default: return canonical;
   }
 }
