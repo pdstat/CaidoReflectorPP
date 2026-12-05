@@ -8,6 +8,10 @@ describe('text utilities', () => {
       expect(/^[a-z0-9]+$/.test(v)).toBe(true);
     });
 
+    test('always starts with a letter, so a marker in a tag-name position opens a tag', () => {
+      for (let i = 0; i < 200; i++) expect(/^[a-z]/.test(randomValue(5))).toBe(true);
+    });
+
     test('different calls are likely different (statistical)', () => {
       const a = randomValue(16);
       const b = randomValue(16);

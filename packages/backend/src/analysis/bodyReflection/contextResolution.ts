@@ -24,6 +24,7 @@ export function resolveBestContext(
                 : 'Script String (")';
         }
         else if (ctxArr.includes('js')) bestContext = 'Script';
+        else if (ctxArr.includes('scriptDataBlock')) bestContext = 'Script Data Block';
         else if (ctxArr.includes('importMapString')) bestContext = 'Import Map String';
         else if (ctxArr.includes('importMap')) bestContext = 'Import Map';
         else if (ctxArr.includes('jsonString')) bestContext = 'JSON String';
@@ -33,6 +34,10 @@ export function resolveBestContext(
         else if (ctxArr.includes('eventHandlerAttrInQuote')) bestContext = 'Event Handler Attribute (quoted)';
         else if (ctxArr.includes('eventHandlerAttr')) bestContext = 'Event Handler Attribute (unquoted)';
         else if (ctxArr.includes('eventHandler')) bestContext = 'Event Handler Attribute';
+        else if (ctxArr.includes('tagName')) bestContext = 'Tag Name';
+        else if (ctxArr.includes('attributeName')) {
+            bestContext = ctxArr.includes('attrNamePartial') ? 'Attribute Name (partial)' : 'Attribute Name';
+        }
         else if (ctxArr.includes('dataUri')) bestContext = 'Data URI';
         else if (ctxArr.includes('urlAttrInQuote')) bestContext = 'URL Attribute' + quoteSuffix;
         else if (ctxArr.includes('urlAttr')) bestContext = 'URL Attribute (unquoted)';

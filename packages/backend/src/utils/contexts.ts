@@ -11,6 +11,10 @@ export const isLiteralContext = (ctx: string): boolean => {
 export const allowedDetectionContextsFor = (bestContext: string): Set<string> => {
   const c = (bestContext || '').toLowerCase();
   if (c.includes('json script block') || c.includes('json block')) return new Set(['jsonInQuote', 'json']);
+  // Must precede the generic 'script' / 'attribute' checks, whose words these labels contain.
+  if (c.includes('script data block')) return new Set(['scriptDataBlock']);
+  if (c.includes('tag name')) return new Set(['tagName']);
+  if (c.includes('attribute name')) return new Set(['attributeName']);
   // Must precede the generic 'script' check: "javascript uri" contains "script".
   if (c.includes('javascript uri')) return new Set(['jsUri']);
   if (c.includes('script string') || c === 'script' || c.includes('script')) return new Set(['jsInQuote', 'js']);

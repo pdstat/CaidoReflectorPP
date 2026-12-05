@@ -14,6 +14,7 @@ export type CanonicalContext =
   | 'domClobber'
   | 'importMap' | 'importMapString'
   | 'jsonEscaped'
+  | 'scriptDataBlock' | 'tagName' | 'attributeName'
   | 'responseHeader' | 'responseSplitting';
 
 // Centralized constant references to avoid string literal drift across modules.
@@ -42,6 +43,9 @@ export const CONTEXT = Object.freeze({
   JSON_STRING: 'jsonString' as CanonicalContext,
   JSON_STRUCTURE: 'jsonStructure' as CanonicalContext,
   JSON_ESCAPED: 'jsonEscaped' as CanonicalContext,
+  SCRIPT_DATA_BLOCK: 'scriptDataBlock' as CanonicalContext,
+  TAG_NAME: 'tagName' as CanonicalContext,
+  ATTRIBUTE_NAME: 'attributeName' as CanonicalContext,
   RESPONSE_HEADER: 'responseHeader' as CanonicalContext,
   RESPONSE_SPLITTING: 'responseSplitting' as CanonicalContext,
 });
@@ -113,6 +117,10 @@ const ALIASES: Record<string, CanonicalContext> = {
   'import map string': 'importMapString',
   'response splitting': 'responseSplitting',
   'response splitting (crlf)': 'responseSplitting',
+  'script data block': 'scriptDataBlock',
+  'tag name': 'tagName',
+  'attribute name': 'attributeName',
+  'attribute name (partial)': 'attributeName',
 
   // Internal names from payload generator (appear in otherContexts)
   'eventhandlerattrinquote': 'eventHandler',
@@ -141,6 +149,9 @@ const ALIASES: Record<string, CanonicalContext> = {
   'importmap': 'importMap',
   'importmapstring': 'importMapString',
   'responsesplitting': 'responseSplitting',
+  'scriptdatablock': 'scriptDataBlock',
+  'tagname': 'tagName',
+  'attributename': 'attributeName',
 };
 
 // Accept set for direct canonical names (lowercase form)
@@ -152,7 +163,8 @@ const CANONICAL_SET = new Set<CanonicalContext>([
   'rawtextElement','svgContext','mathContext','domClobber',
   'importMap','importMapString',
   'jsonEscaped','responseHeader','responseSplitting',
-  'jsonString','jsonStructure'
+  'jsonString','jsonStructure',
+  'scriptDataBlock','tagName','attributeName'
 ]);
 
 export function toCanonical(raw?: string): CanonicalContext | undefined {
@@ -207,6 +219,10 @@ export function prettyPrintContext(raw?: string): string | undefined {
     case 'importMapString': return 'Import Map String';
     case 'responseHeader': return 'Response Header';
     case 'responseSplitting': return 'Response Splitting (CRLF)';
+    case 'scriptDataBlock': return 'Script Data Block';
+    case 'tagName': return 'Tag Name';
+    case 'attributeName':
+      return lower.includes('(partial)') ? 'Attribute Name (partial)' : 'Attribute Name';
     default: return canonical;
   }
 }

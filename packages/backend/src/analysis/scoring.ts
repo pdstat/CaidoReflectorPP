@@ -82,6 +82,17 @@ function hasExpressionHole(chars: string[]): boolean {
   return chars.includes('$') && chars.includes('{');
 }
 
+const NAME_SEPARATORS = [' ', '/', '\t', '\n'];
+
+// A tag/attribute name position: "=" after a separator injects a handler attribute
+// ("x onfocus=alert(1) autofocus"); a value that already starts an attribute name needs
+// only "=" ("onfocus=alert(1)"). A raw ">" plus "<" ends the tag and opens a new one.
+function nameBreakout(chars: string[], needsSeparator: boolean): boolean {
+  const separator = NAME_SEPARATORS.some(c => chars.includes(c));
+  if (chars.includes('=') && (separator || !needsSeparator)) return true;
+  return chars.includes('>') && chars.includes('<');
+}
+
 export function classifySeverity(inp: SeverityInputs): SeverityTier {
   if (!inp.confirmed) return 'info';
 
@@ -107,6 +118,10 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
   if (canonical === CONTEXT.EVENT_HANDLER && chars.length > 0) {
     return 'critical';
   }
+  // The HTML parser ends every <script>, whatever its type, at "</script".
+  if (canonical === CONTEXT.SCRIPT_DATA_BLOCK && hasScriptTagEscape(chars)) {
+    return 'critical';
+  }
   if ((canonical === CONTEXT.JSON_STRING || canonical === CONTEXT.JSON_STRUCTURE)
       && hasScriptTagEscape(chars)) {
     return 'critical';
@@ -127,6 +142,11 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
     return 'high';
   }
   if (canonical === CONTEXT.IMPORT_MAP || canonical === CONTEXT.IMPORT_MAP_STRING) {
+    return 'high';
+  }
+  if (canonical === CONTEXT.TAG_NAME && nameBreakout(chars, true)) return 'high';
+  if (canonical === CONTEXT.ATTRIBUTE_NAME
+      && nameBreakout(chars, inp.context.toLowerCase().includes('(partial)'))) {
     return 'high';
   }
   if (canonical === CONTEXT.DATA_URI && chars.length > 0) return 'high';
