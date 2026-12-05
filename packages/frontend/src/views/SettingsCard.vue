@@ -14,6 +14,7 @@ const checkResponseHeaderReflections = ref(true)
 const checkJsResponseReflections = ref(true)
 const logUnconfirmedFindings = ref(false)
 const logLowFindings = ref(false)
+const logGadgetFindings = ref(true)
 const noSniffContentTypes = ref<string>("")
 const pathBlocklist = ref<string>("")
 const probeConcurrency = ref<number>(DEFAULT_PROBE_CONCURRENCY)
@@ -74,6 +75,7 @@ onMounted(async () => {
     checkJsResponseReflections.value = settings.getCheckJsResponseReflections() === true
     logUnconfirmedFindings.value = settings.getLogUnconfirmedFindings() === true
     logLowFindings.value = settings.getLogLowFindings() === true
+    logGadgetFindings.value = settings.getLogGadgetFindings() === true
     noSniffContentTypes.value = Array.from(settings.getNoSniffContentTypes()).sort().join("\n")
     pathBlocklist.value = settings.getPathBlocklist().join("\n")
     probeConcurrency.value = settings.getProbeConcurrency()
@@ -85,6 +87,7 @@ onMounted(async () => {
     settings.setCheckJsResponseReflections(checkJsResponseReflections.value)
     settings.setLogUnconfirmedFindings(logUnconfirmedFindings.value)
     settings.setLogLowFindings(logLowFindings.value)
+    settings.setLogGadgetFindings(logGadgetFindings.value)
     settings.setProbeOutOfScope(probeOutOfScope.value)
     settings.setNoSniffContentTypes(settings.getNoSniffContentTypes())
     settings.setPathBlocklist(settings.getPathBlocklist())
@@ -149,6 +152,12 @@ watch(logLowFindings, async (v) => {
     }
 })
 
+watch(logGadgetFindings, async (v) => {
+    if (loaded.value) {
+        await settings.setLogGadgetFindings(v)
+    }
+})
+
 </script>
 
 <template>
@@ -205,6 +214,10 @@ watch(logLowFindings, async (v) => {
                             <div class="flex items-center gap-2">
                                 <ToggleSwitch v-model="logLowFindings" :disabled="!loaded" />
                                 <label class="text-sm cursor-pointer select-none">Log low severity findings</label>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <ToggleSwitch v-model="logGadgetFindings" :disabled="!loaded" />
+                                <label class="text-sm cursor-pointer select-none">Log gadget findings (chain primitives, even when low)</label>
                             </div>
                         </div>
 

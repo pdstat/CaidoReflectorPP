@@ -293,7 +293,7 @@ const ResponseBodyPayloadGenerator = class {
 
 	// A script element the browser never runs and that no other context covers (not JS,
 	// import map or JSON): its content is inert data until a "</script" ends it.
-	private _isDataBlockScriptType(t?: string | null): boolean {
+	private _isDataBlockScriptType(t?: string): boolean {
 		if (this._isJsExecutableScriptType(t)) return false;
 		const v = (t || "").toLowerCase().trim();
 		return v !== "importmap" && !/(?:application|text)\/(?:json|ld\+json)/.test(v);
@@ -312,14 +312,14 @@ const ResponseBodyPayloadGenerator = class {
 	// Where an occurrence at body[pos] sits when it is in a start tag outside any attribute
 	// value: the tag name ("<VAL", "<x-VAL"), the start of an attribute name ("<a VAL"), a
 	// later part of one ("<a data-VAL"), or none of these.
-	private _namePositionAt(pos: number): "tagName" | "attrNameStart" | "attrNamePartial" | null {
+	private _namePositionAt(pos: number): "tagName" | "attrNameStart" | "attrNamePartial" | undefined {
 		const tagStart = this.body.lastIndexOf("<", pos);
 		// An end tag name ("</VAL>") is a tag name too: "x><svg onload=...>" breaks out of it.
 		if (tagStart !== -1 && this.body[tagStart + 1] === "/"
 			&& /^[a-z][^\s/>]*$/i.test(this.body.slice(tagStart + 2, pos) || "a")) {
 			return "tagName";
 		}
-		if (this._tagPositionAt(pos) !== "tag") return null;
+		if (this._tagPositionAt(pos) !== "tag") return undefined;
 		const before = this.body.slice(tagStart + 1, pos);
 		if (/^[^\s/>]*$/.test(before)) return "tagName";
 		return /[\s/]$/.test(before) ? "attrNameStart" : "attrNamePartial";
@@ -364,7 +364,7 @@ const ResponseBodyPayloadGenerator = class {
 		let pos = this.body.indexOf(marker);
 		while (pos !== -1) {
 			const where = this._namePositionAt(pos);
-			if (kind === "tagName" ? where === "tagName" : where !== null && where !== "tagName") {
+			if (kind === "tagName" ? where === "tagName" : where !== undefined && where !== "tagName") {
 				return true;
 			}
 			pos = this.body.indexOf(marker, pos + 1);

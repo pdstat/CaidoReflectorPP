@@ -117,6 +117,7 @@ Each finding includes:
 - **Assessment** -- vulnerability description with a suggested test payload
 - **Snippets** -- up to 3 response body excerpts showing the reflection in surrounding context
 - **Structured data** -- machine-readable JSON in an HTML comment (`<!-- REFLECTOR_DATA [...] -->`) for automation
+- **Gadgets** -- confirmed reflections that are not exploitable alone but useful in a chain (e.g. letters-only tag/attribute name control) carry `gadget: true` and a `gadgetType`. They are reported even when low-severity findings are hidden, controlled by the "Log gadget findings" setting (on by default)
 
 Findings are deduplicated by `METHOD:ENDPOINT|param@context`.
 

@@ -1,0 +1,48 @@
+import type { AnalyzedReflectedParameter, GadgetType } from "../core/types.js";
+
+import { CONTEXT, toCanonical } from "./contextMap.js";
+
+// Gadget rules from docs/reflection-gap-plan.md. A gadget is a confirmed reflection that is
+// not exploitable on its own but is useful in a chain. The flag is orthogonal to severity:
+// a gadget keeps its standalone severity (often low) and is reported through the separate
+// "Log gadget findings" channel even when low findings are hidden.
+export function gadgetFor(
+  p: AnalyzedReflectedParameter,
+): GadgetType | undefined {
+  if (!p.confirmed) return undefined;
+  const canonical = toCanonical(p.context) ?? p.context;
+  // Letters-only (or otherwise sealed) control of a tag or attribute name can still add
+  // boolean attributes (hidden, autofocus, inert, popover) or rename the element.
+  if (
+    (canonical === CONTEXT.TAG_NAME || canonical === CONTEXT.ATTRIBUTE_NAME) &&
+    p.severity === "low"
+  ) {
+    return "name-control";
+  }
+  // A script data block without a "</script>" breakout: inert unless a library reads it.
+  if (canonical === CONTEXT.SCRIPT_DATA_BLOCK && p.severity !== "critical") {
+    return "inert-script-block";
+  }
+  return undefined;
+}
+
+// Sets `gadget` on each reflection, then drops low findings unless low findings are logged
+// or the reflection is a gadget and gadget findings are logged.
+export function selectReportable(
+  reflections: AnalyzedReflectedParameter[],
+  opts: { logLow: boolean; logGadgets: boolean },
+): AnalyzedReflectedParameter[] {
+  const out: AnalyzedReflectedParameter[] = [];
+  for (const p of reflections) {
+    const gadget = gadgetFor(p);
+    const annotated = gadget ? { ...p, gadget } : p;
+    if (
+      annotated.severity !== "low" ||
+      opts.logLow ||
+      (gadget && opts.logGadgets)
+    ) {
+      out.push(annotated);
+    }
+  }
+  return out;
+}

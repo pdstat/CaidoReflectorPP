@@ -135,3 +135,42 @@ describe("run() low-severity findings toggle", () => {
     expect(finding.description).toMatch(/"severity":\s*"low"/);
   });
 });
+
+describe("run() gadget findings toggle", () => {
+  // Letters-only tag-name control: the server strips every non-alphanumeric char, so the
+  // reflection is confirmed but cannot break out -- a low-severity name-control gadget.
+  const tagNamePage = (value: string) =>
+    htmlResponse(`<x-${value.replace(/[^a-z0-9]/gi, "")} class="a">hi</x-${value.replace(/[^a-z0-9]/gi, "")}>`);
+
+  function tagNameSdk() {
+    const sdk = makeSdk();
+    sdk.requests.send.mockImplementation(async (spec: any) => {
+      const m = String(spec.getQuery()).match(/q=([^&]*)/);
+      let value = "";
+      try { value = decodeURIComponent(m?.[1] ?? ""); } catch { value = m?.[1] ?? ""; }
+      return { response: tagNamePage(value) };
+    });
+    return sdk;
+  }
+
+  afterEach(() => ConfigStore.setLogGadgetFindings(true));
+
+  test("is on by default: a low gadget is reported while low findings are hidden", async () => {
+    expect(ConfigStore.getLogGadgetFindings()).toBe(true);
+    expect(ConfigStore.getLogLowFindings()).toBe(false);
+    const sdk = tagNameSdk();
+    await run({ request: request("gadget-on.test", "q=hello"), response: tagNamePage("hello") }, sdk);
+    expect(sdk.findings.create).toHaveBeenCalledTimes(1);
+    const finding = (sdk.findings.create.mock.calls[0] as unknown[])[0] as { title: string; description: string };
+    expect(finding.description).toMatch(/"gadget":true,"gadgetType":"name-control"/);
+    expect(finding.title).toMatch(/Gadget \(name-control\)/);
+  });
+
+  test("when disabled, the low gadget is hidden like any low finding", async () => {
+    ConfigStore.setLogGadgetFindings(false);
+    const sdk = tagNameSdk();
+    await run({ request: request("gadget-off.test", "q=hello"), response: tagNamePage("hello") }, sdk);
+    expect(sdk.requests.send).toHaveBeenCalled();
+    expect(sdk.findings.create).not.toHaveBeenCalled();
+  });
+});

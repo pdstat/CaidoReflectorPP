@@ -12,6 +12,8 @@ export class ConfigStore {
 
     private _logLowFindings = false;
 
+    private _logGadgetFindings = true;
+
     private _checkResponseHeaderReflections = true;
 
     private _checkRequestHeaderReflections = true;
@@ -90,6 +92,14 @@ export class ConfigStore {
 
     static setLogLowFindings(value: boolean) {
         ConfigStore.instance._logLowFindings = value;
+    }
+
+    static getLogGadgetFindings(): boolean {
+        return ConfigStore.instance._logGadgetFindings;
+    }
+
+    static setLogGadgetFindings(value: boolean) {
+        ConfigStore.instance._logGadgetFindings = value;
     }
 
     static getNoSniffContentTypes(): Set<string> {

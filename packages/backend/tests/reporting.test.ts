@@ -225,10 +225,30 @@ describe("buildStructuredDataBlock", () => {
     expect(parsed[0].confirmed).toBe(true);
     expect(parsed[0].chars).toEqual(['"', '<']);
     expect(parsed[0].reflections).toBe(2);
+    expect(parsed[0].gadget).toBe(false);
+    expect(parsed[0]).not.toHaveProperty("gadgetType");
+  });
+
+  test("a gadget carries gadget:true and its gadgetType", () => {
+    const block = buildStructuredDataBlock([{
+      name: "q", source: "URL", context: "Tag Name", severity: "low", confirmed: true,
+      aggressive: [""], matches: [[0, 1]], gadget: "name-control"
+    }]);
+    const parsed = JSON.parse(block.replace(/<!-- REFLECTOR_DATA\n/, "").replace(/\n-->/, ""));
+    expect(parsed[0].gadget).toBe(true);
+    expect(parsed[0].gadgetType).toBe("name-control");
   });
 });
 
 describe("buildFindingTitle", () => {
+  test("a gadget with no vulnerability label is named in the title", () => {
+    const title = buildFindingTitle([{
+      name: "q", matches: [[0, 1]], context: "Tag Name",
+      severity: "low", confirmed: true, source: "URL", gadget: "name-control"
+    }], true);
+    expect(title).toBe('Reflected: (Low) "q" in Tag Name — Gadget (name-control)');
+  });
+
   test("single confirmed param", () => {
     const title = buildFindingTitle([{
       name: "q", matches: [[0, 1]], context: "jsInQuote",
