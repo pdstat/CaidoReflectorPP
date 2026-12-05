@@ -15,7 +15,7 @@ export type CanonicalContext =
   | 'importMap' | 'importMapString'
   | 'jsonEscaped'
   | 'scriptDataBlock' | 'tagName' | 'attributeName'
-  | 'urlControl'
+  | 'urlControl' | 'jsSink'
   | 'responseHeader' | 'responseSplitting';
 
 // Centralized constant references to avoid string literal drift across modules.
@@ -48,6 +48,7 @@ export const CONTEXT = Object.freeze({
   TAG_NAME: 'tagName' as CanonicalContext,
   ATTRIBUTE_NAME: 'attributeName' as CanonicalContext,
   URL_CONTROL: 'urlControl' as CanonicalContext,
+  JS_SINK: 'jsSink' as CanonicalContext,
   RESPONSE_HEADER: 'responseHeader' as CanonicalContext,
   RESPONSE_SPLITTING: 'responseSplitting' as CanonicalContext,
 });
@@ -167,17 +168,20 @@ const CANONICAL_SET = new Set<CanonicalContext>([
   'importMap','importMapString',
   'jsonEscaped','responseHeader','responseSplitting',
   'jsonString','jsonStructure',
-  'scriptDataBlock','tagName','attributeName','urlControl'
+  'scriptDataBlock','tagName','attributeName','urlControl','jsSink'
 ]);
 
 // "URL Host Control (script source)" and its subdomain/path forms (analysis/urlControl.ts).
 const URL_CONTROL_LABEL = /^url (?:host|subdomain|path) control \(.+\)$/;
+// "Script String into HTML Sink (innerHTML)" and its code/URL forms (analysis/jsSink.ts).
+const JS_SINK_LABEL = /^script string into (?:html|code|url) sink(?:, host)? \(.+\)$/;
 
 export function toCanonical(raw?: string): CanonicalContext | undefined {
   if (!raw) return undefined;
   const norm = raw.trim().toLowerCase();
   if ((ALIASES as any)[norm]) return ALIASES[norm];
   if (URL_CONTROL_LABEL.test(norm)) return 'urlControl';
+  if (JS_SINK_LABEL.test(norm)) return 'jsSink';
   // remove common decoration words
   const simplified = norm.replace(/\s+value$/,'').replace(/\s*\(quoted\)/,'');
   // Direct lowercase canonical match (case-insensitive for camelCase entries)
@@ -232,6 +236,7 @@ export function prettyPrintContext(raw?: string): string | undefined {
     case 'attributeName':
       return lower.includes('(partial)') ? 'Attribute Name (partial)' : 'Attribute Name';
     case 'urlControl': return raw.trim();
+    case 'jsSink': return raw.trim();
     default: return canonical;
   }
 }

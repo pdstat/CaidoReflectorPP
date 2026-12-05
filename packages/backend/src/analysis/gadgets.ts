@@ -31,6 +31,11 @@ export function gadgetFor(
     if (parsed?.position === "host" && parsed.sink === "media")
       return "external-resource-host";
   }
+  // A script string that reaches a sink but cannot break it (no runtime "<", no working
+  // scheme): one filter bypass away from DOM XSS.
+  if (canonical === CONTEXT.JS_SINK && p.severity === "low") {
+    return "sink-fed-string";
+  }
   return undefined;
 }
 
