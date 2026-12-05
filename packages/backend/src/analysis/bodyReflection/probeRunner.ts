@@ -15,6 +15,9 @@ import JsResponseBodyPayloadGenerator from "../../payload/jsResponseBodyPayloadG
 import ResponseBodyPayloadGenerator from "../../payload/responseBodyPayloadGenerator.ts";
 import { isJsContentType } from "../../utils/http.js";
 import { SCHEME_VARIANTS } from "../../utils/scheme.js";
+import {
+    URL_CONTROL_PROBE_SUFFIX, urlControlLabel, urlControlPosition, urlControlSeverity
+} from "../urlControl.js";
 
 export interface ProbeResult {
     confirmed: boolean;
@@ -207,6 +210,58 @@ async function applySchemeLadder(
     state.bestContext = label;
     state.chars.clear();
     state.chars.add(variant);
+}
+
+// Contexts whose reflection sits in a URL the browser may load or navigate to.
+const URL_SINK_CONTEXTS = ["urlAttrInQuote", "urlAttr", "srcsetUrlInQuote", "srcsetUrl", "metaRefresh"];
+
+// Sends `//<marker>.invalid/?` once and returns the strongest URL control it shows in the
+// probe response (host beats subdomain/path, then the sink's tier). A send error, or a
+// marker that lands only in a query or fragment, gives undefined.
+async function runUrlControlProbe(sdk: SDK, request: any, param: any): Promise<string | undefined> {
+    const marker = randomValue(8);
+    const probeSpec: any = request.toSpec();
+    mutateParamValue(probeSpec, param, encodeForSource(param, "//" + marker + URL_CONTROL_PROBE_SUFFIX), sdk);
+    sdk.console.log(`[Reflector++] URL host probe for ${param.key}`);
+    let body: string;
+    try {
+        const probe = await sdk.requests.send(probeSpec);
+        body = probe.response.getBody()?.toText() || '';
+    } catch (e) {
+        sdk.console.log(`[Reflector++] URL host probe error for ${param.key}: ${e}`);
+        return undefined;
+    }
+    let best: { label: string; rank: number } | undefined;
+    for (const { url, sink } of new ResponseBodyPayloadGenerator(body).urlSinksWith(marker)) {
+        const position = urlControlPosition(url, marker);
+        if (!position) continue;
+        const label = urlControlLabel(position, sink);
+        const rank = SEVERITY_RANK[urlControlSeverity(label)] * 2 + (position === "host" ? 1 : 0);
+        if (!best || rank > best.rank) best = { label, rank };
+    }
+    return best?.label;
+}
+
+// A value inside a URL attribute is probed for host control (Q4). A confirmed host,
+// subdomain or path position becomes the finding when it outranks the character probes,
+// or ties with them at low: a sealed URL attribute alone would be unconfirmed.
+async function applyUrlControl(
+    sdk: SDK, request: any, param: any, ctxArr: string[],
+    state: { confirmed: boolean; bestContext: string; chars: Set<string> }
+): Promise<void> {
+    if (!URL_SINK_CONTEXTS.some((c) => ctxArr.includes(c))) return;
+    const label = await runUrlControlProbe(sdk, request, param);
+    if (!label) return;
+    const rank = SEVERITY_RANK[urlControlSeverity(label)];
+    const current = SEVERITY_RANK[severityOf(state.bestContext, state.chars)];
+    if (state.confirmed && (rank < current || (rank === current && current > SEVERITY_RANK.low))) return;
+    sdk.console.log(`[Reflector++] ${param.key}: ${label}`);
+    state.confirmed = true;
+    state.bestContext = label;
+    if (label.startsWith("URL Host")) {
+        state.chars.clear();
+        state.chars.add("//");
+    }
 }
 
 export function orderPayloadBreakoutFirst(payload: string[]): string[] {
@@ -413,6 +468,7 @@ export async function runProbes(
     }
     const scheme = { confirmed, bestContext, chars: successfulChars };
     await applySchemeLadder(sdk, request, param, ctxArr, scheme);
+    await applyUrlControl(sdk, request, param, ctxArr, scheme);
     confirmed = scheme.confirmed;
     bestContext = scheme.bestContext;
     return { confirmed, reflected, successfulChars, bestContext, firstBatchCount, batchFailed };
