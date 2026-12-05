@@ -199,7 +199,7 @@ function gradeConfirmed(
   // clones it -- cap tag injection there at medium.
   if ((isNonRenderedBody || (baselineCode >= 300 && baselineCode < 400)) && severity !== 'info') {
     severity = 'low';
-  } else if (/template/i.test(resolvedCtx) && (severity === 'high' || severity === 'critical')) {
+  } else if (/^template html/i.test(resolvedCtx) && (severity === 'high' || severity === 'critical')) {
     severity = 'medium';
   }
   // confirmed-gate: in a context that needs a breakout char to be dangerous, demote to

@@ -1,5 +1,6 @@
 import { CONTEXT, toCanonical } from './contextMap.js';
 import type { SeverityTier, RedirectPosition } from '../core/types.js';
+import { cstiSeverity } from './csti.js';
 import { jsSinkSeverity } from './jsSink.js';
 import { classifyRedirectSeverity } from './redirectAnalysis.js';
 import { urlControlSeverity } from './urlControl.js';
@@ -112,6 +113,8 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
   if (canonical === CONTEXT.URL_CONTROL) return urlControlSeverity(inp.context);
   // A script string that reaches an HTML, code or navigation sink (Q17).
   if (canonical === CONTEXT.JS_SINK) return jsSinkSeverity(inp.context, chars);
+  // Client-side template injection, directives and library data attributes (Q6/Q21).
+  if (canonical === CONTEXT.CSTI) return cstiSeverity(inp.context);
   const tagEscapeCritical = hasScriptTagEscape(chars) && !inp.isJsResponse;
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (hasExpressionHole(chars) || chars.includes('`') || tagEscapeCritical) {
@@ -160,6 +163,11 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
     return 'high';
   }
   if (canonical === CONTEXT.DATA_URI && chars.length > 0) return 'high';
+  // A templating script type renders its body as HTML: "<" and ">" inject markup (Q8).
+  if (canonical === CONTEXT.SCRIPT_DATA_BLOCK && inp.context.toLowerCase().includes('(template)')
+      && chars.includes('<') && chars.includes('>')) {
+    return 'high';
+  }
   if ((canonical === CONTEXT.JSON_STRING || canonical === CONTEXT.JSON_STRUCTURE)
       && hasTagEscape(chars)) {
     return 'high';

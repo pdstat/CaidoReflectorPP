@@ -1,7 +1,14 @@
 import { parse, HTMLElement, Node } from "node-html-parser";
 
-import type { LogSdk, UrlSink } from "../core/types.js";
+import type { LogSdk, PageLibraries, TemplateHit, UrlSink } from "../core/types.js";
 import { urlSchemeIsJavascript } from "../utils/scheme.js";
+
+// Script types whose body a client-side template engine renders as HTML (Q8).
+const _TEMPLATING_SCRIPT_TYPES = new Set([
+	"text/template", "text/x-template", "text/html", "text/ng-template", "text/x-handlebars",
+	"text/x-handlebars-template", "text/x-mustache", "text/x-tmpl", "text/x-jquery-tmpl",
+	"text/x-underscore-template",
+]);
 
 type RawAttrDetail = { value: string; quote: '"' | "'" | "" };
 type Spans = { starts: number[]; ends: number[] };
@@ -580,6 +587,73 @@ const ResponseBodyPayloadGenerator = class {
 			startIndex = index + value.length;
 		}
 		return Array.from(res);
+	}
+
+	// Every place a client-side template probe `p{{a}}b(c<%s` landed (Q6/Q8/Q21): text and
+	// attribute values entity-decoded, as a framework reads them; template scripts raw.
+	public templateProbeHits(m: { p: string; a: string; b: string; c: string; s: string }): TemplateHit[] {
+		const hits: TemplateHit[] = [];
+		const evidence = (v: string) => ({
+			braces: v.includes(`${m.p}{{${m.a}}}${m.b}`),
+			paren: v.includes(`${m.b}(${m.c}`),
+			lt: v.includes(`${m.c}<`),
+			erb: v.includes(`${m.c}<%${m.s}`),
+		});
+		for (const n of this._nodes()) {
+			const isText = n.nodeType === 3 || n.constructor?.name === "TextNode";
+			const parent = n.parentNode;
+			const parentTag = String(parent?.rawTagName ?? "").toUpperCase();
+			if (isText && parentTag !== "SCRIPT" && parentTag !== "STYLE") {
+				const text = this._textOf(n);
+				if (typeof text === "string" && text.includes(m.p)) {
+					hits.push({ where: "text", name: "", ...evidence(text), ...this._templateScope(parent) });
+				}
+				continue;
+			}
+			if (isText) continue;
+			const tag = String(n.rawTagName ?? "").toUpperCase();
+			if (tag === "SCRIPT") {
+				const type = String(n.getAttribute?.("type") ?? "").trim().toLowerCase();
+				const raw = typeof n.rawText === "string" ? n.rawText : "";
+				if (this._isDataBlockScriptType(type) && raw.includes(m.p)) {
+					hits.push({ where: "script", name: type, ...evidence(raw), ...this._templateScope(n) });
+				}
+			}
+			const attrs: Record<string, string> = this._attrsOf(n);
+			for (const name in attrs) {
+				const value = attrs[name];
+				if (typeof value !== "string" || !value.includes(m.p)) continue;
+				hits.push({ where: "attr", name: name.toLowerCase(), ...evidence(value), ...this._templateScope(n) });
+			}
+		}
+		return hits;
+	}
+
+	// Framework scope roots on `el` and its ancestors, and Bootstrap's data-html on `el`.
+	// A ng-non-bindable or v-pre on the way up turns interpolation off below it.
+	private _templateScope(el: any): { scopes: TemplateHit["scopes"]; dataHtml: boolean } {
+		const scopes: TemplateHit["scopes"] = [];
+		const has = (node: any, name: string) => node?.hasAttribute?.(name) === true;
+		for (let node = el; node && node.rawTagName; node = node.parentNode) {
+			if (has(node, "ng-non-bindable") || has(node, "v-pre")) return { scopes: [], dataHtml: false };
+			if (["ng-app", "data-ng-app", "x-ng-app"].some((a) => has(node, a))) scopes.push("AngularJS");
+			if (has(node, "v-scope")) scopes.push("petite-vue");
+			if (has(node, "x-data")) scopes.push("Alpine");
+		}
+		const html = ["data-html", "data-bs-html"].some(
+			(a) => String(el?.getAttribute?.(a) ?? "").toLowerCase() === "true");
+		return { scopes, dataHtml: html };
+	}
+
+	// Template libraries the page loads, judged from script src and inline bootstrap calls.
+	public pageLibraries(): PageLibraries {
+		const srcs = this._select("script").map((s) => String(s.getAttribute?.("src") ?? "").toLowerCase());
+		const inline = this.executableScriptTexts().join("\n");
+		return {
+			vue: srcs.some((s) => /(?:^|[/@.-])vue(?:[@./-]|$)/.test(s)) || /\b(?:Vue\.createApp|new Vue)\b/.test(inline),
+			htmx: srcs.some((s) => s.includes("htmx")),
+			knockout: srcs.some((s) => s.includes("knockout")) || inline.includes("ko.applyBindings"),
+		};
 	}
 
 	// Source text of every inline script the browser runs.
@@ -2048,6 +2122,8 @@ const ResponseBodyPayloadGenerator = class {
 		// block the browser never runs, but the HTML parser still ends it at "</script",
 		// so a "</script>" breakout is a direct XSS whatever the type.
 		contextSet.add("scriptDataBlock");
+		// A template engine renders a templating type's body as HTML (Q8).
+		if (_TEMPLATING_SCRIPT_TYPES.has(typeAttr.trim().toLowerCase())) contextSet.add("scriptDataBlockTemplate");
 		payloadSet.add("<");
 		payloadSet.add("/");
 		payloadSet.add(">");

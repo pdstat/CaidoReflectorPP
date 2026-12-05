@@ -311,6 +311,43 @@ describe("generateReport script string sinks", () => {
   });
 });
 
+describe("generateReport client-side templates", () => {
+  const report = (context: string, severity = "critical") => generateReport({
+    name: "q", matches: [[0, 1]], context, severity, confirmed: true, source: "URL", aggressive: ["{{", "}}"],
+  } as any, "");
+
+  test("template injection suggests a constructor payload", () => {
+    const out = report("Client-Side Template Injection (AngularJS)");
+    expect(out).toContain("Template expressions arrive inside a live AngularJS template");
+    expect(out).toContain("Test: `{{constructor.constructor('alert(1)')()}}`");
+  });
+
+  test("a directive names its attribute and framework", () => {
+    const out = report("Framework Directive (data-bind, Knockout)");
+    expect(out).toContain("`data-bind` is evaluated as a Knockout expression");
+    expect(out).toContain("Test: `text: alert(1)`");
+  });
+
+  test("an underscore template suggests an evaluate tag", () => {
+    expect(report("Client-Side Template Injection (underscore/EJS template)")).toContain("Test: `<% alert(1) %>`");
+  });
+
+  test("a delimiter gadget has no test payload", () => {
+    const out = report("Template Delimiters (no framework scope)", "low");
+    expect(out).toContain("no framework scope is visible (gadget)");
+    expect(out).not.toContain("Test:");
+  });
+
+  test("a templating script block with < and > suggests markup", () => {
+    const out = generateReport({
+      name: "q", matches: [[0, 1]], context: "Script Data Block (template)", severity: "high",
+      confirmed: true, source: "URL", aggressive: ["<", ">"],
+    } as any, "");
+    expect(out).toContain("Template script block: `<`/`>` inject markup");
+    expect(out).toContain("Test: `<img src=x onerror=alert(1)>`");
+  });
+});
+
 describe("buildFindingTitle", () => {
   test("a gadget with no vulnerability label is named in the title", () => {
     const title = buildFindingTitle([{
