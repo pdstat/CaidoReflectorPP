@@ -7,6 +7,8 @@ import { detectRedirectPosition } from "./redirectAnalysis.js";
 import { buildEndpoint } from "../utils/http.js";
 import { headerParamsStore } from "../stores/paramStore.js";
 import { UNCONFIRMED_VALUE_CAP } from "../core/constants.js";
+import { ConfigStore } from "../stores/configStore.js";
+import { crlfLabel, runCrlfLadder } from "./crlf.js";
 
 type ReflectedParameter = AnalyzedReflectedParameter;
 
@@ -46,7 +48,7 @@ export async function confirmHeaderReflection(
   param: RequestParameter,
   headerNames: string[],
   sdk: any
-): Promise<{ confirmed: string[]; allowedChars: string[]; crlf: boolean; canary: string; probeHeaders: Record<string, string | string[]>; failed: boolean; }> {
+): Promise<{ confirmed: string[]; allowedChars: string[]; canary: string; probeHeaders: Record<string, string | string[]>; failed: boolean; }> {
   const CANARY = `_HDR_CANARY_${Math.random().toString(36).slice(2, 10)}`;
   try {
     const requestSpec = originalRequest.toSpec();
@@ -66,7 +68,6 @@ export async function confirmHeaderReflection(
     const result = await sendProbe(sdk, requestSpec, probeParams);
     const confirmed: string[] = [];
     let allowedChars: string[] = [];
-    let crlf = false;
     let probeHeaders: Record<string, string | string[]> = {};
     let failed = false;
     try {
@@ -81,16 +82,15 @@ export async function confirmHeaderReflection(
       if (confirmed.length) {
         const detection = ResponseHeaderPayloadGenerator.detect(newHeaders, plan.markers);
         allowedChars = detection.allowedChars;
-        crlf = detection.crlfInjection;
       }
     } catch (e) {
       failed = true;
       sdk.console.log(`[Reflector++] Error reading headers for confirmation: ${e}`);
     }
-    return { confirmed, allowedChars, crlf, canary: CANARY, probeHeaders, failed };
+    return { confirmed, allowedChars, canary: CANARY, probeHeaders, failed };
   } catch (e) {
     sdk.console.log(`[Reflector++] Error confirming header reflection: ${e}`);
-    return { confirmed: [], allowedChars: [], crlf: false, canary: CANARY, probeHeaders: {}, failed: true };
+    return { confirmed: [], allowedChars: [], canary: CANARY, probeHeaders: {}, failed: true };
   }
 }
 
@@ -147,13 +147,17 @@ export async function checkHeaderReflections(
     const headerContexts = potential.map((h) => h.toLowerCase());
     const tested = headerParamsStore.get();
     if (tested.paramTested(track.endpoint, param) || tested.capped(track.endpoint, param, headerContexts)) continue;
-    const { confirmed: confirmedHeaders, allowedChars, crlf, canary, probeHeaders, failed } = await confirmHeaderReflection(request, param, potential, sdk);
+    const { confirmed: confirmedHeaders, allowedChars: headerChars, canary, probeHeaders, failed } = await confirmHeaderReflection(request, param, potential, sdk);
     if (failed || sdk.scan?.abortReason) continue;
     recordHeaderOutcome(track, param, headerContexts, confirmedHeaders.length > 0);
     if (confirmedHeaders.length > 0) {
       reflectedOut.push(param);
       const syntheticMatches: Array<[number, number]> = confirmedHeaders.map((_, i) => [i, i]);
-      const contextLabel = crlf ? "Response Splitting (CRLF)" : "Response Header";
+      // A line break that injects a header of its own (Extended probes, Q12).
+      const split = ConfigStore.getExtendedProbes() ? await runCrlfLadder(sdk, request, param) : undefined;
+      const crlf = split !== undefined;
+      const contextLabel = split ? crlfLabel(split) : "Response Header";
+      const allowedChars = split ? [split.variant.label] : headerChars;
 
       let redirectPosition;
       if (!crlf && param.value) {

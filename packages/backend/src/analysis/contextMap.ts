@@ -126,6 +126,7 @@ const ALIASES: Record<string, CanonicalContext> = {
   'import map string': 'importMapString',
   'response splitting': 'responseSplitting',
   'response splitting (crlf)': 'responseSplitting',
+  'response splitting (crlf, headers only)': 'responseSplitting',
   'script data block': 'scriptDataBlock',
   'script data block (template)': 'scriptDataBlock',
   'tag name': 'tagName',
@@ -239,7 +240,9 @@ export function prettyPrintContext(raw?: string): string | undefined {
     case 'importMap': return 'Import Map';
     case 'importMapString': return 'Import Map String';
     case 'responseHeader': return 'Response Header';
-    case 'responseSplitting': return 'Response Splitting (CRLF)';
+    case 'responseSplitting':
+      return lower.includes('headers only')
+        ? 'Response Splitting (CRLF, headers only)' : 'Response Splitting (CRLF)';
     case 'scriptDataBlock':
       return lower.includes('(template)') ? 'Script Data Block (template)' : 'Script Data Block';
     case 'tagName': return 'Tag Name';

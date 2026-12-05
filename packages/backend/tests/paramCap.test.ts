@@ -162,9 +162,14 @@ describe("header check: dedupe and cap", () => {
   });
 
   test("a confirmed header param is not re-probed for new values", async () => {
+    // Character probing only: the CRLF ladder and template probe would add requests. A
+    // generic header echo is low, so low findings are logged to see the finding.
+    ConfigStore.setExtendedProbes(false);
+    ConfigStore.setLogLowFindings(true);
     const first = await scan("hdrok.test", echoHeader, "first1");
-    // The header probe, then one server-side template probe (Extended probes).
-    expect(first.probes).toBe(2);
+    ConfigStore.setExtendedProbes(true);
+    ConfigStore.setLogLowFindings(false);
+    expect(first.probes).toBe(1);
     expect(first.sdk.findings.create).toHaveBeenCalledTimes(1);
     expect((await scan("hdrok.test", echoHeader, "second2")).probes).toBe(0);
   });

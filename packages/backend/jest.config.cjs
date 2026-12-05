@@ -7,6 +7,7 @@ module.exports = {
   moduleNameMapper: {
     // Explicit internal mappings (avoid catching node_modules paths like react-is)
     '^../../utils/text\.js$': '<rootDir>/src/utils/text.ts',
+    '^../utils/text\.js$': '<rootDir>/src/utils/text.ts',
     '^../../utils/query\\.js$': '<rootDir>/src/utils/query.ts',
     '^../../utils/http\\.js$': '<rootDir>/src/utils/http.ts',
     '^../../utils/contexts\\.js$': '<rootDir>/src/utils/contexts.ts',
@@ -44,6 +45,7 @@ module.exports = {
   '^(?:\\./|\\.\\./)jsSink\\.js$': '<rootDir>/src/analysis/jsSink.ts',
   '^(?:\\./|\\.\\./)csti\\.js$': '<rootDir>/src/analysis/csti.ts',
   '^(?:\\./|\\.\\./)ssti\\.js$': '<rootDir>/src/analysis/ssti.ts',
+  '^(?:\\./|\\.\\./)crlf\\.js$': '<rootDir>/src/analysis/crlf.ts',
   '^./baseTrackedParamStore\.js$': '<rootDir>/src/stores/baseTrackedParamStore.ts',
   '^./trackedParam\.js$': '<rootDir>/src/stores/trackedParam.ts',
   '^../../stores/baseTrackedParamStore\\.js$': '<rootDir>/src/stores/baseTrackedParamStore.ts',
