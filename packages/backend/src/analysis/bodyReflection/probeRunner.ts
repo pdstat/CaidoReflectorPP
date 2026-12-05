@@ -14,6 +14,7 @@ import JsonResponseBodyPayloadGenerator from "../../payload/jsonResponseBodyPayl
 import JsResponseBodyPayloadGenerator from "../../payload/jsResponseBodyPayloadGenerator.ts";
 import ResponseBodyPayloadGenerator from "../../payload/responseBodyPayloadGenerator.ts";
 import { isJsContentType } from "../../utils/http.js";
+import { SCHEME_VARIANTS } from "../../utils/scheme.js";
 
 export interface ProbeResult {
     confirmed: boolean;
@@ -155,6 +156,57 @@ async function scriptCloseIsEscaped(sdk: SDK, request: any, param: any): Promise
         sdk.console.log(`[Reflector++] Script-close combo probe error for ${param.key}: ${e}`);
         return false;
     }
+}
+
+// Scheme targets in priority order: a value that starts an attribute running javascript: on
+// load beats one needing a click, which beats a link with no content to click.
+const SCHEME_TARGETS = ["auto", "click", "clickHidden"] as const;
+type SchemeTarget = typeof SCHEME_TARGETS[number];
+
+function schemeTargetOf(ctxArr: string[]): SchemeTarget | undefined {
+    return SCHEME_TARGETS.find((t) => ctxArr.includes("schemeTarget:" + t));
+}
+
+// Sends each javascript: variant at position 0 of the value, one request each, and returns
+// the first one the browser would read as a javascript: URL in the probe response. Stops at
+// a send error: a failed probe is inconclusive and must not be counted as filtered.
+async function runSchemeLadder(sdk: SDK, request: any, param: any): Promise<string | undefined> {
+    for (const variant of SCHEME_VARIANTS) {
+        const marker = randomValue(8);
+        const probeSpec: any = request.toSpec();
+        mutateParamValue(probeSpec, param, encodeForSource(param, variant) + marker, sdk);
+        sdk.console.log(`[Reflector++] Scheme probe ${JSON.stringify(variant)} for ${param.key}`);
+        try {
+            const probe = await sdk.requests.send(probeSpec);
+            const body: string = probe.response.getBody()?.toText() || '';
+            if (new ResponseBodyPayloadGenerator(body).schemeExecutesAt(marker)) return variant;
+        } catch (e) {
+            sdk.console.log(`[Reflector++] Scheme probe error for ${param.key}: ${e}`);
+            return undefined;
+        }
+    }
+    return undefined;
+}
+
+// A value that starts a URL attribute able to run javascript: is probed with the scheme
+// ladder (Extended probes). A working variant makes it a JavaScript URI finding when that
+// outranks what the character probes found.
+async function applySchemeLadder(
+    sdk: SDK, request: any, param: any, ctxArr: string[],
+    state: { confirmed: boolean; bestContext: string; chars: Set<string> }
+): Promise<void> {
+    const target = schemeTargetOf(ctxArr);
+    if (!target || !ConfigStore.getExtendedProbes()) return;
+    const variant = await runSchemeLadder(sdk, request, param);
+    if (!variant) return;
+    const label = target === "clickHidden" ? "JavaScript URI (hidden link)" : "JavaScript URI";
+    const rank = SEVERITY_RANK[severityOf(label, new Set([variant]))];
+    if (state.confirmed && rank <= SEVERITY_RANK[severityOf(state.bestContext, state.chars)]) return;
+    sdk.console.log(`[Reflector++] ${param.key}: ${JSON.stringify(variant)} runs as javascript: (${target})`);
+    state.confirmed = true;
+    state.bestContext = label;
+    state.chars.clear();
+    state.chars.add(variant);
 }
 
 export function orderPayloadBreakoutFirst(payload: string[]): string[] {
@@ -359,6 +411,10 @@ export async function runProbes(
             for (const c of best.chars) successfulChars.add(c);
         }
     }
+    const scheme = { confirmed, bestContext, chars: successfulChars };
+    await applySchemeLadder(sdk, request, param, ctxArr, scheme);
+    confirmed = scheme.confirmed;
+    bestContext = scheme.bestContext;
     return { confirmed, reflected, successfulChars, bestContext, firstBatchCount, batchFailed };
 }
 

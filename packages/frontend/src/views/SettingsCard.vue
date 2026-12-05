@@ -15,6 +15,7 @@ const checkJsResponseReflections = ref(true)
 const logUnconfirmedFindings = ref(false)
 const logLowFindings = ref(false)
 const logGadgetFindings = ref(true)
+const extendedProbes = ref(true)
 const noSniffContentTypes = ref<string>("")
 const pathBlocklist = ref<string>("")
 const probeConcurrency = ref<number>(DEFAULT_PROBE_CONCURRENCY)
@@ -76,6 +77,7 @@ onMounted(async () => {
     logUnconfirmedFindings.value = settings.getLogUnconfirmedFindings() === true
     logLowFindings.value = settings.getLogLowFindings() === true
     logGadgetFindings.value = settings.getLogGadgetFindings() === true
+    extendedProbes.value = settings.getExtendedProbes() === true
     noSniffContentTypes.value = Array.from(settings.getNoSniffContentTypes()).sort().join("\n")
     pathBlocklist.value = settings.getPathBlocklist().join("\n")
     probeConcurrency.value = settings.getProbeConcurrency()
@@ -88,6 +90,7 @@ onMounted(async () => {
     settings.setLogUnconfirmedFindings(logUnconfirmedFindings.value)
     settings.setLogLowFindings(logLowFindings.value)
     settings.setLogGadgetFindings(logGadgetFindings.value)
+    settings.setExtendedProbes(extendedProbes.value)
     settings.setProbeOutOfScope(probeOutOfScope.value)
     settings.setNoSniffContentTypes(settings.getNoSniffContentTypes())
     settings.setPathBlocklist(settings.getPathBlocklist())
@@ -158,6 +161,12 @@ watch(logGadgetFindings, async (v) => {
     }
 })
 
+watch(extendedProbes, async (v) => {
+    if (loaded.value) {
+        await settings.setExtendedProbes(v)
+    }
+})
+
 </script>
 
 <template>
@@ -218,6 +227,10 @@ watch(logGadgetFindings, async (v) => {
                             <div class="flex items-center gap-2">
                                 <ToggleSwitch v-model="logGadgetFindings" :disabled="!loaded" />
                                 <label class="text-sm cursor-pointer select-none">Log gadget findings (chain primitives, even when low)</label>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <ToggleSwitch v-model="extendedProbes" :disabled="!loaded" />
+                                <label class="text-sm cursor-pointer select-none">Extended probes (meaning probes, e.g. javascript: scheme variants; off = character probes only)</label>
                             </div>
                         </div>
 

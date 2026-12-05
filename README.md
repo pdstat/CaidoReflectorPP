@@ -102,6 +102,7 @@ Access settings from the Caido sidebar under the Reflector++ plugin page.
 | Probe out-of-scope requests | Off | Include requests outside Caido's configured scope |
 | Check response header reflections | On | Scan response headers for reflected parameter values |
 | Log unconfirmed (encoded) findings | Off | Report URL-encoded, HTML-entity, and Unicode-escaped reflections as Info findings |
+| Extended probes | On | Send meaning probes beyond single characters: a value that starts a URL attribute able to run `javascript:` (href, iframe src, form action, ...) is tried with scheme variants (`JaVaScRiPt:`, `java\tscript:`, entity and C0-prefixed forms), one request each, and reported as a JavaScript URI finding when one survives |
 | Content-Type allowlist | 16 types | MIME types that trigger body reflection scanning (editable, resettable to defaults) |
 
 Default content types: `text/html`, `application/xhtml+xml`, `application/xml`, `text/xml`, `image/svg+xml`, `text/xsl`, `application/vnd.wap.xhtml+xml`, `multipart/x-mixed-replace`, `application/rdf+xml`, `application/mathml+xml`, `application/json`, `text/vtt`, `text/cache-manifest`, and three additional browser-parsed types.

@@ -1,5 +1,7 @@
-import type { LogSdk } from "../core/types.js";
 import { parse, HTMLElement, Node } from "node-html-parser";
+
+import type { LogSdk } from "../core/types.js";
+import { urlSchemeIsJavascript } from "../utils/scheme.js";
 
 type RawAttrDetail = { value: string; quote: '"' | "'" | "" };
 type Spans = { starts: number[]; ends: number[] };
@@ -297,6 +299,51 @@ const ResponseBodyPayloadGenerator = class {
 		if (this._isJsExecutableScriptType(t)) return false;
 		const v = (t || "").toLowerCase().trim();
 		return v !== "importmap" && !/(?:application|text)\/(?:json|ld\+json)/.test(v);
+	}
+
+	// How a javascript: URL in this element/attribute runs (docs/reflection-gap-plan.md, Q3):
+	// on load ("auto"), after one click or submit ("click"), or from a link with no content
+	// that a user can hardly click ("clickHidden"). undefined: the attribute never runs it.
+	private _schemeExecClass(el: any, attr: string): "auto" | "click" | "clickHidden" | undefined {
+		const tag = String(el.rawTagName || "").toUpperCase();
+		if ((tag === "IFRAME" || tag === "FRAME" || tag === "EMBED") && attr === "src") return "auto";
+		if (tag === "OBJECT" && attr === "data") return "auto";
+		if ((tag === "FORM" && attr === "action")
+			|| ((tag === "BUTTON" || tag === "INPUT") && attr === "formaction")) return "click";
+		if ((tag === "ANIMATE" || tag === "SET") && ["values", "to", "from"].includes(attr)) {
+			const target = String(el.getAttribute?.("attributeName") ?? el.getAttribute?.("attributename") ?? "");
+			return /^(xlink:)?href$/i.test(target) ? "click" : undefined;
+		}
+		if ((tag === "A" || tag === "AREA") && (attr === "href" || attr === "xlink:href")) {
+			const text = this._textOf(el);
+			const empty = tag === "A" && (typeof text === "string" ? text : "").trim() === ""
+				&& !(el.childNodes ?? []).some((c: any) => c?.nodeType === 1);
+			return empty ? "clickHidden" : "click";
+		}
+		return undefined;
+	}
+
+	// Flags a reflection that starts a URL attribute able to run javascript:, for the scheme
+	// ladder in probeRunner. A value behind any prefix ("/path?x=VAL") cannot set the scheme.
+	private _noteSchemeTarget(el: any, attr: string, beforeRef: string, contextSet: Set<string>): void {
+		if (beforeRef.trim() !== "") return;
+		const cls = this._schemeExecClass(el, attr);
+		if (cls) contextSet.add("schemeTarget:" + cls);
+	}
+
+	// True when an element attribute that can run a javascript: URL begins (as a browser
+	// reads it) with javascript: right before the marker.
+	public schemeExecutesAt(marker: string): boolean {
+		for (const el of this._select("*")) {
+			const attrs: Record<string, string> = this._attrsOf(el);
+			for (const name in attrs) {
+				const value = attrs[name];
+				const idx = typeof value === "string" ? value.indexOf(marker) : -1;
+				if (idx < 0 || !this._schemeExecClass(el, name.toLowerCase())) continue;
+				if (urlSchemeIsJavascript(value.substring(0, idx))) return true;
+			}
+		}
+		return false;
 	}
 
 	private _markerInDataBlockScript(marker: string): boolean {
@@ -2077,6 +2124,7 @@ const ResponseBodyPayloadGenerator = class {
 					this._addDataUriProbes(payloadSet, quoted ? raw!.quote : undefined);
 					return;
 				}
+				this._noteSchemeTarget(el, lower, beforeRef, contextSet);
 				if (quoted) {
 					contextSet.add("urlAttrInQuote");
 					contextSet.add(raw!.quote === '"' ? "attrInDQuote" : "attrInSQuote");
@@ -2141,6 +2189,10 @@ const ResponseBodyPayloadGenerator = class {
 				payloadSet.add(">");
 				payloadSet.add("&");
 				return;
+			}
+			if ((tagName === "ANIMATE" || tagName === "SET") && ["values", "to", "from"].includes(lower)) {
+				const attrVal = raw?.value ?? decoded;
+				this._noteSchemeTarget(el, lower, attrVal.substring(0, Math.max(0, attrVal.indexOf(reflectedValue))), contextSet);
 			}
 			if (lower === "id" || lower === "name") {
 				contextSet.add("domClobber");

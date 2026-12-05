@@ -99,6 +99,7 @@ const ALIASES: Record<string, CanonicalContext> = {
   'rawtext/rcdata element': 'rawtextElement',
   'javascript uri': 'jsUri',
   'javascript: uri': 'jsUri',
+  'javascript uri (hidden link)': 'jsUri',
   'data uri': 'dataUri',
   'data: uri': 'dataUri',
   'svg context': 'svgContext',
@@ -196,7 +197,8 @@ export function prettyPrintContext(raw?: string): string | undefined {
     case 'js': return 'Script';
     case 'jsInQuote': return 'Script String';
     case 'jsTemplateLiteral': return 'JS Template Literal';
-    case 'jsUri': return 'JavaScript URI';
+    case 'jsUri':
+      return lower.includes('(hidden link)') ? 'JavaScript URI (hidden link)' : 'JavaScript URI';
     case 'dataUri': return 'Data URI';
     case 'css': return 'Style';
     case 'cssInQuote': return 'Style String';
