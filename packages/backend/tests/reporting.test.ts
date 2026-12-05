@@ -275,6 +275,42 @@ describe("generateReport URL control", () => {
   });
 });
 
+describe("generateReport script string sinks", () => {
+  const report = (context: string, aggressive: string[]) => generateReport({
+    name: "q", matches: [[0, 1]], context, severity: "critical", confirmed: true, source: "URL", aggressive,
+  } as any, "");
+
+  test("an HTML sink names how < arrives and suggests a tag", () => {
+    const out = report("Script String into HTML Sink (innerHTML)", ["\\x3c"]);
+    expect(out).toContain("Script string reaches innerHTML; `<` arrives at runtime (as `\\\\x3c`): DOM XSS");
+    expect(out).toContain("Test: `<img src=x onerror=alert(1)>`");
+  });
+
+  test("an HTML sink without a runtime < is a gadget with no test payload", () => {
+    const out = report("Script String into HTML Sink (innerHTML)", []);
+    expect(out).toContain("no `<` arrives at runtime (gadget)");
+    expect(out).not.toContain("Test:");
+  });
+
+  test("a quoted code sink breaks its quote", () => {
+    const out = report("Script String into Code Sink (setTimeout, quoted)", ["\\'", "("]);
+    expect(out).toContain("Script string is executed by setTimeout; its quote is breakable");
+    expect(out).toContain("Test: `'-alert(1)-'`");
+  });
+
+  test("a URL sink names the working scheme variant", () => {
+    const out = report("Script String into URL Sink (location.href)", ["java\tscript:"]);
+    expect(out).toContain("Script string starts the location.href URL: `java\\tscript:` runs as javascript:");
+    expect(out).toContain("Test: `java\tscript:alert(1)`");
+  });
+
+  test("a URL sink with host control suggests an attacker host", () => {
+    const out = report("Script String into URL Sink, host (window.open)", ["//"]);
+    expect(out).toContain("Script string sets the host of the window.open navigation");
+    expect(out).toContain("Test: `//attacker.example/`");
+  });
+});
+
 describe("buildFindingTitle", () => {
   test("a gadget with no vulnerability label is named in the title", () => {
     const title = buildFindingTitle([{

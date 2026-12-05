@@ -202,7 +202,7 @@ old-vs-new suite diff (`validation/tools/fullsuite.sh`).
 - [x] 2. Gadget channel (Q5)
 - [x] 3. Extended probes toggle (Q23), with the first meaning probe
 - [x] 4. URL attributes (Q2, Q3, Q4)
-- [ ] 5. Sink-fed JS strings (Q17)
+- [x] 5. Sink-fed JS strings (Q17)
 - [ ] 6. CSTI (Q6, Q8 templating rows, Q21 Knockout/Bootstrap)
 - [ ] 7. SSTI (Q7)
 - [ ] 8. Headers (Q12, Q10, Q11)

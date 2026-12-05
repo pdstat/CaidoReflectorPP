@@ -582,6 +582,11 @@ const ResponseBodyPayloadGenerator = class {
 		return Array.from(res);
 	}
 
+	// Source text of every inline script the browser runs.
+	public executableScriptTexts(): string[] {
+		return this._execScripts().map((el) => (typeof el.rawText === "string" ? el.rawText : ""));
+	}
+
 	isInScriptOutsideString(needle: string): boolean {
 		for (const el of this._execScripts()) {
 			const src: string = typeof el.rawText === "string"

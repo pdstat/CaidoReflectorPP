@@ -7,6 +7,7 @@ import {
 import { SCHEME_VARIANTS } from "../utils/scheme.js";
 
 import { prettyPrintContext, toCanonical, CONTEXT } from "./contextMap.js";
+import { arrivesAs, jsSinkSeverity } from "./jsSink.js";
 import { mergeEncodedSignals, EncodedSignalEntry } from "./mergeEncodedSignals.js";
 import { getSubdomainBreakoutChars } from "./redirectAnalysis.js";
 import { parseUrlControlLabel } from "./urlControl.js";
@@ -109,6 +110,7 @@ function generateAssessment(
     return "JavaScript URI injection (direct XSS)";
   }
   if (canonical === CONTEXT.URL_CONTROL) return urlControlAssessment(context);
+  if (canonical === CONTEXT.JS_SINK) return jsSinkAssessment(context, chars);
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (chars.includes('$') && chars.includes('{')) {
       return "Template literal expression hole injection (direct execution)";
@@ -222,6 +224,45 @@ function urlControlAssessment(context: string): string {
   return `Path control in the ${what} URL on a fixed host (path traversal / CSPT gadget)`;
 }
 
+const inCode = (c: string): string => `\`${JSON.stringify(c).slice(1, -1)}\``;
+
+function jsSinkAssessment(context: string, chars: string[]): string {
+  const sink = /\(([^,)]+)/.exec(context)?.[1] ?? "a sink";
+  const shown = chars.map(inCode).join(", ");
+  if (/html sink/i.test(context)) {
+    if (arrivesAs(chars, "<")) {
+      return `Script string reaches ${sink}; \`<\` arrives at runtime (as ${shown}): DOM XSS`;
+    }
+    return `Script string reaches ${sink}, but no \`<\` arrives at runtime (gadget)`;
+  }
+  if (/code sink/i.test(context)) {
+    if (jsSinkSeverity(context, chars) !== "critical") {
+      return `Script string is executed by ${sink}, but no quote or call char arrives (gadget)`;
+    }
+    if (!/, quoted\)$/i.test(context)) return `Script string is executed as code by ${sink}`;
+    return `Script string is executed by ${sink}; its quote is breakable (${shown})`;
+  }
+  if (/sink, host/i.test(context)) return `Script string sets the host of the ${sink} navigation`;
+  const variant = chars.find((c) => SCHEME_VARIANTS.includes(c));
+  if (variant) return `Script string starts the ${sink} URL: ${inCode(variant)} runs as javascript:`;
+  return `Script string reaches the ${sink} URL, no scheme or host control (gadget)`;
+}
+
+function jsSinkPayload(context: string, chars: string[]): string | undefined {
+  if (/html sink/i.test(context)) {
+    return arrivesAs(chars, "<") ? `<img src=x onerror=alert(1)>` : undefined;
+  }
+  if (/code sink/i.test(context)) {
+    if (jsSinkSeverity(context, chars) !== "critical") return undefined;
+    if (!/, quoted\)$/i.test(context)) return `alert(1)`;
+    const quote = arrivesAs(chars, '"') ? '"' : "'";
+    return `${quote}-alert(1)-${quote}`;
+  }
+  if (/sink, host/i.test(context)) return `//attacker.example/`;
+  const variant = chars.find((c) => SCHEME_VARIANTS.includes(c));
+  return variant ? `${variant}alert(1)` : undefined;
+}
+
 function redirectAssessment(
   position: RedirectPosition | undefined,
   chars: string[]
@@ -277,6 +318,7 @@ function generateTestPayload(
     const variant = chars.find(c => SCHEME_VARIANTS.includes(c));
     return variant ? `${variant}alert(1)` : `alert(1)//`;
   }
+  if (canonical === CONTEXT.JS_SINK) return jsSinkPayload(context, chars);
   if (canonical === CONTEXT.URL_CONTROL) {
     const parsed = parseUrlControlLabel(context);
     if (parsed?.position === "host") {

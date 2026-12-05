@@ -14,10 +14,13 @@ import JsonResponseBodyPayloadGenerator from "../../payload/jsonResponseBodyPayl
 import JsResponseBodyPayloadGenerator from "../../payload/jsResponseBodyPayloadGenerator.ts";
 import ResponseBodyPayloadGenerator from "../../payload/responseBodyPayloadGenerator.ts";
 import { isJsContentType } from "../../utils/http.js";
-import { SCHEME_VARIANTS } from "../../utils/scheme.js";
+import { SCHEME_VARIANTS, urlSchemeIsJavascript } from "../../utils/scheme.js";
 import {
     URL_CONTROL_PROBE_SUFFIX, urlControlLabel, urlControlPosition, urlControlSeverity
 } from "../urlControl.js";
+import {
+    arrivesAs, CALL_CHARS, decodeJsString, type JsSink, jsSinkAt, jsSinkLabel, jsSinkSeverity, literalAround
+} from "../jsSink.js";
 
 export interface ProbeResult {
     confirmed: boolean;
@@ -264,6 +267,116 @@ async function applyUrlControl(
     }
 }
 
+const JS_STRING_CONTEXTS = ["jsInQuote", "jsTemplateLiteral"];
+
+// Script source of a probe response: the whole body of a JS response, else its inline
+// executable scripts.
+function scriptsOf(probe: any): string[] {
+    const body: string = probe.response.getBody()?.toText() || '';
+    if (isJsContentType(probe.response.getHeader('Content-Type'))) return [body];
+    return new ResponseBodyPayloadGenerator(body).executableScriptTexts();
+}
+
+// Sends `value` once and returns each script that carries `marker`, with the marker's index.
+async function scriptsWith(
+    sdk: SDK, request: any, param: any, value: string, marker: string
+): Promise<Array<{ script: string; index: number }> | undefined> {
+    const probeSpec: any = request.toSpec();
+    mutateParamValue(probeSpec, param, encodeForSource(param, value), sdk);
+    try {
+        const probe = await sdk.requests.send(probeSpec);
+        return scriptsOf(probe)
+            .map((script) => ({ script, index: script.indexOf(marker) }))
+            .filter((s) => s.index >= 0);
+    } catch (e) {
+        sdk.console.log(`[Reflector++] Script sink probe error for ${param.key}: ${e}`);
+        return undefined;
+    }
+}
+
+// Text between two markers of a probe, e.g. how "<" came back: "<", a JS escape or "&lt;".
+function between(text: string, a: string, b: string): string | undefined {
+    const i = text.indexOf(a);
+    const j = i < 0 ? -1 : text.indexOf(b, i + a.length);
+    return j < 0 ? undefined : text.slice(i + a.length, j);
+}
+
+// Sends pre<mid'mid2"suf once: finds the sink the string feeds and how "<", "'" and '"'
+// come back in the script (literal or as a JS escape).
+async function runSinkProbe(
+    sdk: SDK, request: any, param: any
+): Promise<{ sink: JsSink; returned: string[] } | undefined> {
+    const [pre, mid, mid2, suf] = [randomValue(6), randomValue(6), randomValue(6), randomValue(6)];
+    sdk.console.log(`[Reflector++] Script sink probe for ${param.key}`);
+    const found = await scriptsWith(sdk, request, param, `${pre}<${mid}'${mid2}"${suf}`, pre);
+    for (const { script, index } of found ?? []) {
+        const sink = jsSinkAt(script, index);
+        if (!sink) continue;
+        const rest = script.slice(index);
+        const returned = [between(rest, pre, mid), between(rest, mid, mid2), between(rest, mid2, suf)];
+        return { sink, returned: returned.filter((r): r is string => r !== undefined && r !== "") };
+    }
+    return undefined;
+}
+
+// For a URL sink the value starts: the first javascript: variant the runtime string starts
+// with, else "host" when //<marker>.invalid/? sets the navigation host.
+async function runJsUrlProbes(sdk: SDK, request: any, param: any): Promise<string | undefined> {
+    for (const variant of SCHEME_VARIANTS) {
+        const marker = randomValue(8);
+        const found = await scriptsWith(sdk, request, param, variant + marker, marker);
+        if (!found) return undefined;
+        const hit = found.some(({ script, index }) => {
+            const lit = literalAround(script, index);
+            return lit !== undefined && urlSchemeIsJavascript(decodeJsString(lit.before));
+        });
+        if (hit) return variant;
+    }
+    const marker = randomValue(8);
+    const found = await scriptsWith(sdk, request, param, "//" + marker + URL_CONTROL_PROBE_SUFFIX, marker);
+    const host = (found ?? []).some(({ script, index }) => {
+        const lit = literalAround(script, index);
+        return lit !== undefined && urlControlPosition(decodeJsString(lit.whole), marker) === "host";
+    });
+    return host ? "host" : undefined;
+}
+
+// The finding label and evidence for a script string that reaches a sink (Q17).
+async function jsSinkFinding(
+    sdk: SDK, request: any, param: any, sink: JsSink, returned: string[], literal: Set<string>
+): Promise<{ label: string; chars: string[] }> {
+    if (sink.kind === "html") return { label: jsSinkLabel(sink), chars: returned.filter((r) => arrivesAs([r], "<")) };
+    if (sink.kind === "code") {
+        const quote = sink.quote;
+        const quotes = quote ? returned.filter((r) => arrivesAs([r], quote)) : [];
+        return { label: jsSinkLabel(sink), chars: [...quotes, ...CALL_CHARS.filter((c) => literal.has(c))] };
+    }
+    const url = sink.atStart ? await runJsUrlProbes(sdk, request, param) : undefined;
+    if (url === "host") return { label: jsSinkLabel(sink, { host: true }), chars: ["//"] };
+    return { label: jsSinkLabel(sink), chars: url ? [url] : [] };
+}
+
+// A script string (Extended probes) is checked for the sink it feeds. A sink result becomes
+// the finding when it outranks the character probes, or ties with them at low: an inert
+// string that reaches a sink is still worth a gadget.
+async function applyJsSink(
+    sdk: SDK, request: any, param: any, ctxArr: string[],
+    state: { confirmed: boolean; bestContext: string; chars: Set<string> }
+): Promise<void> {
+    if (!ConfigStore.getExtendedProbes() || !JS_STRING_CONTEXTS.some((c) => ctxArr.includes(c))) return;
+    const probed = await runSinkProbe(sdk, request, param);
+    if (!probed) return;
+    const { label, chars } = await jsSinkFinding(sdk, request, param, probed.sink, probed.returned, state.chars);
+    const rank = SEVERITY_RANK[jsSinkSeverity(label, chars)];
+    const current = SEVERITY_RANK[severityOf(state.bestContext, state.chars)];
+    if (state.confirmed && (rank < current || (rank === current && current > SEVERITY_RANK.low))) return;
+    sdk.console.log(`[Reflector++] ${param.key}: ${label}`);
+    state.confirmed = true;
+    state.bestContext = label;
+    state.chars.clear();
+    for (const c of chars) state.chars.add(c);
+}
+
 export function orderPayloadBreakoutFirst(payload: string[]): string[] {
     return [...payload].sort((a, b) => {
         const ia = BREAKOUT_FIRST.indexOf(a);
@@ -469,6 +582,7 @@ export async function runProbes(
     const scheme = { confirmed, bestContext, chars: successfulChars };
     await applySchemeLadder(sdk, request, param, ctxArr, scheme);
     await applyUrlControl(sdk, request, param, ctxArr, scheme);
+    await applyJsSink(sdk, request, param, ctxArr, scheme);
     confirmed = scheme.confirmed;
     bestContext = scheme.bestContext;
     return { confirmed, reflected, successfulChars, bestContext, firstBatchCount, batchFailed };

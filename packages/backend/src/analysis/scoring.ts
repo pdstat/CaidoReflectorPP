@@ -1,5 +1,6 @@
 import { CONTEXT, toCanonical } from './contextMap.js';
 import type { SeverityTier, RedirectPosition } from '../core/types.js';
+import { jsSinkSeverity } from './jsSink.js';
 import { classifyRedirectSeverity } from './redirectAnalysis.js';
 import { urlControlSeverity } from './urlControl.js';
 
@@ -109,6 +110,8 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
   }
   // Host, subdomain or path control of a body URL: the sink sets the tier (Q4).
   if (canonical === CONTEXT.URL_CONTROL) return urlControlSeverity(inp.context);
+  // A script string that reaches an HTML, code or navigation sink (Q17).
+  if (canonical === CONTEXT.JS_SINK) return jsSinkSeverity(inp.context, chars);
   const tagEscapeCritical = hasScriptTagEscape(chars) && !inp.isJsResponse;
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (hasExpressionHole(chars) || chars.includes('`') || tagEscapeCritical) {
