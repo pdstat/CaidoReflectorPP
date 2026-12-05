@@ -3,6 +3,7 @@ import type { SeverityTier, RedirectPosition } from '../core/types.js';
 import { cstiSeverity } from './csti.js';
 import { jsSinkSeverity } from './jsSink.js';
 import { classifyRedirectSeverity } from './redirectAnalysis.js';
+import { sstiSeverity } from './ssti.js';
 import { urlControlSeverity } from './urlControl.js';
 
 export type { SeverityTier };
@@ -115,6 +116,8 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
   if (canonical === CONTEXT.JS_SINK) return jsSinkSeverity(inp.context, chars);
   // Client-side template injection, directives and library data attributes (Q6/Q21).
   if (canonical === CONTEXT.CSTI) return cstiSeverity(inp.context);
+  // Template arithmetic evaluated by the server, or a template engine error (Q7).
+  if (canonical === CONTEXT.SSTI) return sstiSeverity(inp.context);
   const tagEscapeCritical = hasScriptTagEscape(chars) && !inp.isJsResponse;
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (hasExpressionHole(chars) || chars.includes('`') || tagEscapeCritical) {

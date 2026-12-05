@@ -204,7 +204,7 @@ old-vs-new suite diff (`validation/tools/fullsuite.sh`).
 - [x] 4. URL attributes (Q2, Q3, Q4)
 - [x] 5. Sink-fed JS strings (Q17)
 - [x] 6. CSTI (Q6, Q8 templating rows, Q21 Knockout/Bootstrap)
-- [ ] 7. SSTI (Q7)
+- [x] 7. SSTI (Q7)
 - [ ] 8. Headers (Q12, Q10, Q11)
 - [ ] 9. Input sources (Q18 ParamName/RawUrl, Q15)
 - [ ] 10. Encoding (Q14, Q13, Q22)

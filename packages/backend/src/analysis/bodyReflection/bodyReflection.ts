@@ -1,6 +1,6 @@
 // Avoid direct typed import (Caido SDK d.ts is not a module under NodeNext); use loose any typing.
 type SDK = any; type HttpInput = any;
-import { AnalyzedReflectedParameter } from "../../core/types.js";
+import { AnalyzedReflectedParameter, RequestParameter } from "../../core/types.js";
 import { findMatches } from "../../utils/text.js";
 import { buildEndpoint, isJsContentType } from "../../utils/http.js";
 import { enumerateRequestParameters } from "../../utils/params.js";
@@ -44,9 +44,14 @@ interface BodyScan {
   isJsResponse: boolean;
   isNonRenderedBody: boolean;
   logUnconfirmed: boolean;
+  reflectedOut: RequestParameter[];
 }
 
-export async function checkBodyReflections(input: HttpInput, sdk: SDK, logUnconfirmed = false): Promise<ReflectedParameter[]> {
+// `reflectedOut` collects every param whose value the body echoes literally, confirmed or
+// not, for the server-side template probe (analysis/ssti.ts).
+export async function checkBodyReflections(
+  input: HttpInput, sdk: SDK, logUnconfirmed = false, reflectedOut: RequestParameter[] = []
+): Promise<ReflectedParameter[]> {
   const { request, response } = input;
   if (!request || !response) {
     sdk.console.log("[Reflector++] Skipping scan - request or response is missing");
@@ -87,6 +92,7 @@ export async function checkBodyReflections(input: HttpInput, sdk: SDK, logUnconf
     // flight payloads), so any tag-injection there is not executable -- scored conservatively.
     isNonRenderedBody: contentTypeBase === "text/x-component",
     logUnconfirmed,
+    reflectedOut,
   };
   // Params probe concurrently; the probe limiter caps how many requests are in flight.
   const results = await Promise.all(requestParameters.map((param) => checkParameter(scan, param)));
@@ -132,6 +138,8 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
     }
   }
 
+  // Echoed for the probes too, confirmed or not: worth the server-side template probe.
+  if (confirmed || reflected) scan.reflectedOut.push(param);
   const allowedChars = confirmed ? Array.from(probeChars) : [];
   const grade = confirmed
     ? gradeConfirmed(scan, resolvedCtx, allowedChars)

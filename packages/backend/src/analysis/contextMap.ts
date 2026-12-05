@@ -2,6 +2,7 @@
 // This reduces duplication across scoring, reporting, and detection layers.
 
 import { CSTI_LABEL } from "./csti.js";
+import { SSTI_LABEL } from "./ssti.js";
 
 export type CanonicalContext =
   | 'js' | 'jsInQuote' | 'jsTemplateLiteral'
@@ -17,7 +18,7 @@ export type CanonicalContext =
   | 'importMap' | 'importMapString'
   | 'jsonEscaped'
   | 'scriptDataBlock' | 'tagName' | 'attributeName'
-  | 'urlControl' | 'jsSink' | 'csti'
+  | 'urlControl' | 'jsSink' | 'csti' | 'ssti'
   | 'responseHeader' | 'responseSplitting';
 
 // Centralized constant references to avoid string literal drift across modules.
@@ -52,6 +53,7 @@ export const CONTEXT = Object.freeze({
   URL_CONTROL: 'urlControl' as CanonicalContext,
   JS_SINK: 'jsSink' as CanonicalContext,
   CSTI: 'csti' as CanonicalContext,
+  SSTI: 'ssti' as CanonicalContext,
   RESPONSE_HEADER: 'responseHeader' as CanonicalContext,
   RESPONSE_SPLITTING: 'responseSplitting' as CanonicalContext,
 });
@@ -173,7 +175,7 @@ const CANONICAL_SET = new Set<CanonicalContext>([
   'importMap','importMapString',
   'jsonEscaped','responseHeader','responseSplitting',
   'jsonString','jsonStructure',
-  'scriptDataBlock','tagName','attributeName','urlControl','jsSink','csti'
+  'scriptDataBlock','tagName','attributeName','urlControl','jsSink','csti','ssti'
 ]);
 
 // "URL Host Control (script source)" and its subdomain/path forms (analysis/urlControl.ts).
@@ -188,6 +190,7 @@ export function toCanonical(raw?: string): CanonicalContext | undefined {
   if (URL_CONTROL_LABEL.test(norm)) return 'urlControl';
   if (JS_SINK_LABEL.test(norm)) return 'jsSink';
   if (CSTI_LABEL.test(norm)) return 'csti';
+  if (SSTI_LABEL.test(norm)) return 'ssti';
   // remove common decoration words
   const simplified = norm.replace(/\s+value$/,'').replace(/\s*\(quoted\)/,'');
   // Direct lowercase canonical match (case-insensitive for camelCase entries)
@@ -245,6 +248,7 @@ export function prettyPrintContext(raw?: string): string | undefined {
     case 'urlControl': return raw.trim();
     case 'jsSink': return raw.trim();
     case 'csti': return raw.trim();
+    case 'ssti': return raw.trim();
     default: return canonical;
   }
 }

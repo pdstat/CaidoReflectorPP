@@ -10,6 +10,7 @@ import { prettyPrintContext, toCanonical, CONTEXT } from "./contextMap.js";
 import { arrivesAs, jsSinkSeverity } from "./jsSink.js";
 import { mergeEncodedSignals, EncodedSignalEntry } from "./mergeEncodedSignals.js";
 import { getSubdomainBreakoutChars } from "./redirectAnalysis.js";
+import { syntaxOfLabel } from "./ssti.js";
 import { parseUrlControlLabel } from "./urlControl.js";
 
 export { prettyPrintContext as canonicalizeContext };
@@ -116,6 +117,7 @@ function generateAssessment(
   if (canonical === CONTEXT.URL_CONTROL) return urlControlAssessment(context);
   if (canonical === CONTEXT.JS_SINK) return jsSinkAssessment(context, chars);
   if (canonical === CONTEXT.CSTI) return cstiAssessment(context);
+  if (canonical === CONTEXT.SSTI) return sstiAssessment(context);
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (chars.includes('$') && chars.includes('{')) {
       return "Template literal expression hole injection (direct execution)";
@@ -287,6 +289,25 @@ function cstiAssessment(context: string): string {
   return "`{{ }}` arrive, but no framework scope is visible (gadget)";
 }
 
+function sstiAssessment(context: string): string {
+  const inner = /\((.+)\)$/.exec(context)?.[1] ?? "";
+  const syntax = syntaxOfLabel(context);
+  if (syntax) {
+    return `The server evaluated \`${syntax.open} ${syntax.close}\` arithmetic (${syntax.engines}): `
+      + "server-side template injection, usually code execution on the server";
+  }
+  return `A template engine fails on template syntax here (${inner}), but evaluated none of `
+    + "the probe expressions (gadget)";
+}
+
+// A follow-up that narrows the engine family. Jinja2 repeats the string, Twig multiplies.
+function sstiPayload(context: string): string | undefined {
+  const syntax = syntaxOfLabel(context);
+  if (!syntax) return undefined;
+  if (syntax.open === "{{") return `{{7*'7'}}`;
+  return syntax.open === "<%=" ? `<%= 7*7 %>` : `${syntax.open}7*7${syntax.close}`;
+}
+
 function cstiPayload(context: string): string | undefined {
   const l = context.toLowerCase();
   if (l.includes("underscore/ejs")) return `<% alert(1) %>`;
@@ -355,6 +376,7 @@ function generateTestPayload(
   }
   if (canonical === CONTEXT.JS_SINK) return jsSinkPayload(context, chars);
   if (canonical === CONTEXT.CSTI) return cstiPayload(context);
+  if (canonical === CONTEXT.SSTI) return sstiPayload(context);
   if (canonical === CONTEXT.URL_CONTROL) {
     const parsed = parseUrlControlLabel(context);
     if (parsed?.position === "host") {
@@ -552,7 +574,11 @@ export function generateReport(
   out += `\n> ${quoteParts.join(". ")}\n`;
 
   const canonical = toCanonical(param.context) ?? param.context;
-  if (responseBody && canonical !== CONTEXT.RESPONSE_HEADER) {
+  if (param.evidence) {
+    out += `\n**Probe response:** \`${escapeMarkdown(param.evidence)}\`\n`;
+  }
+
+  if (responseBody && canonical !== CONTEXT.RESPONSE_HEADER && canonical !== CONTEXT.SSTI) {
     const snippets = buildSnippets(param.matches, responseBody);
     if (snippets.length) {
       out += `\n**Snippets:**\n`;

@@ -43,6 +43,7 @@ module.exports = {
   '^(?:\\./|\\.\\./)urlControl\\.js$': '<rootDir>/src/analysis/urlControl.ts',
   '^(?:\\./|\\.\\./)jsSink\\.js$': '<rootDir>/src/analysis/jsSink.ts',
   '^(?:\\./|\\.\\./)csti\\.js$': '<rootDir>/src/analysis/csti.ts',
+  '^(?:\\./|\\.\\./)ssti\\.js$': '<rootDir>/src/analysis/ssti.ts',
   '^./baseTrackedParamStore\.js$': '<rootDir>/src/stores/baseTrackedParamStore.ts',
   '^./trackedParam\.js$': '<rootDir>/src/stores/trackedParam.ts',
   '^../../stores/baseTrackedParamStore\\.js$': '<rootDir>/src/stores/baseTrackedParamStore.ts',
