@@ -77,6 +77,7 @@ Reflector++ hooks into Caido's `onInterceptResponse` event. For every proxied re
 | Style String | Quoted CSS string | `');background:url(//evil)` |
 | DOM Clobbering | `id`/`name` attributes | Prototype pollution via named access |
 | Client-Side Template Injection | `{{ }}` inside AngularJS/petite-vue scope, framework directives, underscore/Vue templates, Bootstrap `data-html` | `{{constructor.constructor('alert(1)')()}}` |
+| Server-Side Template Injection | Template arithmetic (`{{ }}`, `${ }`, `<%= %>`, `#{ }`, `[[${ }]]`, `@( )`) evaluated by the server | `{{7*'7'}}` |
 | Import Map | `<script type=importmap>` | Module URL redirection |
 | Import Map String | Import map quoted value | Module specifier hijack |
 | JSON String | JSON string value | Key/value injection |
@@ -103,7 +104,7 @@ Access settings from the Caido sidebar under the Reflector++ plugin page.
 | Probe out-of-scope requests | Off | Include requests outside Caido's configured scope |
 | Check response header reflections | On | Scan response headers for reflected parameter values |
 | Log unconfirmed (encoded) findings | Off | Report URL-encoded, HTML-entity, and Unicode-escaped reflections as Info findings |
-| Extended probes | On | Send meaning probes beyond single characters: a value that starts a URL attribute able to run `javascript:` (href, iframe src, form action, ...) is tried with scheme variants (`JaVaScRiPt:`, `java\tscript:`, entity and C0-prefixed forms), one request each, and reported as a JavaScript URI finding when one survives; a script string is traced to the DOM, code or navigation sink it feeds (`innerHTML`, `eval`, `location`, ...) |
+| Extended probes | On | Send meaning probes beyond single characters: a value that starts a URL attribute able to run `javascript:` (href, iframe src, form action, ...) is tried with scheme variants (`JaVaScRiPt:`, `java\tscript:`, entity and C0-prefixed forms), one request each, and reported as a JavaScript URI finding when one survives; a script string is traced to the DOM, code or navigation sink it feeds (`innerHTML`, `eval`, `location`, ...); each reflected parameter gets one template-arithmetic polyglot to detect server-side template injection |
 | Content-Type allowlist | 16 types | MIME types that trigger body reflection scanning (editable, resettable to defaults) |
 
 Default content types: `text/html`, `application/xhtml+xml`, `application/xml`, `text/xml`, `image/svg+xml`, `text/xsl`, `application/vnd.wap.xhtml+xml`, `multipart/x-mixed-replace`, `application/rdf+xml`, `application/mathml+xml`, `application/json`, `text/vtt`, `text/cache-manifest`, and three additional browser-parsed types.
@@ -119,7 +120,7 @@ Each finding includes:
 - **Assessment** -- vulnerability description with a suggested test payload
 - **Snippets** -- up to 3 response body excerpts showing the reflection in surrounding context
 - **Structured data** -- machine-readable JSON in an HTML comment (`<!-- REFLECTOR_DATA [...] -->`) for automation
-- **Gadgets** -- confirmed reflections that are not exploitable alone but useful in a chain (e.g. letters-only tag/attribute name control, the host of an image or other passive resource, a script string that reaches a DOM sink without a breakout, template delimiters with no framework in scope, or a library data attribute such as `data-bind` with no library visible) carry `gadget: true` and a `gadgetType`. They are reported even when low-severity findings are hidden, controlled by the "Log gadget findings" setting (on by default)
+- **Gadgets** -- confirmed reflections that are not exploitable alone but useful in a chain (e.g. letters-only tag/attribute name control, the host of an image or other passive resource, a script string that reaches a DOM sink without a breakout, template delimiters with no framework in scope, a library data attribute such as `data-bind` with no library visible, or a template engine error with no evaluated expression) carry `gadget: true` and a `gadgetType`. They are reported even when low-severity findings are hidden, controlled by the "Log gadget findings" setting (on by default)
 
 Findings are deduplicated by `METHOD:ENDPOINT|param@context`.
 

@@ -16,6 +16,7 @@
 
 import { checkBodyReflections } from "../../src/analysis/bodyReflection/bodyReflection.js";
 import { checkHeaderReflections } from "../../src/analysis/headerReflection.js";
+import { checkSsti } from "../../src/analysis/ssti.js";
 import { ConfigStore } from "../../src/stores/configStore.js";
 
 // Mirror of packages/frontend/src/core/constants.ts NO_SNIFF_CONTENT_TYPES. The backend has
@@ -90,6 +91,8 @@ export interface ReplayFixture {
     code?: number;
     headers?: Record<string, string | string[]>;
   };
+  /** Status of a probe response, from the injected value (e.g. a 500 on a template error). */
+  probeCode?: (injected: string) => number;
   reflection: ReflectionSpec;
   /**
    * Plugin configuration in effect when the finding was produced. Part of faithfully
@@ -194,7 +197,7 @@ export const buildReplaySdk = (fixture: ReplayFixture) => ({
       }
       return {
         response: {
-          getCode: () => fixture.baseline.code ?? 200,
+          getCode: () => fixture.probeCode?.(injected) ?? fixture.baseline.code ?? 200,
           getBody: () => ({ toText: () => body }),
           getHeaders: () => headers,
           getHeader: (name: string) => {
@@ -249,6 +252,7 @@ const buildBaselineResponse = (fixture: ReplayFixture) => ({
 export interface ReplayResult {
   body: any[];
   header: any[];
+  ssti: any[];
 }
 
 /**
@@ -265,7 +269,9 @@ export const runFixture = async (fixture: ReplayFixture): Promise<ReplayResult> 
   const sdk = buildReplaySdk(fixture);
   const request = buildRequest(fixture);
   const response = buildBaselineResponse(fixture);
-  const body = await checkBodyReflections({ request, response }, sdk);
-  const header = await checkHeaderReflections(request, response, sdk);
-  return { body, header };
+  const reflected: any[] = [];
+  const body = await checkBodyReflections({ request, response }, sdk, false, reflected);
+  const header = await checkHeaderReflections(request, response, sdk, reflected);
+  const ssti = await checkSsti(request, response, sdk, reflected);
+  return { body, header, ssti };
 };

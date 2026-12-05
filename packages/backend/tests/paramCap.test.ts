@@ -163,7 +163,8 @@ describe("header check: dedupe and cap", () => {
 
   test("a confirmed header param is not re-probed for new values", async () => {
     const first = await scan("hdrok.test", echoHeader, "first1");
-    expect(first.probes).toBe(1);
+    // The header probe, then one server-side template probe (Extended probes).
+    expect(first.probes).toBe(2);
     expect(first.sdk.findings.create).toHaveBeenCalledTimes(1);
     expect((await scan("hdrok.test", echoHeader, "second2")).probes).toBe(0);
   });

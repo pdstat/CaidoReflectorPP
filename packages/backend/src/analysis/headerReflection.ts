@@ -113,7 +113,11 @@ function recordHeaderOutcome(
   }
 }
 
-export async function checkHeaderReflections(request: any, response: any, sdk: any): Promise<ReflectedParameter[]> {
+// `reflectedOut` collects each param confirmed in a header, for the server-side template
+// probe (analysis/ssti.ts).
+export async function checkHeaderReflections(
+  request: any, response: any, sdk: any, reflectedOut: RequestParameter[] = []
+): Promise<ReflectedParameter[]> {
   const params = enumerateRequestParameters(request, sdk, response.getCode?.() ?? (response.getCode ? response.getCode() : 0), false);
   const confirmed: ReflectedParameter[] = [];
   if (params.length === 0) return confirmed;
@@ -147,6 +151,7 @@ export async function checkHeaderReflections(request: any, response: any, sdk: a
     if (failed || sdk.scan?.abortReason) continue;
     recordHeaderOutcome(track, param, headerContexts, confirmedHeaders.length > 0);
     if (confirmedHeaders.length > 0) {
+      reflectedOut.push(param);
       const syntheticMatches: Array<[number, number]> = confirmedHeaders.map((_, i) => [i, i]);
       const contextLabel = crlf ? "Response Splitting (CRLF)" : "Response Header";
 

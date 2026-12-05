@@ -3,7 +3,7 @@
 
 type SDK = any;
 import { randomValue, findMatches } from "../../utils/text.js";
-import { mutateParamValue } from "../../utils/query.js";
+import { encodeForSource, mutateParamValue } from "../../utils/query.js";
 import { passesContentTypeGating } from "../../utils/http.js";
 import { ConfigStore } from "../../stores/configStore.js";
 import { allowedDetectionContextsFor, isLiteralContext } from "../../utils/contexts.js";
@@ -105,16 +105,6 @@ function needsScriptCloseProbe(bestContext: string, chars: Set<string>): boolean
     return SCRIPT_TAG_ESCAPE_CONTEXTS.has(canonical);
 }
 
-// Header values are transmitted verbatim (not URL-decoded server-side), and Path
-// segments are encoded exactly once by mutateParamValue. Pre-encoding the probe char
-// here would leave it percent-encoded in the reflection (Header) or double-encoded
-// (Path), so the dangerous char never reflects raw and severity is under-reported.
-// URL/Body/Cookie are decoded once in transit, so they still need encoding here.
-function encodeForSource(param: any, raw: string): string {
-    const skipEncode = param.source === 'BodyJson' || param.source === 'BodyJsonRaw'
-        || param.source === 'UrlJson' || param.source === 'Header' || param.source === 'Path';
-    return skipEncode ? raw : encodeURIComponent(raw);
-}
 
 type ComboOutcome = 'breakout' | 'sealed' | 'inconclusive';
 

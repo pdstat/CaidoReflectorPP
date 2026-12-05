@@ -14,6 +14,17 @@ export const parseQueryString = (query: string): { [key: string]: string } => {
   return params;
 };
 
+// Header values are transmitted verbatim (not URL-decoded server-side), and Path
+// segments are encoded exactly once by mutateParamValue. Pre-encoding the probe char
+// here would leave it percent-encoded in the reflection (Header) or double-encoded
+// (Path), so the dangerous char never reflects raw and severity is under-reported.
+// URL/Body/Cookie are decoded once in transit, so they still need encoding here.
+export function encodeForSource(param: RequestParameter, raw: string): string {
+  const skipEncode = param.source === 'BodyJson' || param.source === 'BodyJsonRaw'
+    || param.source === 'UrlJson' || param.source === 'Header' || param.source === 'Path';
+  return skipEncode ? raw : encodeURIComponent(raw);
+}
+
 // Mutate a specific parameter value in a RequestSpec (URL query, JSON body, or form body)
 export const mutateParamValue = (
   requestSpec: any,

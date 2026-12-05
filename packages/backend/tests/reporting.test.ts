@@ -622,3 +622,31 @@ describe("generateReport - standalone JS response PoC", () => {
     expect(out).toContain("Test: `;alert(1)//`");
   });
 });
+
+describe("generateReport server-side templates", () => {
+  const report = (context: string, evidence?: string, severity = "critical") => generateReport({
+    name: "q", matches: [[0, 0]], context, severity, confirmed: true, source: "URL",
+    aggressive: ["{{", "}}"], evidence,
+  } as any, "<html><body>baseline body text</body></html>");
+
+  test("evaluated arithmetic names the syntax and suggests a fingerprint", () => {
+    const out = report("Server-Side Template Injection ({{ }}, Jinja2/Twig/Nunjucks)", "Hello 7006652");
+    expect(out).toContain("The server evaluated `{{ }}` arithmetic (Jinja2/Twig/Nunjucks)");
+    expect(out).toContain("Test: `{{7*'7'}}`");
+    expect(out).toContain("**Probe response:** `Hello 7006652`");
+  });
+
+  test("the baseline body is not shown as a snippet", () => {
+    expect(report("Server-Side Template Injection (<%= %>, ERB/EJS)")).not.toContain("Snippets");
+  });
+
+  test("ERB gets an output tag payload", () => {
+    expect(report("Server-Side Template Injection (<%= %>, ERB/EJS)")).toContain("Test: `<%= 7*7 %>`");
+  });
+
+  test("an engine error is a gadget with no payload", () => {
+    const out = report("Template Error (Handlebars)", undefined, "low");
+    expect(out).toContain("A template engine fails on template syntax here (Handlebars)");
+    expect(out).not.toContain("Test:");
+  });
+});

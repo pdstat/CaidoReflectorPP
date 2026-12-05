@@ -43,6 +43,8 @@ export function gadgetFor(
       ? "template-delimiter"
       : "library-data-attr";
   }
+  // A template engine that fails on template syntax but evaluated none of the polyglot.
+  if (canonical === CONTEXT.SSTI && p.severity === "low") return "template-error";
   return undefined;
 }
 
