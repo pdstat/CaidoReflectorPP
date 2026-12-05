@@ -13,6 +13,7 @@ import {
 } from "./analysis/reporting.js";
 import { COMMON_ANALYTICS_HOSTS_SET, COMMON_ANALYTICS_ENDPOINTS_SET } from "./core/constants.js";
 import { mergeEncodedSignals } from "./analysis/mergeEncodedSignals.js";
+import { selectReportable } from "./analysis/gadgets.js";
 import { CONTEXT } from "./analysis/contextMap.js";
 import { getEncodedSignals } from "./analysis/encodedSignalsStore.js";
 import { ConfigStore } from "./stores/configStore.js";
@@ -114,9 +115,10 @@ export async function run(
     const [headerReflections, bodyReflections] = results;
 
     const allReflections = [...headerReflections, ...bodyReflections];
-    const reflectedParameters = ConfigStore.getLogLowFindings()
-        ? allReflections
-        : allReflections.filter((p) => p.severity !== "low");
+    const reflectedParameters = selectReportable(allReflections, {
+        logLow: ConfigStore.getLogLowFindings(),
+        logGadgets: ConfigStore.getLogGadgetFindings(),
+    });
 
     const encodedSignals = getEncodedSignals(input);
 

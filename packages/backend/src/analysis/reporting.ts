@@ -409,6 +409,7 @@ export function generateReport(
   }
   meta.push(status);
   meta.push(`${count} reflection${count === 1 ? "" : "s"}`);
+  if (param.gadget) meta.push(`**Gadget:** \`${param.gadget}\``);
   out += meta.join(" · ") + "\n";
 
   if (param.otherContexts) {
@@ -516,7 +517,9 @@ export function buildStructuredDataBlock(
     severity: p.severity,
     confirmed: p.confirmed,
     chars: p.aggressive ?? [],
-    reflections: Array.isArray(p.matches) ? p.matches.length : 0
+    reflections: Array.isArray(p.matches) ? p.matches.length : 0,
+    gadget: !!p.gadget,
+    ...(p.gadget ? { gadgetType: p.gadget } : {})
   }));
   return `<!-- REFLECTOR_DATA\n${JSON.stringify(data)}\n-->`;
 }
@@ -576,8 +579,9 @@ export function buildFindingTitle(
   const vuln = display.slice(0, 2)
     .map(p => headerVulnLabel(p))
     .find(v => v !== undefined);
+  const gadget = display.slice(0, 2).find(p => p.gadget)?.gadget;
 
   const prefix = hasLiteral ? "Reflected" : "Encoded reflections";
-  const suffix = vuln ? ` — ${vuln}` : '';
+  const suffix = vuln ? ` — ${vuln}` : gadget ? ` — Gadget (${gadget})` : '';
   return `${prefix}: (${tierLabel(topTier)}) ${names.join(", ")} in ${contexts.join(", ")}${suffix}`;
 }

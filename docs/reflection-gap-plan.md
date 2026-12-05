@@ -199,7 +199,7 @@ old-vs-new suite diff (`validation/tools/fullsuite.sh`).
 ## Delivery order (Q24)
 
 - [x] 1. False-negative fixes: Q8 `</script>` row, A9 rawtext, Q9 name contexts
-- [ ] 2. Gadget channel (Q5)
+- [x] 2. Gadget channel (Q5)
 - [ ] 3. Extended probes toggle (Q23), with the first meaning probe
 - [ ] 4. URL attributes (Q2, Q3, Q4)
 - [ ] 5. Sink-fed JS strings (Q17)

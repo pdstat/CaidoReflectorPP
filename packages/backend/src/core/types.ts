@@ -2,6 +2,9 @@ export type ParamSource = "URL" | "UrlJson" | "Cookie" | "Body" | "BodyJson" | "
 
 export type SeverityTier = 'critical' | 'high' | 'medium' | 'low' | 'info';
 
+// Gadget catalogue (docs/reflection-gap-plan.md). Add a type only when a rule produces it.
+export type GadgetType = 'name-control' | 'inert-script-block';
+
 export type RedirectPosition =
   | 'full-url' | 'scheme' | 'host' | 'subdomain'
   | 'path' | 'query' | 'fragment' | 'unknown';
@@ -21,6 +24,7 @@ export interface ReflectedParameter {
   severity: SeverityTier;
   confirmed: boolean;
   redirectPosition?: RedirectPosition;
+  gadget?: GadgetType;
 }
 
 export interface AnalyzedReflectedParameter extends ReflectedParameter {

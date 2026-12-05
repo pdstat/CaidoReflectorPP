@@ -6,8 +6,8 @@ import type { LogSdk } from "../core/types.js";
 export const randomValue = (length = 8): string => {
   const letters = 'abcdefghijklmnopqrstuvwxyz';
   const chars = letters + '0123456789';
-  let out = length > 0 ? letters[Math.floor(Math.random() * letters.length)] : '';
-  for (let i = 1; i < length; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  let out = length > 0 ? letters.charAt(Math.floor(Math.random() * letters.length)) : '';
+  for (let i = 1; i < length; i++) out += chars.charAt(Math.floor(Math.random() * chars.length));
   return out;
 };
 
