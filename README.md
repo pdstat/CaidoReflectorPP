@@ -76,6 +76,7 @@ Reflector++ hooks into Caido's `onInterceptResponse` event. For every proxied re
 | Style | Unquoted CSS in `<style>` | `</style><svg onload=...>` |
 | Style String | Quoted CSS string | `');background:url(//evil)` |
 | DOM Clobbering | `id`/`name` attributes | Prototype pollution via named access |
+| Client-Side Template Injection | `{{ }}` inside AngularJS/petite-vue scope, framework directives, underscore/Vue templates, Bootstrap `data-html` | `{{constructor.constructor('alert(1)')()}}` |
 | Import Map | `<script type=importmap>` | Module URL redirection |
 | Import Map String | Import map quoted value | Module specifier hijack |
 | JSON String | JSON string value | Key/value injection |
@@ -118,7 +119,7 @@ Each finding includes:
 - **Assessment** -- vulnerability description with a suggested test payload
 - **Snippets** -- up to 3 response body excerpts showing the reflection in surrounding context
 - **Structured data** -- machine-readable JSON in an HTML comment (`<!-- REFLECTOR_DATA [...] -->`) for automation
-- **Gadgets** -- confirmed reflections that are not exploitable alone but useful in a chain (e.g. letters-only tag/attribute name control, the host of an image or other passive resource, or a script string that reaches a DOM sink without a breakout) carry `gadget: true` and a `gadgetType`. They are reported even when low-severity findings are hidden, controlled by the "Log gadget findings" setting (on by default)
+- **Gadgets** -- confirmed reflections that are not exploitable alone but useful in a chain (e.g. letters-only tag/attribute name control, the host of an image or other passive resource, a script string that reaches a DOM sink without a breakout, template delimiters with no framework in scope, or a library data attribute such as `data-bind` with no library visible) carry `gadget: true` and a `gadgetType`. They are reported even when low-severity findings are hidden, controlled by the "Log gadget findings" setting (on by default)
 
 Findings are deduplicated by `METHOD:ENDPOINT|param@context`.
 

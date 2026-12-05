@@ -1,0 +1,106 @@
+import { cstiFinding, cstiSeverity } from "../src/analysis/csti.js";
+import { toCanonical, prettyPrintContext } from "../src/analysis/contextMap.js";
+import ResponseBodyPayloadGenerator from "../src/payload/responseBodyPayloadGenerator.js";
+import type { PageLibraries, TemplateHit } from "../src/core/types.js";
+
+const NONE: PageLibraries = { vue: false, htmx: false, knockout: false };
+const hit = (over: Partial<TemplateHit>): TemplateHit => ({
+  where: "text", name: "", braces: true, paren: true, lt: true, erb: true, scopes: [], dataHtml: false, ...over,
+});
+
+describe("cstiFinding", () => {
+  test("picks the strongest place the probe landed", () => {
+    const found = cstiFinding([hit({}), hit({ scopes: ["AngularJS"] })], NONE);
+    expect(found?.label).toBe("Client-Side Template Injection (AngularJS)");
+  });
+
+  test("no braces in text gives nothing", () => {
+    expect(cstiFinding([hit({ braces: false })], NONE)).toBeUndefined();
+  });
+
+  test("a live directive without ( gives nothing", () => {
+    expect(cstiFinding([hit({ where: "attr", name: "ng-click", paren: false, scopes: ["AngularJS"] })], NONE))
+      .toBeUndefined();
+  });
+
+  test("htmx hx-on needs htmx on the page", () => {
+    const h = hit({ where: "attr", name: "hx-on:click" });
+    expect(cstiFinding([h], NONE)?.label).toBe("Library Data Attribute (hx-on:click)");
+    expect(cstiFinding([h], { ...NONE, htmx: true })?.label).toBe("Framework Directive (hx-on:click, htmx)");
+  });
+
+  test("Vue shorthand directives need Vue or petite-vue", () => {
+    const h = hit({ where: "attr", name: "@click" });
+    expect(cstiFinding([h], { ...NONE, vue: true })?.label).toBe("Framework Directive (@click, Vue)");
+    expect(cstiFinding([{ ...h, scopes: ["Alpine"] }], NONE)?.label).toBe("Framework Directive (@click, Alpine)");
+  });
+
+  test("ng-template needs an AngularJS scope", () => {
+    const h = hit({ where: "script", name: "text/ng-template", erb: false });
+    expect(cstiFinding([h], NONE)?.label).toBe("Template Delimiters (no framework scope)");
+    expect(cstiFinding([{ ...h, scopes: ["AngularJS"] }], NONE)?.label)
+      .toBe("Client-Side Template Injection (AngularJS ng-template)");
+  });
+
+  test("Bootstrap data-target is a gadget", () => {
+    expect(cstiFinding([hit({ where: "attr", name: "data-bs-target" })], NONE)?.label)
+      .toBe("Library Data Attribute (data-bs-target)");
+  });
+});
+
+describe("CSTI labels", () => {
+  test.each([
+    ["Client-Side Template Injection (AngularJS)", "critical"],
+    ["Framework Directive (ng-click, AngularJS)", "critical"],
+    ["Bootstrap HTML Data Attribute (data-content)", "high"],
+    ["Library Data Attribute (data-bind)", "low"],
+    ["Template Delimiters (no framework scope)", "low"],
+  ])("%s is a csti context scored %s", (label, severity) => {
+    expect(toCanonical(label)).toBe("csti");
+    expect(prettyPrintContext(label)).toBe(label);
+    expect(cstiSeverity(label)).toBe(severity);
+  });
+});
+
+describe("templateProbeHits", () => {
+  const m = { p: "PPP", a: "AAA", b: "BBB", c: "CCC", s: "SSS" };
+  const probe = "PPP{{AAA}}BBB(CCC<%SSS";
+
+  test("reads text entity-decoded, with the scope roots above it", () => {
+    const html = `<div ng-app><p>PPP&#123;&#123;AAA&#125;&#125;BBB(CCC&lt;%SSS</p></div>`;
+    const [h] = new ResponseBodyPayloadGenerator(html).templateProbeHits(m);
+    expect(h).toMatchObject({ where: "text", braces: true, lt: true, erb: true, scopes: ["AngularJS"] });
+  });
+
+  test("v-pre above the text clears the scopes", () => {
+    const html = `<div v-scope><p v-pre>${probe}</p></div>`;
+    expect(new ResponseBodyPayloadGenerator(html).templateProbeHits(m)[0]?.scopes).toEqual([]);
+  });
+
+  test("reports attributes with Bootstrap's data-html and template scripts raw", () => {
+    const html = `<a data-html="true" data-content="${probe.replace("<", "&lt;")}">x</a>`
+      + `<script type="text/template">${probe}</script>`;
+    const hits = new ResponseBodyPayloadGenerator(html).templateProbeHits(m);
+    expect(hits).toEqual([
+      expect.objectContaining({ where: "attr", name: "data-content", dataHtml: true, lt: true }),
+      expect.objectContaining({ where: "script", name: "text/template", erb: true }),
+    ]);
+  });
+
+  test("style text is not a template position", () => {
+    expect(new ResponseBodyPayloadGenerator(`<style>${probe}</style>`).templateProbeHits(m)).toEqual([]);
+  });
+});
+
+describe("pageLibraries", () => {
+  test.each([
+    [`<script src="https://unpkg.com/vue@3"></script>`, { vue: true }],
+    [`<script src="/js/vue.min.js"></script>`, { vue: true }],
+    [`<script src="/js/revue-widget.js"></script>`, { vue: false }],
+    [`<script>const app = Vue.createApp({})</script>`, { vue: true }],
+    [`<script src="/htmx.org@1.9.10"></script>`, { htmx: true }],
+    [`<script>ko.applyBindings(vm)</script>`, { knockout: true }],
+  ])("%s", (html, expected) => {
+    expect(new ResponseBodyPayloadGenerator(html).pageLibraries()).toMatchObject(expected);
+  });
+});

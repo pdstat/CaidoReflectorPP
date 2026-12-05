@@ -21,6 +21,7 @@ import {
 import {
     arrivesAs, CALL_CHARS, decodeJsString, type JsSink, jsSinkAt, jsSinkLabel, jsSinkSeverity, literalAround
 } from "../jsSink.js";
+import { cstiFinding, cstiSeverity } from "../csti.js";
 
 export interface ProbeResult {
     confirmed: boolean;
@@ -377,6 +378,49 @@ async function applyJsSink(
     for (const c of chars) state.chars.add(c);
 }
 
+// Contexts where a framework may read the value as a template: HTML text, attribute
+// values and non-JS script blocks.
+const TEMPLATE_CONTEXTS = ["html", "attributeInQuote", "attribute", "scriptDataBlock"];
+
+// Contexts the breakout gate unconfirms when nothing breaks out of them.
+const SEALED_WITHOUT_BREAKOUT = new Set<string>([CONTEXT.HTML, CONTEXT.ATTRIBUTE, CONTEXT.ATTRIBUTE_IN_QUOTE]);
+
+// Sends p{{a}}b(c<%s once (Q6/Q8/Q21): where it lands, whether "{{ }}", "(", "<" and "<%"
+// arrive there, and which framework would read it decide the finding. It replaces the
+// character-probe result when it ranks higher, or ties with it at low where that result
+// would otherwise be unconfirmed (sealed HTML text or attribute value). The probe can land
+// on another occurrence than the character probes, so it never displaces a finding there.
+async function applyCsti(
+    sdk: SDK, request: any, param: any, ctxArr: string[],
+    state: { confirmed: boolean; bestContext: string; chars: Set<string> }
+): Promise<void> {
+    if (!TEMPLATE_CONTEXTS.some((c) => ctxArr.includes(c))) return;
+    const m = { p: randomValue(6), a: randomValue(6), b: randomValue(6), c: randomValue(6), s: randomValue(6) };
+    const probeSpec: any = request.toSpec();
+    mutateParamValue(probeSpec, param, encodeForSource(param, `${m.p}{{${m.a}}}${m.b}(${m.c}<%${m.s}`), sdk);
+    sdk.console.log(`[Reflector++] Template probe for ${param.key}`);
+    let body: string;
+    try {
+        const probe = await sdk.requests.send(probeSpec);
+        body = probe.response.getBody()?.toText() || '';
+    } catch (e) {
+        sdk.console.log(`[Reflector++] Template probe error for ${param.key}: ${e}`);
+        return;
+    }
+    const page = new ResponseBodyPayloadGenerator(body);
+    const found = cstiFinding(page.templateProbeHits(m), page.pageLibraries());
+    if (!found) return;
+    const rank = SEVERITY_RANK[cstiSeverity(found.label)];
+    const current = SEVERITY_RANK[severityOf(state.bestContext, state.chars)];
+    const sealed = SEALED_WITHOUT_BREAKOUT.has(toCanonical(state.bestContext) ?? "");
+    if (state.confirmed && (rank < current || (rank === current && !(current === SEVERITY_RANK.low && sealed)))) return;
+    sdk.console.log(`[Reflector++] ${param.key}: ${found.label}`);
+    state.confirmed = true;
+    state.bestContext = found.label;
+    state.chars.clear();
+    for (const c of found.chars) state.chars.add(c);
+}
+
 export function orderPayloadBreakoutFirst(payload: string[]): string[] {
     return [...payload].sort((a, b) => {
         const ia = BREAKOUT_FIRST.indexOf(a);
@@ -520,8 +564,12 @@ export async function runProbes(
     }
     if (confirmed && needsScriptCloseProbe(bestContext, successfulChars)
         && await scriptCloseIsEscaped(sdk, request, param)) {
-        sdk.console.log(`[Reflector++] "</script>" escaped for ${param.key}; dropping "<"`);
-        successfulChars.delete('<');
+        // A templating script type renders its body as HTML, where a lone "<" still injects
+        // markup: there the escaped "</" only rules out the "</script>" breakout.
+        const template = /\(template\)/i.test(bestContext);
+        const dropped = template ? '/' : '<';
+        sdk.console.log(`[Reflector++] "</script>" escaped for ${param.key}; dropping "${dropped}"`);
+        successfulChars.delete(dropped);
     }
     // Post-processing: In JSON string contexts where quote breakout
     // is impossible (" and \ both escaped), structural chars (, } ] :)
@@ -583,6 +631,7 @@ export async function runProbes(
     await applySchemeLadder(sdk, request, param, ctxArr, scheme);
     await applyUrlControl(sdk, request, param, ctxArr, scheme);
     await applyJsSink(sdk, request, param, ctxArr, scheme);
+    await applyCsti(sdk, request, param, ctxArr, scheme);
     confirmed = scheme.confirmed;
     bestContext = scheme.bestContext;
     return { confirmed, reflected, successfulChars, bestContext, firstBatchCount, batchFailed };

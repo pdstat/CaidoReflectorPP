@@ -24,7 +24,11 @@ export function resolveBestContext(
                 : 'Script String (")';
         }
         else if (ctxArr.includes('js')) bestContext = 'Script';
-        else if (ctxArr.includes('scriptDataBlock')) bestContext = 'Script Data Block';
+        else if (ctxArr.includes('scriptDataBlock')) {
+            bestContext = ctxArr.includes('scriptDataBlockTemplate')
+                ? 'Script Data Block (template)'
+                : 'Script Data Block';
+        }
         else if (ctxArr.includes('importMapString')) bestContext = 'Import Map String';
         else if (ctxArr.includes('importMap')) bestContext = 'Import Map';
         else if (ctxArr.includes('jsonString')) bestContext = 'JSON String';

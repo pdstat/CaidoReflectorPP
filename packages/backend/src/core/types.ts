@@ -4,7 +4,32 @@ export type SeverityTier = 'critical' | 'high' | 'medium' | 'low' | 'info';
 
 // Gadget catalogue (docs/reflection-gap-plan.md). Add a type only when a rule produces it.
 export type GadgetType =
-  | 'name-control' | 'inert-script-block' | 'external-resource-host' | 'sink-fed-string';
+  | 'name-control' | 'inert-script-block' | 'external-resource-host' | 'sink-fed-string'
+  | 'template-delimiter' | 'library-data-attr';
+
+// Where a client-side template probe landed and what arrived in the DOM there
+// (docs/reflection-gap-plan.md, Q6/Q8/Q21). Text and attribute values are entity-decoded,
+// as a framework reads them; a template script is read as raw text.
+export interface TemplateHit {
+  where: 'text' | 'attr' | 'script';
+  // The attribute name (where: attr) or the script type (where: script), lowercased.
+  name: string;
+  braces: boolean;
+  paren: boolean;
+  lt: boolean;
+  erb: boolean;
+  // Framework scope roots above the position, stopping at ng-non-bindable / v-pre.
+  scopes: Array<'AngularJS' | 'petite-vue' | 'Alpine'>;
+  // The element has data-html="true" or data-bs-html="true" (Bootstrap).
+  dataHtml: boolean;
+}
+
+// Template libraries a page visibly loads (script src or an inline bootstrap call).
+export interface PageLibraries {
+  vue: boolean;
+  htmx: boolean;
+  knockout: boolean;
+}
 
 // What a URL in a body attribute loads or navigates to (docs/reflection-gap-plan.md, Q4).
 export type UrlSink =

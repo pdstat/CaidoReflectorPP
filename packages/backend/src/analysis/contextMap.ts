@@ -1,6 +1,8 @@
 // Canonical context mapping and helpers centralizing normalization logic.
 // This reduces duplication across scoring, reporting, and detection layers.
 
+import { CSTI_LABEL } from "./csti.js";
+
 export type CanonicalContext =
   | 'js' | 'jsInQuote' | 'jsTemplateLiteral'
   | 'jsUri' | 'dataUri'
@@ -15,7 +17,7 @@ export type CanonicalContext =
   | 'importMap' | 'importMapString'
   | 'jsonEscaped'
   | 'scriptDataBlock' | 'tagName' | 'attributeName'
-  | 'urlControl' | 'jsSink'
+  | 'urlControl' | 'jsSink' | 'csti'
   | 'responseHeader' | 'responseSplitting';
 
 // Centralized constant references to avoid string literal drift across modules.
@@ -49,6 +51,7 @@ export const CONTEXT = Object.freeze({
   ATTRIBUTE_NAME: 'attributeName' as CanonicalContext,
   URL_CONTROL: 'urlControl' as CanonicalContext,
   JS_SINK: 'jsSink' as CanonicalContext,
+  CSTI: 'csti' as CanonicalContext,
   RESPONSE_HEADER: 'responseHeader' as CanonicalContext,
   RESPONSE_SPLITTING: 'responseSplitting' as CanonicalContext,
 });
@@ -122,6 +125,7 @@ const ALIASES: Record<string, CanonicalContext> = {
   'response splitting': 'responseSplitting',
   'response splitting (crlf)': 'responseSplitting',
   'script data block': 'scriptDataBlock',
+  'script data block (template)': 'scriptDataBlock',
   'tag name': 'tagName',
   'attribute name': 'attributeName',
   'attribute name (partial)': 'attributeName',
@@ -154,6 +158,7 @@ const ALIASES: Record<string, CanonicalContext> = {
   'importmapstring': 'importMapString',
   'responsesplitting': 'responseSplitting',
   'scriptdatablock': 'scriptDataBlock',
+  'scriptdatablocktemplate': 'scriptDataBlock',
   'tagname': 'tagName',
   'attributename': 'attributeName',
 };
@@ -168,7 +173,7 @@ const CANONICAL_SET = new Set<CanonicalContext>([
   'importMap','importMapString',
   'jsonEscaped','responseHeader','responseSplitting',
   'jsonString','jsonStructure',
-  'scriptDataBlock','tagName','attributeName','urlControl','jsSink'
+  'scriptDataBlock','tagName','attributeName','urlControl','jsSink','csti'
 ]);
 
 // "URL Host Control (script source)" and its subdomain/path forms (analysis/urlControl.ts).
@@ -182,6 +187,7 @@ export function toCanonical(raw?: string): CanonicalContext | undefined {
   if ((ALIASES as any)[norm]) return ALIASES[norm];
   if (URL_CONTROL_LABEL.test(norm)) return 'urlControl';
   if (JS_SINK_LABEL.test(norm)) return 'jsSink';
+  if (CSTI_LABEL.test(norm)) return 'csti';
   // remove common decoration words
   const simplified = norm.replace(/\s+value$/,'').replace(/\s*\(quoted\)/,'');
   // Direct lowercase canonical match (case-insensitive for camelCase entries)
@@ -231,12 +237,14 @@ export function prettyPrintContext(raw?: string): string | undefined {
     case 'importMapString': return 'Import Map String';
     case 'responseHeader': return 'Response Header';
     case 'responseSplitting': return 'Response Splitting (CRLF)';
-    case 'scriptDataBlock': return 'Script Data Block';
+    case 'scriptDataBlock':
+      return lower.includes('(template)') ? 'Script Data Block (template)' : 'Script Data Block';
     case 'tagName': return 'Tag Name';
     case 'attributeName':
       return lower.includes('(partial)') ? 'Attribute Name (partial)' : 'Attribute Name';
     case 'urlControl': return raw.trim();
     case 'jsSink': return raw.trim();
+    case 'csti': return raw.trim();
     default: return canonical;
   }
 }

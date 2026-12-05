@@ -51,6 +51,9 @@ function hasClosingTagBreakout(chars: string[]): boolean {
 function nameOrDataBlockAssessment(canonical: string, chars: string[]): string | undefined {
   if (canonical === CONTEXT.SCRIPT_DATA_BLOCK) {
     if (chars.includes('<') && chars.includes('/')) return "Script data block escape via `</script>`";
+    if (chars.includes('<') && chars.includes('>')) {
+      return "Template script block: `<`/`>` inject markup into the rendered template";
+    }
     return "Non-executable script block reflection (needs `</script>` escape)";
   }
   if (canonical === CONTEXT.TAG_NAME) {
@@ -70,7 +73,8 @@ function nameOrDataBlockPayload(
   const sep = [' ', '/', '\t', '\n'].find(c => chars.includes(c));
   const sepText = sep === '/' ? '/' : ' ';
   if (canonical === CONTEXT.SCRIPT_DATA_BLOCK) {
-    return chars.includes('<') && chars.includes('/') ? `</script><svg onload=alert(1)>` : undefined;
+    if (chars.includes('<') && chars.includes('/')) return `</script><svg onload=alert(1)>`;
+    return chars.includes('<') && chars.includes('>') ? `<img src=x onerror=alert(1)>` : undefined;
   }
   if (canonical === CONTEXT.TAG_NAME) {
     if (sep && chars.includes('=')) return `img${sepText}src=x${sepText}onerror=alert(1)${sepText}x`;
@@ -111,6 +115,7 @@ function generateAssessment(
   }
   if (canonical === CONTEXT.URL_CONTROL) return urlControlAssessment(context);
   if (canonical === CONTEXT.JS_SINK) return jsSinkAssessment(context, chars);
+  if (canonical === CONTEXT.CSTI) return cstiAssessment(context);
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (chars.includes('$') && chars.includes('{')) {
       return "Template literal expression hole injection (direct execution)";
@@ -263,6 +268,36 @@ function jsSinkPayload(context: string, chars: string[]): string | undefined {
   return variant ? `${variant}alert(1)` : undefined;
 }
 
+function cstiAssessment(context: string): string {
+  const inner = /\((.+)\)$/.exec(context)?.[1] ?? "";
+  const l = context.toLowerCase();
+  if (l.startsWith("client-side template injection")) {
+    return `Template expressions arrive inside a live ${inner} template: code execution`;
+  }
+  if (l.startsWith("framework directive")) {
+    const [attr, framework] = inner.split(", ");
+    return `\`${attr}\` is evaluated as a ${framework} expression and \`(\` arrives: code execution`;
+  }
+  if (l.startsWith("bootstrap html data attribute")) {
+    return `\`${inner}\` is rendered as HTML (data-html=true) and \`<\` arrives`;
+  }
+  if (l.startsWith("library data attribute")) {
+    return `\`${inner}\` is read by a library that is not visibly active here (gadget)`;
+  }
+  return "`{{ }}` arrive, but no framework scope is visible (gadget)";
+}
+
+function cstiPayload(context: string): string | undefined {
+  const l = context.toLowerCase();
+  if (l.includes("underscore/ejs")) return `<% alert(1) %>`;
+  if (l.startsWith("client-side template injection")) return `{{constructor.constructor('alert(1)')()}}`;
+  if (l.startsWith("bootstrap html data attribute")) return `<img src=x onerror=alert(1)>`;
+  if (!l.startsWith("framework directive")) return undefined;
+  if (l.includes(", angularjs)")) return `constructor.constructor('alert(1)')()`;
+  if (l.includes(", knockout)")) return `text: alert(1)`;
+  return `alert(1)`;
+}
+
 function redirectAssessment(
   position: RedirectPosition | undefined,
   chars: string[]
@@ -319,6 +354,7 @@ function generateTestPayload(
     return variant ? `${variant}alert(1)` : `alert(1)//`;
   }
   if (canonical === CONTEXT.JS_SINK) return jsSinkPayload(context, chars);
+  if (canonical === CONTEXT.CSTI) return cstiPayload(context);
   if (canonical === CONTEXT.URL_CONTROL) {
     const parsed = parseUrlControlLabel(context);
     if (parsed?.position === "host") {

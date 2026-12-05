@@ -26,6 +26,8 @@ jest.mock("../src/payload/responseBodyPayloadGenerator.js", () => {
         const Real = jest.requireActual("../src/payload/responseBodyPayloadGenerator.js").default;
         return new Real(this.body).isInScriptOutsideString(needle);
       }
+      templateProbeHits(): never[] { return []; }
+      pageLibraries(): { vue: boolean; htmx: boolean; knockout: boolean } { return { vue: false, htmx: false, knockout: false }; }
       isQuoteInertInScript(start: string, pre: string, ch: string, suf: string) {
         const Real = jest.requireActual("../src/payload/responseBodyPayloadGenerator.js").default;
         return new Real(this.body).isQuoteInertInScript(start, pre, ch, suf);
@@ -681,7 +683,8 @@ describe("runProbes()", () => {
       mockDetectImpl.mockImplementation((pre, ch, suf, body) =>
         body.includes(pre + ch + suf) ? [{ context: "html", char: ch }] : []
       );
-      const sdk = reflectingSdk(v => v.replace(/<\//g, "&lt;/"));
+      const sent: string[] = [];
+      const sdk = reflectingSdk((v) => { sent.push(v); return v.replace(/<\//g, "&lt;/"); });
       const result = await runProbes(
         sdk,
         buildRequestWrapper(buildRequestSpec()),
@@ -690,7 +693,8 @@ describe("runProbes()", () => {
         "html"
       );
       expect(result.successfulChars.has("<")).toBe(true);
-      expect(sdk.requests.send).toHaveBeenCalledTimes(1);
+      expect(sent.length).toBeGreaterThan(0);
+      expect(sent.some((v) => v.includes("</script>"))).toBe(false);
     });
   });
 });
@@ -739,7 +743,8 @@ describe("runProbes() first-batch count", () => {
       sdk, buildRequestWrapper(), { key: "p", source: "URL", value: "orig" },
       { context: ["html"], payload }, "html"
     );
-    expect(sdk.requests.send).toHaveBeenCalledTimes(2);
+    // Two character batches, plus the template probe every HTML context gets.
+    expect(sdk.requests.send).toHaveBeenCalledTimes(3);
     expect(result.firstBatchCount?.matches).toHaveLength(1);
     expect(result.firstBatchCount?.code).toBe(302);
   });

@@ -30,7 +30,7 @@ describe("script data blocks", () => {
     const f = await finding(fixture("tmpl",
       `<html><body><script type="text/x-template">hi __REFLECT__</script></body></html>`));
     expect(f?.confirmed).toBe(true);
-    expect(f!.context).toBe("Script Data Block");
+    expect(f!.context).toBe("Script Data Block (template)");
     expect(f!.severity).toBe("critical");
   });
 

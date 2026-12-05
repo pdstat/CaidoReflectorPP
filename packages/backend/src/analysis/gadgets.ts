@@ -21,7 +21,7 @@ export function gadgetFor(
     return "name-control";
   }
   // A script data block without a "</script>" breakout: inert unless a library reads it.
-  if (canonical === CONTEXT.SCRIPT_DATA_BLOCK && p.severity !== "critical") {
+  if (canonical === CONTEXT.SCRIPT_DATA_BLOCK && p.severity === "low") {
     return "inert-script-block";
   }
   // The host of an image, media or other passive resource: leaks the Referer and request
@@ -35,6 +35,13 @@ export function gadgetFor(
   // scheme): one filter bypass away from DOM XSS.
   if (canonical === CONTEXT.JS_SINK && p.severity === "low") {
     return "sink-fed-string";
+  }
+  // "{{ }}" that arrive outside any framework scope, and data attributes a library reads
+  // (directives on a page without the framework, Bootstrap data-content/target, ...).
+  if (canonical === CONTEXT.CSTI && p.severity === "low") {
+    return /^template delimiters/i.test(p.context)
+      ? "template-delimiter"
+      : "library-data-attr";
   }
   return undefined;
 }
