@@ -14,6 +14,8 @@ export class ConfigStore {
 
     private _logGadgetFindings = true;
 
+    private _extendedProbes = true;
+
     private _checkResponseHeaderReflections = true;
 
     private _checkRequestHeaderReflections = true;
@@ -100,6 +102,16 @@ export class ConfigStore {
 
     static setLogGadgetFindings(value: boolean) {
         ConfigStore.instance._logGadgetFindings = value;
+    }
+
+    // Meaning probes beyond character survival (docs/reflection-gap-plan.md, Q23), e.g. the
+    // javascript: scheme ladder. Off falls back to character-only probing.
+    static getExtendedProbes(): boolean {
+        return ConfigStore.instance._extendedProbes;
+    }
+
+    static setExtendedProbes(value: boolean) {
+        ConfigStore.instance._extendedProbes = value;
     }
 
     static getNoSniffContentTypes(): Set<string> {

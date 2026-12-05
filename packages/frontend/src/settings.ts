@@ -6,6 +6,7 @@ const PROBE_OOS_STORAGE_KEY = "probeOutOfScope"
 const LOG_UNCONFIRMED_FINDINGS_STORAGE_KEY = "logUnconfirmedFindings"
 const LOG_LOW_FINDINGS_STORAGE_KEY = "logLowFindings"
 const LOG_GADGET_FINDINGS_STORAGE_KEY = "logGadgetFindings"
+const EXTENDED_PROBES_STORAGE_KEY = "extendedProbes"
 const CHECK_HEADER_REFLECTIONS_STORAGE_KEY = "checkResponseHeaderReflections"
 const CHECK_JS_RESPONSE_REFLECTIONS_STORAGE_KEY = "checkJsResponseReflections"
 const CONTENT_TYPES_STORAGE_KEY = "noSniffContentTypes"
@@ -109,6 +110,15 @@ export class PluginSettings {
     public async setLogGadgetFindings(value: boolean): Promise<void> {
         await this.sdk.backend.setLogGadgetFindings(value);
         return this.set<boolean>(LOG_GADGET_FINDINGS_STORAGE_KEY, value);
+    }
+
+    public getExtendedProbes(): boolean {
+        return this.get<boolean>(EXTENDED_PROBES_STORAGE_KEY, true);
+    }
+
+    public async setExtendedProbes(value: boolean): Promise<void> {
+        await this.sdk.backend.setExtendedProbes(value);
+        return this.set<boolean>(EXTENDED_PROBES_STORAGE_KEY, value);
     }
 
     public getDefaultNoSniffContentTypes(): Set<string> {

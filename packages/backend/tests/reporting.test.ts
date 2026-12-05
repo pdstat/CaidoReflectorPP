@@ -240,6 +240,17 @@ describe("buildStructuredDataBlock", () => {
   });
 });
 
+describe("generateReport scheme control", () => {
+  test("names the working variant and uses it in the test payload", () => {
+    const out = generateReport({
+      name: "u", matches: [[0, 1]], context: "JavaScript URI", severity: "critical",
+      confirmed: true, source: "URL", aggressive: ["java\tscript:"],
+    } as any, "");
+    expect(out).toContain("Scheme control: `java\\tscript:` runs as javascript:");
+    expect(out).toContain("Test: `java\tscript:alert(1)`");
+  });
+});
+
 describe("buildFindingTitle", () => {
   test("a gadget with no vulnerability label is named in the title", () => {
     const title = buildFindingTitle([{

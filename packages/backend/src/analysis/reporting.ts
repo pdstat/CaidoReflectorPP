@@ -4,6 +4,8 @@ import {
   RedirectPosition,
   SEVERITY_ORDER
 } from "../core/types.js";
+import { SCHEME_VARIANTS } from "../utils/scheme.js";
+
 import { prettyPrintContext, toCanonical, CONTEXT } from "./contextMap.js";
 import { mergeEncodedSignals, EncodedSignalEntry } from "./mergeEncodedSignals.js";
 import { getSubdomainBreakoutChars } from "./redirectAnalysis.js";
@@ -99,6 +101,10 @@ function generateAssessment(
     return "CRLF injection — full response splitting possible";
   }
   if (canonical === CONTEXT.JS_URI) {
+    const variant = chars.find(c => SCHEME_VARIANTS.includes(c));
+    if (variant) {
+      return `Scheme control: \`${JSON.stringify(variant).slice(1, -1)}\` runs as javascript: at the start of the URL`;
+    }
     return "JavaScript URI injection (direct XSS)";
   }
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
@@ -253,7 +259,8 @@ function generateTestPayload(
     return `%0d%0aContent-Type: text/html%0d%0a%0d%0a<script>alert(1)</script>`;
   }
   if (canonical === CONTEXT.JS_URI) {
-    return `alert(1)//`;
+    const variant = chars.find(c => SCHEME_VARIANTS.includes(c));
+    return variant ? `${variant}alert(1)` : `alert(1)//`;
   }
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (chars.includes('$') && chars.includes('{')) return `\${alert(1)}`;

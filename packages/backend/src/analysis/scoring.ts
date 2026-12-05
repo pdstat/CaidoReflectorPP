@@ -101,7 +101,11 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
 
   // Critical tier
   if (canonical === CONTEXT.RESPONSE_SPLITTING) return 'critical';
-  if (canonical === CONTEXT.JS_URI) return 'critical';
+  // A javascript: URL in a link with no content needs a click on something the user can
+  // hardly see: still XSS, one tier lower (docs/reflection-gap-plan.md, Q3).
+  if (canonical === CONTEXT.JS_URI) {
+    return inp.context.toLowerCase().includes('(hidden link)') ? 'high' : 'critical';
+  }
   const tagEscapeCritical = hasScriptTagEscape(chars) && !inp.isJsResponse;
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (hasExpressionHole(chars) || chars.includes('`') || tagEscapeCritical) {
