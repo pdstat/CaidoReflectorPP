@@ -267,18 +267,18 @@ describe("confirmHeaderReflection (direct)", () => {
     jest.restoreAllMocks();
   });
 
-  test("confirms header, returns allowedChars & crlf flag from detect()", async () => {
+  test("confirms header, returns allowedChars from detect()", async () => {
     const mockPlan = {
       markers: [
         { ch: ':', pre: 'P1', suf: 'S1', needle: 'P1%3AS1' },
-        { ch: '\n', pre: 'P2', suf: 'S2', needle: 'P2%0AS2' }
+        { ch: '/', pre: 'P2', suf: 'S2', needle: 'P2%2FS2' }
       ],
-      injectedValue: 'P1%3AS1P2%0AS2'
+      injectedValue: 'P1%3AS1P2%2FS2'
     };
     const buildSpy = jest.spyOn(ResponseHeaderPayloadGenerator, 'buildPlan').mockReturnValue(mockPlan as any);
     const detectSpy = jest.spyOn(ResponseHeaderPayloadGenerator, 'detect').mockImplementation((_headers, markers) => {
       expect(markers).toBe(mockPlan.markers);
-      return { allowedChars: [':', '\n'], crlfInjection: true } as any;
+      return { allowedChars: [':', '/'] };
     });
     const originalRequest = makeRequest({ query: "redir=foo" });
     const param = { key: 'redir', value: 'foo', source: 'URL', method: 'GET', code: 200 } as any;
@@ -287,14 +287,13 @@ describe("confirmHeaderReflection (direct)", () => {
     expect(buildSpy).toHaveBeenCalledWith(['Location']);
     expect(detectSpy).toHaveBeenCalled();
     expect(out.confirmed).toEqual(['Location']);
-    expect(out.allowedChars).toEqual([':', '\n']);
-    expect(out.crlf).toBe(true);
+    expect(out.allowedChars).toEqual([':', '/']);
   });
 
   test("case-insensitive CANARY confirmation (uppercase reflection)", async () => {
     const mockPlan = { markers: [], injectedValue: '' };
     jest.spyOn(ResponseHeaderPayloadGenerator, 'buildPlan').mockReturnValue(mockPlan as any);
-    jest.spyOn(ResponseHeaderPayloadGenerator, 'detect').mockReturnValue({ allowedChars: [], crlfInjection: false } as any);
+    jest.spyOn(ResponseHeaderPayloadGenerator, 'detect').mockReturnValue({ allowedChars: [] });
     let capturedCanary = '';
     const sdk = makeSdkConfirm(['X-Reflect'], (query) => {
       const m = /redir=(_HDR_CANARY_[a-z0-9]+)/i.exec(query);
@@ -311,7 +310,7 @@ describe("confirmHeaderReflection (direct)", () => {
   test("no confirmation when header lacks CANARY", async () => {
     const mockPlan = { markers: [], injectedValue: '' };
     jest.spyOn(ResponseHeaderPayloadGenerator, 'buildPlan').mockReturnValue(mockPlan as any);
-    jest.spyOn(ResponseHeaderPayloadGenerator, 'detect').mockReturnValue({ allowedChars: ['x'], crlfInjection: false } as any);
+    jest.spyOn(ResponseHeaderPayloadGenerator, 'detect').mockReturnValue({ allowedChars: ['x'] });
     const sdk = {
       console: { log: jest.fn() },
       requests: { send: async () => ({ response: { getCode: () => 200, getHeaders: () => ({ 'Location': 'nope' }) } }) }
@@ -321,6 +320,5 @@ describe("confirmHeaderReflection (direct)", () => {
     const out = await confirmHeaderReflection(originalRequest as any, param, ['Location'], sdk);
     expect(out.confirmed).toEqual([]);
     expect(out.allowedChars).toEqual([]);
-    expect(out.crlf).toBe(false);
   });
 });

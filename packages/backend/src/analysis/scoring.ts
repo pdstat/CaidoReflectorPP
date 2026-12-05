@@ -104,7 +104,11 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
   const canonical = toCanonical(inp.context) ?? inp.context;
 
   // Critical tier
-  if (canonical === CONTEXT.RESPONSE_SPLITTING) return 'critical';
+  // A line break that reaches the body is a full response split; one that only adds
+  // headers (Set-Cookie, a second Location, ...) is header injection (Q12).
+  if (canonical === CONTEXT.RESPONSE_SPLITTING) {
+    return inp.context.toLowerCase().includes('headers only') ? 'high' : 'critical';
+  }
   // A javascript: URL in a link with no content needs a click on something the user can
   // hardly see: still XSS, one tier lower (docs/reflection-gap-plan.md, Q3).
   if (canonical === CONTEXT.JS_URI) {

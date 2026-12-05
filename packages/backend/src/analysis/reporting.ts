@@ -105,7 +105,10 @@ function generateAssessment(
   const nameOrBlock = nameOrDataBlockAssessment(canonical, chars);
   if (nameOrBlock) return nameOrBlock;
   if (canonical === CONTEXT.RESPONSE_SPLITTING) {
-    return "CRLF injection — full response splitting possible";
+    const via = chars.length ? ` via \`${chars[0]}\`` : "";
+    return context.toLowerCase().includes("headers only")
+      ? `CRLF injection${via}: headers can be added, but a second line break does not reach the body`
+      : `CRLF injection${via}: full response splitting, the body can be replaced`;
   }
   if (canonical === CONTEXT.JS_URI) {
     const variant = chars.find(c => SCHEME_VARIANTS.includes(c));
@@ -368,7 +371,10 @@ function generateTestPayload(
     return nameOrDataBlockPayload(canonical, chars, context);
   }
   if (canonical === CONTEXT.RESPONSE_SPLITTING) {
-    return `%0d%0aContent-Type: text/html%0d%0a%0d%0a<script>alert(1)</script>`;
+    const v = chars[0] ?? "%0D%0A";
+    return context.toLowerCase().includes("headers only")
+      ? `${v}Set-Cookie: injected=1`
+      : `${v}Content-Type: text/html${v}${v}<script>alert(1)</script>`;
   }
   if (canonical === CONTEXT.JS_URI) {
     const variant = chars.find(c => SCHEME_VARIANTS.includes(c));

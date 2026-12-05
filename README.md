@@ -42,7 +42,7 @@ Reflector++ hooks into Caido's `onInterceptResponse` event. For every proxied re
 
 1. **Parameter enumeration** -- extracts parameters from the URL query string, request body, cookies, selected request headers (`User-Agent`, `Referer`, custom headers), and URL path segments.
 
-2. **Header reflection check** -- scans response headers for literal matches of parameter values. If found, sends a confirmation probe with CRLF markers and header-specific characters.
+2. **Header reflection check** -- scans response headers for literal matches of parameter values. If found, sends a confirmation probe with header-specific characters, then (Extended probes) tries CRLF variants that add a header of their own.
 
 3. **Content-type gating** -- skips responses whose `Content-Type` doesn't match the configured allowlist (e.g., images and fonts are ignored). Analytics endpoints are also excluded.
 
@@ -83,14 +83,14 @@ Reflector++ hooks into Caido's `onInterceptResponse` event. For every proxied re
 | JSON String | JSON string value | Key/value injection |
 | JSON Structure | Unquoted JSON position | Structure manipulation |
 | Response Header | Value in response header | Header injection |
-| Response Splitting | CRLF in response header | Full response control |
+| Response Splitting | CRLF in response header (structural: an injected header comes back) | Full response control; headers only is high |
 
 ## Severity Model
 
 | Tier | When |
 |------|------|
-| **Critical** | Response splitting; JS URI; template literal with `${}` or backtick breakout; script with quote breakout or `<` escape; event handler with any chars |
-| **High** | Script contexts; event handlers (base); quoted attribute with quote breakout; import maps; data URI with chars; base injection with `<`; `Location`/`Set-Cookie`/`CSP` headers |
+| **Critical** | Response splitting into the body; JS URI; template literal with `${}` or backtick breakout; script with quote breakout or `<` escape; event handler with any chars |
+| **High** | CRLF header injection without body control; script contexts; event handlers (base); quoted attribute with quote breakout; import maps; data URI with chars; base injection with `<`; `Location`/`Set-Cookie`/`CSP` headers |
 | **Medium** | RAWTEXT with closing tag + `<`; SVG/MathML with `<`; HTML with `<`; CSS; unquoted attributes; JSON structure; DOM clobbering; general response headers |
 | **Low** | Confirmed reflection without context-specific breakout |
 | **Info** | Unconfirmed (literal reflection only, no dangerous chars); encoded-only signals |
@@ -104,7 +104,7 @@ Access settings from the Caido sidebar under the Reflector++ plugin page.
 | Probe out-of-scope requests | Off | Include requests outside Caido's configured scope |
 | Check response header reflections | On | Scan response headers for reflected parameter values |
 | Log unconfirmed (encoded) findings | Off | Report URL-encoded, HTML-entity, and Unicode-escaped reflections as Info findings |
-| Extended probes | On | Send meaning probes beyond single characters: a value that starts a URL attribute able to run `javascript:` (href, iframe src, form action, ...) is tried with scheme variants (`JaVaScRiPt:`, `java\tscript:`, entity and C0-prefixed forms), one request each, and reported as a JavaScript URI finding when one survives; a script string is traced to the DOM, code or navigation sink it feeds (`innerHTML`, `eval`, `location`, ...); each reflected parameter gets one template-arithmetic polyglot to detect server-side template injection |
+| Extended probes | On | Send meaning probes beyond single characters: a value that starts a URL attribute able to run `javascript:` (href, iframe src, form action, ...) is tried with scheme variants (`JaVaScRiPt:`, `java\tscript:`, entity and C0-prefixed forms), one request each, and reported as a JavaScript URI finding when one survives; a script string is traced to the DOM, code or navigation sink it feeds (`innerHTML`, `eval`, `location`, ...); each reflected parameter gets one template-arithmetic polyglot to detect server-side template injection; a confirmed response-header reflection is tried with CRLF variants (`%0D%0A`, `%0A`, Unicode low-byte, double-encoded, `\r\n`) |
 | Content-Type allowlist | 16 types | MIME types that trigger body reflection scanning (editable, resettable to defaults) |
 
 Default content types: `text/html`, `application/xhtml+xml`, `application/xml`, `text/xml`, `image/svg+xml`, `text/xsl`, `application/vnd.wap.xhtml+xml`, `multipart/x-mixed-replace`, `application/rdf+xml`, `application/mathml+xml`, `application/json`, `text/vtt`, `text/cache-manifest`, and three additional browser-parsed types.

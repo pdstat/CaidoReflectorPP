@@ -5,7 +5,7 @@ import { randomValue } from "../utils/text.ts"
 
 export interface HeaderProbeMarker { ch: string; pre: string; suf: string; needle: string; }
 export interface HeaderProbePlan { markers: HeaderProbeMarker[]; injectedValue: string; }
-export interface HeaderDetectionResult { allowedChars: string[]; crlfInjection: boolean; }
+export interface HeaderDetectionResult { allowedChars: string[]; }
 
 // Character sets per interesting header. Focus on characters that, if reflected literally,
 // expand exploit surface (injection, response splitting, policy relaxation, open redirect, etc.).
@@ -20,9 +20,6 @@ const HEADER_CHARSETS: Record<string, string[]> = {
   'content-disposition': [';', ' ', '=', '"', '\'', '*']
 };
 
-// Universal chars always tested for all headers (newline & carriage return for response splitting attempts)
-const UNIVERSAL = ['\n', '\r'];
-
 export class ResponseHeaderPayloadGenerator {
   static buildPlan(headerNames: string[], extraChars: string[] = []): HeaderProbePlan {
     const needed = new Set<string>();
@@ -30,7 +27,6 @@ export class ResponseHeaderPayloadGenerator {
       const cs = HEADER_CHARSETS[h.toLowerCase()];
       if (cs) cs.forEach(c => needed.add(c));
     }
-    UNIVERSAL.forEach(c => needed.add(c));
     extraChars.forEach(c => needed.add(c));
     // Deterministic order
     const chars = Array.from(needed.values());
@@ -47,7 +43,6 @@ export class ResponseHeaderPayloadGenerator {
 
   static detect(headers: Record<string, string | string[]>, markers: HeaderProbeMarker[]): HeaderDetectionResult {
     const allowed = new Set<string>();
-    let crlf = false;
     // Normalize header values to array of raw strings
     const norm: Array<string> = [];
     for (const v of Object.values(headers)) {
@@ -60,8 +55,7 @@ export class ResponseHeaderPayloadGenerator {
       // For detection we look for pre + decoded(ch) + suf literally; also fallback to encoded for defensive cases.
       const literalNeedle = m.pre + m.ch + m.suf;
       if (joined.includes(literalNeedle)) {
-        allowed.add(m.ch === '\n' ? '\n' : m.ch === '\r' ? '\r' : m.ch);
-        if (m.ch === '\n' || m.ch === '\r') crlf = true;
+        allowed.add(m.ch);
         continue;
       }
       // Check case-insensitive for alphabetic chars that might have transformed case
@@ -70,6 +64,6 @@ export class ResponseHeaderPayloadGenerator {
         if (lowerJoined.includes(alt.toLowerCase())) allowed.add(m.ch.toLowerCase());
       }
     }
-    return { allowedChars: Array.from(allowed.values()), crlfInjection: crlf };
+    return { allowedChars: Array.from(allowed.values()) };
   }
 }
