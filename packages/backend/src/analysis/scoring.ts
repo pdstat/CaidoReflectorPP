@@ -4,6 +4,7 @@ import { cstiSeverity } from './csti.js';
 import { jsSinkSeverity } from './jsSink.js';
 import { contentTypeSeverity } from './contentType.js';
 import { classifyRedirectSeverity } from './redirectAnalysis.js';
+import { dispositionSeverity, LINK_BREAKOUT, REPORTING_HEADERS } from './responseHeaders.js';
 import { sstiSeverity } from './ssti.js';
 import { urlControlSeverity } from './urlControl.js';
 
@@ -125,6 +126,8 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
   if (canonical === CONTEXT.SSTI) return sstiSeverity(inp.context);
   // Control of the response MIME type, charset or Content-Type parameters (Q10).
   if (canonical === CONTEXT.CONTENT_TYPE) return contentTypeSeverity(inp.context);
+  // Content-Disposition type or filename control, by what the body carries (Q11).
+  if (canonical === CONTEXT.CONTENT_DISPOSITION) return dispositionSeverity(inp.context);
   const tagEscapeCritical = hasScriptTagEscape(chars) && !inp.isJsResponse;
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (hasExpressionHole(chars) || chars.includes('`') || tagEscapeCritical) {
@@ -240,6 +243,12 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
     if (names.has('access-control-allow-origin')) {
       return inp.allowCredentials ? 'critical' : 'low';
     }
+    // Link: "<", ">" or "," end the link and add another (preload, stylesheet, ...).
+    if (names.has('link')) {
+      return LINK_BREAKOUT.some((c) => chars.includes(c)) ? 'medium' : 'low';
+    }
+    // Reporting endpoints send the page's CSP, crash and network reports to the URL (Q11).
+    if (REPORTING_HEADERS.some((h) => names.has(h))) return 'medium';
   }
 
   // Medium tier

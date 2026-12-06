@@ -46,8 +46,8 @@ export interface EscapeSpec {
 
 export interface ReflectionSpec {
   /** Where the reflected parameter comes from. */
-  source: "URL" | "Body" | "BodyJsonRaw";
-  /** The parameter name the value is carried in (URL/Body). */
+  source: "URL" | "Body" | "BodyJsonRaw" | "Header";
+  /** The parameter name the value is carried in (URL/Body), or the request header name. */
   param: string;
   /** For BodyJsonRaw: the JSON path to the reflected string leaf in the request body. */
   jsonPath?: string[];
@@ -84,6 +84,7 @@ export interface ReplayFixture {
     host?: string;
     path?: string;
     contentType?: string;
+    headers?: Record<string, string>;
   };
   /** The recorded baseline response (pre-probe). */
   baseline: {
@@ -157,6 +158,7 @@ const extractInjected = (spec: any, reflection: ReflectionSpec): string | undefi
       return typeof target === "string" ? target : undefined;
     } catch { return undefined; }
   }
+  if (reflection.source === "Header") return spec.getHeader?.(reflection.param)?.[0];
   const raw = reflection.source === "Body"
     ? (spec.getBody?.()?.toText?.() || "")
     : (spec.getQuery?.() || "");
@@ -216,11 +218,15 @@ const buildRequest = (fixture: ReplayFixture) => ({
     let query = fixture.request.query ?? "";
     let body = fixture.request.body ?? "";
     let path = fixture.request.path ?? "/path";
+    const headers: Record<string, string> = { ...fixture.request.headers };
     return {
       getQuery: () => query,
       setQuery: (q: string) => { query = q; },
       getMethod: () => fixture.request.method ?? (body ? "POST" : "GET"),
+      getHeaders: () => headers,
+      setHeader: (name: string, value: string) => { headers[name] = value; },
       getHeader: (name: string) => {
+        if (headers[name] !== undefined) return [headers[name]];
         if (name === "Cookie" && fixture.request.cookies) return [fixture.request.cookies];
         if (name === "Content-Type") {
           if (fixture.request.contentType) return [fixture.request.contentType];

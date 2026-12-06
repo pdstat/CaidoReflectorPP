@@ -122,6 +122,7 @@ function generateAssessment(
   if (canonical === CONTEXT.CSTI) return cstiAssessment(context);
   if (canonical === CONTEXT.SSTI) return sstiAssessment(context);
   if (canonical === CONTEXT.CONTENT_TYPE) return contentTypeAssessment(context);
+  if (canonical === CONTEXT.CONTENT_DISPOSITION) return dispositionAssessment(context);
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (chars.includes('$') && chars.includes('{')) {
       return "Template literal expression hole injection (direct execution)";
@@ -312,6 +313,27 @@ function contentTypeAssessment(context: string): string {
   return "The value reaches the Content-Type parameters (gadget)";
 }
 
+function dispositionAssessment(context: string): string {
+  const l = context.toLowerCase();
+  if (l.includes("(type, body markup)")) {
+    return "The disposition type can be set to `inline` and a body reflection delivers `<`: "
+      + "the download renders as a page";
+  }
+  if (l.includes("(filename, body reflection)")) {
+    return "The saved file's name and extension are controlled while the body echoes a value: "
+      + "reflected file download";
+  }
+  if (l.includes("(type)")) return "The disposition type is controlled, but the body carries no markup (gadget)";
+  return "The saved file's name is controlled, but nothing is echoed in the body (gadget)";
+}
+
+function dispositionPayload(context: string): string | undefined {
+  const l = context.toLowerCase();
+  if (l.includes("(type, body markup)")) return "inline";
+  if (l.includes("(filename, body reflection)")) return "setup.bat";
+  return undefined;
+}
+
 function contentTypePayload(context: string): string | undefined {
   const l = context.toLowerCase();
   if (l.includes("(mime")) return "text/html";
@@ -411,6 +433,7 @@ function generateTestPayload(
   if (canonical === CONTEXT.CSTI) return cstiPayload(context);
   if (canonical === CONTEXT.SSTI) return sstiPayload(context);
   if (canonical === CONTEXT.CONTENT_TYPE) return contentTypePayload(context);
+  if (canonical === CONTEXT.CONTENT_DISPOSITION) return dispositionPayload(context);
   if (canonical === CONTEXT.URL_CONTROL) {
     const parsed = parseUrlControlLabel(context);
     if (parsed?.position === "host") {
@@ -606,6 +629,10 @@ export function generateReport(
   const quoteParts = [assessment];
   if (payload) quoteParts.push(`Test: \`${payload}\``);
   out += `\n> ${quoteParts.join(". ")}\n`;
+  if (param.gadget === "header-source") {
+    out += `> A victim's browser does not send a chosen value in this request header: `
+      + `exploiting it needs a cache or another way to set the header.\n`;
+  }
 
   const canonical = toCanonical(param.context) ?? param.context;
   if (param.evidence) {

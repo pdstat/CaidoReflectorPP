@@ -3,6 +3,7 @@
 
 import { CONTENT_TYPE_LABEL } from "./contentType.js";
 import { CSTI_LABEL } from "./csti.js";
+import { DISPOSITION_LABEL } from "./responseHeaders.js";
 import { SSTI_LABEL } from "./ssti.js";
 
 export type CanonicalContext =
@@ -19,7 +20,7 @@ export type CanonicalContext =
   | 'importMap' | 'importMapString'
   | 'jsonEscaped'
   | 'scriptDataBlock' | 'tagName' | 'attributeName'
-  | 'urlControl' | 'jsSink' | 'csti' | 'ssti' | 'contentType'
+  | 'urlControl' | 'jsSink' | 'csti' | 'ssti' | 'contentType' | 'contentDisposition'
   | 'responseHeader' | 'responseSplitting';
 
 // Centralized constant references to avoid string literal drift across modules.
@@ -56,6 +57,7 @@ export const CONTEXT = Object.freeze({
   CSTI: 'csti' as CanonicalContext,
   SSTI: 'ssti' as CanonicalContext,
   CONTENT_TYPE: 'contentType' as CanonicalContext,
+  CONTENT_DISPOSITION: 'contentDisposition' as CanonicalContext,
   RESPONSE_HEADER: 'responseHeader' as CanonicalContext,
   RESPONSE_SPLITTING: 'responseSplitting' as CanonicalContext,
 });
@@ -178,7 +180,7 @@ const CANONICAL_SET = new Set<CanonicalContext>([
   'importMap','importMapString',
   'jsonEscaped','responseHeader','responseSplitting',
   'jsonString','jsonStructure',
-  'scriptDataBlock','tagName','attributeName','urlControl','jsSink','csti','ssti','contentType'
+  'scriptDataBlock','tagName','attributeName','urlControl','jsSink','csti','ssti','contentType','contentDisposition'
 ]);
 
 // "URL Host Control (script source)" and its subdomain/path forms (analysis/urlControl.ts).
@@ -195,6 +197,7 @@ export function toCanonical(raw?: string): CanonicalContext | undefined {
   if (CSTI_LABEL.test(norm)) return 'csti';
   if (SSTI_LABEL.test(norm)) return 'ssti';
   if (CONTENT_TYPE_LABEL.test(norm)) return 'contentType';
+  if (DISPOSITION_LABEL.test(norm)) return 'contentDisposition';
   // remove common decoration words
   const simplified = norm.replace(/\s+value$/,'').replace(/\s*\(quoted\)/,'');
   // Direct lowercase canonical match (case-insensitive for camelCase entries)
@@ -256,6 +259,7 @@ export function prettyPrintContext(raw?: string): string | undefined {
     case 'csti': return raw.trim();
     case 'ssti': return raw.trim();
     case 'contentType': return raw.trim();
+    case 'contentDisposition': return raw.trim();
     default: return canonical;
   }
 }
