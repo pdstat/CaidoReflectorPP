@@ -1,0 +1,187 @@
+import type { AnalyzedReflectedParameter, RequestParameter } from "../core/types.js";
+import { ConfigStore } from "../stores/configStore.js";
+import { isScanAborted } from "../net/probeLimiter.js";
+import { buildEndpoint } from "../utils/http.js";
+import { addPair } from "../utils/query.js";
+import { randomValue } from "../utils/text.js";
+import { checkBodyParams } from "./bodyReflection/bodyReflection.js";
+import { checkHeaderReflections } from "./headerReflection.js";
+
+// Cache poisoning (docs/reflection-gap-plan.md, Q19).
+//
+// Passive: a confirmed reflection of a request header or cookie on a cacheable response is
+// a cache-poison-candidate gadget, unless `Vary` keys the response on it. Whether the cache
+// key really ignores it is never verified.
+//
+// Active: once per endpoint, headers that proxies and frameworks trust for the host, scheme
+// and path are sent with a marker each and a cache-buster pair. A marker that comes back
+// makes its header a normal Header source, probed from that request.
+
+// The routing headers rewrite the path, which would hide what the host headers do to the
+// page, so they go in a request of their own.
+export const CACHE_PROBE_GROUPS: Array<Array<{ name: string; prefix: string }>> = [
+  [
+    { name: "X-Forwarded-Host", prefix: "" },
+    { name: "X-Forwarded-Scheme", prefix: "" },
+    { name: "X-Forwarded-Proto", prefix: "" },
+    { name: "X-Host", prefix: "" },
+    { name: "X-Forwarded-Server", prefix: "" },
+    { name: "Forwarded", prefix: "host=" },
+  ],
+  [
+    { name: "X-Original-URL", prefix: "/" },
+    { name: "X-Rewrite-URL", prefix: "/" },
+  ],
+];
+
+const CACHE_STATUS_HEADERS = [
+  "x-cache", "x-cache-status", "cf-cache-status", "cache-status", "x-proxy-cache",
+  "x-vercel-cache", "x-nextjs-cache", "x-drupal-cache", "akamai-cache-status",
+];
+
+function headerText(response: any, name: string): string | undefined {
+  const v = response?.getHeader?.(name);
+  const values = Array.isArray(v) ? v : v === undefined ? [] : [v];
+  return values.length ? values.join(", ").toLowerCase() : undefined;
+}
+
+function freshFor(cacheControl: string): boolean | undefined {
+  const shared = /s-maxage\s*=\s*(\d+)/.exec(cacheControl);
+  if (shared) return Number(shared[1]) > 0;
+  const max = /max-age\s*=\s*(\d+)/.exec(cacheControl);
+  if (max) return Number(max[1]) > 0;
+  return /\bpublic\b/.test(cacheControl) ? true : undefined;
+}
+
+// A cache in front of the response stored it or would: it reports a cache status or an Age,
+// or the response's own headers let a shared cache keep it.
+export function isCacheable(response: any): boolean {
+  if (headerText(response, "vary")?.includes("*")) return false;
+  if (headerText(response, "age") !== undefined) return true;
+  const status = CACHE_STATUS_HEADERS.map((h) => headerText(response, h)).filter(Boolean).join(" ");
+  if (/hit|miss|stale|expired|revalidated|updating/.test(status)) return true;
+  const cc = headerText(response, "cache-control") ?? "";
+  if (/no-store|private/.test(cc)) return false;
+  const fresh = freshFor(cc);
+  if (fresh !== undefined) return fresh;
+  const expires = Date.parse(headerText(response, "expires") ?? "");
+  const now = Date.parse(headerText(response, "date") ?? "") || Date.now();
+  return !Number.isNaN(expires) && expires > now;
+}
+
+// The request header (or "cookie") a reflection's value comes from.
+function inputHeader(p: AnalyzedReflectedParameter): string | undefined {
+  if (p.source === "Cookie") return "cookie";
+  if (p.source === "Header") return p.name.replace(/^header:/i, "").toLowerCase();
+  return undefined;
+}
+
+export function applyCacheability(
+  reflections: AnalyzedReflectedParameter[], request: any, response: any,
+): AnalyzedReflectedParameter[] {
+  if ((request?.getMethod?.() ?? "GET") !== "GET" || !isCacheable(response)) return reflections;
+  const vary = (headerText(response, "vary") ?? "").split(",").map((h) => h.trim());
+  return reflections.map((p) => {
+    const header = inputHeader(p);
+    if (!p.confirmed || !header || vary.includes(header)) return p;
+    return { ...p, gadget: "cache-poison-candidate" };
+  });
+}
+
+const probed = new Set<string>();
+
+interface Hit { param: RequestParameter; inBody: boolean; inHeaders: boolean }
+interface Discovery { input: any; hits: Hit[] }
+
+function headerValues(response: any): string {
+  const all: Record<string, string | string[]> = response?.getHeaders?.() ?? {};
+  return Object.values(all).flat().join("\n").toLowerCase();
+}
+
+function hitsIn(response: any, params: RequestParameter[]): Hit[] {
+  const body = (response?.getBody?.()?.toText?.() ?? "").toLowerCase();
+  const headers = headerValues(response);
+  return params
+    .map((param) => {
+      const marker = (param.value ?? "").toLowerCase();
+      return { param, inBody: body.includes(marker), inHeaders: headers.includes(marker) };
+    })
+    .filter((h) => h.inBody || h.inHeaders);
+}
+
+async function discover(request: any, sdk: any, group: typeof CACHE_PROBE_GROUPS[number]): Promise<Discovery | undefined> {
+  const carried = new Set(Object.keys(request.getHeaders?.() ?? {}).map((h) => h.toLowerCase()));
+  const headers = group.filter((h) => !carried.has(h.name.toLowerCase()));
+  if (!headers.length) return undefined;
+  const spec = request.toSpec();
+  const buster = randomValue();
+  addPair(spec, buster, randomValue());
+  const base = { method: "GET", code: 0, cacheBuster: buster, source: "Header" as const };
+  const params: RequestParameter[] = headers.map((h) => {
+    const marker = randomValue();
+    spec.setHeader(h.name, h.prefix + marker);
+    return { ...base, key: `header:${h.name}`, value: marker, valuePrefix: h.prefix };
+  });
+  try {
+    const probe = await sdk.requests.send(spec);
+    const code = probe.response?.getCode?.() ?? 0;
+    const hits = hitsIn(probe.response, params).map((h) => ({ ...h, param: { ...h.param, code } }));
+    return hits.length ? { input: probe, hits } : undefined;
+  } catch (e) {
+    if (isScanAborted(e)) throw e;
+    sdk.console.log(`[Reflector++] Cache header probe failed for ${buildEndpoint(request)}: ${e}`);
+    return undefined;
+  }
+}
+
+// The header sent and where the probe response echoed its marker.
+function evidenceOf(found: Discovery, p: AnalyzedReflectedParameter): string {
+  const hit = found.hits.find((h) => h.param.key === p.name);
+  const marker = hit?.param.value ?? "";
+  const sent = `${p.name.replace(/^header:/, "")}: ${hit?.param.valuePrefix ?? ""}${marker}`;
+  if (p.headers?.length) {
+    const all: Record<string, string | string[]> = found.input.response?.getHeaders?.() ?? {};
+    for (const [name, v] of Object.entries(all)) {
+      const value = [v].flat().find((s) => s.toLowerCase().includes(marker));
+      if (value) return `sent ${sent}: ${name}: ${value}`;
+    }
+  }
+  const body: string = found.input.response?.getBody?.()?.toText?.() ?? "";
+  const at = body.toLowerCase().indexOf(marker);
+  const around = body.slice(Math.max(0, at - 40), at + marker.length + 40).replace(/\s+/g, " ");
+  return `sent ${sent}: ...${around}...`;
+}
+
+async function probeFound(
+  found: Discovery, sdk: any, logUnconfirmed: boolean, scan: { body: boolean; headers: boolean },
+): Promise<AnalyzedReflectedParameter[]> {
+  const inBody = found.hits.filter((h) => h.inBody).map((h) => h.param);
+  const inHeaders = found.hits.filter((h) => h.inHeaders).map((h) => h.param);
+  const [body, headers] = await Promise.all([
+    scan.body && inBody.length ? checkBodyParams(found.input, sdk, inBody, logUnconfirmed) : [],
+    scan.headers && inHeaders.length
+      ? checkHeaderReflections(found.input.request, found.input.response, sdk, [], inHeaders)
+      : [],
+  ]);
+  return [...headers, ...body].map((p) => ({ ...p, evidence: evidenceOf(found, p) }));
+}
+
+// `scan` says which of the probe response's body and headers to look at, as for the request.
+export async function checkCacheHeaders(
+  request: any, sdk: any, logUnconfirmed: boolean, scan: { body: boolean; headers: boolean },
+): Promise<AnalyzedReflectedParameter[]> {
+  if (!ConfigStore.getExtendedProbes() || !ConfigStore.getCheckRequestHeaderReflections()) return [];
+  if (request.getMethod?.() !== "GET" || (!scan.body && !scan.headers)) return [];
+  const endpoint = buildEndpoint(request);
+  if (probed.has(endpoint)) return [];
+  probed.add(endpoint);
+  sdk.scan?.onAbort.push(() => probed.delete(endpoint));
+  const out: AnalyzedReflectedParameter[] = [];
+  for (const group of CACHE_PROBE_GROUPS) {
+    const found = await discover(request, sdk, group);
+    if (!found) continue;
+    sdk.console.log(`[Reflector++] ${endpoint} reflects ${found.hits.map((h) => h.param.key).join(", ")}`);
+    out.push(...await probeFound(found, sdk, logUnconfirmed, scan));
+  }
+  return out;
+}

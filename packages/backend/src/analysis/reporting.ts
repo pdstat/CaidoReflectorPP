@@ -584,6 +584,11 @@ function buildSnippets(
   return snippets;
 }
 
+// The severity a request-header finding was capped from (analysis/delivery.ts).
+function uncappedNote(param: AnalyzedReflectedParameter): string {
+  return param.uncapped ? ` (${param.uncapped} if an attacker sets it)` : "";
+}
+
 export function generateReport(
   param: AnalyzedReflectedParameter,
   responseBody?: string
@@ -640,7 +645,13 @@ export function generateReport(
   out += `\n> ${quoteParts.join(". ")}\n`;
   if (param.gadget === "header-source") {
     out += `> A victim's browser does not send a chosen value in this request header: `
-      + `exploiting it needs a cache or another way to set the header.\n`;
+      + `exploiting it needs a cache or another way to set the header${uncappedNote(param)}.\n`;
+  }
+  if (param.gadget === "cache-poison-candidate") {
+    const from = param.source === "Cookie" ? "a cookie" : "a request header";
+    out += `> The response is cacheable and the value comes from ${from} not listed in \`Vary\`: `
+      + `if the cache key ignores it, one request serves the reflection to every visitor`
+      + `${uncappedNote(param)}.\n`;
   }
   if (param.gadget === "unverified-jwt") {
     out += `> A claim changed without re-signing the token was reflected: the server does not `

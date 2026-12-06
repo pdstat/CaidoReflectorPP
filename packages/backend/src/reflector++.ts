@@ -5,6 +5,7 @@ import { checkHeaderReflections } from "./analysis/headerReflection.js";
 import { applyBodyContext } from "./analysis/contentType.js";
 import { checkSsti } from "./analysis/ssti.js";
 import { checkInputSources } from "./analysis/inputSources.js";
+import { applyCacheability, checkCacheHeaders } from "./analysis/cache.js";
 import { buildEndpoint, passesContentTypeGating, isJsContentType } from "./utils/http.js";
 import { AnalyzedReflectedParameter, RequestParameter, SEVERITY_ORDER } from "./core/types.js";
 import {
@@ -114,13 +115,18 @@ export async function run(
         ? checkInputSources(request, probeSdk, LOG_UNCONFIRMED_FINDINGS)
         : Promise.resolve([]);
 
+    // Forwarding headers the request did not carry, once per endpoint (cache poisoning).
+    const cacheScan: Promise<ReflectedParameter[]> = checkCacheHeaders(request, probeSdk,
+        LOG_UNCONFIRMED_FINDINGS, { body: proceedBody, headers: checkResponseHeaderReflections });
+
     let results: ReflectedParameter[][] | undefined;
     try {
-        const [headerRaw, bodyFound, inputFound] = await Promise.all([headerScan, bodyScan, inputScan]);
+        const [headerRaw, bodyFound, inputFound, cacheFound] =
+            await Promise.all([headerScan, bodyScan, inputScan, cacheScan]);
         const headerFound = await applyBodyContext(
             probeSdk, request, headerRaw, { header: headerEchoed, body: bodyEchoed }, bodyFound);
         const sstiFound = await checkSsti(request, response, probeSdk, [...headerEchoed, ...bodyEchoed]);
-        results = [headerFound, bodyFound, sstiFound, inputFound];
+        results = [headerFound, bodyFound, sstiFound, inputFound, cacheFound];
     } catch (e) {
         if (!isScanAborted(e)) throw e;
     }
@@ -130,7 +136,7 @@ export async function run(
         dropAbortedScan(scan, sdk);
         return;
     }
-    const allReflections = applyRequestHeaderDelivery(results.flat());
+    const allReflections = applyCacheability(applyRequestHeaderDelivery(results.flat()), request, response);
     const reflectedParameters = selectReportable(allReflections, {
         logLow: ConfigStore.getLogLowFindings(),
         logGadgets: ConfigStore.getLogGadgetFindings(),

@@ -13,7 +13,7 @@ export type GadgetType =
   | 'charset-control' | 'content-type-param' | 'header-source'
   | 'content-disposition' | 'rfd' | 'link-header' | 'sw-scope' | 'isolation-weaken'
   | 'clear-site-data' | 'cache-control' | 'sourcemap' | 'timing-allow-origin' | 'cors-allow-list'
-  | 'unverified-jwt' | 'no-charset' | 'referrer-policy' | 'meta-csp';
+  | 'unverified-jwt' | 'no-charset' | 'referrer-policy' | 'meta-csp' | 'cache-poison-candidate';
 
 // Where a client-side template probe landed and what arrived in the DOM there
 // (docs/reflection-gap-plan.md, Q6/Q8/Q21). Text and attribute values are entity-decoded,
@@ -69,6 +69,8 @@ export interface ReflectedParameter {
   evidence?: string;
   // Chars that got through only in another form, and the form (analysis/transforms.ts).
   via?: Record<string, string>;
+  // The severity before a request-header value was capped to low (analysis/delivery.ts).
+  uncapped?: SeverityTier;
 }
 
 export interface AnalyzedReflectedParameter extends ReflectedParameter {
@@ -88,6 +90,10 @@ export interface RequestParameter {
   parentKey?: string;
   jsonPath?: string[];
   wrapping?: Wrapping;
+  // A request header the request did not carry (analysis/cache.ts): sent as `valuePrefix`
+  // followed by the probe, with a fresh value for the `cacheBuster` pair on every probe.
+  valuePrefix?: string;
+  cacheBuster?: string;
 }
 
 // The only SDK surface the payload generators use: logging.

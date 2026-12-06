@@ -59,6 +59,6 @@ export function applyRequestHeaderDelivery(
     const canonical = toCanonical(p.context) ?? p.context;
     if (!p.confirmed || p.severity === "low" || p.severity === "info") return p;
     if (canonical === CONTEXT.SSTI) return p;
-    return { ...p, severity: "low", gadget: "header-source" };
+    return { ...p, severity: "low", gadget: "header-source", uncapped: p.severity };
   });
 }
