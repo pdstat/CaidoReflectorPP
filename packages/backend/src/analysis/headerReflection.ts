@@ -9,6 +9,7 @@ import { headerParamsStore } from "../stores/paramStore.js";
 import { UNCONFIRMED_VALUE_CAP } from "../core/constants.js";
 import { ConfigStore } from "../stores/configStore.js";
 import { contentTypeControl } from "./contentType.js";
+import { dispositionLabel, dispositionPosition } from "./responseHeaders.js";
 import { crlfLabel, runCrlfLadder } from "./crlf.js";
 
 type ReflectedParameter = AnalyzedReflectedParameter;
@@ -95,18 +96,33 @@ export async function confirmHeaderReflection(
   }
 }
 
-// A value reflected in Content-Type that controls the MIME type, charset or parameters
-// (Q10) replaces the plain header finding when it ranks at least as high.
-async function contentTypeOverride(
+function baselineHeader(hdrs: Map<string, string[]>, name: string): string {
+  const key = [...hdrs.keys()].find((k) => k.toLowerCase() === name);
+  return key ? hdrs.get(key)?.[0] ?? '' : '';
+}
+
+// Control of Content-Type (MIME, charset, parameters; Q10) or Content-Disposition (type,
+// filename; Q11) replaces the plain header finding when it ranks at least as high.
+async function headerControlOverride(
   sdk: any, request: any, param: RequestParameter, hdrs: Map<string, string[]>,
-  headerChars: string[], current: SeverityTier
+  confirmedHeaders: string[], headerChars: string[], current: SeverityTier
 ): Promise<{ label: string; severity: SeverityTier } | undefined> {
-  const ctKey = [...hdrs.keys()].find((k) => k.toLowerCase() === 'content-type');
-  const baselineCt = ctKey ? hdrs.get(ctKey)?.[0] ?? '' : '';
-  const label = await contentTypeControl(sdk, request, param, baselineCt, headerChars);
-  if (!label) return undefined;
-  const severity = classifySeverity({ confirmed: true, allowedChars: headerChars, context: label });
-  return SEVERITY_ORDER[severity] <= SEVERITY_ORDER[current] ? { label, severity } : undefined;
+  const names = new Set(confirmedHeaders.map((h) => h.toLowerCase()));
+  const labels: string[] = [];
+  if (names.has('content-type')) {
+    const ct = await contentTypeControl(sdk, request, param, baselineHeader(hdrs, 'content-type'), headerChars);
+    if (ct) labels.push(ct);
+  }
+  if (names.has('content-disposition')) {
+    const position = dispositionPosition(baselineHeader(hdrs, 'content-disposition'), param.value ?? '');
+    if (position) labels.push(dispositionLabel(position));
+  }
+  let best: { label: string; severity: SeverityTier } | undefined;
+  for (const label of labels) {
+    const severity = classifySeverity({ confirmed: true, allowedChars: headerChars, context: label });
+    if (SEVERITY_ORDER[severity] <= SEVERITY_ORDER[best?.severity ?? current]) best = { label, severity };
+  }
+  return best;
 }
 
 type HeaderTracking = { sdk: any; endpoint: string; probed: RequestParameter[] };
@@ -209,9 +225,10 @@ export async function checkHeaderReflections(
         redirectPosition,
         allowCredentials
       });
-      if (!crlf && confirmedHeaders.some((h) => h.toLowerCase() === 'content-type')) {
-        const ct = await contentTypeOverride(sdk, request, param, hdrs, headerChars, severity);
-        if (ct) ({ label: contextLabel, severity } = ct);
+      if (!crlf) {
+        const control = await headerControlOverride(
+          sdk, request, param, hdrs, confirmedHeaders, headerChars, severity);
+        if (control) ({ label: contextLabel, severity } = control);
       }
       confirmed.push({
         name: param.key,

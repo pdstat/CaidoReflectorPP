@@ -156,7 +156,7 @@ describe("applyBodyContext", () => {
   test("MIME control with another param's < arriving in the text/html response is critical", async () => {
     const { sdk, req, sent } = twoParams("a");
     const [h] = await applyBodyContext(sdk, req, [header("Content-Type Control (MIME)")],
-      [p("type", "application/json")], [p("q", "hello")]);
+      { header: [p("type", "application/json")], body: [p("q", "hello")] }, []);
     expect(h!.context).toBe("Content-Type Control (MIME, body markup)");
     expect(h!.severity).toBe("critical");
     expect(sent()).toMatch(/type=text(?:%2F|\/)html&q=[a-z0-9]+%3C[a-z0-9]+/);
@@ -165,14 +165,14 @@ describe("applyBodyContext", () => {
   test("MIME control stays high when the server keeps its own type with markup", async () => {
     const { sdk, req } = twoParams("b", () => "application/json");
     const [h] = await applyBodyContext(sdk, req, [header("Content-Type Control (MIME)")],
-      [p("type", "application/json")], [p("q", "hello")]);
+      { header: [p("type", "application/json")], body: [p("q", "hello")] }, []);
     expect(h!.context).toBe("Content-Type Control (MIME)");
   });
 
   test("MIME control with no other body echo sends nothing", async () => {
     const { sdk, req, sent } = twoParams("c");
     const [h] = await applyBodyContext(sdk, req, [header("Content-Type Control (MIME)")],
-      [p("type", "application/json")], [p("type", "application/json")]);
+      { header: [p("type", "application/json")], body: [p("type", "application/json")] }, []);
     expect(h!.context).toBe("Content-Type Control (MIME)");
     expect(sent()).toBe("");
   });
@@ -180,7 +180,7 @@ describe("applyBodyContext", () => {
   test("charset control with another param echoed in the body is high", async () => {
     const { sdk, req } = twoParams("d");
     const [h] = await applyBodyContext(sdk, req, [header("Content-Type Control (charset)")],
-      [p("type", "utf-8")], [p("q", "hello")]);
+      { header: [p("type", "utf-8")], body: [p("q", "hello")] }, []);
     expect(h!.context).toBe("Content-Type Control (charset, body reflection)");
     expect(h!.severity).toBe("high");
   });
@@ -188,7 +188,7 @@ describe("applyBodyContext", () => {
   test("charset control echoed only by itself stays a gadget", async () => {
     const { sdk, req } = twoParams("e");
     const [h] = await applyBodyContext(sdk, req, [header("Content-Type Control (charset)")],
-      [p("type", "utf-8")], [p("type", "utf-8")]);
+      { header: [p("type", "utf-8")], body: [p("type", "utf-8")] }, []);
     expect(h!.context).toBe("Content-Type Control (charset)");
   });
 });

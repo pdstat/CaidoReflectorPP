@@ -93,18 +93,28 @@ old-vs-new suite diff (`validation/tools/fullsuite.sh`).
 ### Other response headers (Q11)
 | Header | Severity |
 |---|---|
-| `Content-Disposition` type (`inline`) | high if body reflects `<`, else gadget |
+| `Content-Disposition` type (`inline`) | high if body reflects `<`, else gadget `content-disposition` |
 | `Content-Disposition` `filename` | medium if body reflects, else gadget `rfd` |
-| `Link` | medium if `<`/`>`/`,` survive, else gadget |
+| `Link` | medium if `<`/`>`/`,` survive, else gadget `link-header` |
 | `Reporting-Endpoints`, `Report-To`, `NEL` | medium |
 | `Service-Worker-Allowed` | gadget `sw-scope` |
 | `X-Frame-Options`, COOP, CORP, COEP, `Permissions-Policy` | gadget `isolation-weaken` |
-| `Clear-Site-Data` | gadget |
+| `Clear-Site-Data` | gadget `clear-site-data` |
 | `Cache-Control`, `Vary`, `Surrogate-Control` | gadget `cache-control` |
-| `SourceMap`, `X-SourceMap` | gadget |
-| `Timing-Allow-Origin` | gadget |
-| `Access-Control-Allow-Headers/Methods/Expose-Headers` | low; gadget if ACAO also reflects |
+| `SourceMap`, `X-SourceMap` | gadget `sourcemap` |
+| `Timing-Allow-Origin` | gadget `timing-allow-origin` |
+| `Access-Control-Allow-Headers/Methods/Expose-Headers` | low; gadget `cors-allow-list` if ACAO also reflects |
 | other | low (unchanged) |
+
+### Request-header sources (step 8)
+A finding whose value comes from a request header is scored by what an attacker can make a
+victim's browser send:
+- `Referer`: chars a browser percent-encodes in a URL query (`"`, `'`, `<`, `>`, space, `#`,
+  controls) are dropped and the finding re-scored, never upwards. No `javascript:` scheme
+  ladder: a Referer starts with the attacker's http(s) origin. Host control stays.
+- `Origin`: scored as it stands (a reflected Origin is CORS).
+- any other request header: a finding above low is capped at low, gadget `header-source`.
+  Server-side template injection is exempt.
 
 ### CRLF (Q12)
 - Detection: a new response header `X-Rfl-<rand>` exists (structural, not char matching).
@@ -205,7 +215,7 @@ old-vs-new suite diff (`validation/tools/fullsuite.sh`).
 - [x] 5. Sink-fed JS strings (Q17)
 - [x] 6. CSTI (Q6, Q8 templating rows, Q21 Knockout/Bootstrap)
 - [x] 7. SSTI (Q7)
-- [ ] 8. Headers (Q12, Q10, Q11)
+- [x] 8. Headers (Q12, Q10, Q11)
 - [ ] 9. Input sources (Q18 ParamName/RawUrl, Q15)
 - [ ] 10. Encoding (Q14, Q13, Q22)
 - [ ] 11. Cache (Q19)

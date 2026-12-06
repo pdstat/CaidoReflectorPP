@@ -17,7 +17,8 @@ const HEADER_CHARSETS: Record<string, string[]> = {
   'access-control-allow-credentials': ['t', 'r', 'u', 'e'], // limited; mainly detect full literal echo
   'content-type': [';', ' ', '=', '/', '+', '-'],
   'refresh': [';', '=', ' ', ':', '/', '?', '#'],
-  'content-disposition': [';', ' ', '=', '"', '\'', '*']
+  'content-disposition': [';', ' ', '=', '"', '\'', '*'],
+  'link': ['<', '>', ',', ';', '=', '"']
 };
 
 export class ResponseHeaderPayloadGenerator {

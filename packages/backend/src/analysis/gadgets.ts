@@ -1,6 +1,7 @@
 import type { AnalyzedReflectedParameter, GadgetType } from "../core/types.js";
 
 import { CONTEXT, toCanonical } from "./contextMap.js";
+import { dispositionGadget, responseHeaderGadget } from "./responseHeaders.js";
 import { parseUrlControlLabel } from "./urlControl.js";
 
 // Gadget rules from docs/reflection-gap-plan.md. A gadget is a confirmed reflection that is
@@ -11,6 +12,8 @@ export function gadgetFor(
   p: AnalyzedReflectedParameter,
 ): GadgetType | undefined {
   if (!p.confirmed) return undefined;
+  // Capped by analysis/delivery.ts: a request header a victim's browser does not send.
+  if (p.gadget === "header-source") return "header-source";
   const canonical = toCanonical(p.context) ?? p.context;
   // Letters-only (or otherwise sealed) control of a tag or attribute name can still add
   // boolean attributes (hidden, autofocus, inert, popover) or rename the element.
@@ -47,6 +50,13 @@ export function gadgetFor(
   if (canonical === CONTEXT.SSTI && p.severity === "low") return "template-error";
   // Charset control with nothing reflected in the body to re-encode, or a value that can
   // only add Content-Type parameters.
+  if (canonical === CONTEXT.CONTENT_DISPOSITION && p.severity === "low") {
+    return dispositionGadget(p.context);
+  }
+  // Isolation, cache, reporting and other headers whose control only helps a chain (Q11).
+  if (canonical === CONTEXT.RESPONSE_HEADER && p.severity === "low") {
+    return responseHeaderGadget(p.headers ?? []);
+  }
   if (canonical === CONTEXT.CONTENT_TYPE && p.severity === "low") {
     return /\(charset\)$/i.test(p.context) ? "charset-control" : "content-type-param";
   }

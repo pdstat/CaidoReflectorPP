@@ -15,6 +15,7 @@ import {
 } from "./analysis/reporting.js";
 import { COMMON_ANALYTICS_HOSTS_SET, COMMON_ANALYTICS_ENDPOINTS_SET } from "./core/constants.js";
 import { mergeEncodedSignals } from "./analysis/mergeEncodedSignals.js";
+import { applyRequestHeaderDelivery } from "./analysis/delivery.js";
 import { selectReportable } from "./analysis/gadgets.js";
 import { CONTEXT } from "./analysis/contextMap.js";
 import { getEncodedSignals } from "./analysis/encodedSignalsStore.js";
@@ -110,7 +111,8 @@ export async function run(
     let results: [ReflectedParameter[], ReflectedParameter[], ReflectedParameter[]] | undefined;
     try {
         const [headerRaw, bodyFound] = await Promise.all([headerScan, bodyScan]);
-        const headerFound = await applyBodyContext(probeSdk, request, headerRaw, headerEchoed, bodyEchoed);
+        const headerFound = await applyBodyContext(
+            probeSdk, request, headerRaw, { header: headerEchoed, body: bodyEchoed }, bodyFound);
         const sstiFound = await checkSsti(request, response, probeSdk, [...headerEchoed, ...bodyEchoed]);
         results = [headerFound, bodyFound, sstiFound];
     } catch (e) {
@@ -124,7 +126,8 @@ export async function run(
     }
     const [headerReflections, bodyReflections, sstiReflections] = results;
 
-    const allReflections = [...headerReflections, ...bodyReflections, ...sstiReflections];
+    const allReflections = applyRequestHeaderDelivery(
+        [...headerReflections, ...bodyReflections, ...sstiReflections]);
     const reflectedParameters = selectReportable(allReflections, {
         logLow: ConfigStore.getLogLowFindings(),
         logGadgets: ConfigStore.getLogGadgetFindings(),

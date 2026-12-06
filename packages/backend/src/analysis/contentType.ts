@@ -6,6 +6,9 @@ import type {
 import { isScanAborted } from "../net/probeLimiter.js";
 import { encodeForSource, mutateParamValue } from "../utils/query.js";
 import { randomValue } from "../utils/text.js";
+import {
+  DISPOSITION_LABEL, dispositionSeverity, dispositionWithBody,
+} from "./responseHeaders.js";
 
 // Control of the response Content-Type (docs/reflection-gap-plan.md, Q10). A value that sets
 // the MIME type turns any body reflection into HTML; one that sets the charset lets
@@ -123,15 +126,25 @@ async function markupWithHtmlMime(
   }
 }
 
-// MIME control is critical when another param's "<" arrives in the same response once it is
-// text/html; charset control is high when another param is echoed in the body. Without one
-// they keep their header-only label.
+// Header findings graded by what the body of the same response carries. MIME control is
+// critical when another param's "<" arrives once the response is text/html; charset control
+// is high when another param is echoed in the body. A Content-Disposition type is high when
+// a confirmed body reflection delivers "<"; a filename is medium when anything is echoed.
+// Without that they keep their header-only label.
 export async function applyBodyContext(
   sdk: any, request: any, header: AnalyzedReflectedParameter[],
-  headerEchoed: RequestParameter[], bodyEchoed: RequestParameter[],
+  echoed: { header: RequestParameter[]; body: RequestParameter[] },
+  bodyFound: AnalyzedReflectedParameter[],
 ): Promise<AnalyzedReflectedParameter[]> {
+  const { header: headerEchoed, body: bodyEchoed } = echoed;
+  const markup = bodyFound.some((b) => b.confirmed && b.aggressive?.includes("<"));
   const out: AnalyzedReflectedParameter[] = [];
   for (const h of header) {
+    if (DISPOSITION_LABEL.test(h.context.toLowerCase())) {
+      const context = dispositionWithBody(h.context, markup, bodyEchoed.length > 0);
+      out.push(context === h.context ? h : { ...h, context, severity: dispositionSeverity(context) });
+      continue;
+    }
     const ctParam = headerEchoed.find((p) => same(p, h));
     const others = bodyEchoed.filter((p) => !same(p, h));
     let context: string | undefined;

@@ -1,0 +1,64 @@
+import { type AnalyzedReflectedParameter, SEVERITY_ORDER } from "../core/types.js";
+import { SCHEME_VARIANTS } from "../utils/scheme.js";
+import { CONTEXT, toCanonical } from "./contextMap.js";
+import { classifySeverity } from "./scoring.js";
+
+// Findings whose value comes from a request header are scored by what an attacker can make a
+// victim's browser send there (docs/reflection-gap-plan.md, step 8):
+//
+// - Referer: the attacker's own page URL. Browsers percent-encode these in it (the WHATWG
+//   special-query percent-encode set), and it always starts with the attacker's http(s)
+//   origin, so a javascript: scheme never arrives. Host control of a URL is real.
+// - Origin: the attacker's origin. A reflected Origin is scored as it stands (CORS).
+// - Anything else (User-Agent, X-Forwarded-For, Accept-Language, custom headers): a victim's
+//   browser cannot be made to send a chosen value. A finding above low is capped at low as
+//   a header-source gadget; it needs a cache or another way to set the header.
+//   Server-side template injection is exempt: the attacker sends that request themselves.
+
+const REFERER_ENCODED = new Set(['"', "'", "<", ">", " ", "#", "\t", "\n", "\r"]);
+
+// A char that never arrives raw in a Referer.
+export function refererDrops(c: string): boolean {
+  return REFERER_ENCODED.has(c) || SCHEME_VARIANTS.includes(c);
+}
+
+export function isRefererParam(p: { key?: string; source?: string }): boolean {
+  return p.source === "Header" && /^header:referer$/i.test(p.key ?? "");
+}
+
+function requestHeaderName(p: AnalyzedReflectedParameter): string | undefined {
+  if (p.source !== "Header") return undefined;
+  return p.name.replace(/^header:/i, "").toLowerCase();
+}
+
+function refererDeliverable(p: AnalyzedReflectedParameter): AnalyzedReflectedParameter {
+  const chars = p.aggressive ?? [];
+  const kept = chars.filter((c) => !refererDrops(c));
+  if (kept.length === chars.length || !p.confirmed) return p;
+  const rescored = classifySeverity({
+    confirmed: true,
+    context: p.context,
+    allowedChars: kept,
+    isJsResponse: p.isJsResponse,
+    header: (p.headers?.length ?? 0) > 0,
+    headerNames: p.headers,
+    redirectPosition: p.redirectPosition,
+  });
+  // Fewer chars never raise a tier; the lower of the two keeps any cap the body scan applied.
+  const severity = SEVERITY_ORDER[rescored] > SEVERITY_ORDER[p.severity] ? rescored : p.severity;
+  return { ...p, aggressive: kept.length ? kept : undefined, severity };
+}
+
+export function applyRequestHeaderDelivery(
+  reflections: AnalyzedReflectedParameter[],
+): AnalyzedReflectedParameter[] {
+  return reflections.map((p) => {
+    const header = requestHeaderName(p);
+    if (!header || header === "origin") return p;
+    if (header === "referer") return refererDeliverable(p);
+    const canonical = toCanonical(p.context) ?? p.context;
+    if (!p.confirmed || p.severity === "low" || p.severity === "info") return p;
+    if (canonical === CONTEXT.SSTI) return p;
+    return { ...p, severity: "low", gadget: "header-source" };
+  });
+}

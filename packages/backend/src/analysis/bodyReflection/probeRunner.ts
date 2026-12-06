@@ -22,6 +22,7 @@ import {
     arrivesAs, CALL_CHARS, decodeJsString, type JsSink, jsSinkAt, jsSinkLabel, jsSinkSeverity, literalAround
 } from "../jsSink.js";
 import { cstiFinding, cstiSeverity } from "../csti.js";
+import { isRefererParam, refererDrops } from "../delivery.js";
 
 export interface ProbeResult {
     confirmed: boolean;
@@ -193,7 +194,9 @@ async function applySchemeLadder(
     state: { confirmed: boolean; bestContext: string; chars: Set<string> }
 ): Promise<void> {
     const target = schemeTargetOf(ctxArr);
-    if (!target || !ConfigStore.getExtendedProbes()) return;
+    // A request header never starts with a scheme the attacker chose: a Referer starts with
+    // their http(s) origin, and a victim's browser sends no other header they pick.
+    if (!target || !ConfigStore.getExtendedProbes() || param.source === 'Header') return;
     const variant = await runSchemeLadder(sdk, request, param);
     if (!variant) return;
     const label = target === "clickHidden" ? "JavaScript URI (hidden link)" : "JavaScript URI";
@@ -593,6 +596,14 @@ export async function runProbes(
             const hasExploitable = [...successfulChars].some(c => c !== "");
             if (!hasExploitable) confirmed = false;
         }
+    }
+    // A Referer carries only what a browser leaves raw in a URL: drop the rest before any
+    // context is chosen, so a quote that never arrives cannot outrank what does (host control).
+    if (isRefererParam(param)) {
+        for (const set of [successfulChars, ...htmlFamilyChars.values()]) {
+            for (const c of [...set]) if (refererDrops(c)) set.delete(c);
+        }
+        if (successfulChars.size === 0) confirmed = false;
     }
     // Escalate to a live HTML-family context when the ladder chose a sealed context.
     // Report the worst breakout that actually works: if a tag-opening char survived in
