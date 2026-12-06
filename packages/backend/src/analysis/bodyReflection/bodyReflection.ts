@@ -133,7 +133,7 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
   // a rotating value (token, nonce) that is safely encoded. Not worth re-probing.
   if (reqParamsStore.get().capped(endpoint, param, reflectedIn)) return undefined;
 
-  const { confirmed, reflected, successfulChars: probeChars, bestContext: resolvedCtx, firstBatchCount, batchFailed } = await runProbes(sdk, request, param, contextInfo, bestContext);
+  const { confirmed, reflected, successfulChars: probeChars, bestContext: resolvedCtx, firstBatchCount, batchFailed, via } = await runProbes(sdk, request, param, contextInfo, bestContext);
   const unconfirmed = (): undefined => noteUnconfirmed(scan, param, reflectedIn, batchFailed);
 
   let pathCountResult: Awaited<ReturnType<typeof runCountProbe>>;
@@ -181,7 +181,7 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
     // Reflection confirmed here: dedupe this param by name from now on, so
     // later values are not re-probed now that a finding exists for it.
     reqParamsStore.get().markConfirmed(endpoint, param as any);
-    return { name: param.key, matches: finalMatches, context: resolvedCtx, aggressive: allowedChars.length ? allowedChars : undefined, source: param.source, value: finalValue, confirmed: true, severity: grade.severity, otherContexts, isJsResponse: scan.isJsResponse, ...unverifiedJwt(param) };
+    return { name: param.key, matches: finalMatches, context: resolvedCtx, aggressive: allowedChars.length ? allowedChars : undefined, source: param.source, value: finalValue, confirmed: true, severity: grade.severity, otherContexts, isJsResponse: scan.isJsResponse, ...unverifiedJwt(param), ...(via ? { via } : {}) };
   }
   // A claim changed without re-signing came back: the token's signature is not verified.
   if (reflected && param.wrapping === 'jwt' && !sdk.scan?.abortReason) {

@@ -535,6 +535,10 @@ describe("runProbes()", () => {
   });
 
   describe("backslash+quote combo probe", () => {
+    // Every marker is "RRRRR" here: the alternate-form pass (Extended probes) would add
+    // requests this mock server does not model.
+    beforeAll(() => ConfigStore.setExtendedProbes(false));
+    afterAll(() => ConfigStore.setExtendedProbes(true));
     // Server reflects the decoded "p" value into a double-quoted inline-script string.
     function scriptSdk(transform: (v: string) => string, fail?: (v: string) => boolean) {
       return buildSdk(async (spec: any) => {
@@ -620,6 +624,10 @@ describe("runProbes()", () => {
   });
 
   describe("script-close combo probe", () => {
+    // Every marker is "RRRRR" here: the alternate-form pass (Extended probes) would add
+    // requests this mock server does not model.
+    beforeAll(() => ConfigStore.setExtendedProbes(false));
+    afterAll(() => ConfigStore.setExtendedProbes(true));
     // Simulates a server that reflects the decoded "p" value through `transform`.
     function reflectingSdk(transform: (v: string) => string) {
       return buildSdk(async (spec: any) => {

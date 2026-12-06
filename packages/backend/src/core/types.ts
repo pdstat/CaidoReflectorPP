@@ -67,6 +67,8 @@ export interface ReflectedParameter {
   // An excerpt of a probe response showing the proof, for a finding whose proof is not in
   // the baseline body (a server-side template product or engine error).
   evidence?: string;
+  // Chars that got through only in another form, and the form (analysis/transforms.ts).
+  via?: Record<string, string>;
 }
 
 export interface AnalyzedReflectedParameter extends ReflectedParameter {

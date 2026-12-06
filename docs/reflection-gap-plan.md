@@ -134,6 +134,9 @@ victim's browser send:
 - Alternates: fullwidth (NFKC/best-fit), `%C0%BC` overlong, `%u003C`, `%253C`, `&lt;`/`&#60;`,
   `<`/`\x3c`.
 - Hit counts the char as allowed; REFLECTOR_DATA records `via` (e.g. `{"<": "fullwidth-nfkc"}`).
+- Forms are written for one URL decode, so only URL, form-body and parameter-name values take
+  them. Via names: `fullwidth-nfkc`, `overlong-utf8`, `percent-u`, `double-url`, `html-entity`,
+  `html-entity-named`, `js-hex`, `js-unicode`.
 
 ### Wrapped values (Q15)
 - New sources `UrlB64` / `BodyB64`: strict base64/base64url, ≥8 chars, printable UTF-8 or JSON
@@ -224,7 +227,7 @@ victim's browser send:
 - [x] 7. SSTI (Q7)
 - [x] 8. Headers (Q12, Q10, Q11)
 - [x] 9. Input sources (Q18 ParamName/RawUrl, Q15)
-- [ ] 10. Encoding (Q14, Q13, Q22)
+- [ ] 10. Encoding: 10a Q14 transformation bypasses (done), 10b Q13 missing charset + Q22 meta tags
 - [ ] 11. Cache (Q19)
 - [ ] 12. XML/SSE (Q16)
 - [ ] 13. JSONP/CSP correlation (Q20)
