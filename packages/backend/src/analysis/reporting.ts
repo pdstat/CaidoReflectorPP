@@ -639,7 +639,10 @@ export function generateReport(
     out += `\n**Probe response:** \`${escapeMarkdown(param.evidence)}\`\n`;
   }
 
-  if (responseBody && canonical !== CONTEXT.RESPONSE_HEADER && canonical !== CONTEXT.SSTI) {
+  // A finding with its own probe evidence was found in another response: its matches do not
+  // index this body.
+  if (responseBody && !param.evidence
+    && canonical !== CONTEXT.RESPONSE_HEADER && canonical !== CONTEXT.SSTI) {
     const snippets = buildSnippets(param.matches, responseBody);
     if (snippets.length) {
       out += `\n**Snippets:**\n`;

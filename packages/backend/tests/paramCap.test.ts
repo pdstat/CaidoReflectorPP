@@ -89,12 +89,17 @@ const sqlError200: Target = (v) => (sqlErrors.on && v.includes("'")
 const capLogged = (sdk: ReturnType<typeof makeSdk>): boolean =>
   sdk.console.log.mock.calls.some(([m]) => /capped after/.test(String(m)));
 
+// Character probing only: the CRLF ladder, the template probe and the parameter-name
+// discovery request would add requests to the counts.
 beforeAll(() => {
+  ConfigStore.setExtendedProbes(false);
   ConfigStore.setNoSniffContentTypes(new Set(["text/html"]));
   ConfigStore.setCheckRequestHeaderReflections(false);
   ConfigStore.setCheckPathSegmentReflections(false);
   ConfigStore.setProbeRatePerSecond(0);
 });
+
+afterAll(() => ConfigStore.setExtendedProbes(true));
 
 beforeEach(() => {
   (reqParamsStore as any)._store = undefined;
@@ -162,12 +167,9 @@ describe("header check: dedupe and cap", () => {
   });
 
   test("a confirmed header param is not re-probed for new values", async () => {
-    // Character probing only: the CRLF ladder and template probe would add requests. A
-    // generic header echo is low, so low findings are logged to see the finding.
-    ConfigStore.setExtendedProbes(false);
+    // A generic header echo is low, so low findings are logged to see the finding.
     ConfigStore.setLogLowFindings(true);
     const first = await scan("hdrok.test", echoHeader, "first1");
-    ConfigStore.setExtendedProbes(true);
     ConfigStore.setLogLowFindings(false);
     expect(first.probes).toBe(1);
     expect(first.sdk.findings.create).toHaveBeenCalledTimes(1);
