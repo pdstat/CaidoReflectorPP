@@ -17,6 +17,10 @@ import { UNCONFIRMED_VALUE_CAP } from "../../core/constants.js";
 import { runProbes, runCountProbe } from "./probeRunner.js";
 import { resolveBestContext } from "./contextResolution.js";
 import { detectEncodedOnly } from "./encodedSignalDetection.js";
+import {
+  CHARSET_ESCAPES, charsetLabel, lacksCharset, metaLabel, metaTagAt, metaWithBody
+} from "../charsetMeta.js";
+import { SEVERITY_ORDER } from "../../core/types.js";
 
 type ReflectedParameter = AnalyzedReflectedParameter;
 
@@ -45,6 +49,10 @@ interface BodyScan {
   isNonRenderedBody: boolean;
   logUnconfirmed: boolean;
   reflectedOut: RequestParameter[];
+  // An HTML page with no declared charset: ISO-2022-JP escapes join each batch (Q13).
+  noCharset: boolean;
+  // Findings beside a param's own: its no-charset finding.
+  extra: ReflectedParameter[];
 }
 
 // `reflectedOut` collects every param whose value the body echoes literally, confirmed or
@@ -104,10 +112,22 @@ export async function checkBodyParams(
     isNonRenderedBody: contentTypeBase === "text/x-component",
     logUnconfirmed,
     reflectedOut,
+    noCharset: lacksCharset(response, bodyText),
+    extra: [],
   };
   // Params probe concurrently; the probe limiter caps how many requests are in flight.
   const results = await Promise.all(params.map((param) => checkParameter(scan, param)));
-  return results.filter((r): r is ReflectedParameter => r !== undefined);
+  const found = results.filter((r): r is ReflectedParameter => r !== undefined);
+  return [...found.map((r) => withMetaBody(r, reflectedOut)), ...scan.extra];
+}
+
+// A meta charset value is high once other text in the body (another reflection of it, or of
+// another param) can be re-read in the charset it sets.
+function withMetaBody(r: ReflectedParameter, reflectedOut: RequestParameter[]): ReflectedParameter {
+  const other = r.matches.length > 1 || reflectedOut.some((p) => p.key !== r.name);
+  const context = metaWithBody(r.context, other);
+  if (context === r.context) return r;
+  return { ...r, context, severity: classifySeverity({ confirmed: true, context, allowedChars: [], header: false }) };
 }
 
 async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedParameter | undefined> {
@@ -126,14 +146,21 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
   }
 
   sdk.console.log(`[Reflector++] Found ${baselineMatches.length} baseline reflection(s) for "${param.key}"`);
-  const contextInfo = scan.payloadGenerator.generate(sdk as any, param.value);
+  const generated = scan.payloadGenerator.generate(sdk as any, param.value);
+  const metaAt = metaTagAt(bodyText, param.value, baselineMatches);
+  const contextInfo = withExtraPayload(generated, [
+    // A header value cannot carry ESC (a control char), so only other sources take the escapes.
+    ...(scan.noCharset && param.source !== 'Header' ? CHARSET_ESCAPES : []),
+    // In a meta CSP, ";" decides whether the value can add its own report-uri.
+    ...(metaAt?.kind === 'csp' ? [';'] : []),
+  ]);
   const bestContext = resolveBestContext(baselineMatches, bodyText, scan.tags, contextInfo);
   const reflectedIn: string[] = contextInfo?.context?.length > 0 ? contextInfo.context : [bestContext];
   // Reflected without confirming for several values in these same contexts already:
   // a rotating value (token, nonce) that is safely encoded. Not worth re-probing.
   if (reqParamsStore.get().capped(endpoint, param, reflectedIn)) return undefined;
 
-  const { confirmed, reflected, successfulChars: probeChars, bestContext: resolvedCtx, firstBatchCount, batchFailed, via } = await runProbes(sdk, request, param, contextInfo, bestContext);
+  const { confirmed, reflected, successfulChars: probeChars, bestContext: resolvedCtx, firstBatchCount, batchFailed, via, charsetEscapes, literalChars } = await runProbes(sdk, request, param, contextInfo, bestContext);
   const unconfirmed = (): undefined => noteUnconfirmed(scan, param, reflectedIn, batchFailed);
 
   let pathCountResult: Awaited<ReturnType<typeof runCountProbe>>;
@@ -155,6 +182,16 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
   const grade = confirmed
     ? gradeConfirmed(scan, resolvedCtx, allowedChars)
     : { isConfirmed: false, severity: 'info' as const };
+  if (charsetEscapes !== undefined && (confirmed || reflected)) {
+    noteCharset(scan, param, baselineMatches, charsetEscapes, resolvedCtx);
+  }
+  const meta = metaAt && (confirmed || reflected) && !sdk.scan?.abortReason
+    ? metaFinding(param, metaAt, baselineMatches, metaChars(metaAt, allowedChars, literalChars), grade)
+    : undefined;
+  if (meta) {
+    reqParamsStore.get().markConfirmed(endpoint, param as any);
+    return meta;
+  }
   if (grade.isConfirmed) {
     const otherContexts = otherContextsOf(contextInfo, resolvedCtx);
     let finalMatches = baselineMatches;
@@ -194,6 +231,48 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
     return { name: param.key, matches: baselineMatches, context: resolvedCtx, aggressive: undefined, source: param.source, value: param.value, confirmed: false, severity: 'info' };
   }
   return undefined;
+}
+
+// The chars a meta finding reports: a raw ";" counts in a CSP even where the attribute
+// detector does not take it as a breakout.
+function metaChars(
+  at: NonNullable<ReturnType<typeof metaTagAt>>, allowed: string[], literal?: Set<string>
+): string[] {
+  return at.kind === 'csp' && literal?.has(';') && !allowed.includes(';') ? [...allowed, ';'] : allowed;
+}
+
+function withExtraPayload(generated: any, extra: string[]): any {
+  if (!generated?.payload || extra.length === 0) return generated;
+  const add = extra.filter((c) => !generated.payload.includes(c));
+  return add.length ? { ...generated, payload: [...generated.payload, ...add] } : generated;
+}
+
+// A page with no declared charset (Q13): per param when its escapes came back raw, else once
+// per page as a gadget.
+function noteCharset(
+  scan: BodyScan, param: any, matches: Array<[number, number]>, escapes: boolean, resolvedCtx: string
+): void {
+  if (!escapes && scan.extra.some((r) => r.context === charsetLabel(false, ""))) return;
+  const context = charsetLabel(escapes, resolvedCtx);
+  scan.extra.push({
+    name: param.key, matches, context, source: param.source, value: param.value, confirmed: true,
+    severity: classifySeverity({ confirmed: true, context, allowedChars: [], header: false }),
+  });
+}
+
+// A value inside a <meta> charset, referrer or CSP tag (Q22), unless the param's own finding
+// is worse.
+function metaFinding(
+  param: any, at: NonNullable<ReturnType<typeof metaTagAt>>, matches: Array<[number, number]>,
+  allowedChars: string[], grade: { isConfirmed: boolean; severity: ReturnType<typeof classifySeverity> }
+): ReflectedParameter | undefined {
+  const context = metaLabel(at, allowedChars);
+  const severity = classifySeverity({ confirmed: true, context, allowedChars, header: false });
+  if (grade.isConfirmed && SEVERITY_ORDER[grade.severity] < SEVERITY_ORDER[severity]) return undefined;
+  return {
+    name: param.key, matches, context, source: param.source, value: param.value, confirmed: true,
+    severity, aggressive: allowedChars.length ? allowedChars : undefined,
+  };
 }
 
 function unverifiedJwt(param: RequestParameter): { gadget?: 'unverified-jwt' } {

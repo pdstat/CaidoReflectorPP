@@ -2,6 +2,7 @@ import type { AnalyzedReflectedParameter, GadgetType } from "../core/types.js";
 
 import { CONTEXT, toCanonical } from "./contextMap.js";
 import { dispositionGadget, responseHeaderGadget } from "./responseHeaders.js";
+import { charsetMetaGadget } from "./charsetMeta.js";
 import { parseUrlControlLabel } from "./urlControl.js";
 
 // Gadget rules from docs/reflection-gap-plan.md. A gadget is a confirmed reflection that is
@@ -58,6 +59,10 @@ export function gadgetFor(
   // Isolation, cache, reporting and other headers whose control only helps a chain (Q11).
   if (canonical === CONTEXT.RESPONSE_HEADER && p.severity === "low") {
     return responseHeaderGadget(p.headers ?? []);
+  }
+  // No declared charset; a value setting a meta charset, referrer policy or CSP (Q13, Q22).
+  if ((canonical === CONTEXT.CHARSET_SNIFFING || canonical === CONTEXT.META_TAG) && p.severity === "low") {
+    return charsetMetaGadget(p.context);
   }
   if (canonical === CONTEXT.CONTENT_TYPE && p.severity === "low") {
     return /\(charset\)$/i.test(p.context) ? "charset-control" : "content-type-param";
