@@ -23,6 +23,7 @@ import {
 } from "../jsSink.js";
 import { cstiFinding, cstiSeverity } from "../csti.js";
 import { isRefererParam, refererDrops } from "../delivery.js";
+import { alternatesFor, takesAlternates } from "../transforms.js";
 
 export interface ProbeResult {
     confirmed: boolean;
@@ -35,6 +36,8 @@ export interface ProbeResult {
     // A batch got no usable response (send error, timeout, abort), so the result is
     // incomplete and must not count as a clean "tested, not confirmed".
     batchFailed: boolean;
+    // Chars that got through only in another form, and the form (docs/reflection-gap-plan.md, Q14).
+    via?: Record<string, string>;
 }
 
 // Long enough that the count marker cannot collide with existing page text.
@@ -427,7 +430,9 @@ export function orderPayloadBreakoutFirst(payload: string[]): string[] {
 
 const BATCH = 8;
 
-interface Marker { ch: string; pre: string; suf: string }
+// `wire` replaces the char as sent (a transformation alternate, `via`); the response is still
+// searched for the char itself.
+interface Marker { ch: string; pre: string; suf: string; wire?: string; via?: string }
 
 interface SentBatch {
     i: number;
@@ -439,15 +444,19 @@ interface SentBatch {
 // Outcomes are pre-settled so a rejection is never unhandled while earlier batches are
 // still being analysed.
 function buildBatches(sdk: SDK, request: any, param: any, orderedPayload: string[]): SentBatch[] {
+    return sendMarkerBatches(sdk, request, param, orderedPayload.map((ch, j) => ({
+        ch,
+        pre: randomValue(j === 0 ? COUNT_MARKER_LEN : 5),
+        suf: randomValue(5),
+    })));
+}
+
+function sendMarkerBatches(sdk: SDK, request: any, param: any, all: Marker[]): SentBatch[] {
     const out: SentBatch[] = [];
-    for (let i = 0; i < orderedPayload.length; i += BATCH) {
-        const batch = orderedPayload.slice(i, i + BATCH);
-        const markers = batch.map((ch: string, j: number) => ({
-            ch,
-            pre: randomValue(i === 0 && j === 0 ? COUNT_MARKER_LEN : 5),
-            suf: randomValue(5),
-        }));
-        const injected = markers.map((m) => m.pre + encodeForSource(param, m.ch) + m.suf).join("");
+    for (let i = 0; i < all.length; i += BATCH) {
+        const markers = all.slice(i, i + BATCH);
+        const batch = markers.map((m) => m.via ? `${m.ch} (${m.via})` : m.ch);
+        const injected = markers.map((m) => m.pre + (m.wire ?? encodeForSource(param, m.ch)) + m.suf).join("");
         const probeSpec: any = request.toSpec();
         mutateParamValue(probeSpec, param, injected, sdk as any);
         sdk.console.log(`[Reflector++] Probing ${param.key} with batch [${batch.join(', ')}]`);
@@ -460,6 +469,111 @@ function buildBatches(sdk: SDK, request: any, param: any, orderedPayload: string
     return out;
 }
 
+interface ProbeState {
+    successfulChars: Set<string>;
+    // Breakout chars seen literal in an HTML-family context, keyed by that context.
+    // Used after probing to escalate past a sealed context the ladder chose first.
+    htmlFamilyChars: Map<string, Set<string>>;
+    confirmed: boolean;
+    reflected: boolean;
+    bestContext: string;
+}
+
+function detectorFor(probe: any): any {
+    const ctHeader = probe.response.getHeader('Content-Type');
+    const probeBody = probe.response.getBody()?.toText() || '';
+    const normalizedContentType = Array.isArray(ctHeader)
+        ? ctHeader.find((value) => value && value.trim() !== "")
+        : typeof ctHeader === "string" && ctHeader.trim() !== "" ? ctHeader : "";
+    const contentType = normalizedContentType.toLowerCase();
+    if (contentType.startsWith("application/json")) return new JsonResponseBodyPayloadGenerator(probeBody);
+    if (isJsContentType(contentType)) return new JsResponseBodyPayloadGenerator(probeBody);
+    return new ResponseBodyPayloadGenerator(probeBody);
+}
+
+// Reads one probe response into `state`. Returns the markers whose char arrived literal in
+// an accepted or HTML-family context.
+function analyseProbe(
+    sdk: SDK, param: any, contextInfo: any, state: ProbeState, markers: Marker[], probe: any
+): Marker[] {
+    const ctHeader = probe.response.getHeader('Content-Type');
+    const nosniffHeader = probe.response.getHeader('X-Content-Type-Options');
+    const probeCtGated = passesContentTypeGating(ctHeader, nosniffHeader)
+        || (ConfigStore.getCheckJsResponseReflections() && isJsContentType(ctHeader));
+    if (!probeCtGated) {
+        sdk.console.log('[Reflector++] Probe response content-type gating failed, skipping batch');
+        return [];
+    }
+    const probeBody = probe.response.getBody()?.toText() || '';
+    const detectPg = detectorFor(probe);
+    const hits: Marker[] = [];
+    for (const m of markers) {
+        const encodedNeedle = m.pre + encodeURIComponent(m.ch) + m.suf;
+        const decodedNeedle = m.pre + m.ch + m.suf;
+        const foundEncoded = findMatches(probeBody, encodedNeedle, true, sdk).length > 0;
+        const foundDecoded = findMatches(probeBody, decodedNeedle, true, sdk).length > 0;
+        if (!foundEncoded && !foundDecoded) continue;
+        state.reflected = true;
+        let detections = detectPg.detect({ console: (sdk as any).console }, { context: contextInfo.context }, m.pre, m.ch, m.suf);
+        if (QUOTE_CHARS.has(m.ch) && typeof detectPg.isQuoteInertInScript === 'function'
+            && detectPg.isQuoteInertInScript(markers[0]!.pre, m.pre, m.ch, m.suf)) {
+            sdk.console.log(`[Reflector++] "${m.ch}" for ${param.key} sits in a foreign-quote JS string; inert`);
+            detections = detections.filter((d: any) => !JS_STRING_DETECTIONS.has(d.context));
+        }
+        if (detections.length === 0) continue;
+        state.confirmed = true;
+        const acceptedCtx = allowedDetectionContextsFor(state.bestContext);
+        const literalInContext = detections.some((d: any) => isLiteralContext(d.context) && (acceptedCtx.size === 0 || acceptedCtx.has(d.context)));
+        let hit = literalInContext;
+        if (literalInContext) state.successfulChars.add(m.ch);
+        for (const d of detections) {
+            if (isLiteralContext(d.context) && HTML_FAMILY_CONTEXTS.has(d.context)) {
+                let s = state.htmlFamilyChars.get(d.context);
+                if (!s) { s = new Set<string>(); state.htmlFamilyChars.set(d.context, s); }
+                s.add(m.ch);
+                hit = true;
+            }
+        }
+        if (hit) hits.push(m);
+        if (/^html$/i.test(state.bestContext) || /^body$/i.test(state.bestContext)) {
+            const preferred = detections.find((d: any) => isLiteralContext(d.context));
+            if (preferred) state.bestContext = preferred.context;
+        }
+    }
+    return hits;
+}
+
+// The failed chars that would raise the severity in the chosen context (one that arrived
+// already cannot).
+function alternateCandidates(state: ProbeState, payload: string[]): string[] {
+    const base = SEVERITY_RANK[severityOf(state.bestContext, state.successfulChars)];
+    return payload.filter((c) =>
+        SEVERITY_RANK[severityOf(state.bestContext, new Set([...state.successfulChars, c]))] > base);
+}
+
+// Second pass (Q14): each failed char that would raise severity, in every alternate form.
+// Returns the form each newly allowed char got through in.
+async function runAlternates(
+    sdk: SDK, request: any, param: any, contextInfo: any, state: ProbeState, payload: string[]
+): Promise<Record<string, string> | undefined> {
+    if (!state.reflected || !ConfigStore.getExtendedProbes() || !takesAlternates(param)) return undefined;
+    const markers: Marker[] = alternateCandidates(state, payload).flatMap((ch) =>
+        alternatesFor(ch).map((a) => ({ ch, pre: randomValue(5), suf: randomValue(5), wire: a.wire, via: a.via })));
+    const via: Record<string, string> = {};
+    for (const { markers: batch, outcome } of sendMarkerBatches(sdk, request, param, markers)) {
+        const settled = await outcome;
+        if ('error' in settled) {
+            sdk.console.log(`[Reflector++] Alternate probe error for ${param.key}: ${settled.error}`);
+            continue;
+        }
+        for (const m of analyseProbe(sdk, param, contextInfo, state, batch, settled.probe)) {
+            via[m.ch] ??= m.via!;
+        }
+    }
+    if (Object.keys(via).length) sdk.console.log(`[Reflector++] ${param.key} lets through ${JSON.stringify(via)}`);
+    return Object.keys(via).length ? via : undefined;
+}
+
 export async function runProbes(
     sdk: SDK,
     request: any,
@@ -467,15 +581,15 @@ export async function runProbes(
     contextInfo: any,
     initialBestContext: string
 ): Promise<ProbeResult> {
-    const successfulChars = new Set<string>();
-    // Breakout chars seen literal in an HTML-family context, keyed by that context.
-    // Used after probing to escalate past a sealed context the ladder chose first.
-    const htmlFamilyChars = new Map<string, Set<string>>();
-    let confirmed = false; let reflected = false; let bestContext = initialBestContext;
+    const state: ProbeState = {
+        successfulChars: new Set<string>(), htmlFamilyChars: new Map(),
+        confirmed: false, reflected: false, bestContext: initialBestContext,
+    };
+    const { successfulChars, htmlFamilyChars } = state;
     let firstBatchCount: CountProbeResult | undefined;
     let batchFailed = false;
     if (!contextInfo || !Array.isArray(contextInfo.payload) || contextInfo.payload.length === 0) {
-        return { confirmed: false, reflected: false, successfulChars, bestContext, batchFailed: false };
+        return { confirmed: false, reflected: false, successfulChars, bestContext: initialBestContext, batchFailed: false };
     }
     const orderedPayload = orderPayloadBreakoutFirst(contextInfo.payload);
     // All batches are sent at once (the probe limiter caps how many are in flight), then
@@ -486,64 +600,16 @@ export async function runProbes(
         try {
             const settled = await outcome;
             if ('error' in settled) throw settled.error;
-            const probe = settled.probe;
-            if (i === 0) firstBatchCount = countMarker(probe, markers[0].pre, sdk);
-            const ctHeader = probe.response.getHeader('Content-Type');
-            const nosniffHeader = probe.response.getHeader('X-Content-Type-Options');
-            const probeCtGated = passesContentTypeGating(ctHeader, nosniffHeader)
-                || (ConfigStore.getCheckJsResponseReflections() && isJsContentType(ctHeader));
-            if (!probeCtGated) {
-                sdk.console.log('[Reflector++] Probe response content-type gating failed, skipping batch');
-                continue;
-            }
-            const probeBody = probe.response.getBody()?.toText() || '';
-            const normalizedContentType = Array.isArray(ctHeader)
-                ? ctHeader.find((value) => value && value.trim() !== "")
-                : typeof ctHeader === "string" && ctHeader.trim() !== "" ? ctHeader : "";
-            const contentType = normalizedContentType.toLowerCase();
-            const isJsonResponse = contentType.startsWith("application/json");
-            const isJsResponse = isJsContentType(contentType);
-            const detectPg = isJsonResponse
-                ? new JsonResponseBodyPayloadGenerator(probeBody)
-                : isJsResponse
-                ? new JsResponseBodyPayloadGenerator(probeBody)
-                : new ResponseBodyPayloadGenerator(probeBody);
-            for (const m of markers) {
-                const encodedNeedle = m.pre + encodeURIComponent(m.ch) + m.suf;
-                const decodedNeedle = m.pre + m.ch + m.suf;
-                const foundEncoded = findMatches(probeBody, encodedNeedle, true, sdk).length > 0;
-                const foundDecoded = findMatches(probeBody, decodedNeedle, true, sdk).length > 0;
-                if (!foundEncoded && !foundDecoded) continue;
-                reflected = true;
-                let detections = detectPg.detect({ console: (sdk as any).console }, { context: contextInfo.context }, m.pre, m.ch, m.suf);
-                if (QUOTE_CHARS.has(m.ch) && typeof (detectPg as any).isQuoteInertInScript === 'function'
-                    && (detectPg as any).isQuoteInertInScript(markers[0].pre, m.pre, m.ch, m.suf)) {
-                    sdk.console.log(`[Reflector++] "${m.ch}" for ${param.key} sits in a foreign-quote JS string; inert`);
-                    detections = detections.filter((d: any) => !JS_STRING_DETECTIONS.has(d.context));
-                }
-                if (detections.length > 0) {
-                    confirmed = true;
-                    const acceptedCtx = allowedDetectionContextsFor(bestContext);
-                    const literalInContext = detections.some((d: any) => isLiteralContext(d.context) && (acceptedCtx.size === 0 || acceptedCtx.has(d.context)));
-                    if (literalInContext) successfulChars.add(m.ch);
-                    for (const d of detections) {
-                        if (isLiteralContext(d.context) && HTML_FAMILY_CONTEXTS.has(d.context)) {
-                            let s = htmlFamilyChars.get(d.context);
-                            if (!s) { s = new Set<string>(); htmlFamilyChars.set(d.context, s); }
-                            s.add(m.ch);
-                        }
-                    }
-                    if (/^html$/i.test(bestContext) || /^body$/i.test(bestContext)) {
-                        const preferred = detections.find((d: any) => isLiteralContext(d.context));
-                        if (preferred) bestContext = preferred.context;
-                    }
-                }
-            }
+            if (i === 0) firstBatchCount = countMarker(settled.probe, markers[0]!.pre, sdk);
+            analyseProbe(sdk, param, contextInfo, state, markers, settled.probe);
         } catch (e) {
             batchFailed = true;
             (sdk as any).console.log(`[Reflector++] Probe error for ${param.key}: ${e}`);
         }
     }
+    const via = batchFailed ? undefined : await runAlternates(sdk, request, param, contextInfo, state, orderedPayload);
+    let { confirmed, bestContext } = state;
+    const { reflected } = state;
     // A "\" only matters in a quoted JS string if it defeats the quote escaping. Test
     // that directly; when the markers reflect but stay sealed, the "\" seen by the
     // per-char probe was an escaped (e.g. nested-serialized) copy, not a live one.
@@ -635,7 +701,11 @@ export async function runProbes(
     await applyCsti(sdk, request, param, ctxArr, scheme);
     confirmed = scheme.confirmed;
     bestContext = scheme.bestContext;
-    return { confirmed, reflected, successfulChars, bestContext, firstBatchCount, batchFailed };
+    const kept = Object.entries(via ?? {}).filter(([c]) => successfulChars.has(c));
+    return {
+        confirmed, reflected, successfulChars, bestContext, firstBatchCount, batchFailed,
+        ...(kept.length ? { via: Object.fromEntries(kept) } : {}),
+    };
 }
 
 function countMarker(probe: any, marker: string, sdk: SDK): CountProbeResult {

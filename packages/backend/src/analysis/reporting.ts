@@ -615,7 +615,9 @@ export function generateReport(
   }
 
   if (param.aggressive?.length) {
-    out += `\n**Reflected chars:** ${param.aggressive.map(formatChar).join(" ")}\n`;
+    const via = param.via ?? {};
+    const chars = param.aggressive.map((c) => (via[c] ? `${formatChar(c)} (as ${via[c]})` : formatChar(c)));
+    out += `\n**Reflected chars:** ${chars.join(" ")}\n`;
   }
 
   const assessment = generateAssessment(
@@ -720,7 +722,8 @@ export function buildStructuredDataBlock(
     chars: p.aggressive ?? [],
     reflections: Array.isArray(p.matches) ? p.matches.length : 0,
     gadget: !!p.gadget,
-    ...(p.gadget ? { gadgetType: p.gadget } : {})
+    ...(p.gadget ? { gadgetType: p.gadget } : {}),
+    ...(p.via ? { via: p.via } : {})
   }));
   return `<!-- REFLECTOR_DATA\n${JSON.stringify(data)}\n-->`;
 }

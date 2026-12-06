@@ -18,6 +18,7 @@ import { checkBodyReflections } from "../../src/analysis/bodyReflection/bodyRefl
 import { checkHeaderReflections } from "../../src/analysis/headerReflection.js";
 import { checkSsti } from "../../src/analysis/ssti.js";
 import { ConfigStore } from "../../src/stores/configStore.js";
+import { unescape as lenientUnescape } from "node:querystring";
 
 // Mirror of packages/frontend/src/core/constants.ts NO_SNIFF_CONTENT_TYPES. The backend has
 // no built-in default -- the frontend pushes this set at runtime -- so the harness must seed
@@ -141,9 +142,9 @@ const applyEscape = (value: string, escape?: EscapeSpec): string => {
   return escape?.custom ? escape.custom(out) : out;
 };
 
-const safeDecode = (v: string): string => {
-  try { return decodeURIComponent(v.replace(/\+/g, "%20")); } catch { return v; }
-};
+// Decodes as Express does (querystring.unescape): a malformed sequence such as an overlong
+// %C0%BC becomes U+FFFD instead of failing the whole value.
+const safeDecode = (v: string): string => lenientUnescape(v.replace(/\+/g, "%20"));
 
 /** Extract the current value of the reflected param from a mutated request spec. */
 const extractInjected = (spec: any, reflection: ReflectionSpec): string | undefined => {
