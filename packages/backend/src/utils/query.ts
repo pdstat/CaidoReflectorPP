@@ -14,12 +14,72 @@ export const parseQueryString = (query: string): { [key: string]: string } => {
   return params;
 };
 
+// What a browser leaves raw in a query string. A reflection of the raw query carries only
+// these, or a char the server decoded (docs/reflection-gap-plan.md, Q18). "'" is not one: it is
+// in the WHATWG special-query percent-encode set, and Caido's proxy encodes it too.
+export const RAW_QUERY_CHARS = new Set([
+  '!', '$', '(', ')', '*', ',', ';', ':', '@', '{', '}', '|', '\\', '^', '/', '?', '`',
+]);
+
+// encodeURIComponent leaves ' ! ( ) * raw: percent-encode whichever of them a browser does.
+function percentEncode(c: string): string {
+  return encodeURIComponent(c).replace(/[!'()*]/g, (m) => `%${m.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+function encodeAsBrowserQuery(raw: string): string {
+  return [...raw].map((c) => (RAW_QUERY_CHARS.has(c) ? c : percentEncode(c))).join('');
+}
+
+function isFormPost(spec: any): boolean {
+  const ct = spec.getHeader?.('Content-Type')?.[0] ?? '';
+  return spec.getMethod?.() === 'POST' && ct.includes('application/x-www-form-urlencoded');
+}
+
+// Appends `name=value` to the form body of a form POST, else to the query.
+export function addPair(spec: any, name: string, value: string): void {
+  const pair = `${name}=${value}`;
+  if (isFormPost(spec)) {
+    const body = spec.getBody?.()?.toText?.() ?? '';
+    spec.setBody(body ? `${body}&${pair}` : pair);
+    return;
+  }
+  const query = spec.getQuery?.() ?? '';
+  spec.setQuery(query ? `${query}&${pair}` : pair);
+}
+
+function rewriteIn(
+  raw: string, name: string, rewrite: (value: string) => string
+): string | undefined {
+  let done = false;
+  const pairs = raw.split('&').map((pair) => {
+    const eq = pair.indexOf('=');
+    if (done || eq === -1 || pair.slice(0, eq) !== name) return pair;
+    done = true;
+    return rewrite(pair.slice(eq + 1));
+  });
+  return done ? pairs.join('&') : undefined;
+}
+
+// Rewrites the first pair named `name` (raw, not decoded) in the query, else the body,
+// leaving every other pair byte for byte.
+export function rewritePair(spec: any, name: string, rewrite: (value: string) => string): void {
+  const query = rewriteIn(spec.getQuery?.() ?? '', name, rewrite);
+  if (query !== undefined) {
+    spec.setQuery(query);
+    return;
+  }
+  const body = spec.getBody?.()?.toText?.();
+  const rewritten = body ? rewriteIn(body, name, rewrite) : undefined;
+  if (rewritten !== undefined) spec.setBody(rewritten);
+}
+
 // Header values are transmitted verbatim (not URL-decoded server-side), and Path
 // segments are encoded exactly once by mutateParamValue. Pre-encoding the probe char
 // here would leave it percent-encoded in the reflection (Header) or double-encoded
 // (Path), so the dangerous char never reflects raw and severity is under-reported.
 // URL/Body/Cookie are decoded once in transit, so they still need encoding here.
 export function encodeForSource(param: RequestParameter, raw: string): string {
+  if (param.source === 'RawUrl') return encodeAsBrowserQuery(raw);
   const skipEncode = param.source === 'BodyJson' || param.source === 'BodyJsonRaw'
     || param.source === 'UrlJson' || param.source === 'Header' || param.source === 'Path';
   return skipEncode ? raw : encodeURIComponent(raw);
@@ -33,6 +93,15 @@ export const mutateParamValue = (
   sdk: { console: { log: (msg: string) => void } }
 ) => {
   try {
+    if (param.source === 'ParamName' && param.parentKey) {
+      rewritePair(requestSpec, param.parentKey, (value) => `${newValue}=${value}`);
+      return;
+    }
+    if (param.source === 'RawUrl' && param.parentKey) {
+      const key = param.parentKey;
+      rewritePair(requestSpec, key, () => `${key}=${newValue}`);
+      return;
+    }
     if (param.source === 'Cookie') {
       const raw = requestSpec.getHeader?.('Cookie')?.join('; ') ?? '';
       if (!raw) return;

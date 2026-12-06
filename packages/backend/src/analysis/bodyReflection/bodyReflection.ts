@@ -59,6 +59,25 @@ export async function checkBodyReflections(
   }
 
   sdk.console.log("[Reflector++] Checking parameters for reflection (payload-based)...");
+  const endpoint = buildEndpoint(input.request);
+
+  let requestParameters = enumerateRequestParameters(request.toSpec(), sdk, response.getCode());
+  // If the scan is aborted (throttled host, deadline), these params were never fully
+  // tested: release them so the next request carrying them is probed again. Snapshot
+  // first -- modifyAmbiguousParameters rewrites short values in place.
+  const enumerated = requestParameters.map((p) => ({ ...p }));
+  sdk.scan?.onAbort.push(() => reqParamsStore.get().release(endpoint, enumerated as any));
+  [input, requestParameters] = await modifyAmbiguousParameters(sdk as any, input, requestParameters);
+  return checkBodyParams(input, sdk, requestParameters, logUnconfirmed, reflectedOut, { request, response });
+}
+
+// Probes `params` against the body of `baseline.response`, which carries their values, sending
+// probes from `baseline.request`. `input` is where encoded-only signals are recorded.
+export async function checkBodyParams(
+  input: HttpInput, sdk: SDK, params: RequestParameter[], logUnconfirmed: boolean,
+  reflectedOut: RequestParameter[] = [], baseline: { request: any; response: any } = input
+): Promise<ReflectedParameter[]> {
+  const { request, response } = baseline;
   const bodyText = response.getBody()?.toText() || "";
   const rawContentType = response.getHeader?.("Content-Type");
   const normalizedType = Array.isArray(rawContentType)
@@ -74,15 +93,7 @@ export async function checkBodyReflections(
     : isJsResponse
     ? new JsResponseBodyPayloadGenerator(bodyText)
     : new ResponseBodyPayloadGenerator(bodyText);
-  const endpoint = buildEndpoint(input.request);
-
-  let requestParameters = enumerateRequestParameters(request.toSpec(), sdk, response.getCode());
-  // If the scan is aborted (throttled host, deadline), these params were never fully
-  // tested: release them so the next request carrying them is probed again. Snapshot
-  // first -- modifyAmbiguousParameters rewrites short values in place.
-  const enumerated = requestParameters.map((p) => ({ ...p }));
-  sdk.scan?.onAbort.push(() => reqParamsStore.get().release(endpoint, enumerated as any));
-  [input, requestParameters] = await modifyAmbiguousParameters(sdk as any, input, requestParameters);
+  const endpoint = buildEndpoint(request);
 
   const scan: BodyScan = {
     sdk, input, request, bodyText, tags: getTags(bodyText), payloadGenerator, endpoint,
@@ -95,7 +106,7 @@ export async function checkBodyReflections(
     reflectedOut,
   };
   // Params probe concurrently; the probe limiter caps how many requests are in flight.
-  const results = await Promise.all(requestParameters.map((param) => checkParameter(scan, param)));
+  const results = await Promise.all(params.map((param) => checkParameter(scan, param)));
   return results.filter((r): r is ReflectedParameter => r !== undefined);
 }
 

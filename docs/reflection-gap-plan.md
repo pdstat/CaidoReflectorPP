@@ -165,7 +165,10 @@ victim's browser send:
 - Once per endpoint, add `<randName>=<randValue>` (query; body for form POSTs).
 - Name reflects → source `ParamName`, normal pipeline.
 - Raw query reflects → source `RawUrl`; chars probed browser-encoded; only decoded reflections
-  or browser-raw chars (`' ! $ ( ) * , ; : @ { } | \ ^`) count.
+  or browser-raw chars (`` ! $ ( ) * , ; : @ { } | \ ^ / ? ` ``) count. `'` is not browser-raw: it is
+  in the WHATWG special-query percent-encode set, and Caido's proxy encodes it too.
+- Both are reported on the original request; the report shows the added pair and the discovery
+  response, since that is where the reflection was found.
 - `Path` sources need no change: `mutateParamValue` already sends probe chars
   `encodeURIComponent`-encoded, as a browser would, so a raw `"` in the response means the
   server decoded it.
@@ -216,7 +219,7 @@ victim's browser send:
 - [x] 6. CSTI (Q6, Q8 templating rows, Q21 Knockout/Bootstrap)
 - [x] 7. SSTI (Q7)
 - [x] 8. Headers (Q12, Q10, Q11)
-- [ ] 9. Input sources (Q18 ParamName/RawUrl, Q15)
+- [ ] 9. Input sources: 9a Q18 ParamName/RawUrl (done), 9b Q15 wrapped values
 - [ ] 10. Encoding (Q14, Q13, Q22)
 - [ ] 11. Cache (Q19)
 - [ ] 12. XML/SSE (Q16)

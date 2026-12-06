@@ -4,6 +4,7 @@ import { checkBodyReflections } from "./analysis/bodyReflection/bodyReflection.j
 import { checkHeaderReflections } from "./analysis/headerReflection.js";
 import { applyBodyContext } from "./analysis/contentType.js";
 import { checkSsti } from "./analysis/ssti.js";
+import { checkInputSources } from "./analysis/inputSources.js";
 import { buildEndpoint, passesContentTypeGating, isJsContentType } from "./utils/http.js";
 import { AnalyzedReflectedParameter, RequestParameter, SEVERITY_ORDER } from "./core/types.js";
 import {
@@ -108,13 +109,18 @@ export async function run(
         ? checkBodyReflections(input, probeSdk, LOG_UNCONFIRMED_FINDINGS, bodyEchoed)
         : Promise.resolve([]);
 
-    let results: [ReflectedParameter[], ReflectedParameter[], ReflectedParameter[]] | undefined;
+    // Parameter names and the raw query, from one discovery request per endpoint.
+    const inputScan: Promise<ReflectedParameter[]> = proceedBody
+        ? checkInputSources(request, probeSdk, LOG_UNCONFIRMED_FINDINGS)
+        : Promise.resolve([]);
+
+    let results: ReflectedParameter[][] | undefined;
     try {
-        const [headerRaw, bodyFound] = await Promise.all([headerScan, bodyScan]);
+        const [headerRaw, bodyFound, inputFound] = await Promise.all([headerScan, bodyScan, inputScan]);
         const headerFound = await applyBodyContext(
             probeSdk, request, headerRaw, { header: headerEchoed, body: bodyEchoed }, bodyFound);
         const sstiFound = await checkSsti(request, response, probeSdk, [...headerEchoed, ...bodyEchoed]);
-        results = [headerFound, bodyFound, sstiFound];
+        results = [headerFound, bodyFound, sstiFound, inputFound];
     } catch (e) {
         if (!isScanAborted(e)) throw e;
     }
@@ -124,10 +130,7 @@ export async function run(
         dropAbortedScan(scan, sdk);
         return;
     }
-    const [headerReflections, bodyReflections, sstiReflections] = results;
-
-    const allReflections = applyRequestHeaderDelivery(
-        [...headerReflections, ...bodyReflections, ...sstiReflections]);
+    const allReflections = applyRequestHeaderDelivery(results.flat());
     const reflectedParameters = selectReportable(allReflections, {
         logLow: ConfigStore.getLogLowFindings(),
         logGadgets: ConfigStore.getLogGadgetFindings(),

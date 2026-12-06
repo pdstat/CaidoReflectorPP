@@ -1,4 +1,5 @@
-export type ParamSource = "URL" | "UrlJson" | "Cookie" | "Body" | "BodyJson" | "BodyJsonRaw" | "Header" | "Path";
+export type ParamSource = "URL" | "UrlJson" | "Cookie" | "Body" | "BodyJson" | "BodyJsonRaw" | "Header" | "Path"
+  | "ParamName" | "RawUrl";
 
 export type SeverityTier = 'critical' | 'high' | 'medium' | 'low' | 'info';
 
