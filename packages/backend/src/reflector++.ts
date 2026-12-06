@@ -2,6 +2,7 @@
 type HttpInput = any; type SDK = any; type Data = any;
 import { checkBodyReflections } from "./analysis/bodyReflection/bodyReflection.js";
 import { checkHeaderReflections } from "./analysis/headerReflection.js";
+import { applyBodyContext } from "./analysis/contentType.js";
 import { checkSsti } from "./analysis/ssti.js";
 import { buildEndpoint, passesContentTypeGating, isJsContentType } from "./utils/http.js";
 import { AnalyzedReflectedParameter, RequestParameter, SEVERITY_ORDER } from "./core/types.js";
@@ -73,13 +74,15 @@ export async function run(
     const scan = probeLimiter.beginScan((msg) => sdk.console.log(msg));
     const probeSdk = scanSdk(sdk, scan);
 
-    // Params the header and body scans saw reflected, for the server-side template probe.
-    const reflectedParams: RequestParameter[] = [];
+    // Params the header and body scans saw reflected, for the server-side template probe and
+    // the Content-Type body context.
+    const headerEchoed: RequestParameter[] = [];
+    const bodyEchoed: RequestParameter[] = [];
 
     // 1. Always attempt header reflection detection regardless of content-type gating unless disabled
     const checkResponseHeaderReflections = ConfigStore.getCheckResponseHeaderReflections();
     const headerScan: Promise<ReflectedParameter[]> = checkResponseHeaderReflections
-        ? checkHeaderReflections(request, response, probeSdk, reflectedParams)
+        ? checkHeaderReflections(request, response, probeSdk, headerEchoed)
         : Promise.resolve([]);
 
     // 2. Apply body/content related gating only for body reflection scanning
@@ -101,13 +104,14 @@ export async function run(
         sdk.console.log("[Reflector++] Body reflection scan skipped due to gating checks; header results retained.");
     }
     const bodyScan: Promise<ReflectedParameter[]> = proceedBody
-        ? checkBodyReflections(input, probeSdk, LOG_UNCONFIRMED_FINDINGS, reflectedParams)
+        ? checkBodyReflections(input, probeSdk, LOG_UNCONFIRMED_FINDINGS, bodyEchoed)
         : Promise.resolve([]);
 
     let results: [ReflectedParameter[], ReflectedParameter[], ReflectedParameter[]] | undefined;
     try {
-        const [headerFound, bodyFound] = await Promise.all([headerScan, bodyScan]);
-        const sstiFound = await checkSsti(request, response, probeSdk, reflectedParams);
+        const [headerRaw, bodyFound] = await Promise.all([headerScan, bodyScan]);
+        const headerFound = await applyBodyContext(probeSdk, request, headerRaw, headerEchoed, bodyEchoed);
+        const sstiFound = await checkSsti(request, response, probeSdk, [...headerEchoed, ...bodyEchoed]);
         results = [headerFound, bodyFound, sstiFound];
     } catch (e) {
         if (!isScanAborted(e)) throw e;

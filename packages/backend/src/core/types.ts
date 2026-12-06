@@ -5,7 +5,8 @@ export type SeverityTier = 'critical' | 'high' | 'medium' | 'low' | 'info';
 // Gadget catalogue (docs/reflection-gap-plan.md). Add a type only when a rule produces it.
 export type GadgetType =
   | 'name-control' | 'inert-script-block' | 'external-resource-host' | 'sink-fed-string'
-  | 'template-delimiter' | 'library-data-attr' | 'template-error';
+  | 'template-delimiter' | 'library-data-attr' | 'template-error'
+  | 'charset-control' | 'content-type-param';
 
 // Where a client-side template probe landed and what arrived in the DOM there
 // (docs/reflection-gap-plan.md, Q6/Q8/Q21). Text and attribute values are entity-decoded,

@@ -45,6 +45,11 @@ export function gadgetFor(
   }
   // A template engine that fails on template syntax but evaluated none of the polyglot.
   if (canonical === CONTEXT.SSTI && p.severity === "low") return "template-error";
+  // Charset control with nothing reflected in the body to re-encode, or a value that can
+  // only add Content-Type parameters.
+  if (canonical === CONTEXT.CONTENT_TYPE && p.severity === "low") {
+    return /\(charset\)$/i.test(p.context) ? "charset-control" : "content-type-param";
+  }
   return undefined;
 }
 
