@@ -117,7 +117,9 @@ describe("checkInputSources", () => {
   }
 
   test("a decoded parameter name in HTML text is a confirmed ParamName finding", async () => {
-    const { found } = await run((q) => `<p>${names(q).join(" ")}</p>`, "/names");
+    const all = (await run((q) => `<p>${names(q).join(" ")}</p>`, "/names")).found;
+    // The mock page declares no charset: its charset finding is not the one under test.
+    const found = all.filter((p) => !/charset/i.test(p.context));
     expect(found).toHaveLength(1);
     expect(found[0]!.source).toBe("ParamName");
     expect(found[0]!.name).toBe("(param name)");

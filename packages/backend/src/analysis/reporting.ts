@@ -11,6 +11,7 @@ import { arrivesAs, jsSinkSeverity } from "./jsSink.js";
 import { mergeEncodedSignals, EncodedSignalEntry } from "./mergeEncodedSignals.js";
 import { getSubdomainBreakoutChars } from "./redirectAnalysis.js";
 import { syntaxOfLabel } from "./ssti.js";
+import { charsetMetaAssessment, charsetMetaPayload } from "./charsetMeta.js";
 import { parseUrlControlLabel } from "./urlControl.js";
 
 export { prettyPrintContext as canonicalizeContext };
@@ -123,6 +124,9 @@ function generateAssessment(
   if (canonical === CONTEXT.SSTI) return sstiAssessment(context);
   if (canonical === CONTEXT.CONTENT_TYPE) return contentTypeAssessment(context);
   if (canonical === CONTEXT.CONTENT_DISPOSITION) return dispositionAssessment(context);
+  if (canonical === CONTEXT.CHARSET_SNIFFING || canonical === CONTEXT.META_TAG) {
+    return charsetMetaAssessment(context) ?? context;
+  }
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (chars.includes('$') && chars.includes('{')) {
       return "Template literal expression hole injection (direct execution)";
@@ -434,6 +438,9 @@ function generateTestPayload(
   if (canonical === CONTEXT.SSTI) return sstiPayload(context);
   if (canonical === CONTEXT.CONTENT_TYPE) return contentTypePayload(context);
   if (canonical === CONTEXT.CONTENT_DISPOSITION) return dispositionPayload(context);
+  if (canonical === CONTEXT.CHARSET_SNIFFING || canonical === CONTEXT.META_TAG) {
+    return charsetMetaPayload(context);
+  }
   if (canonical === CONTEXT.URL_CONTROL) {
     const parsed = parseUrlControlLabel(context);
     if (parsed?.position === "host") {

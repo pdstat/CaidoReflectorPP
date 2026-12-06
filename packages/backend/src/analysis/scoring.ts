@@ -5,6 +5,7 @@ import { jsSinkSeverity } from './jsSink.js';
 import { contentTypeSeverity } from './contentType.js';
 import { classifyRedirectSeverity } from './redirectAnalysis.js';
 import { dispositionSeverity, LINK_BREAKOUT, REPORTING_HEADERS } from './responseHeaders.js';
+import { charsetSeverity, metaSeverity } from './charsetMeta.js';
 import { sstiSeverity } from './ssti.js';
 import { urlControlSeverity } from './urlControl.js';
 
@@ -128,6 +129,9 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
   if (canonical === CONTEXT.CONTENT_TYPE) return contentTypeSeverity(inp.context);
   // Content-Disposition type or filename control, by what the body carries (Q11).
   if (canonical === CONTEXT.CONTENT_DISPOSITION) return dispositionSeverity(inp.context);
+  // ISO-2022-JP escapes on a page with no charset (Q13); a value in a <meta> tag (Q22).
+  if (canonical === CONTEXT.CHARSET_SNIFFING) return charsetSeverity(inp.context);
+  if (canonical === CONTEXT.META_TAG) return metaSeverity(inp.context);
   const tagEscapeCritical = hasScriptTagEscape(chars) && !inp.isJsResponse;
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (hasExpressionHole(chars) || chars.includes('`') || tagEscapeCritical) {

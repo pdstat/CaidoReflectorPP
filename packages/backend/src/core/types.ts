@@ -13,7 +13,7 @@ export type GadgetType =
   | 'charset-control' | 'content-type-param' | 'header-source'
   | 'content-disposition' | 'rfd' | 'link-header' | 'sw-scope' | 'isolation-weaken'
   | 'clear-site-data' | 'cache-control' | 'sourcemap' | 'timing-allow-origin' | 'cors-allow-list'
-  | 'unverified-jwt';
+  | 'unverified-jwt' | 'no-charset' | 'referrer-policy' | 'meta-csp';
 
 // Where a client-side template probe landed and what arrived in the DOM there
 // (docs/reflection-gap-plan.md, Q6/Q8/Q21). Text and attribute values are entity-decoded,

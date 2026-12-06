@@ -54,7 +54,8 @@ describe("evaluated arithmetic", () => {
     const jinja = evaluate("{{", "}}");
     const f = fixture("stripped", { custom: (v) => jinja(v).replace(/[^a-z0-9]/gi, "") });
     const { body, ssti: found } = await runFixture(f);
-    expect(body).toEqual([]);
+    // The page declares no charset: that gadget is not the finding under test.
+    expect(body.filter((p) => !/charset/i.test(p.context))).toEqual([]);
     expect(found[0]?.context).toBe("Server-Side Template Injection ({{ }}, Jinja2/Twig/Nunjucks)");
   });
 
