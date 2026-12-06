@@ -181,7 +181,12 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
     // Reflection confirmed here: dedupe this param by name from now on, so
     // later values are not re-probed now that a finding exists for it.
     reqParamsStore.get().markConfirmed(endpoint, param as any);
-    return { name: param.key, matches: finalMatches, context: resolvedCtx, aggressive: allowedChars.length ? allowedChars : undefined, source: param.source, value: finalValue, confirmed: true, severity: grade.severity, otherContexts, isJsResponse: scan.isJsResponse };
+    return { name: param.key, matches: finalMatches, context: resolvedCtx, aggressive: allowedChars.length ? allowedChars : undefined, source: param.source, value: finalValue, confirmed: true, severity: grade.severity, otherContexts, isJsResponse: scan.isJsResponse, ...unverifiedJwt(param) };
+  }
+  // A claim changed without re-signing came back: the token's signature is not verified.
+  if (reflected && param.wrapping === 'jwt' && !sdk.scan?.abortReason) {
+    reqParamsStore.get().markConfirmed(endpoint, param as any);
+    return { name: param.key, matches: baselineMatches, context: resolvedCtx, source: param.source, value: param.value, confirmed: true, severity: 'low', ...unverifiedJwt(param) };
   }
   unconfirmed();
   if (scan.logUnconfirmed && reflected) {
@@ -189,6 +194,10 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
     return { name: param.key, matches: baselineMatches, context: resolvedCtx, aggressive: undefined, source: param.source, value: param.value, confirmed: false, severity: 'info' };
   }
   return undefined;
+}
+
+function unverifiedJwt(param: RequestParameter): { gadget?: 'unverified-jwt' } {
+  return param.wrapping === 'jwt' ? { gadget: 'unverified-jwt' } : {};
 }
 
 // Counts a value whose probes completed without a confirmed reflection towards the

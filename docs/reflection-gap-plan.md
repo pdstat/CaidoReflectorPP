@@ -140,6 +140,10 @@ victim's browser send:
   (JSON leaves enumerated like `UrlJson`). Probes re-encode.
 - JWT: decode payload, keep header/signature; reflection of a modified token → gadget
   `unverified-jwt`.
+- Keys: `d[b64]` (whole text), `d[b64].a.b` (JSON leaf), `t[jwt].sub` (claim). An alphanumeric
+  value whose length is a multiple of 4 fits both alphabets and is read as standard base64.
+- `unverified-jwt` is set whenever a changed claim reflects: low when no char survives, the
+  context's own severity when one breaks out.
 
 ### XML and SSE (Q16)
 - Add `application/xml`, `text/xml`, `application/rss+xml`, `application/atom+xml` to default
@@ -219,7 +223,7 @@ victim's browser send:
 - [x] 6. CSTI (Q6, Q8 templating rows, Q21 Knockout/Bootstrap)
 - [x] 7. SSTI (Q7)
 - [x] 8. Headers (Q12, Q10, Q11)
-- [ ] 9. Input sources: 9a Q18 ParamName/RawUrl (done), 9b Q15 wrapped values
+- [x] 9. Input sources (Q18 ParamName/RawUrl, Q15)
 - [ ] 10. Encoding (Q14, Q13, Q22)
 - [ ] 11. Cache (Q19)
 - [ ] 12. XML/SSE (Q16)
