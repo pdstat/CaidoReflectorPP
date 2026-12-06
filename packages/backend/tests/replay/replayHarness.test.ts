@@ -117,14 +117,14 @@ describe("replay harness", () => {
 
   test("an unquoted attribute with no surviving space or > is not a confirmed finding (FP class fixed)", async () => {
     const { body } = await runFixture(unquotedNoBreakoutFixture);
-    const f = body.find((p) => p.name === "iid");
+    const f = body.find((p) => p.name === "iid" && !/charset/i.test(p.context));
     expect(f?.confirmed ?? false).toBe(false);
     expect(f?.severity ?? "info").toBe("info");
   });
 
   test("a raw < inside a sealed quoted attribute is not escalated to HTML (FP class fixed)", async () => {
     const { body } = await runFixture(quotedAttrRawLtFixture);
-    const f = body.find((p) => p.name === "ref");
+    const f = body.find((p) => p.name === "ref" && !/charset/i.test(p.context));
     expect(f?.context ?? "").not.toBe("HTML");
     expect(["high", "critical"]).not.toContain(f?.severity ?? "info");
   });

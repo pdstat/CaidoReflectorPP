@@ -4,6 +4,7 @@
 import { CONTENT_TYPE_LABEL } from "./contentType.js";
 import { CSTI_LABEL } from "./csti.js";
 import { DISPOSITION_LABEL } from "./responseHeaders.js";
+import { CHARSET_LABEL, META_LABEL } from "./charsetMeta.js";
 import { SSTI_LABEL } from "./ssti.js";
 
 export type CanonicalContext =
@@ -21,7 +22,7 @@ export type CanonicalContext =
   | 'jsonEscaped'
   | 'scriptDataBlock' | 'tagName' | 'attributeName'
   | 'urlControl' | 'jsSink' | 'csti' | 'ssti' | 'contentType' | 'contentDisposition'
-  | 'responseHeader' | 'responseSplitting';
+  | 'responseHeader' | 'responseSplitting' | 'charsetSniffing' | 'metaTag';
 
 // Centralized constant references to avoid string literal drift across modules.
 export const CONTEXT = Object.freeze({
@@ -58,6 +59,8 @@ export const CONTEXT = Object.freeze({
   SSTI: 'ssti' as CanonicalContext,
   CONTENT_TYPE: 'contentType' as CanonicalContext,
   CONTENT_DISPOSITION: 'contentDisposition' as CanonicalContext,
+  CHARSET_SNIFFING: 'charsetSniffing' as CanonicalContext,
+  META_TAG: 'metaTag' as CanonicalContext,
   RESPONSE_HEADER: 'responseHeader' as CanonicalContext,
   RESPONSE_SPLITTING: 'responseSplitting' as CanonicalContext,
 });
@@ -180,7 +183,7 @@ const CANONICAL_SET = new Set<CanonicalContext>([
   'importMap','importMapString',
   'jsonEscaped','responseHeader','responseSplitting',
   'jsonString','jsonStructure',
-  'scriptDataBlock','tagName','attributeName','urlControl','jsSink','csti','ssti','contentType','contentDisposition'
+  'scriptDataBlock','tagName','attributeName','urlControl','jsSink','csti','ssti','contentType','contentDisposition','charsetSniffing','metaTag'
 ]);
 
 // "URL Host Control (script source)" and its subdomain/path forms (analysis/urlControl.ts).
@@ -198,6 +201,8 @@ export function toCanonical(raw?: string): CanonicalContext | undefined {
   if (SSTI_LABEL.test(norm)) return 'ssti';
   if (CONTENT_TYPE_LABEL.test(norm)) return 'contentType';
   if (DISPOSITION_LABEL.test(norm)) return 'contentDisposition';
+  if (CHARSET_LABEL.test(norm)) return 'charsetSniffing';
+  if (META_LABEL.test(norm)) return 'metaTag';
   // remove common decoration words
   const simplified = norm.replace(/\s+value$/,'').replace(/\s*\(quoted\)/,'');
   // Direct lowercase canonical match (case-insensitive for camelCase entries)
@@ -260,6 +265,8 @@ export function prettyPrintContext(raw?: string): string | undefined {
     case 'ssti': return raw.trim();
     case 'contentType': return raw.trim();
     case 'contentDisposition': return raw.trim();
+    case 'charsetSniffing': return raw.trim();
+    case 'metaTag': return raw.trim();
     default: return canonical;
   }
 }

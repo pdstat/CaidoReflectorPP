@@ -24,6 +24,7 @@ import {
 import { cstiFinding, cstiSeverity } from "../csti.js";
 import { isRefererParam, refererDrops } from "../delivery.js";
 import { alternatesFor, takesAlternates } from "../transforms.js";
+import { CHARSET_ESCAPES } from "../charsetMeta.js";
 
 export interface ProbeResult {
     confirmed: boolean;
@@ -38,6 +39,10 @@ export interface ProbeResult {
     batchFailed: boolean;
     // Chars that got through only in another form, and the form (docs/reflection-gap-plan.md, Q14).
     via?: Record<string, string>;
+    // Set when the payload carried the ISO-2022-JP escapes (Q13): whether one came back raw.
+    charsetEscapes?: boolean;
+    // Every char that came back raw between its markers, in any context.
+    literalChars?: Set<string>;
 }
 
 // Long enough that the count marker cannot collide with existing page text.
@@ -477,6 +482,8 @@ interface ProbeState {
     confirmed: boolean;
     reflected: boolean;
     bestContext: string;
+    // Every char whose markers came back around it raw, in any context.
+    literalChars: Set<string>;
 }
 
 function detectorFor(probe: any): any {
@@ -514,6 +521,9 @@ function analyseProbe(
         const foundDecoded = findMatches(probeBody, decodedNeedle, true, sdk).length > 0;
         if (!foundEncoded && !foundDecoded) continue;
         state.reflected = true;
+        if (foundDecoded) state.literalChars.add(m.ch);
+        // Only whether an escape arrives matters (Q13); it confirms nothing by itself.
+        if (CHARSET_ESCAPES.includes(m.ch)) continue;
         let detections = detectPg.detect({ console: (sdk as any).console }, { context: contextInfo.context }, m.pre, m.ch, m.suf);
         if (QUOTE_CHARS.has(m.ch) && typeof detectPg.isQuoteInertInScript === 'function'
             && detectPg.isQuoteInertInScript(markers[0]!.pre, m.pre, m.ch, m.suf)) {
@@ -541,6 +551,13 @@ function analyseProbe(
         }
     }
     return hits;
+}
+
+// Whether an ISO-2022-JP escape sent in the normal batch came back raw; undefined when none
+// was sent.
+function takeCharsetEscapes(state: ProbeState, payload: string[]): boolean | undefined {
+    if (!CHARSET_ESCAPES.some((e) => payload.includes(e))) return undefined;
+    return CHARSET_ESCAPES.some((e) => state.literalChars.has(e));
 }
 
 // The failed chars that would raise the severity in the chosen context (one that arrived
@@ -583,7 +600,7 @@ export async function runProbes(
 ): Promise<ProbeResult> {
     const state: ProbeState = {
         successfulChars: new Set<string>(), htmlFamilyChars: new Map(),
-        confirmed: false, reflected: false, bestContext: initialBestContext,
+        confirmed: false, reflected: false, bestContext: initialBestContext, literalChars: new Set(),
     };
     const { successfulChars, htmlFamilyChars } = state;
     let firstBatchCount: CountProbeResult | undefined;
@@ -607,7 +624,9 @@ export async function runProbes(
             (sdk as any).console.log(`[Reflector++] Probe error for ${param.key}: ${e}`);
         }
     }
-    const via = batchFailed ? undefined : await runAlternates(sdk, request, param, contextInfo, state, orderedPayload);
+    const charsetEscapes = takeCharsetEscapes(state, orderedPayload);
+    const breakoutPayload = orderedPayload.filter((c) => !CHARSET_ESCAPES.includes(c));
+    const via = batchFailed ? undefined : await runAlternates(sdk, request, param, contextInfo, state, breakoutPayload);
     let { confirmed, bestContext } = state;
     const { reflected } = state;
     // A "\" only matters in a quoted JS string if it defeats the quote escaping. Test
@@ -704,7 +723,9 @@ export async function runProbes(
     const kept = Object.entries(via ?? {}).filter(([c]) => successfulChars.has(c));
     return {
         confirmed, reflected, successfulChars, bestContext, firstBatchCount, batchFailed,
+        literalChars: state.literalChars,
         ...(kept.length ? { via: Object.fromEntries(kept) } : {}),
+        ...(charsetEscapes !== undefined ? { charsetEscapes } : {}),
     };
 }
 

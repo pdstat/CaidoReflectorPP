@@ -15,9 +15,10 @@ function fixture(name: string, template: string, escape: EscapeSpec = { default:
   };
 }
 
+// The fixtures declare no charset: the charset finding (step 10b) is not the one under test.
 async function finding(f: ReplayFixture) {
   const { body } = await runFixture(f);
-  return body.find((p) => p.name === "q");
+  return body.find((p) => p.name === "q" && !/charset/i.test(p.context));
 }
 
 const DROP_NAME_BREAKOUTS: EscapeSpec = {

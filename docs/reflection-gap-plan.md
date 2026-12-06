@@ -128,6 +128,9 @@ victim's browser send:
 - Add `ESC $ B` and `ESC ( J` markers to the normal batch.
 - ESC survives + JS-string/quoted-attribute context → **high**; other context → **medium**;
   ESC stripped → gadget `no-charset`.
+- Labels: `Charset Sniffing (ISO-2022-JP, quoted)` high, `Charset Sniffing (ISO-2022-JP)` medium
+  (one per param, beside its own finding), `No Charset Declared` gadget (once per page). Header
+  sources take no escapes: a header value cannot carry ESC.
 
 ### Transformation bypasses (Q14)
 - Second pass only for breakout chars that failed literally and would raise severity.
@@ -216,6 +219,11 @@ victim's browser send:
 | `http-equiv=Content-Security-Policy` | gadget `meta-csp`; medium if `report-uri` injectable |
 | `set-cookie`, `viewport`, `og:*`, … | no change |
 
+Labels `Meta Charset Control` (`(body reflection)` when the body reflects other text),
+`Meta Referrer Policy`, `Meta CSP` and `Meta CSP (report-uri)`. A meta finding replaces the
+param's own unless that is more severe (a quote breaking out of the tag). For a CSP value `;`
+is added to the probe; a raw `;` lets the value add its own report-uri.
+
 ## Delivery order (Q24)
 
 - [x] 1. False-negative fixes: Q8 `</script>` row, A9 rawtext, Q9 name contexts
@@ -227,7 +235,7 @@ victim's browser send:
 - [x] 7. SSTI (Q7)
 - [x] 8. Headers (Q12, Q10, Q11)
 - [x] 9. Input sources (Q18 ParamName/RawUrl, Q15)
-- [ ] 10. Encoding: 10a Q14 transformation bypasses (done), 10b Q13 missing charset + Q22 meta tags
+- [x] 10. Encoding (Q14, Q13, Q22)
 - [ ] 11. Cache (Q19)
 - [ ] 12. XML/SSE (Q16)
 - [ ] 13. JSONP/CSP correlation (Q20)
