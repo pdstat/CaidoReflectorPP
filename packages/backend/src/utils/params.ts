@@ -1,8 +1,9 @@
-import { RequestParameter } from "../core/types.js";
+import { RequestParameter, type Wrapping } from "../core/types.js";
 import { buildEndpoint } from "./http.js";
 import { reqParamsStore } from "../stores/paramStore.js";
 import { TrackedParam } from "../stores/trackedParam.js";
 import { ConfigStore } from "../stores/configStore.js";
+import { unwrap } from "./wrapped.js";
 
 const CHECKED_REQUEST_HEADERS = [
   'User-Agent', 'Referer', 'X-Forwarded-For',
@@ -89,6 +90,38 @@ function extractJsonStringValues(
   }));
 }
 
+interface WrappedSubParam extends JsonSubParam {
+  wrapping: Wrapping;
+  jsonPath: string[];
+}
+
+// A base64 or JWT value (docs/reflection-gap-plan.md, Q15): its JSON string leaves, or its
+// whole text when that is not JSON. A JWT is always JSON; only its claims are probed.
+function extractWrappedValues(parentKey: string, rawValue: string): WrappedSubParam[] {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(rawValue);
+  } catch {
+    return [];
+  }
+  const found = unwrap(decoded);
+  if (!found) return [];
+  const tag = `${parentKey}[${found.wrapping === 'jwt' ? 'jwt' : 'b64'}]`;
+  const first = found.text.trimStart()[0];
+  if (first === '{' || first === '[') {
+    let parsed: unknown;
+    try { parsed = JSON.parse(found.text); } catch { parsed = undefined; }
+    if (parsed && typeof parsed === 'object') {
+      return collectJsonStringLeaves(parsed).map((leaf) => ({
+        key: `${tag}.${leaf.display}`, value: leaf.value, parentKey,
+        jsonPath: leaf.jsonPath, wrapping: found.wrapping,
+      }));
+    }
+  }
+  if (found.wrapping === 'jwt' || found.text.length < MIN_JSON_STRING_LEN) return [];
+  return [{ key: tag, value: found.text, parentKey, jsonPath: [], wrapping: found.wrapping }];
+}
+
 interface JsonLeaf { display: string; value: string; jsonPath: string[]; }
 
 // Walk a parsed JSON value and collect its string leaves (path + value), bounded by the
@@ -136,6 +169,21 @@ export function enumerateRequestParameters(requestOrSpec: any, sdk: any, respons
     params.push({ key: candidate.key, value: candidate.value, source: candidate.source as any, method: candidate.method, code: candidate.code });
   };
 
+  const pushWrapped = (key: string, value: string, source: 'UrlB64' | 'BodyB64') => {
+    for (const sub of extractWrappedValues(key, value)) {
+      const candidate: TrackedParam = { key: sub.key, value: sub.value, source, method, code: respCode };
+      if (track) {
+        if (store.paramTested(endpoint, candidate)) continue;
+        store.addParam(endpoint, candidate);
+      }
+      params.push({
+        key: sub.key, value: sub.value, source, method, code: respCode,
+        parentKey: sub.parentKey, wrapping: sub.wrapping,
+        ...(sub.jsonPath.length ? { jsonPath: sub.jsonPath } : {}),
+      });
+    }
+  };
+
   // Query
   const rawQuery = spec.getQuery?.();
   if (rawQuery) {
@@ -143,6 +191,7 @@ export function enumerateRequestParameters(requestOrSpec: any, sdk: any, respons
       if (!pair) continue; const eq = pair.indexOf('='); if (eq === -1) continue;
       const key = pair.slice(0, eq); const value = pair.slice(eq + 1);
       push({ key, value, source: 'URL', method, code: respCode });
+      pushWrapped(key, value, 'UrlB64');
 
       const jsonSubs = extractJsonStringValues(key, value);
       for (const sub of jsonSubs) {
@@ -207,6 +256,7 @@ export function enumerateRequestParameters(requestOrSpec: any, sdk: any, respons
         if (!pair) continue; const eq = pair.indexOf('='); if (eq === -1) continue;
         const key = pair.slice(0, eq).trim(); const value = pair.slice(eq + 1);
         push({ key, value, source: 'Body', method, code: respCode });
+        pushWrapped(key, value, 'BodyB64');
 
         const jsonSubs = extractJsonStringValues(key, value);
         for (const sub of jsonSubs) {

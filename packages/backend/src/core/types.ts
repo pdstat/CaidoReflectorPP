@@ -1,5 +1,8 @@
 export type ParamSource = "URL" | "UrlJson" | "Cookie" | "Body" | "BodyJson" | "BodyJsonRaw" | "Header" | "Path"
-  | "ParamName" | "RawUrl";
+  | "ParamName" | "RawUrl" | "UrlB64" | "BodyB64";
+
+// How a wrapped value is carried: re-applied to every probe (utils/wrapped.ts).
+export type Wrapping = "base64" | "base64url" | "jwt";
 
 export type SeverityTier = 'critical' | 'high' | 'medium' | 'low' | 'info';
 
@@ -9,7 +12,8 @@ export type GadgetType =
   | 'template-delimiter' | 'library-data-attr' | 'template-error'
   | 'charset-control' | 'content-type-param' | 'header-source'
   | 'content-disposition' | 'rfd' | 'link-header' | 'sw-scope' | 'isolation-weaken'
-  | 'clear-site-data' | 'cache-control' | 'sourcemap' | 'timing-allow-origin' | 'cors-allow-list';
+  | 'clear-site-data' | 'cache-control' | 'sourcemap' | 'timing-allow-origin' | 'cors-allow-list'
+  | 'unverified-jwt';
 
 // Where a client-side template probe landed and what arrived in the DOM there
 // (docs/reflection-gap-plan.md, Q6/Q8/Q21). Text and attribute values are entity-decoded,
@@ -81,6 +85,7 @@ export interface RequestParameter {
   code: number;
   parentKey?: string;
   jsonPath?: string[];
+  wrapping?: Wrapping;
 }
 
 // The only SDK surface the payload generators use: logging.

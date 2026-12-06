@@ -50,6 +50,7 @@ module.exports = {
   '^(?:\\./|\\.\\./)delivery\\.js$': '<rootDir>/src/analysis/delivery.ts',
   '^(?:\\./|\\.\\./)responseHeaders\\.js$': '<rootDir>/src/analysis/responseHeaders.ts',
   '^(?:\\./|\\.\\./)inputSources\\.js$': '<rootDir>/src/analysis/inputSources.ts',
+  '^\\./(wrapped|base64)\\.js$': '<rootDir>/src/utils/$1.ts',
   '^\\./bodyReflection/bodyReflection\\.js$': '<rootDir>/src/analysis/bodyReflection/bodyReflection.ts',
   '^./baseTrackedParamStore\.js$': '<rootDir>/src/stores/baseTrackedParamStore.ts',
   '^./trackedParam\.js$': '<rootDir>/src/stores/trackedParam.ts',

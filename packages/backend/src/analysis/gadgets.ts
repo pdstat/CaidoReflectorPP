@@ -14,6 +14,8 @@ export function gadgetFor(
   if (!p.confirmed) return undefined;
   // Capped by analysis/delivery.ts: a request header a victim's browser does not send.
   if (p.gadget === "header-source") return "header-source";
+  // Set by the body scan: a JWT claim changed without re-signing still reflected.
+  if (p.gadget === "unverified-jwt") return "unverified-jwt";
   const canonical = toCanonical(p.context) ?? p.context;
   // Letters-only (or otherwise sealed) control of a tag or attribute name can still add
   // boolean attributes (hidden, autofocus, inert, popover) or rename the element.

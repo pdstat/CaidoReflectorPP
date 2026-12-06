@@ -117,12 +117,12 @@ Each finding includes:
 
 - **Title** -- parameter name, context, and severity
 - **Request metadata** -- method, URL, status code, content type, CSP and X-Content-Type-Options presence
-- **Per-parameter details** -- source (URL/Body/Cookie/Header/Path/ParamName/RawUrl), reflected value, confirmation status, reflection count
+- **Per-parameter details** -- source (URL/Body/Cookie/Header/Path/ParamName/RawUrl/UrlB64/BodyB64), reflected value, confirmation status, reflection count
 - **Confirmed characters** -- which probe characters reflected unescaped in the injection context
 - **Assessment** -- vulnerability description with a suggested test payload
 - **Snippets** -- up to 3 response body excerpts showing the reflection in surrounding context
 - **Structured data** -- machine-readable JSON in an HTML comment (`<!-- REFLECTOR_DATA [...] -->`) for automation
-- **Gadgets** -- confirmed reflections that are not exploitable alone but useful in a chain (e.g. letters-only tag/attribute name control, the host of an image or other passive resource, a script string that reaches a DOM sink without a breakout, template delimiters with no framework in scope, a library data attribute such as `data-bind` with no library visible, a template engine error with no evaluated expression, Content-Type charset/parameter or Content-Disposition control with nothing in the body, a value in an isolation, cache, Link or Service-Worker-Allowed header, or a request header a victim's browser does not send) carry `gadget: true` and a `gadgetType`. They are reported even when low-severity findings are hidden, controlled by the "Log gadget findings" setting (on by default)
+- **Gadgets** -- confirmed reflections that are not exploitable alone but useful in a chain (e.g. letters-only tag/attribute name control, the host of an image or other passive resource, a script string that reaches a DOM sink without a breakout, template delimiters with no framework in scope, a library data attribute such as `data-bind` with no library visible, a template engine error with no evaluated expression, Content-Type charset/parameter or Content-Disposition control with nothing in the body, a value in an isolation, cache, Link or Service-Worker-Allowed header, a request header a victim's browser does not send, or a JWT claim reflected after the token was changed without re-signing) carry `gadget: true` and a `gadgetType`. They are reported even when low-severity findings are hidden, controlled by the "Log gadget findings" setting (on by default)
 
 Findings are deduplicated by `METHOD:ENDPOINT|param@context`.
 

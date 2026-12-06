@@ -1,4 +1,5 @@
 import { RequestParameter } from '../core/types.js';
+import { rewrap, unwrap } from './wrapped.js';
 
 export const queryToString = (query: { [key: string]: string }) =>
   Object.entries(query).map(([k, v]) => `${k}=${v}`).join('&');
@@ -61,9 +62,11 @@ function rewriteIn(
 }
 
 // Rewrites the first pair named `name` (raw, not decoded) in the query, else the body,
-// leaving every other pair byte for byte.
-export function rewritePair(spec: any, name: string, rewrite: (value: string) => string): void {
-  const query = rewriteIn(spec.getQuery?.() ?? '', name, rewrite);
+// leaving every other pair byte for byte. `bodyOnly` skips the query.
+export function rewritePair(
+  spec: any, name: string, rewrite: (value: string) => string, bodyOnly = false
+): void {
+  const query = bodyOnly ? undefined : rewriteIn(spec.getQuery?.() ?? '', name, rewrite);
   if (query !== undefined) {
     spec.setQuery(query);
     return;
@@ -80,9 +83,36 @@ export function rewritePair(spec: any, name: string, rewrite: (value: string) =>
 // URL/Body/Cookie are decoded once in transit, so they still need encoding here.
 export function encodeForSource(param: RequestParameter, raw: string): string {
   if (param.source === 'RawUrl') return encodeAsBrowserQuery(raw);
-  const skipEncode = param.source === 'BodyJson' || param.source === 'BodyJsonRaw'
+  // A wrapped value is base64-encoded whole, after the probe is placed in it.
+  const skipEncode = param.source === 'UrlB64' || param.source === 'BodyB64'
+    || param.source === 'BodyJson' || param.source === 'BodyJsonRaw'
     || param.source === 'UrlJson' || param.source === 'Header' || param.source === 'Path';
   return skipEncode ? raw : encodeURIComponent(raw);
+}
+
+function setJsonLeaf(json: any, path: string[], value: string): void {
+  let target = json;
+  for (const seg of path.slice(0, -1)) {
+    target = target[/^\d+$/.test(seg) ? parseInt(seg, 10) : seg];
+    if (target == null) throw new Error(`JSON path ${path.join('.')} not found`);
+  }
+  const last = path[path.length - 1]!;
+  target[/^\d+$/.test(last) ? parseInt(last, 10) : last] = value;
+}
+
+// The raw pair value of a wrapped param with `newValue` placed in its text and wrapped again.
+// undefined when the value no longer unwraps the same way.
+function rewrappedValue(raw: string, param: RequestParameter, newValue: string): string | undefined {
+  const original = decodeURIComponent(raw);
+  const found = unwrap(original);
+  if (!found || found.wrapping !== param.wrapping) return undefined;
+  let text = newValue;
+  if (param.jsonPath?.length) {
+    const json = JSON.parse(found.text);
+    setJsonLeaf(json, param.jsonPath, newValue);
+    text = JSON.stringify(json);
+  }
+  return encodeURIComponent(rewrap(found.wrapping, original, text));
 }
 
 // Mutate a specific parameter value in a RequestSpec (URL query, JSON body, or form body)
@@ -100,6 +130,12 @@ export const mutateParamValue = (
     if (param.source === 'RawUrl' && param.parentKey) {
       const key = param.parentKey;
       rewritePair(requestSpec, key, () => `${key}=${newValue}`);
+      return;
+    }
+    if ((param.source === 'UrlB64' || param.source === 'BodyB64') && param.parentKey) {
+      const key = param.parentKey;
+      rewritePair(requestSpec, key, (raw) => `${key}=${rewrappedValue(raw, param, newValue) ?? raw}`,
+        param.source === 'BodyB64');
       return;
     }
     if (param.source === 'Cookie') {

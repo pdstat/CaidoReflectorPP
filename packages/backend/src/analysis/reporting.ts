@@ -633,6 +633,10 @@ export function generateReport(
     out += `> A victim's browser does not send a chosen value in this request header: `
       + `exploiting it needs a cache or another way to set the header.\n`;
   }
+  if (param.gadget === "unverified-jwt") {
+    out += `> A claim changed without re-signing the token was reflected: the server does not `
+      + `verify the JWT's signature.\n`;
+  }
 
   const canonical = toCanonical(param.context) ?? param.context;
   if (param.evidence) {
