@@ -20,11 +20,11 @@ export function jsonpSeverity(label: string): SeverityTier {
   return label === JSONP_CSP ? "medium" : "low";
 }
 
-// The value is called: after the body start, a statement end, a comment or a guard
-// ("typeof cb === 'function' && cb("), and before "(".
+// The value is called: after the body start, a statement end, a block start ("try{cb("),
+// a comment or a guard ("typeof cb === 'function' && cb("), and before "(".
 export function inCallbackPosition(body: string, matches: Array<[number, number]>): boolean {
   return matches.some(([start, end]) =>
-    /(?:^|[;}]|\*\/|&&|\|\|)\s*$/.test(body.slice(0, start)) && /^\s*\(/.test(body.slice(end)));
+    /(?:^|[;{}]|\*\/|&&|\|\|)\s*$/.test(body.slice(0, start)) && /^\s*\(/.test(body.slice(end)));
 }
 
 function calledAt(body: string, name: string): boolean {
