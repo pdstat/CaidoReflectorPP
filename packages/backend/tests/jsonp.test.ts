@@ -12,6 +12,8 @@ describe("callback position", () => {
     ['/**/ cb1({"a":1});', true],
     ["typeof cb1 === 'function' && cb1({})", true],
     ['x = 1; cb1 ({})', true],
+    ['try{cb1({"a":1});}catch(e){}', true],
+    ['if (ok) { cb1({}) }', true],
     ['var s = "cb1"; s({})', false],
     ["window.cb1({})", false],
     ["cb1 = {}", false],
@@ -132,6 +134,15 @@ describe("JSONP callbacks in the body scan", () => {
   test("in a JSON response too", async () => {
     const [f] = (await runFixture(fixture("json", identifier, undefined, "application/json"))).body;
     expect(f?.context).toBe("JSONP Callback");
+  });
+
+  test("a callback called first thing in a try block is a jsonp-callback gadget", async () => {
+    const template = 'try{__REFLECT__({"ok":1});}catch(e){}';
+    const [f] = (await runFixture(fixture("try", identifier, template))).body;
+    expect(f?.context).toBe("JSONP Callback");
+    expect(f?.severity).toBe("low");
+    expect(f?.aggressive).toEqual(["."]);
+    expect(gadgetFor(f!)).toBe("jsonp-callback");
   });
 
   test("an unfiltered callback stays a Script finding", async () => {
