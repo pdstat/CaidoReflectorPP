@@ -31,6 +31,18 @@ const JsonResponseBodyPayloadGenerator = class {
         return this._inStringStates()[Math.max(0, Math.min(index, this.body.length))] === 1;
     }
 
+    // Whether `text` occurs in the body and every occurrence sits inside a JSON string.
+    public isOnlyInsideString(text: string): boolean {
+        if (!text) return false;
+        let found = false;
+        let idx = -1;
+        while ((idx = this.body.indexOf(text, idx + 1)) !== -1) {
+            if (!this._isInsideJsonString(idx)) return false;
+            found = true;
+        }
+        return found;
+    }
+
     private _safeDecode(value: string): string {
         try {
             return decodeURIComponent(value);

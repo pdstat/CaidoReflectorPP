@@ -68,3 +68,22 @@ describe("JsonResponseBodyPayloadGenerator.detect()", () => {
         expect(allContexts.length).toBeGreaterThan(0);
     });
 });
+
+describe("JsonResponseBodyPayloadGenerator.isOnlyInsideString()", () => {
+    const inside = (body: string, text: string) =>
+        new JsonResponseBodyPayloadGenerator(body).isOnlyInsideString(text);
+
+    test("true when every occurrence is inside a string, escaped quotes included", () => {
+        expect(inside(`{"error":"bad value [PRE\\"x,y}]"}`, "PRE")).toBe(true);
+    });
+
+    test("false when an occurrence is in structure", () => {
+        expect(inside(`{"ok":PRE}`, "PRE")).toBe(false);
+        expect(inside(`{"a":"PRE","b":PRE}`, "PRE")).toBe(false);
+    });
+
+    test("false when the text is absent or empty", () => {
+        expect(inside(`{"a":"b"}`, "PRE")).toBe(false);
+        expect(inside(`{"a":"b"}`, "")).toBe(false);
+    });
+});

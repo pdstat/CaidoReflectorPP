@@ -12,6 +12,7 @@ import unquotedNoBreakoutFixture from "./unquoted-attr-no-breakout.fixture.ts";
 import quotedAttrRawLtFixture from "./quoted-attr-raw-lt.fixture.ts";
 import jsEncodedInStringFixture from "./js-response-encoded-in-string.fixture.ts";
 import foreignQuoteFixture from "./foreign-quote-collision.fixture.ts";
+import jsonErrorStringFixture from "./json-structure-error-string.fixture.ts";
 
 describe("replay harness", () => {
   test("reproduces a confirmed JS-string breakout through the real detection code", async () => {
@@ -140,6 +141,26 @@ describe("replay harness", () => {
     const { body } = await runFixture(foreignQuoteFixture);
     const f = body.find((p) => p.name === "oq");
     expect(["high", "critical"]).not.toContain(f?.severity ?? "info");
+  });
+
+  test("structure chars echoed only inside a JSON error string are not structure (FP class fixed)", async () => {
+    const { body } = await runFixture(jsonErrorStringFixture);
+    const f = body.find((p) => p.name === "flag");
+    expect(f?.confirmed ?? false).toBe(false);
+  });
+
+  test("a JSON structure reflection still confirms its structure chars", async () => {
+    const { body } = await runFixture({
+      ...jsonErrorStringFixture,
+      name: "json-structure-raw",
+      request: { query: "flag=true", host: "api.example.com", path: "/status-raw" },
+      probeCode: () => 200,
+      reflection: { source: "URL", param: "flag", bodyTemplate: `{"ok":__REFLECT__}`, escape: { default: "raw" } },
+    });
+    const f = body.find((p) => p.name === "flag");
+    expect(f?.confirmed).toBe(true);
+    expect(f?.context).toBe("JSON Structure");
+    expect(f?.aggressive).toEqual(expect.arrayContaining([",", "}", ":"]));
   });
 
   test("the replay prober models the server transformation (escape map applied)", async () => {
