@@ -16,7 +16,7 @@ old-vs-new suite diff (`validation/tools/fullsuite.sh`).
   are hidden. REFLECTOR_DATA gains `gadget` / `gadgetType`. Gadget types come only from the
   catalogue in this document.
 - **Extended probes toggle (Q23).** One setting, default **on**, gates every meaning probe
-  (Q2, Q7, Q12, Q14, Q17, Q18, Q19). Off = character-only probing. Scoring-only and gadget-only
+  (Q2, Q4, Q7, Q12, Q14, Q17, Q18, Q19). Off = character-only probing. Scoring-only and gadget-only
   changes are always on. All probes go through `probeLimiter`.
 
 ## Direct-impact gaps
@@ -35,7 +35,14 @@ old-vs-new suite diff (`validation/tools/fullsuite.sh`).
 
 ### URL attributes: host control (Q4)
 - Reuse `detectRedirectPosition()` on body URL attributes; probe `//<marker>.invalid` at
-  position 0.
+  position 0. The probe runs only with Extended probes on; a run of `/` or `\` after an
+  http(s) scheme or at the start counts as `//`, as in a browser.
+- Host in the middle of a URL, with no request: the baseline has the value in the authority
+  of a URL attribute (after `//` at the start or after `http(s)://`, not in the userinfo) and
+  the first character probe's leading marker came back in the authority of the same kind of
+  sink. The whole host (up to `/ ? #`, a port or the end) scores as host control, part of it
+  as subdomain control. Works with Extended probes off. The report suggests a decimal IP host
+  (`//2130706433/`), which needs no `.`.
 - Full-URL/host position:
   | Sink | Severity |
   |---|---|

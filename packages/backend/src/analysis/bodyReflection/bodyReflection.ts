@@ -1,6 +1,6 @@
 // Avoid direct typed import (Caido SDK d.ts is not a module under NodeNext); use loose any typing.
 type SDK = any; type HttpInput = any;
-import { AnalyzedReflectedParameter, RequestParameter } from "../../core/types.js";
+import { AnalyzedReflectedParameter, RequestParameter, type UrlSink } from "../../core/types.js";
 import { findMatches } from "../../utils/text.js";
 import { buildEndpoint, isEventStream, isJsContentType, isXmlContentType } from "../../utils/http.js";
 import { enumerateRequestParameters } from "../../utils/params.js";
@@ -46,7 +46,11 @@ interface BodyScan {
   request: any;
   bodyText: string;
   tags: ReturnType<typeof getTags>;
-  payloadGenerator: { generate: (sdk: any, value: string) => any };
+  payloadGenerator: {
+    generate: (sdk: any, value: string) => any;
+    // URL attributes holding a value, on an HTML page (Q4).
+    urlSinksWith?: (value: string) => Array<{ url: string; sink: UrlSink }>;
+  };
   baselineCode: number;
   endpoint: string;
   isJsResponse: boolean;
@@ -164,12 +168,15 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
   sdk.console.log(`[Reflector++] Found ${baselineMatches.length} baseline reflection(s) for "${param.key}"`);
   const generated = scan.payloadGenerator.generate(sdk as any, param.value);
   const metaAt = metaTagAt(bodyText, param.value, baselineMatches);
-  const contextInfo = withExtraPayload(generated, [
+  const withExtra = withExtraPayload(generated, [
     // A header value cannot carry ESC (a control char), so only other sources take the escapes.
     ...(scan.noCharset && param.source !== 'Header' ? CHARSET_ESCAPES : []),
     // In a meta CSP, ";" decides whether the value can add its own report-uri.
     ...(metaAt?.kind === 'csp' ? [';'] : []),
   ]);
+  // URL attributes that hold the value, for passive host control in the probe runner.
+  const hostSinks = scan.payloadGenerator.urlSinksWith?.(param.value) ?? [];
+  const contextInfo = hostSinks.length && withExtra ? { ...withExtra, hostSinks } : withExtra;
   const bestContext = scan.structured === 'xml' ? xmlLabel(contextInfo.context)
     : scan.structured === 'sse' ? EVENT_STREAM
     : resolveBestContext(baselineMatches, bodyText, scan.tags, contextInfo);

@@ -258,8 +258,8 @@ describe("generateReport URL control", () => {
 
   test("host control of a script source suggests an attacker script", () => {
     const out = report("URL Host Control (script source)", "critical");
-    expect(out).toContain("Host control: `//attacker.example/` sets the host of the script source URL");
-    expect(out).toContain("Test: `//attacker.example/x.js`");
+    expect(out).toContain("Host control: the value sets the host of the script source URL; a decimal IP host");
+    expect(out).toContain("Test: `//2130706433/x.js`");
   });
 
   test("path control names the fixed host and suggests traversal", () => {
