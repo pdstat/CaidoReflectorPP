@@ -32,7 +32,8 @@ export const CRLF_VARIANTS: CrlfVariant[] = [
 
 export interface CrlfResult {
   variant: CrlfVariant;
-  // A second line break ends the headers and the probe's markup becomes the response body.
+  // A second line break ends the headers and the probe's markup becomes a response body a
+  // browser renders.
   body: boolean;
 }
 
@@ -62,6 +63,28 @@ export function hasHeader(response: any, name: string): boolean {
   return Object.keys(headers).some((k) => k.toLowerCase() === wanted);
 }
 
+// A browser follows a 3xx with a Location and never renders its body. An empty Location
+// (the value opened the header) is not followed, so its body still renders.
+function isFollowedRedirect(response: any): boolean {
+  const code: number = response?.getCode?.() ?? 0;
+  if (code < 300 || code > 399) return false;
+  const headers: Record<string, unknown> = response?.getHeaders?.() ?? {};
+  const key = Object.keys(headers).find((k) => k.toLowerCase() === "location");
+  const location = key === undefined ? "" : [headers[key]].flat().join("").trim();
+  return location !== "";
+}
+
+// Whether a doubled line break after `prefix` puts markup in a body a browser renders.
+async function bodyRendered(
+  sdk: any, request: any, param: RequestParameter, prefix: string, lineBreak: string,
+): Promise<"rendered" | "redirect" | "absent"> {
+  const marker = randomValue(8);
+  const res = await send(sdk, request, param, `${prefix}${lineBreak}${lineBreak}<b>${marker}</b>`);
+  const bodyText: string = res?.getBody?.()?.toText?.() ?? "";
+  if (!bodyText.includes(`<b>${marker}</b>`)) return "absent";
+  return isFollowedRedirect(res) ? "redirect" : "rendered";
+}
+
 // The first variant that injects a header, then whether a doubled variant reaches the body.
 // A send error stops the ladder: an inconclusive probe is not a filtered variant.
 export async function runCrlfLadder(
@@ -74,11 +97,12 @@ export async function runCrlfLadder(
     const res = await send(sdk, request, param, `${prefix}${variant.decoded}${name}: 1`);
     if (!res) return undefined;
     if (!hasHeader(res, name)) continue;
-    const marker = randomValue(8);
-    const v = variant.decoded;
-    const bodyRes = await send(sdk, request, param, `${prefix}${v}${v}<b>${marker}</b>`);
-    const bodyText: string = bodyRes?.getBody?.()?.toText?.() ?? "";
-    return { variant, body: bodyText.includes(`<b>${marker}</b>`) };
+    let body = await bodyRendered(sdk, request, param, prefix, variant.decoded);
+    // A redirect may still be emptied when the value opens its Location: try without the value.
+    if (body === "redirect" && prefix) {
+      body = await bodyRendered(sdk, request, param, "", variant.decoded);
+    }
+    return { variant, body: body === "rendered" };
   }
   return undefined;
 }
