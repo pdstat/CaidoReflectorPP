@@ -227,13 +227,18 @@ victim's browser send:
 | Bootstrap `data-(bs-)content/title/template/target` | high if `<` survives and `data-(bs-)html=true`, else gadget `library-data-attr` |
 | other `data-*` | no flag |
 | `target`, `formtarget` | gadget `target-control` |
-| `rel` | gadget |
+| `rel` | gadget `rel-control` |
 | `nonce` | gadget `nonce-reflect` |
-| `integrity`, `crossorigin` | gadget |
+| `integrity`, `crossorigin` | gadget `sri-control` |
 | `sandbox`, `allow` | gadget `iframe-policy` |
 | `type` on button/input, `form`, `formmethod`, `formenctype` | gadget `form-control` |
-| `popovertarget`, `commandfor`, `command` | gadget |
-| `accesskey` | gadget |
+| `popovertarget`, `commandfor`, `command` | gadget `invoker-control` |
+| `accesskey` | gadget `accesskey-control` |
+
+Label `Attribute Control (<attr>)`, low. `rel` counts on `a`/`area`/`link`/`form`, `nonce` on
+`script`/`style`/`link`, `sandbox`/`allow` on `iframe`, `type` and the invoker attributes on
+`button`/`input`; the rest on any element. As with a meta tag, the param's own finding wins
+when it is more severe (a quote that breaks out); the attribute finding carries no chars.
 
 ### Meta tags (Q22)
 | Meta | Outcome |
@@ -263,4 +268,4 @@ is added to the probe; a raw `;` lets the value add its own report-uri.
 - [x] 11. Cache (Q19)
 - [x] 12. XML/SSE (Q16)
 - [x] 13. JSONP/CSP correlation (Q20)
-- [ ] 14. Remaining gadget-only rows (Q21, Q11)
+- [x] 14. Remaining gadget-only rows (Q21, Q11)

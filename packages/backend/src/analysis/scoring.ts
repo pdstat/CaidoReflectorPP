@@ -139,6 +139,8 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
   if (canonical === CONTEXT.EVENT_STREAM) return 'low';
   // A JSONP callback name, medium where another origin's CSP allows the endpoint (Q20).
   if (canonical === CONTEXT.JSONP_CALLBACK) return jsonpSeverity(inp.context);
+  // A value in target, rel, nonce, sandbox, ... cannot run script by itself (Q21).
+  if (canonical === CONTEXT.ATTRIBUTE_CONTROL) return 'low';
   const tagEscapeCritical = hasScriptTagEscape(chars) && !inp.isJsResponse;
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (hasExpressionHole(chars) || chars.includes('`') || tagEscapeCritical) {

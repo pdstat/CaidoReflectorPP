@@ -15,6 +15,7 @@ import { charsetMetaAssessment, charsetMetaPayload } from "./charsetMeta.js";
 import { parseUrlControlLabel } from "./urlControl.js";
 import { xmlSseAssessment, xmlSsePayload } from "./xmlSse.js";
 import { jsonpAssessment, jsonpPayload } from "./jsonp.js";
+import { attributeControlAssessment, attributeControlPayload } from "./attributeControl.js";
 
 export { prettyPrintContext as canonicalizeContext };
 
@@ -133,6 +134,7 @@ function generateAssessment(
     return xmlSseAssessment(context) ?? context;
   }
   if (canonical === CONTEXT.JSONP_CALLBACK) return jsonpAssessment(context) ?? context;
+  if (canonical === CONTEXT.ATTRIBUTE_CONTROL) return attributeControlAssessment(context) ?? context;
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (chars.includes('$') && chars.includes('{')) {
       return "Template literal expression hole injection (direct execution)";
@@ -449,6 +451,7 @@ function generateTestPayload(
   }
   if (canonical === CONTEXT.XML || canonical === CONTEXT.EVENT_STREAM) return xmlSsePayload(context);
   if (canonical === CONTEXT.JSONP_CALLBACK) return jsonpPayload(context);
+  if (canonical === CONTEXT.ATTRIBUTE_CONTROL) return attributeControlPayload(context);
   if (canonical === CONTEXT.URL_CONTROL) {
     const parsed = parseUrlControlLabel(context);
     if (parsed?.position === "host") {

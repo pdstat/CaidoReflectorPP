@@ -5,6 +5,7 @@ import { dispositionGadget, responseHeaderGadget } from "./responseHeaders.js";
 import { charsetMetaGadget } from "./charsetMeta.js";
 import { parseUrlControlLabel } from "./urlControl.js";
 import { sseInjection } from "./xmlSse.js";
+import { attributeControlGadget } from "./attributeControl.js";
 
 // Gadget rules from docs/reflection-gap-plan.md. A gadget is a confirmed reflection that is
 // not exploitable on its own but is useful in a chain. The flag is orthogonal to severity:
@@ -72,6 +73,8 @@ export function gadgetFor(
   if (canonical === CONTEXT.EVENT_STREAM && sseInjection(p.aggressive ?? [])) return "sse-injection";
   // A callback name restricted to identifier chars: SOME, or a CSP bypass elsewhere (Q20).
   if (canonical === CONTEXT.JSONP_CALLBACK && p.severity === "low") return "jsonp-callback";
+  // A value in target, rel, nonce, sandbox, a form attribute, ... (Q21).
+  if (canonical === CONTEXT.ATTRIBUTE_CONTROL && p.severity === "low") return attributeControlGadget(p.context);
   if (canonical === CONTEXT.CONTENT_TYPE && p.severity === "low") {
     return /\(charset\)$/i.test(p.context) ? "charset-control" : "content-type-param";
   }
