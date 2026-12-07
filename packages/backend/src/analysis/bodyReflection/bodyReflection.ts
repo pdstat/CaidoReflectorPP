@@ -12,6 +12,7 @@ import ResponseBodyPayloadGenerator from "../../payload/responseBodyPayloadGener
 import { SseResponseBodyPayloadGenerator, XmlResponseBodyPayloadGenerator } from "../../payload/xmlResponseBodyPayloadGenerator.js";
 import { EVENT_STREAM, stylesheetControl, xmlLabel } from "../xmlSse.js";
 import { inCallbackPosition, jsonpFinding, probeCallback } from "../jsonp.js";
+import { attributeControlAt, attributeControlLabel } from "../attributeControl.js";
 import { getTags } from "./context.js";
 import { modifyAmbiguousParameters } from "./probes.js";
 import { errorParamsStore } from "../../stores/errorStore.js";
@@ -205,12 +206,17 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
   if (charsetEscapes !== undefined && (confirmed || reflected)) {
     noteCharset(scan, param, baselineMatches, charsetEscapes, resolvedCtx);
   }
-  const meta = metaAt && (confirmed || reflected) && !sdk.scan?.abortReason
-    ? metaFinding(param, metaAt, baselineMatches, metaChars(metaAt, allowedChars, literalChars), grade)
-    : undefined;
-  if (meta) {
+  const live = (confirmed || reflected) && !sdk.scan?.abortReason;
+  const metaFound = metaAt ? metaChars(metaAt, allowedChars, literalChars) : [];
+  const attr = live && !metaAt && !scan.structured && !scan.scriptLike
+    ? attributeControlAt(bodyText, baselineMatches) : undefined;
+  // A value in a <meta> tag (Q22) or a gadget attribute such as target or nonce (Q21).
+  const override = live && metaAt
+    ? overridingFinding(param, metaLabel(metaAt, metaFound), baselineMatches, metaFound, grade)
+    : attr ? overridingFinding(param, attributeControlLabel(attr), baselineMatches, [], grade) : undefined;
+  if (override) {
     reqParamsStore.get().markConfirmed(endpoint, param as any);
-    return meta;
+    return override;
   }
   if (grade.isConfirmed) {
     const otherContexts = otherContextsOf(contextInfo, resolvedCtx);
@@ -290,11 +296,12 @@ function noteCharset(
 
 // A value inside a <meta> charset, referrer or CSP tag (Q22), unless the param's own finding
 // is worse.
-function metaFinding(
-  param: any, at: NonNullable<ReturnType<typeof metaTagAt>>, matches: Array<[number, number]>,
+// A finding labelled by where the value sits, unless the param's own finding is more severe
+// (a quote that breaks out of the tag).
+function overridingFinding(
+  param: any, context: string, matches: Array<[number, number]>,
   allowedChars: string[], grade: { isConfirmed: boolean; severity: ReturnType<typeof classifySeverity> }
 ): ReflectedParameter | undefined {
-  const context = metaLabel(at, allowedChars);
   const severity = classifySeverity({ confirmed: true, context, allowedChars, header: false });
   if (grade.isConfirmed && SEVERITY_ORDER[grade.severity] < SEVERITY_ORDER[severity]) return undefined;
   return {
