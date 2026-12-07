@@ -2,13 +2,15 @@
 type SDK = any; type HttpInput = any;
 import { AnalyzedReflectedParameter, RequestParameter } from "../../core/types.js";
 import { findMatches } from "../../utils/text.js";
-import { buildEndpoint, isJsContentType } from "../../utils/http.js";
+import { buildEndpoint, isEventStream, isJsContentType, isXmlContentType } from "../../utils/http.js";
 import { enumerateRequestParameters } from "../../utils/params.js";
 import { classifySeverity } from "../scoring.js";
 import { toCanonical, CONTEXT } from "../contextMap.js";
 import JsonResponseBodyPayloadGenerator from "../../payload/jsonResponseBodyPayloadGenerator.ts";
 import JsResponseBodyPayloadGenerator from "../../payload/jsResponseBodyPayloadGenerator.ts";
 import ResponseBodyPayloadGenerator from "../../payload/responseBodyPayloadGenerator.ts";
+import { SseResponseBodyPayloadGenerator, XmlResponseBodyPayloadGenerator } from "../../payload/xmlResponseBodyPayloadGenerator.js";
+import { EVENT_STREAM, stylesheetControl, xmlLabel } from "../xmlSse.js";
 import { getTags } from "./context.js";
 import { modifyAmbiguousParameters } from "./probes.js";
 import { errorParamsStore } from "../../stores/errorStore.js";
@@ -32,7 +34,7 @@ const NEEDS_BREAKOUT = new Set<string>([
   CONTEXT.HTML, CONTEXT.HTML_COMMENT, CONTEXT.HTML_BASE_INJECTION,
   CONTEXT.SVG_CONTEXT, CONTEXT.MATH_CONTEXT, CONTEXT.RAWTEXT_ELEMENT,
   CONTEXT.ATTRIBUTE, CONTEXT.ATTRIBUTE_IN_QUOTE, CONTEXT.ATTRIBUTE_ESCAPED,
-  CONTEXT.CSS, CONTEXT.CSS_IN_QUOTE,
+  CONTEXT.CSS, CONTEXT.CSS_IN_QUOTE, CONTEXT.XML,
 ]);
 
 
@@ -47,6 +49,8 @@ interface BodyScan {
   endpoint: string;
   isJsResponse: boolean;
   isNonRenderedBody: boolean;
+  // An XML document or an event stream, read by its own generator (Q16).
+  structured?: 'xml' | 'sse';
   logUnconfirmed: boolean;
   reflectedOut: RequestParameter[];
   // An HTML page with no declared charset: ISO-2022-JP escapes join each batch (Q13).
@@ -96,10 +100,16 @@ export async function checkBodyParams(
   // Standalone JS response: the whole body is script. Classify by JS string state and
   // score as JS execution (minus the HTML-tag-escape criticals an external script can't reach).
   const isJsResponse = isJsContentType(rawContentType);
+  const structured = isXmlContentType(rawContentType) ? 'xml' as const
+    : isEventStream(rawContentType) ? 'sse' as const : undefined;
   const payloadGenerator = isJsonResponse
     ? new JsonResponseBodyPayloadGenerator(bodyText)
     : isJsResponse
     ? new JsResponseBodyPayloadGenerator(bodyText)
+    : structured === 'xml'
+    ? new XmlResponseBodyPayloadGenerator(bodyText)
+    : structured === 'sse'
+    ? new SseResponseBodyPayloadGenerator(bodyText)
     : new ResponseBodyPayloadGenerator(bodyText);
   const endpoint = buildEndpoint(request);
 
@@ -107,6 +117,7 @@ export async function checkBodyParams(
     sdk, input, request, bodyText, tags: getTags(bodyText), payloadGenerator, endpoint,
     baselineCode: response.getCode(),
     isJsResponse,
+    structured,
     // Analyzed for reflections but NOT rendered as HTML by the browser (e.g. Next.js RSC
     // flight payloads), so any tag-injection there is not executable -- scored conservatively.
     isNonRenderedBody: contentTypeBase === "text/x-component",
@@ -154,13 +165,15 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
     // In a meta CSP, ";" decides whether the value can add its own report-uri.
     ...(metaAt?.kind === 'csp' ? [';'] : []),
   ]);
-  const bestContext = resolveBestContext(baselineMatches, bodyText, scan.tags, contextInfo);
+  const bestContext = scan.structured === 'xml' ? xmlLabel(contextInfo.context)
+    : scan.structured === 'sse' ? EVENT_STREAM
+    : resolveBestContext(baselineMatches, bodyText, scan.tags, contextInfo);
   const reflectedIn: string[] = contextInfo?.context?.length > 0 ? contextInfo.context : [bestContext];
   // Reflected without confirming for several values in these same contexts already:
   // a rotating value (token, nonce) that is safely encoded. Not worth re-probing.
   if (reqParamsStore.get().capped(endpoint, param, reflectedIn)) return undefined;
 
-  const { confirmed, reflected, successfulChars: probeChars, bestContext: resolvedCtx, firstBatchCount, batchFailed, via, charsetEscapes, literalChars } = await runProbes(sdk, request, param, contextInfo, bestContext);
+  const { confirmed, reflected, successfulChars: probeChars, bestContext: probedCtx, firstBatchCount, batchFailed, via, charsetEscapes, literalChars } = await runProbes(sdk, request, param, contextInfo, bestContext);
   const unconfirmed = (): undefined => noteUnconfirmed(scan, param, reflectedIn, batchFailed);
 
   let pathCountResult: Awaited<ReturnType<typeof runCountProbe>>;
@@ -179,6 +192,9 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
   // Echoed for the probes too, confirmed or not: worth the server-side template probe.
   if (confirmed || reflected) scan.reflectedOut.push(param);
   const allowedChars = confirmed ? Array.from(probeChars) : [];
+  // A value that sets an <?xml-stylesheet?> host outranks its processing-instruction position.
+  const resolvedCtx = (scan.structured === 'xml' && confirmed
+    && stylesheetControl(bodyText, param.value, baselineMatches, allowedChars)) || probedCtx;
   const grade = confirmed
     ? gradeConfirmed(scan, resolvedCtx, allowedChars)
     : { isConfirmed: false, severity: 'info' as const };

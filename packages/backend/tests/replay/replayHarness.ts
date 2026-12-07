@@ -24,7 +24,7 @@ import { unescape as lenientUnescape } from "node:querystring";
 // no built-in default -- the frontend pushes this set at runtime -- so the harness must seed
 // it to reproduce production gating. Keep in sync with the frontend list.
 export const DEFAULT_NO_SNIFF_CONTENT_TYPES = [
-  "text/html", "application/xhtml+xml", "application/xml", "text/xml", "image/svg+xml",
+  "text/html", "application/xhtml+xml", "application/xml", "text/xml", "application/rss+xml", "application/atom+xml", "image/svg+xml",
   "text/xsl", "application/vnd.wap.xhtml+xml", "multipart/x-mixed-replace", "application/rdf+xml",
   "application/mathml+xml", "application/json", "text/vtt", "text/cache-manifest",
   "model/vnd.usdz+zip", "video/mp2t", "text/x-component",

@@ -31,6 +31,33 @@ export const isJsContentType = (
   return !!base && JS_CONTENT_TYPES.has(base);
 };
 
+const XML_CONTENT_TYPES = new Set<string>([
+  'application/xml', 'text/xml', 'application/rss+xml', 'application/atom+xml', 'application/rdf+xml',
+]);
+
+const baseContentType = (raw: string | string[] | undefined): string => {
+  const ct = Array.isArray(raw) ? raw.find(v => v && v.trim() !== '') : raw;
+  return (ct ?? '').split(';')[0].trim().toLowerCase();
+};
+
+// An XML document, read by its own generator (analysis/xmlSse.ts). Whether it is scanned at
+// all still follows the content-type list.
+export const isXmlContentType = (raw: string | string[] | undefined): boolean =>
+  XML_CONTENT_TYPES.has(baseContentType(raw));
+
+// Server-sent events: never rendered, but a line break in a field adds events (Q16).
+export const isEventStream = (raw: string | string[] | undefined): boolean =>
+  baseContentType(raw) === 'text/event-stream';
+
+// Whether a response's body is scanned: an HTML-like or sniffable type, a standalone script
+// (behind its toggle) or an event stream.
+export const bodyScannable = (
+  rawContentType: string | string[] | undefined,
+  rawNoSniff: string | string[] | undefined
+): boolean => passesContentTypeGating(rawContentType, rawNoSniff)
+  || (ConfigStore.getCheckJsResponseReflections() && isJsContentType(rawContentType))
+  || isEventStream(rawContentType);
+
 // Content-type gating (HTML-like or sniffable with missing headers)
 export const passesContentTypeGating = (
   rawContentType: string | string[] | undefined,

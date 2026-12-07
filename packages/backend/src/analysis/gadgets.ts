@@ -4,6 +4,7 @@ import { CONTEXT, toCanonical } from "./contextMap.js";
 import { dispositionGadget, responseHeaderGadget } from "./responseHeaders.js";
 import { charsetMetaGadget } from "./charsetMeta.js";
 import { parseUrlControlLabel } from "./urlControl.js";
+import { sseInjection } from "./xmlSse.js";
 
 // Gadget rules from docs/reflection-gap-plan.md. A gadget is a confirmed reflection that is
 // not exploitable on its own but is useful in a chain. The flag is orthogonal to severity:
@@ -67,6 +68,8 @@ export function gadgetFor(
   if ((canonical === CONTEXT.CHARSET_SNIFFING || canonical === CONTEXT.META_TAG) && p.severity === "low") {
     return charsetMetaGadget(p.context);
   }
+  // A line break in an event stream field: the value can add its own events (Q16).
+  if (canonical === CONTEXT.EVENT_STREAM && sseInjection(p.aggressive ?? [])) return "sse-injection";
   if (canonical === CONTEXT.CONTENT_TYPE && p.severity === "low") {
     return /\(charset\)$/i.test(p.context) ? "charset-control" : "content-type-param";
   }
