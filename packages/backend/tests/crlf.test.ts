@@ -7,10 +7,13 @@ import { ConfigStore } from "../src/stores/configStore.js";
 // A server that writes the q value into "X-Custom: <value>" after `filter`, then parses the
 // result as a real client would: each line break starts a new header line, an empty line
 // starts the body. `noBody` models a server that drops anything after the headers end.
-function server(filter: (v: string) => string, opts: { noBody?: boolean } = {}) {
+// `code`, `header` and `headerPrefix` model a redirect that writes the value into Location.
+interface ServerOpts { noBody?: boolean; code?: number; header?: string; headerPrefix?: string }
+function server(filter: (v: string) => string, opts: ServerOpts = {}) {
   const sent: string[] = [];
   const respond = (value: string) => {
-    const lines = `X-Custom: ${filter(value)}`.split(/\r\n|\n|\r/);
+    const head = `${opts.header ?? "X-Custom"}: ${opts.headerPrefix ?? ""}`;
+    const lines = `${head}${filter(value)}`.split(/\r\n|\n|\r/);
     const headers: Record<string, string> = { "Content-Type": "text/html" };
     let body = "<html><body>static</body></html>";
     let i = 0;
@@ -20,7 +23,7 @@ function server(filter: (v: string) => string, opts: { noBody?: boolean } = {}) 
     }
     if (i < lines.length && !opts.noBody) body = lines.slice(i + 1).join("\n") + body;
     return {
-      getCode: () => 200,
+      getCode: () => opts.code ?? 200,
       getHeaders: () => headers,
       getHeader: (n: string) => (headers[n] ? [headers[n]] : undefined),
       getBody: () => ({ toText: () => body }),
@@ -98,6 +101,17 @@ describe("runCrlfLadder", () => {
     expect((await runCrlfLadder(sdk, request("f.test"), param))?.body).toBe(false);
   });
 
+  test("a redirect whose Location keeps its own prefix: the body is never rendered", async () => {
+    const { sdk, sent } = server((v) => v, { code: 302, header: "Location", headerPrefix: "https://x.test/?g=" });
+    expect((await runCrlfLadder(sdk, request("f2.test"), param))?.body).toBe(false);
+    expect(sent.at(-1)!.startsWith("\r\n\r\n<b>")).toBe(true);
+  });
+
+  test("a value that opens Location: emptied without the value, the body renders", async () => {
+    const { sdk } = server((v) => v, { code: 302, header: "Location" });
+    expect((await runCrlfLadder(sdk, request("f3.test"), param))?.body).toBe(true);
+  });
+
   test("a server stripping every form of line break gives nothing, after six probes", async () => {
     const strip = (v: string) => stripRaw(v).replace(/[^\x20-\x7e]/g, "").replace(/%0D%0A|\\r|\\n/g, "");
     const { sdk, sent } = server(strip);
@@ -130,6 +144,14 @@ describe("checkHeaderReflections with CRLF", () => {
     const [f] = await checkHeaderReflections(request("j.test"), baseline, sdk);
     expect(f!.context).toBe("Response Splitting (CRLF, headers only)");
     expect(f!.severity).toBe("high");
+  });
+
+  test("a split inside a redirect is high, headers only", async () => {
+    const { sdk, baseline } = server((v) => v, { code: 302, header: "Location", headerPrefix: "https://x.test/?g=" });
+    const [f] = await checkHeaderReflections(request("j2.test"), baseline, sdk);
+    expect(f!.context).toBe("Response Splitting (CRLF, headers only)");
+    expect(f!.severity).toBe("high");
+    expect(generateReport(f!)).toContain("or the response redirects");
   });
 
   test("Extended probes off: a plain header reflection, no ladder", async () => {

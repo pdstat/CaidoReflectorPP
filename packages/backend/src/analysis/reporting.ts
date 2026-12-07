@@ -111,7 +111,8 @@ function generateAssessment(
   if (canonical === CONTEXT.RESPONSE_SPLITTING) {
     const via = chars.length ? ` via \`${chars[0]}\`` : "";
     return context.toLowerCase().includes("headers only")
-      ? `CRLF injection${via}: headers can be added, but a second line break does not reach the body`
+      ? `CRLF injection${via}: headers can be added, but not a body a browser renders `
+        + "(a second line break does not reach it, or the response redirects)"
       : `CRLF injection${via}: full response splitting, the body can be replaced`;
   }
   if (canonical === CONTEXT.JS_URI) {
