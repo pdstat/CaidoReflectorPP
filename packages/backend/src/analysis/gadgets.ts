@@ -13,10 +13,13 @@ export function gadgetFor(
   p: AnalyzedReflectedParameter,
 ): GadgetType | undefined {
   if (!p.confirmed) return undefined;
-  // Capped by analysis/delivery.ts: a request header a victim's browser does not send.
-  if (p.gadget === "header-source") return "header-source";
-  // Set by the body scan: a JWT claim changed without re-signing still reflected.
-  if (p.gadget === "unverified-jwt") return "unverified-jwt";
+  // Set upstream, at any severity: a request header a victim's browser does not send
+  // (analysis/delivery.ts), the same on a cacheable response (analysis/cache.ts), and a JWT
+  // claim changed without re-signing that still reflected (the body scan).
+  if (p.gadget === "header-source" || p.gadget === "cache-poison-candidate"
+    || p.gadget === "unverified-jwt") {
+    return p.gadget;
+  }
   const canonical = toCanonical(p.context) ?? p.context;
   // Letters-only (or otherwise sealed) control of a tag or attribute name can still add
   // boolean attributes (hidden, autofocus, inert, popover) or rename the element.

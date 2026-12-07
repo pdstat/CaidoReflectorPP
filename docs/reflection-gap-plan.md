@@ -190,6 +190,14 @@ victim's browser send:
   `X-Forwarded-Proto`, `X-Host`, `X-Forwarded-Server`, `X-Original-URL`, `X-Rewrite-URL`,
   `Forwarded`, each with its own marker, always with a random cache-buster param. Hits become
   normal `Header` sources. Never verify keying.
+- Cacheable: an `Age` or cache-status header (`X-Cache`, `CF-Cache-Status`, `Cache-Status`, …)
+  reporting a hit or miss; else `Cache-Control` `s-maxage`/`max-age` above 0 or `public`, and
+  not `no-store`/`private`; else a future `Expires`. `Vary: *` never; a source named in `Vary`
+  is keyed and stays as it was. GET only.
+- `X-Original-URL` and `X-Rewrite-URL` change the route, so they go in a second request, apart
+  from the host headers. `Forwarded` is sent as `host=<marker>` and the route headers as
+  `/<marker>`, and every probe keeps that prefix and gets a fresh cache-buster value.
+- A capped request-header finding keeps the severity it had (`uncapped`) for the report.
 
 ### JSONP callbacks (Q20)
 - Callback position + only identifier chars and `.` survive → gadget `jsonp-callback`, **low**.
@@ -236,7 +244,7 @@ is added to the probe; a raw `;` lets the value add its own report-uri.
 - [x] 8. Headers (Q12, Q10, Q11)
 - [x] 9. Input sources (Q18 ParamName/RawUrl, Q15)
 - [x] 10. Encoding (Q14, Q13, Q22)
-- [ ] 11. Cache (Q19)
+- [x] 11. Cache (Q19)
 - [ ] 12. XML/SSE (Q16)
 - [ ] 13. JSONP/CSP correlation (Q20)
 - [ ] 14. Remaining gadget-only rows (Q21, Q11)

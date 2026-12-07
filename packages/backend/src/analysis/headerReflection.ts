@@ -58,13 +58,7 @@ export async function confirmHeaderReflection(
     const plan = ResponseHeaderPayloadGenerator.buildPlan(headerNames);
     const combinedValue = CANARY + plan.injectedValue; // Ensure canary present first for legacy confirmation
     const probeParams: RequestParameter[] = [
-      {
-        key: param.key,
-        value: combinedValue,
-        source: param.source,
-        method: param.method,
-        code: param.code
-      }
+      { ...param, value: combinedValue }
     ];
     sdk.console.log(`[Reflector++] Sending header confirmation request for parameter "${param.key}" with canary ${CANARY} and ${plan.markers.length} header probes`);
     const result = await sendProbe(sdk, requestSpec, probeParams);
@@ -146,10 +140,11 @@ function recordHeaderOutcome(
 
 // `reflectedOut` collects each param confirmed in a header, for the server-side template
 // probe (analysis/ssti.ts).
+// `params` defaults to the request's own.
 export async function checkHeaderReflections(
-  request: any, response: any, sdk: any, reflectedOut: RequestParameter[] = []
+  request: any, response: any, sdk: any, reflectedOut: RequestParameter[] = [],
+  params: RequestParameter[] = enumerateRequestParameters(request, sdk, response.getCode?.() ?? 0, false)
 ): Promise<ReflectedParameter[]> {
-  const params = enumerateRequestParameters(request, sdk, response.getCode?.() ?? (response.getCode ? response.getCode() : 0), false);
   const confirmed: ReflectedParameter[] = [];
   if (params.length === 0) return confirmed;
   // Params probed here are deduped across requests; if this scan is later dropped they

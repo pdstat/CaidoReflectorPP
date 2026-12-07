@@ -1,5 +1,6 @@
 import { RequestParameter } from '../core/types.js';
 import { rewrap, unwrap } from './wrapped.js';
+import { randomValue } from './text.js';
 
 export const queryToString = (query: { [key: string]: string }) =>
   Object.entries(query).map(([k, v]) => `${k}=${v}`).join('&');
@@ -262,7 +263,9 @@ export const mutateParamValue = (
     }
     if (param.source === 'Header') {
       const headerName = param.key.replace(/^header:/, '');
-      requestSpec.setHeader?.(headerName, newValue);
+      requestSpec.setHeader?.(headerName, (param.valuePrefix ?? '') + newValue);
+      const buster = param.cacheBuster;
+      if (buster) rewritePair(requestSpec, buster, () => `${buster}=${randomValue()}`);
       return;
     }
     if (param.source === 'Path') {
