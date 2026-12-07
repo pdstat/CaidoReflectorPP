@@ -70,6 +70,8 @@ export function gadgetFor(
   }
   // A line break in an event stream field: the value can add its own events (Q16).
   if (canonical === CONTEXT.EVENT_STREAM && sseInjection(p.aggressive ?? [])) return "sse-injection";
+  // A callback name restricted to identifier chars: SOME, or a CSP bypass elsewhere (Q20).
+  if (canonical === CONTEXT.JSONP_CALLBACK && p.severity === "low") return "jsonp-callback";
   if (canonical === CONTEXT.CONTENT_TYPE && p.severity === "low") {
     return /\(charset\)$/i.test(p.context) ? "charset-control" : "content-type-param";
   }

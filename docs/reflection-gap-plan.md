@@ -210,6 +210,15 @@ victim's browser send:
 - Callback position + only identifier chars and `.` survive → gadget `jsonp-callback`, **low**.
 - Session store of observed CSP `script-src` hosts by origin; a match on a different origin →
   `csp-bypass-for: [origins]`, **medium**. Correlation runs both ways in the store.
+- Callback position: in a JS or JSON response, the value follows the body start, `;`, `}`, a
+  comment, `&&` or `||` and precedes `(`. When no probe char survives, one request with
+  `a.b` decides: called as `a.b` (chars `.`) or `ab` → `JSONP Callback`; anything else → none.
+- Host sources only: `script-src`, else `default-src`; keywords, `*` and bare schemes are
+  skipped, and `'strict-dynamic'` (browsers ignore hosts) gives none. Host wildcards, ports,
+  path prefixes and the `http:`→`https:` upgrade follow CSP matching. An origin's sources are
+  the union over every page seen, since pages can send different policies.
+- A CSP seen after the callback raises a new finding on the stored JSONP request, labelled
+  `JSONP Callback (CSP bypass)`; REFLECTOR_DATA carries `cspBypassFor`.
 
 ### Attribute gadgets (Q21)
 | Attribute | Outcome |
@@ -253,5 +262,5 @@ is added to the probe; a raw `;` lets the value add its own report-uri.
 - [x] 10. Encoding (Q14, Q13, Q22)
 - [x] 11. Cache (Q19)
 - [x] 12. XML/SSE (Q16)
-- [ ] 13. JSONP/CSP correlation (Q20)
+- [x] 13. JSONP/CSP correlation (Q20)
 - [ ] 14. Remaining gadget-only rows (Q21, Q11)

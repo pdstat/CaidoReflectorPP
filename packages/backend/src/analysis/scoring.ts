@@ -9,6 +9,7 @@ import { charsetSeverity, metaSeverity } from './charsetMeta.js';
 import { sstiSeverity } from './ssti.js';
 import { urlControlSeverity } from './urlControl.js';
 import { xmlSeverity } from './xmlSse.js';
+import { jsonpSeverity } from './jsonp.js';
 
 export type { SeverityTier };
 
@@ -136,6 +137,8 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
   // An XML document or an event stream (Q16).
   if (canonical === CONTEXT.XML) return xmlSeverity(inp.context, chars);
   if (canonical === CONTEXT.EVENT_STREAM) return 'low';
+  // A JSONP callback name, medium where another origin's CSP allows the endpoint (Q20).
+  if (canonical === CONTEXT.JSONP_CALLBACK) return jsonpSeverity(inp.context);
   const tagEscapeCritical = hasScriptTagEscape(chars) && !inp.isJsResponse;
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (hasExpressionHole(chars) || chars.includes('`') || tagEscapeCritical) {

@@ -14,7 +14,7 @@ export type GadgetType =
   | 'content-disposition' | 'rfd' | 'link-header' | 'sw-scope' | 'isolation-weaken'
   | 'clear-site-data' | 'cache-control' | 'sourcemap' | 'timing-allow-origin' | 'cors-allow-list'
   | 'unverified-jwt' | 'no-charset' | 'referrer-policy' | 'meta-csp' | 'cache-poison-candidate'
-  | 'sse-injection';
+  | 'sse-injection' | 'jsonp-callback';
 
 // Where a client-side template probe landed and what arrived in the DOM there
 // (docs/reflection-gap-plan.md, Q6/Q8/Q21). Text and attribute values are entity-decoded,
@@ -72,6 +72,8 @@ export interface ReflectedParameter {
   via?: Record<string, string>;
   // The severity before a request-header value was capped to low (analysis/delivery.ts).
   uncapped?: SeverityTier;
+  // Origins whose CSP script-src allows this JSONP endpoint (analysis/jsonp.ts).
+  cspBypassFor?: string[];
 }
 
 export interface AnalyzedReflectedParameter extends ReflectedParameter {

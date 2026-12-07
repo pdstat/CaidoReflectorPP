@@ -1,0 +1,196 @@
+import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "../core/types.js";
+import { isScanAborted } from "../net/probeLimiter.js";
+import { encodeForSource, mutateParamValue } from "../utils/query.js";
+import { randomValue } from "../utils/text.js";
+
+// JSONP callbacks and the CSPs they bypass (docs/reflection-gap-plan.md, Q20).
+//
+// A value that names the function a script response calls, where only identifier chars
+// (and ".") survive, cannot inject code, but it lets a page call any global function of its
+// choosing (same-origin method execution), and it loads as a script from wherever a CSP
+// allows this host. The session keeps every origin's script-src hosts and every callback
+// found, and matches each new one against the other side.
+
+const JSONP = "JSONP Callback";
+const JSONP_CSP = "JSONP Callback (CSP bypass)";
+
+export const JSONP_LABEL = /^jsonp callback(?: \(csp bypass\))?$/;
+
+export function jsonpSeverity(label: string): SeverityTier {
+  return label === JSONP_CSP ? "medium" : "low";
+}
+
+// The value is called: after the body start, a statement end, a comment or a guard
+// ("typeof cb === 'function' && cb("), and before "(".
+export function inCallbackPosition(body: string, matches: Array<[number, number]>): boolean {
+  return matches.some(([start, end]) =>
+    /(?:^|[;}]|\*\/|&&|\|\|)\s*$/.test(body.slice(0, start)) && /^\s*\(/.test(body.slice(end)));
+}
+
+function calledAt(body: string, name: string): boolean {
+  let at = -1;
+  while ((at = body.indexOf(name, at + 1)) !== -1) {
+    if (inCallbackPosition(body, [[at, at + name.length]])) return true;
+  }
+  return false;
+}
+
+// One request with a fresh dotted name: whether a callback of our choosing is called, and
+// whether its "." survives.
+export async function probeCallback(
+  sdk: any, request: any, param: RequestParameter,
+): Promise<{ dot: boolean } | undefined> {
+  const a = randomValue(6);
+  const b = randomValue(6);
+  const spec = request.toSpec();
+  mutateParamValue(spec, param, encodeForSource(param, `${a}.${b}`), sdk);
+  try {
+    const probe = await sdk.requests.send(spec);
+    const body: string = probe.response?.getBody?.()?.toText?.() ?? "";
+    if (calledAt(body, `${a}.${b}`)) return { dot: true };
+    if (calledAt(body, `${a}${b}`)) return { dot: false };
+    return undefined;
+  } catch (e) {
+    if (isScanAborted(e)) throw e;
+    sdk.console.log(`[Reflector++] JSONP callback probe failed for ${param.key}: ${e}`);
+    return undefined;
+  }
+}
+
+export function jsonpFinding(
+  param: RequestParameter, matches: Array<[number, number]>, dot: boolean,
+): AnalyzedReflectedParameter {
+  return {
+    name: param.key, matches, context: JSONP, source: param.source, value: param.value ?? "",
+    confirmed: true, severity: "low", ...(dot ? { aggressive: ["."] } : {}),
+  };
+}
+
+interface Source { scheme?: string; host: string; port?: string; path?: string }
+
+// The host sources a policy loads scripts from: script-src, else default-src. None when the
+// policy does not restrict scripts, or when 'strict-dynamic' makes browsers ignore hosts.
+// "*" and bare schemes are left out: they already allow the attacker's own server.
+export function scriptHosts(csp: string): Source[] {
+  const directives = csp.split(";").map((d) => d.trim().split(/\s+/));
+  const found = directives.find((d) => d[0]?.toLowerCase() === "script-src")
+    ?? directives.find((d) => d[0]?.toLowerCase() === "default-src");
+  if (!found) return [];
+  const tokens = found.slice(1);
+  if (tokens.some((t) => t.toLowerCase() === "'strict-dynamic'")) return [];
+  const out: Source[] = [];
+  for (const token of tokens) {
+    const m = /^(?:([a-z][a-z0-9+.-]*):\/\/)?(\*\.[^/:]+|[^/:*']+)(?::(\d+|\*))?(\/.*)?$/i.exec(token);
+    if (!m) continue;
+    out.push({ scheme: m[1]?.toLowerCase(), host: m[2]!.toLowerCase(), port: m[3], path: m[4] });
+  }
+  return out;
+}
+
+const DEFAULT_PORT: Record<string, string> = { "http:": "80", "https:": "443" };
+
+function allows(src: Source, url: URL): boolean {
+  const host = url.hostname.toLowerCase();
+  const hostOk = src.host.startsWith("*.") ? host.endsWith(src.host.slice(1)) : host === src.host;
+  if (!hostOk) return false;
+  // An http: source also allows https: (CSP's scheme upgrade).
+  if (src.scheme && src.scheme !== url.protocol.slice(0, -1)
+    && !(src.scheme === "http" && url.protocol === "https:")) {
+    return false;
+  }
+  // A source with no port allows only the URL scheme's default port.
+  const port = url.port || DEFAULT_PORT[url.protocol];
+  if (src.port !== "*" && (src.port ?? DEFAULT_PORT[url.protocol]) !== port) return false;
+  if (!src.path) return true;
+  return src.path.endsWith("/") ? url.pathname.startsWith(src.path) : url.pathname === src.path;
+}
+
+export interface JsonpEntry {
+  url: string;
+  origin: string;
+  request: any;
+  response: any;
+  param: AnalyzedReflectedParameter;
+  reportedTo: Set<string>;
+}
+
+const policies = new Map<string, Source[]>();
+const callbacks = new Map<string, JsonpEntry>();
+
+export function originOf(request: any): string {
+  const tls = request.getTls?.() ?? false;
+  const port = request.getPort?.();
+  const host = request.getHost?.() ?? "";
+  const scheme = tls ? "https" : "http";
+  const portPart = port && String(port) !== (tls ? "443" : "80") ? `:${port}` : "";
+  return `${scheme}://${host}${portPart}`;
+}
+
+function allowingOrigins(entry: { url: string; origin: string }): string[] {
+  const url = new URL(entry.url);
+  return [...policies.entries()]
+    .filter(([origin, sources]) => origin !== entry.origin && sources.some((s) => allows(s, url)))
+    .map(([origin]) => origin);
+}
+
+export function withCspBypass(p: AnalyzedReflectedParameter, origins: string[]): AnalyzedReflectedParameter {
+  return { ...p, context: JSONP_CSP, severity: "medium", cspBypassFor: origins };
+}
+
+// Adds a page's CSP host sources to its origin's (pages of one origin can send different
+// policies); returns the callbacks it newly makes a bypass for, each with every origin that
+// allows it.
+export function observeCsp(
+  origin: string, header: string | string[] | undefined,
+): Array<{ entry: JsonpEntry; origins: string[] }> {
+  const csp = (Array.isArray(header) ? header : header ? [header] : []).join(";");
+  if (!csp) return [];
+  const sources = scriptHosts(csp);
+  if (!sources.length) return [];
+  const known = policies.get(origin) ?? [];
+  const seen = new Set(known.map((s) => JSON.stringify(s)));
+  policies.set(origin, [...known, ...sources.filter((s) => !seen.has(JSON.stringify(s)))]);
+  const out: Array<{ entry: JsonpEntry; origins: string[] }> = [];
+  for (const entry of callbacks.values()) {
+    const origins = allowingOrigins(entry);
+    if (entry.reportedTo.has(origin) || !origins.includes(origin)) continue;
+    for (const o of origins) entry.reportedTo.add(o);
+    out.push({ entry, origins });
+  }
+  return out;
+}
+
+// Records a JSONP callback finding; returns it as a CSP bypass when a known policy allows it.
+export function registerJsonp(
+  request: any, response: any, p: AnalyzedReflectedParameter,
+): AnalyzedReflectedParameter {
+  const origin = originOf(request);
+  const url = `${origin}${request.getPath?.() ?? "/"}`;
+  const key = `${url}|${p.name}`;
+  const entry: JsonpEntry = callbacks.get(key)
+    ?? { url, origin, request, response, param: p, reportedTo: new Set() };
+  callbacks.set(key, entry);
+  const origins = allowingOrigins(entry);
+  for (const o of origins) entry.reportedTo.add(o);
+  return origins.length ? withCspBypass(p, origins) : p;
+}
+
+export function isJsonpCallback(context: string): boolean {
+  return JSONP_LABEL.test(context.toLowerCase());
+}
+
+const ASSESSMENT: Record<string, string> = {
+  [JSONP]: "The value names the function this script response calls; only identifier chars "
+    + "survive: a page can call any global function (same-origin method execution), and the "
+    + "endpoint loads as a script wherever a CSP allows this host",
+  [JSONP_CSP]: "The value names the function this script response calls, and these origins' "
+    + "script-src allows this endpoint: `<script src>` with a chosen callback runs there",
+};
+
+export function jsonpAssessment(label: string): string | undefined {
+  return ASSESSMENT[label];
+}
+
+export function jsonpPayload(label: string): string | undefined {
+  return label === JSONP_CSP ? "alert" : label === JSONP ? "opener.document.body.firstElementChild.click" : undefined;
+}

@@ -11,6 +11,7 @@ import JsResponseBodyPayloadGenerator from "../../payload/jsResponseBodyPayloadG
 import ResponseBodyPayloadGenerator from "../../payload/responseBodyPayloadGenerator.ts";
 import { SseResponseBodyPayloadGenerator, XmlResponseBodyPayloadGenerator } from "../../payload/xmlResponseBodyPayloadGenerator.js";
 import { EVENT_STREAM, stylesheetControl, xmlLabel } from "../xmlSse.js";
+import { inCallbackPosition, jsonpFinding, probeCallback } from "../jsonp.js";
 import { getTags } from "./context.js";
 import { modifyAmbiguousParameters } from "./probes.js";
 import { errorParamsStore } from "../../stores/errorStore.js";
@@ -51,6 +52,8 @@ interface BodyScan {
   isNonRenderedBody: boolean;
   // An XML document or an event stream, read by its own generator (Q16).
   structured?: 'xml' | 'sse';
+  // A script or JSON response, where a value can name a JSONP callback (Q20).
+  scriptLike: boolean;
   logUnconfirmed: boolean;
   reflectedOut: RequestParameter[];
   // An HTML page with no declared charset: ISO-2022-JP escapes join each batch (Q13).
@@ -118,6 +121,7 @@ export async function checkBodyParams(
     baselineCode: response.getCode(),
     isJsResponse,
     structured,
+    scriptLike: isJsResponse || isJsonResponse,
     // Analyzed for reflections but NOT rendered as HTML by the browser (e.g. Next.js RSC
     // flight payloads), so any tag-injection there is not executable -- scored conservatively.
     isNonRenderedBody: contentTypeBase === "text/x-component",
@@ -240,6 +244,14 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
   if (reflected && param.wrapping === 'jwt' && !sdk.scan?.abortReason) {
     reqParamsStore.get().markConfirmed(endpoint, param as any);
     return { name: param.key, matches: baselineMatches, context: resolvedCtx, source: param.source, value: param.value, confirmed: true, severity: 'low', ...unverifiedJwt(param) };
+  }
+  // A callback name with no breakout char: one dotted probe tells whether it is ours (Q20).
+  if (!grade.isConfirmed && scan.scriptLike && inCallbackPosition(bodyText, baselineMatches)) {
+    const callback = sdk.scan?.abortReason ? undefined : await probeCallback(sdk, request, param);
+    if (callback && !sdk.scan?.abortReason) {
+      reqParamsStore.get().markConfirmed(endpoint, param as any);
+      return jsonpFinding(param, baselineMatches, callback.dot);
+    }
   }
   unconfirmed();
   if (scan.logUnconfirmed && reflected) {
