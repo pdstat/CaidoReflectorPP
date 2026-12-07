@@ -545,6 +545,15 @@ function analyseProbe(
     }
     const probeBody = probe.response.getBody()?.toText() || '';
     const detectPg = detectorFor(probe);
+    // A JSON-structure value whose batch landed inside a JSON string (an error message that
+    // quotes it): its chars are string content there, not structure. Checked at the batch
+    // start, since a raw '"' earlier in the batch puts later markers inside a string.
+    const sealedInString = /^json structure$/i.test(state.bestContext)
+        && typeof detectPg.isOnlyInsideString === 'function'
+        && detectPg.isOnlyInsideString(markers[0]!.pre);
+    if (sealedInString) {
+        sdk.console.log(`[Reflector++] ${param.key} probe landed inside a JSON string`);
+    }
     const hits: Marker[] = [];
     for (const m of markers) {
         const encodedNeedle = m.pre + encodeURIComponent(m.ch) + m.suf;
@@ -555,7 +564,7 @@ function analyseProbe(
         state.reflected = true;
         if (foundDecoded) state.literalChars.add(m.ch);
         // Only whether an escape arrives matters (Q13); it confirms nothing by itself.
-        if (CHARSET_ESCAPES.includes(m.ch)) continue;
+        if (CHARSET_ESCAPES.includes(m.ch) || sealedInString) continue;
         let detections = detectPg.detect({ console: (sdk as any).console }, { context: contextInfo.context }, m.pre, m.ch, m.suf);
         if (QUOTE_CHARS.has(m.ch) && typeof detectPg.isQuoteInertInScript === 'function'
             && detectPg.isQuoteInertInScript(markers[0]!.pre, m.pre, m.ch, m.suf)) {
