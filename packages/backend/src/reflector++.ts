@@ -6,6 +6,7 @@ import { applyBodyContext } from "./analysis/contentType.js";
 import { checkSsti } from "./analysis/ssti.js";
 import { checkInputSources } from "./analysis/inputSources.js";
 import { applyCacheability, checkCacheHeaders } from "./analysis/cache.js";
+import { isJsonpCallback, observeCsp, originOf, registerJsonp, withCspBypass } from "./analysis/jsonp.js";
 import { buildEndpoint, bodyScannable } from "./utils/http.js";
 import { AnalyzedReflectedParameter, RequestParameter, SEVERITY_ORDER } from "./core/types.js";
 import {
@@ -65,6 +66,11 @@ export async function run(
                 // skip invalid regex patterns
             }
         }
+    }
+
+    // A JSONP callback found earlier that this page's CSP lets run (Q20).
+    for (const { entry, origins } of observeCsp(originOf(request), response.getHeader("Content-Security-Policy"))) {
+        await createFinding(sdk, entry.request, entry.response, [withCspBypass(entry.param, origins)], undefined);
     }
 
     const LOG_UNCONFIRMED_FINDINGS = ConfigStore.getLogUnconfirmedFindings();
@@ -134,15 +140,25 @@ export async function run(
         dropAbortedScan(scan, sdk);
         return;
     }
-    const allReflections = applyCacheability(applyRequestHeaderDelivery(results.flat()), request, response);
+    const allReflections = applyCacheability(applyRequestHeaderDelivery(results.flat()), request, response)
+        .map((p) => (isJsonpCallback(p.context) ? registerJsonp(request, response, p) : p));
     const reflectedParameters = selectReportable(allReflections, {
         logLow: ConfigStore.getLogLowFindings(),
         logGadgets: ConfigStore.getLogGadgetFindings(),
     });
 
     const encodedSignals = getEncodedSignals(input);
+    await createFinding(sdk, request, response, reflectedParameters,
+        LOG_UNCONFIRMED_FINDINGS ? encodedSignals : undefined);
+}
 
-    if (LOG_UNCONFIRMED_FINDINGS && encodedSignals?.length) {
+// One finding for `reflectedParameters` on this request; `encodedSignals` are added when
+// unconfirmed findings are logged.
+async function createFinding(
+    sdk: SDK, request: any, response: any, reflectedParameters: ReflectedParameter[],
+    encodedSignals: ReturnType<typeof getEncodedSignals> | undefined
+): Promise<void> {
+    if (encodedSignals?.length) {
         const merged = mergeEncodedSignals(encodedSignals);
         for (const [name, m] of merged.entries()) {
             let ctx: string;
@@ -167,7 +183,7 @@ export async function run(
     }
 
     const hasLiteral = reflectedParameters.length > 0;
-    const hasEncoded = LOG_UNCONFIRMED_FINDINGS && !!encodedSignals?.length;
+    const hasEncoded = !!encodedSignals?.length;
 
     if (hasLiteral || hasEncoded) {
         sdk.console.log(`[Reflector++] Found ${reflectedParameters.length} reflected parameter(s)`);
@@ -176,9 +192,9 @@ export async function run(
         const method = request.getMethod?.() || "GET";
         const statusCode = response.getCode?.() ?? 0;
         const bodyText = response.getBody()?.toText() || "";
-        const ctHeader = rawContentType;
+        const ctHeader = response.getHeader("Content-Type");
         const cspHeader = response.getHeader("Content-Security-Policy");
-        const xctoHeader = rawNoSniff;
+        const xctoHeader = response.getHeader("X-Content-Type-Options");
         const contentType = Array.isArray(ctHeader)
             ? ctHeader[0] : (typeof ctHeader === "string" ? ctHeader : undefined);
         const csp = Array.isArray(cspHeader)
@@ -199,7 +215,7 @@ export async function run(
             description += generateReport(p, bodyText) + '\n\n---\n\n';
         }
 
-        if (hasEncoded) {
+        if (hasEncoded && encodedSignals) {
             description += buildEncodedSignalsSection(encodedSignals);
             description += '\n\n---\n\n';
         }
@@ -225,4 +241,3 @@ export async function run(
     }
 
 }
-

@@ -7,6 +7,7 @@ import { DISPOSITION_LABEL } from "./responseHeaders.js";
 import { CHARSET_LABEL, META_LABEL } from "./charsetMeta.js";
 import { SSTI_LABEL } from "./ssti.js";
 import { EVENT_STREAM_LABEL, XML_LABEL } from "./xmlSse.js";
+import { JSONP_LABEL } from "./jsonp.js";
 
 export type CanonicalContext =
   | 'js' | 'jsInQuote' | 'jsTemplateLiteral'
@@ -23,7 +24,7 @@ export type CanonicalContext =
   | 'jsonEscaped'
   | 'scriptDataBlock' | 'tagName' | 'attributeName'
   | 'urlControl' | 'jsSink' | 'csti' | 'ssti' | 'contentType' | 'contentDisposition'
-  | 'responseHeader' | 'responseSplitting' | 'charsetSniffing' | 'metaTag' | 'xml' | 'eventStream';
+  | 'responseHeader' | 'responseSplitting' | 'charsetSniffing' | 'metaTag' | 'xml' | 'eventStream' | 'jsonpCallback';
 
 // Centralized constant references to avoid string literal drift across modules.
 export const CONTEXT = Object.freeze({
@@ -61,6 +62,7 @@ export const CONTEXT = Object.freeze({
   CONTENT_TYPE: 'contentType' as CanonicalContext,
   XML: 'xml' as CanonicalContext,
   EVENT_STREAM: 'eventStream' as CanonicalContext,
+  JSONP_CALLBACK: 'jsonpCallback' as CanonicalContext,
   CONTENT_DISPOSITION: 'contentDisposition' as CanonicalContext,
   CHARSET_SNIFFING: 'charsetSniffing' as CanonicalContext,
   META_TAG: 'metaTag' as CanonicalContext,
@@ -186,7 +188,7 @@ const CANONICAL_SET = new Set<CanonicalContext>([
   'importMap','importMapString',
   'jsonEscaped','responseHeader','responseSplitting',
   'jsonString','jsonStructure',
-  'scriptDataBlock','tagName','attributeName','urlControl','jsSink','csti','ssti','contentType','contentDisposition','charsetSniffing','metaTag','xml','eventStream'
+  'scriptDataBlock','tagName','attributeName','urlControl','jsSink','csti','ssti','contentType','contentDisposition','charsetSniffing','metaTag','xml','eventStream','jsonpCallback'
 ]);
 
 // "URL Host Control (script source)" and its subdomain/path forms (analysis/urlControl.ts).
@@ -208,6 +210,7 @@ export function toCanonical(raw?: string): CanonicalContext | undefined {
   if (META_LABEL.test(norm)) return 'metaTag';
   if (XML_LABEL.test(norm)) return 'xml';
   if (EVENT_STREAM_LABEL.test(norm)) return 'eventStream';
+  if (JSONP_LABEL.test(norm)) return 'jsonpCallback';
   // remove common decoration words
   const simplified = norm.replace(/\s+value$/,'').replace(/\s*\(quoted\)/,'');
   // Direct lowercase canonical match (case-insensitive for camelCase entries)
@@ -274,6 +277,7 @@ export function prettyPrintContext(raw?: string): string | undefined {
     case 'metaTag': return raw.trim();
     case 'xml': return raw.trim();
     case 'eventStream': return raw.trim();
+    case 'jsonpCallback': return raw.trim();
     default: return canonical;
   }
 }

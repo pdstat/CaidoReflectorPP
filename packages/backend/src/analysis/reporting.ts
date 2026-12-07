@@ -14,6 +14,7 @@ import { syntaxOfLabel } from "./ssti.js";
 import { charsetMetaAssessment, charsetMetaPayload } from "./charsetMeta.js";
 import { parseUrlControlLabel } from "./urlControl.js";
 import { xmlSseAssessment, xmlSsePayload } from "./xmlSse.js";
+import { jsonpAssessment, jsonpPayload } from "./jsonp.js";
 
 export { prettyPrintContext as canonicalizeContext };
 
@@ -131,6 +132,7 @@ function generateAssessment(
   if (canonical === CONTEXT.XML || canonical === CONTEXT.EVENT_STREAM) {
     return xmlSseAssessment(context) ?? context;
   }
+  if (canonical === CONTEXT.JSONP_CALLBACK) return jsonpAssessment(context) ?? context;
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (chars.includes('$') && chars.includes('{')) {
       return "Template literal expression hole injection (direct execution)";
@@ -446,6 +448,7 @@ function generateTestPayload(
     return charsetMetaPayload(context);
   }
   if (canonical === CONTEXT.XML || canonical === CONTEXT.EVENT_STREAM) return xmlSsePayload(context);
+  if (canonical === CONTEXT.JSONP_CALLBACK) return jsonpPayload(context);
   if (canonical === CONTEXT.URL_CONTROL) {
     const parsed = parseUrlControlLabel(context);
     if (parsed?.position === "host") {
@@ -664,6 +667,9 @@ export function generateReport(
   }
 
   const canonical = toCanonical(param.context) ?? param.context;
+  if (param.cspBypassFor?.length) {
+    out += `\n**Allowed by script-src on:** ${param.cspBypassFor.join(", ")}\n`;
+  }
   if (param.evidence) {
     out += `\n**Probe response:** \`${escapeMarkdown(param.evidence)}\`\n`;
   }
@@ -746,7 +752,8 @@ export function buildStructuredDataBlock(
     reflections: Array.isArray(p.matches) ? p.matches.length : 0,
     gadget: !!p.gadget,
     ...(p.gadget ? { gadgetType: p.gadget } : {}),
-    ...(p.via ? { via: p.via } : {})
+    ...(p.via ? { via: p.via } : {}),
+    ...(p.cspBypassFor ? { cspBypassFor: p.cspBypassFor } : {})
   }));
   return `<!-- REFLECTOR_DATA\n${JSON.stringify(data)}\n-->`;
 }
