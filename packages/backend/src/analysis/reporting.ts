@@ -240,7 +240,8 @@ function urlControlAssessment(context: string): string {
   if (!parsed) return "URL control";
   const what = /\((.+)\)$/.exec(context)?.[1] ?? "URL";
   if (parsed.position === "host") {
-    return `Host control: \`//attacker.example/\` sets the host of the ${what} URL`;
+    return `Host control: the value sets the host of the ${what} URL; a decimal IP host `
+      + `(\`2130706433\` is 127.0.0.1) needs no \`.\``;
   }
   if (parsed.position === "subdomain") {
     return `Subdomain control in the ${what} URL: the host stays under the site's domain`;
@@ -455,7 +456,7 @@ function generateTestPayload(
   if (canonical === CONTEXT.URL_CONTROL) {
     const parsed = parseUrlControlLabel(context);
     if (parsed?.position === "host") {
-      return parsed.sink === "script" ? `//attacker.example/x.js` : `//attacker.example/`;
+      return parsed.sink === "script" ? `//2130706433/x.js` : `//2130706433/`;
     }
     return parsed?.position === "path" ? `../../` : undefined;
   }

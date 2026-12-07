@@ -1,5 +1,6 @@
 import {
-  parseUrlControlLabel, urlControlLabel, urlControlPosition, urlControlSeverity,
+  collapseSlashes, hostPositionIn, parseUrlControlLabel, urlControlLabel, urlControlPosition,
+  urlControlSeverity,
 } from "../src/analysis/urlControl.js";
 import { gadgetFor } from "../src/analysis/gadgets.js";
 import { toCanonical, prettyPrintContext } from "../src/analysis/contextMap.js";
@@ -26,6 +27,41 @@ describe("urlControlPosition", () => {
 
   test("the marker host matches case-insensitively", () => {
     expect(urlControlPosition(`//${M.toUpperCase()}.INVALID/`, M)).toBe("host");
+  });
+});
+
+describe("collapseSlashes", () => {
+  test.each([
+    ["////h.invalid/?/app.js", "//h.invalid/?/app.js"],
+    [" https:\\\\/h/x", " https://h/x"],
+    ["//h/x", "//h/x"],
+    ["/a//b", "/a//b"],
+    ["ftp:////h/", "ftp:////h/"],
+  ])("%j → %j", (url, expected) => {
+    expect(collapseSlashes(url)).toBe(expected);
+  });
+});
+
+describe("hostPositionIn", () => {
+  test.each([
+    ["//VAL/app.js", "host"],
+    ["https://VAL", "host"],
+    ["https://VAL:8443/x", "host"],
+    ["\\\\VAL?x", "host"],
+    ["HTTPS:///VAL#x", "host"],
+    ["https://VAL.cdn.example/x", "subdomain"],
+    ["https://cdn-VAL.example/x", "subdomain"],
+    ["https://user@VAL/x", "host"],
+    ["https://VAL@cdn.example/x", undefined],
+    ["https://cdn.example/VAL", undefined],
+    ["https://cdn.example?VAL", undefined],
+    ["VAL/x", undefined],
+    ["javascript://VAL/%0aalert(1)", undefined],
+    ["/VAL/x", undefined],
+    ["https://a VAL/x", undefined],
+    ["https://VAL b/x", undefined],
+  ])("%s → %s", (url, expected) => {
+    expect(hostPositionIn(url, "VAL")).toBe(expected);
   });
 });
 

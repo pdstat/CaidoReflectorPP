@@ -9,7 +9,7 @@ import { ConfigStore } from "../../stores/configStore.js";
 import { allowedDetectionContextsFor, isLiteralContext } from "../../utils/contexts.js";
 import { classifySeverity } from "../scoring.js";
 import { CONTEXT, prettyPrintContext, toCanonical } from "../contextMap.js";
-import type { SeverityTier } from "../../core/types.js";
+import type { SeverityTier, UrlSink } from "../../core/types.js";
 import JsonResponseBodyPayloadGenerator from "../../payload/jsonResponseBodyPayloadGenerator.ts";
 import JsResponseBodyPayloadGenerator from "../../payload/jsResponseBodyPayloadGenerator.ts";
 import ResponseBodyPayloadGenerator from "../../payload/responseBodyPayloadGenerator.ts";
@@ -17,7 +17,8 @@ import { SseResponseBodyPayloadGenerator, XmlResponseBodyPayloadGenerator } from
 import { isJsContentType } from "../../utils/http.js";
 import { SCHEME_VARIANTS, urlSchemeIsJavascript } from "../../utils/scheme.js";
 import {
-    URL_CONTROL_PROBE_SUFFIX, urlControlLabel, urlControlPosition, urlControlSeverity
+    hostPositionIn, URL_CONTROL_PROBE_SUFFIX, type UrlControlPosition, urlControlLabel,
+    urlControlPosition, urlControlSeverity
 } from "../urlControl.js";
 import {
     arrivesAs, CALL_CHARS, decodeJsString, type JsSink, jsSinkAt, jsSinkLabel, jsSinkSeverity, literalAround
@@ -237,10 +238,18 @@ async function runUrlControlProbe(sdk: SDK, request: any, param: any): Promise<s
         sdk.console.log(`[Reflector++] URL host probe error for ${param.key}: ${e}`);
         return undefined;
     }
-    let best: { label: string; rank: number } | undefined;
+    const found: Array<{ position: UrlControlPosition; sink: UrlSink }> = [];
     for (const { url, sink } of new ResponseBodyPayloadGenerator(body).urlSinksWith(marker)) {
         const position = urlControlPosition(url, marker);
-        if (!position) continue;
+        if (position) found.push({ position, sink });
+    }
+    return bestUrlLabel(found);
+}
+
+// The highest scoring position, host first on a tie.
+function bestUrlLabel(found: Array<{ position: UrlControlPosition; sink: UrlSink }>): string | undefined {
+    let best: { label: string; rank: number } | undefined;
+    for (const { position, sink } of found) {
         const label = urlControlLabel(position, sink);
         const rank = SEVERITY_RANK[urlControlSeverity(label)] * 2 + (position === "host" ? 1 : 0);
         if (!best || rank > best.rank) best = { label, rank };
@@ -248,15 +257,37 @@ async function runUrlControlProbe(sdk: SDK, request: any, param: any): Promise<s
     return best?.label;
 }
 
-// A value inside a URL attribute is probed for host control (Q4). A confirmed host,
+// Host control in the middle of a URL, with no request (Q4): the baseline has the value in
+// the authority of a URL attribute ("//VALUE/app.js", "https://VALUE.cdn.example/"), and the
+// first probe's leading marker came back in the authority of the same kind of sink. The
+// whole host is host control; part of it scores as a subdomain.
+function passiveUrlHost(param: any, contextInfo: any, firstProbe: any, marker: string | undefined): string | undefined {
+    const baseline: Array<{ url: string; sink: UrlSink }> = contextInfo?.hostSinks ?? [];
+    if (baseline.length === 0 || !firstProbe || !marker) return undefined;
+    const body = firstProbe.response.getBody()?.toText() || '';
+    const probed = new Set(new ResponseBodyPayloadGenerator(body).urlSinksWith(marker)
+        .filter(({ url }) => hostPositionIn(url, marker)).map(({ sink }) => sink));
+    const found: Array<{ position: UrlControlPosition; sink: UrlSink }> = [];
+    for (const { url, sink } of baseline) {
+        const position = hostPositionIn(url, param.value);
+        if (position && probed.has(sink)) found.push({ position, sink });
+    }
+    return bestUrlLabel(found);
+}
+
+// A value inside a URL attribute is checked for host control (Q4): passively in the middle
+// of a URL, and with Extended probes by a `//marker.invalid/?` probe. A confirmed host,
 // subdomain or path position becomes the finding when it outranks the character probes,
 // or ties with them at low: a sealed URL attribute alone would be unconfirmed.
 async function applyUrlControl(
     sdk: SDK, request: any, param: any, ctxArr: string[],
-    state: { confirmed: boolean; bestContext: string; chars: Set<string> }
+    state: { confirmed: boolean; bestContext: string; chars: Set<string>; urlHost: string | undefined }
 ): Promise<void> {
     if (!URL_SINK_CONTEXTS.some((c) => ctxArr.includes(c))) return;
-    const label = await runUrlControlProbe(sdk, request, param);
+    const probed = ConfigStore.getExtendedProbes() ? await runUrlControlProbe(sdk, request, param) : undefined;
+    const rankOf = (l: string) => SEVERITY_RANK[urlControlSeverity(l)] * 2 + (l.startsWith("URL Host") ? 1 : 0);
+    const label = [probed, state.urlHost].filter((l): l is string => !!l)
+        .sort((a, b) => rankOf(b) - rankOf(a))[0];
     if (!label) return;
     const rank = SEVERITY_RANK[urlControlSeverity(label)];
     const current = SEVERITY_RANK[severityOf(state.bestContext, state.chars)];
@@ -264,7 +295,7 @@ async function applyUrlControl(
     sdk.console.log(`[Reflector++] ${param.key}: ${label}`);
     state.confirmed = true;
     state.bestContext = label;
-    if (label.startsWith("URL Host")) {
+    if (label === probed && label.startsWith("URL Host")) {
         state.chars.clear();
         state.chars.add("//");
     }
@@ -605,6 +636,7 @@ export async function runProbes(
     };
     const { successfulChars, htmlFamilyChars } = state;
     let firstBatchCount: CountProbeResult | undefined;
+    let firstProbe: any;
     let batchFailed = false;
     if (!contextInfo || !Array.isArray(contextInfo.payload) || contextInfo.payload.length === 0) {
         return { confirmed: false, reflected: false, successfulChars, bestContext: initialBestContext, batchFailed: false };
@@ -618,7 +650,10 @@ export async function runProbes(
         try {
             const settled = await outcome;
             if ('error' in settled) throw settled.error;
-            if (i === 0) firstBatchCount = countMarker(settled.probe, markers[0]!.pre, sdk);
+            if (i === 0) {
+                firstBatchCount = countMarker(settled.probe, markers[0]!.pre, sdk);
+                firstProbe = settled.probe;
+            }
             analyseProbe(sdk, param, contextInfo, state, markers, settled.probe);
         } catch (e) {
             batchFailed = true;
@@ -714,7 +749,8 @@ export async function runProbes(
             for (const c of best.chars) successfulChars.add(c);
         }
     }
-    const scheme = { confirmed, bestContext, chars: successfulChars };
+    const urlHost = passiveUrlHost(param, contextInfo, firstProbe, batches[0]?.markers[0]?.pre);
+    const scheme = { confirmed, bestContext, chars: successfulChars, urlHost };
     await applySchemeLadder(sdk, request, param, ctxArr, scheme);
     await applyUrlControl(sdk, request, param, ctxArr, scheme);
     await applyJsSink(sdk, request, param, ctxArr, scheme);

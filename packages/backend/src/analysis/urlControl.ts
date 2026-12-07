@@ -52,6 +52,26 @@ const POSITION_WORD: Record<UrlControlPosition, string> = {
   path: "Path",
 };
 
+// Browsers read any run of "/" or "\\" after an http(s) scheme, or at the start of a
+// protocol-relative URL, as "//". Not every JS runtime's URL does (Caido's keeps "////h" a path).
+export function collapseSlashes(url: string): string {
+  return url.replace(/^(\s*(?:https?:)?)[\\/]{2,}/i, "$1//");
+}
+
+// Where `value` sits in the authority of `url` (after "//" at the start or after
+// "http(s)://"): the whole host, or part of it (a subdomain, a label). undefined: anywhere
+// else, in the userinfo, or beside whitespace (no host holds it).
+export function hostPositionIn(url: string, value: string): "host" | "subdomain" | undefined {
+  const at = url.indexOf(value);
+  if (at < 0 || !value) return undefined;
+  const authority = /^\s*(?:https?:)?[\\/]{2,}/i.exec(url);
+  if (!authority || at < authority[0].length) return undefined;
+  const before = url.slice(authority[0].length, at).replace(/^[^/\\?#@]*@/, "");
+  const after = /^[^/\\?#]*/.exec(url.slice(at + value.length))?.[0] ?? "";
+  if (/[\s/\\?#@]/.test(before) || /[\s@]/.test(after)) return undefined;
+  return !before && /^(?::\d*)?$/.test(after) ? "host" : "subdomain";
+}
+
 // A base that keeps the probe URL apart from any real host the page could point at.
 const RESOLVE_BASE = "https://base.reflector.invalid/dir/page";
 
@@ -63,7 +83,7 @@ export function urlControlPosition(
 ): UrlControlPosition | undefined {
   const host = `${marker}.invalid`.toLowerCase();
   try {
-    if (new URL(url, RESOLVE_BASE).hostname === host) return "host";
+    if (new URL(collapseSlashes(url), RESOLVE_BASE).hostname === host) return "host";
   } catch {
     // Not a valid URL (e.g. an encoded "/" left in the authority): classify the text below.
   }
