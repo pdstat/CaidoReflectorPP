@@ -6,7 +6,7 @@ import { applyBodyContext } from "./analysis/contentType.js";
 import { checkSsti } from "./analysis/ssti.js";
 import { checkInputSources } from "./analysis/inputSources.js";
 import { applyCacheability, checkCacheHeaders } from "./analysis/cache.js";
-import { buildEndpoint, passesContentTypeGating, isJsContentType } from "./utils/http.js";
+import { buildEndpoint, bodyScannable } from "./utils/http.js";
 import { AnalyzedReflectedParameter, RequestParameter, SEVERITY_ORDER } from "./core/types.js";
 import {
   generateReport,
@@ -92,9 +92,7 @@ export async function run(
     const rawContentType = response.getHeader("Content-Type");
     const rawNoSniff = response.getHeader("X-Content-Type-Options");
     const proceedBody = (() => {
-        const ctGated = passesContentTypeGating(rawContentType, rawNoSniff)
-            || (ConfigStore.getCheckJsResponseReflections() && isJsContentType(rawContentType));
-        if (!ctGated) return false;
+        if (!bodyScannable(rawContentType, rawNoSniff)) return false;
         const reqMethod = request.getMethod();
         if (reqMethod !== "GET" && reqMethod !== "POST") return false;
         if (analyticsHostsSet.has(request.getHost())) return false;

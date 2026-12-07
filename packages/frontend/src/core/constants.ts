@@ -3,6 +3,8 @@ export const NO_SNIFF_CONTENT_TYPES = new Set([
   'application/xhtml+xml',
   'application/xml',
   'text/xml',
+  'application/rss+xml',
+  'application/atom+xml',
   'image/svg+xml',
   'text/xsl',
   'application/vnd.wap.xhtml+xml',

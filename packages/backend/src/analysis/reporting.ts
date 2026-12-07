@@ -13,6 +13,7 @@ import { getSubdomainBreakoutChars } from "./redirectAnalysis.js";
 import { syntaxOfLabel } from "./ssti.js";
 import { charsetMetaAssessment, charsetMetaPayload } from "./charsetMeta.js";
 import { parseUrlControlLabel } from "./urlControl.js";
+import { xmlSseAssessment, xmlSsePayload } from "./xmlSse.js";
 
 export { prettyPrintContext as canonicalizeContext };
 
@@ -126,6 +127,9 @@ function generateAssessment(
   if (canonical === CONTEXT.CONTENT_DISPOSITION) return dispositionAssessment(context);
   if (canonical === CONTEXT.CHARSET_SNIFFING || canonical === CONTEXT.META_TAG) {
     return charsetMetaAssessment(context) ?? context;
+  }
+  if (canonical === CONTEXT.XML || canonical === CONTEXT.EVENT_STREAM) {
+    return xmlSseAssessment(context) ?? context;
   }
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (chars.includes('$') && chars.includes('{')) {
@@ -441,6 +445,7 @@ function generateTestPayload(
   if (canonical === CONTEXT.CHARSET_SNIFFING || canonical === CONTEXT.META_TAG) {
     return charsetMetaPayload(context);
   }
+  if (canonical === CONTEXT.XML || canonical === CONTEXT.EVENT_STREAM) return xmlSsePayload(context);
   if (canonical === CONTEXT.URL_CONTROL) {
     const parsed = parseUrlControlLabel(context);
     if (parsed?.position === "host") {

@@ -4,7 +4,7 @@
 type SDK = any;
 import { randomValue, findMatches } from "../../utils/text.js";
 import { encodeForSource, mutateParamValue } from "../../utils/query.js";
-import { passesContentTypeGating } from "../../utils/http.js";
+import { bodyScannable, isEventStream, isXmlContentType } from "../../utils/http.js";
 import { ConfigStore } from "../../stores/configStore.js";
 import { allowedDetectionContextsFor, isLiteralContext } from "../../utils/contexts.js";
 import { classifySeverity } from "../scoring.js";
@@ -13,6 +13,7 @@ import type { SeverityTier } from "../../core/types.js";
 import JsonResponseBodyPayloadGenerator from "../../payload/jsonResponseBodyPayloadGenerator.ts";
 import JsResponseBodyPayloadGenerator from "../../payload/jsResponseBodyPayloadGenerator.ts";
 import ResponseBodyPayloadGenerator from "../../payload/responseBodyPayloadGenerator.ts";
+import { SseResponseBodyPayloadGenerator, XmlResponseBodyPayloadGenerator } from "../../payload/xmlResponseBodyPayloadGenerator.js";
 import { isJsContentType } from "../../utils/http.js";
 import { SCHEME_VARIANTS, urlSchemeIsJavascript } from "../../utils/scheme.js";
 import {
@@ -495,6 +496,8 @@ function detectorFor(probe: any): any {
     const contentType = normalizedContentType.toLowerCase();
     if (contentType.startsWith("application/json")) return new JsonResponseBodyPayloadGenerator(probeBody);
     if (isJsContentType(contentType)) return new JsResponseBodyPayloadGenerator(probeBody);
+    if (isXmlContentType(contentType)) return new XmlResponseBodyPayloadGenerator(probeBody);
+    if (isEventStream(contentType)) return new SseResponseBodyPayloadGenerator(probeBody);
     return new ResponseBodyPayloadGenerator(probeBody);
 }
 
@@ -505,9 +508,7 @@ function analyseProbe(
 ): Marker[] {
     const ctHeader = probe.response.getHeader('Content-Type');
     const nosniffHeader = probe.response.getHeader('X-Content-Type-Options');
-    const probeCtGated = passesContentTypeGating(ctHeader, nosniffHeader)
-        || (ConfigStore.getCheckJsResponseReflections() && isJsContentType(ctHeader));
-    if (!probeCtGated) {
+    if (!bodyScannable(ctHeader, nosniffHeader)) {
         sdk.console.log('[Reflector++] Probe response content-type gating failed, skipping batch');
         return [];
     }

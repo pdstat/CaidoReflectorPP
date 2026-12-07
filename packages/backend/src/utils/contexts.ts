@@ -10,6 +10,11 @@ export const isLiteralContext = (ctx: string): boolean => {
 
 export const allowedDetectionContextsFor = (bestContext: string): Set<string> => {
   const c = (bestContext || '').toLowerCase();
+  // An XML document or event stream (analysis/xmlSse.ts): before the generic 'attribute' check.
+  if (c.startsWith('xml ')) {
+    return new Set(['xmlText', 'xmlTag', 'xmlAttrDQuote', 'xmlAttrSQuote', 'xmlCdata', 'xmlComment', 'xmlPi']);
+  }
+  if (c === 'event stream') return new Set(['eventStream']);
   if (c.includes('json script block') || c.includes('json block')) return new Set(['jsonInQuote', 'json']);
   // Must precede the generic 'script' / 'attribute' checks, whose words these labels contain.
   if (c.includes('script data block')) return new Set(['scriptDataBlock']);

@@ -82,7 +82,7 @@ function server(render: Render, path: string) {
     const s = { headers: { ...state.headers }, query: state.query };
     return {
       getQuery: () => s.query, setQuery: (q: string) => { s.query = q; },
-      getBody: () => undefined, setBody: () => {},
+      getBody: (): undefined => undefined, setBody: () => {},
       getMethod: () => "GET", getHost: () => "cache.test", getPath: () => path,
       getTls: () => false, getPort: () => 80,
       getHeader: (n: string) => (s.headers[n] !== undefined ? [s.headers[n]!] : undefined),

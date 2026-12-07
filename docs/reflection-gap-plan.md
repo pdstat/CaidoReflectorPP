@@ -157,6 +157,13 @@ victim's browser send:
 - XML classifier: text, attribute, CDATA, comment, PI. `<` `>` `=` + quote (or `]]>` + `<` in
   CDATA) → **high**; `xml-stylesheet href` host control → **high**.
 - `text/event-stream`: LF survives → gadget `sse-injection`.
+- XML types (`application/xml`, `text/xml`, RSS, Atom, RDF) get their own generator; SVG and XHTML
+  stay with the HTML one. Labels `XML Text`, `XML Tag`, `XML Attribute (")`/`(')`, `XML CDATA`,
+  `XML Comment`, `XML Processing Instruction`, `XML Stylesheet Host Control` (the host, or the
+  whole href with a raw `/`). The closers are the enclosing quote, `]` `>`, `-` `>` and `?` `>`.
+  Less than the full set is not confirmed, as in HTML text. Only raw chars count.
+- An event stream is scanned whatever the content-type list says; CR or LF is the breakout,
+  label `Event Stream`, always low.
 
 ## Gadgets
 
@@ -245,6 +252,6 @@ is added to the probe; a raw `;` lets the value add its own report-uri.
 - [x] 9. Input sources (Q18 ParamName/RawUrl, Q15)
 - [x] 10. Encoding (Q14, Q13, Q22)
 - [x] 11. Cache (Q19)
-- [ ] 12. XML/SSE (Q16)
+- [x] 12. XML/SSE (Q16)
 - [ ] 13. JSONP/CSP correlation (Q20)
 - [ ] 14. Remaining gadget-only rows (Q21, Q11)

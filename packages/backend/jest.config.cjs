@@ -54,6 +54,8 @@ module.exports = {
   '^(?:\\./|\\.\\./)transforms\\.js$': '<rootDir>/src/analysis/transforms.ts',
   '^(?:\\./|\\.\\./)charsetMeta\\.js$': '<rootDir>/src/analysis/charsetMeta.ts',
   '^(?:\\./|\\.\\./)cache\\.js$': '<rootDir>/src/analysis/cache.ts',
+  '^(?:\\./|\\.\\./|\\./analysis/)xmlSse\\.js$': '<rootDir>/src/analysis/xmlSse.ts',
+  '^(?:\\.\\./)+payload/xmlResponseBodyPayloadGenerator\\.js$': '<rootDir>/src/payload/xmlResponseBodyPayloadGenerator.ts',
   '^\\./headerReflection\\.js$': '<rootDir>/src/analysis/headerReflection.ts',
   '^\\./(wrapped|base64|text)\\.js$': '<rootDir>/src/utils/$1.ts',
   '^\\./bodyReflection/bodyReflection\\.js$': '<rootDir>/src/analysis/bodyReflection/bodyReflection.ts',

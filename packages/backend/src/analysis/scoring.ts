@@ -8,6 +8,7 @@ import { dispositionSeverity, LINK_BREAKOUT, REPORTING_HEADERS } from './respons
 import { charsetSeverity, metaSeverity } from './charsetMeta.js';
 import { sstiSeverity } from './ssti.js';
 import { urlControlSeverity } from './urlControl.js';
+import { xmlSeverity } from './xmlSse.js';
 
 export type { SeverityTier };
 
@@ -132,6 +133,9 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
   // ISO-2022-JP escapes on a page with no charset (Q13); a value in a <meta> tag (Q22).
   if (canonical === CONTEXT.CHARSET_SNIFFING) return charsetSeverity(inp.context);
   if (canonical === CONTEXT.META_TAG) return metaSeverity(inp.context);
+  // An XML document or an event stream (Q16).
+  if (canonical === CONTEXT.XML) return xmlSeverity(inp.context, chars);
+  if (canonical === CONTEXT.EVENT_STREAM) return 'low';
   const tagEscapeCritical = hasScriptTagEscape(chars) && !inp.isJsResponse;
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (hasExpressionHole(chars) || chars.includes('`') || tagEscapeCritical) {
