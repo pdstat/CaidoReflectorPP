@@ -53,15 +53,26 @@ function freshFor(cacheControl: string): boolean | undefined {
   return /\bpublic\b/.test(cacheControl) ? true : undefined;
 }
 
+// The cache nearest the client served this response from storage: the last entry of each
+// status header (Fastly lists shield then edge: "HIT, MISS" is an edge miss) or a non-zero Age.
+function servedFromCache(response: any): boolean {
+  if (Number(headerText(response, "age")) > 0) return true;
+  return CACHE_STATUS_HEADERS.some((h) => {
+    const last = headerText(response, h)?.split(",").pop() ?? "";
+    return /hit|stale/.test(last);
+  });
+}
+
 // A cache in front of the response stored it or would: it reports a cache status or an Age,
-// or the response's own headers let a shared cache keep it.
+// or the response's own headers let a shared cache keep it. A response marked private or
+// no-store counts only when a cache demonstrably served it anyway.
 export function isCacheable(response: any): boolean {
   if (headerText(response, "vary")?.includes("*")) return false;
+  const cc = headerText(response, "cache-control") ?? "";
+  if (/no-store|private/.test(cc)) return servedFromCache(response);
   if (headerText(response, "age") !== undefined) return true;
   const status = CACHE_STATUS_HEADERS.map((h) => headerText(response, h)).filter(Boolean).join(" ");
   if (/hit|miss|stale|expired|revalidated|updating/.test(status)) return true;
-  const cc = headerText(response, "cache-control") ?? "";
-  if (/no-store|private/.test(cc)) return false;
   const fresh = freshFor(cc);
   if (fresh !== undefined) return fresh;
   const expires = Date.parse(headerText(response, "expires") ?? "");

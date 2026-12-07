@@ -26,6 +26,12 @@ describe("isCacheable", () => {
     [{ "Cache-Control": "private, max-age=60" }, false],
     [{ "Cache-Control": "no-store" }, false],
     [{ "Cache-Control": "private", "X-Cache": "HIT from edge" }, true],
+    [{ "Cache-Control": "private, no-store", "X-Cache": "HIT, MISS" }, false],
+    [{ "Cache-Control": "no-store, max-age=0", "X-Cache": "MISS, MISS" }, false],
+    [{ "Cache-Control": "private", "X-Cache": "Miss from cloudfront" }, false],
+    [{ "Cache-Control": "private", Age: "0" }, false],
+    [{ "Cache-Control": "private", Age: "30" }, true],
+    [{ "Cache-Control": "max-age=30", Age: "0", "X-Cache": "MISS, MISS" }, true],
     [{ Age: "12" }, true],
     [{ "CF-Cache-Status": "MISS" }, true],
     [{ "CF-Cache-Status": "DYNAMIC" }, false],
@@ -67,6 +73,8 @@ describe("cacheable reflections (passive)", () => {
     ["the request is a POST", finding(), { getMethod: () => "POST" }, cached],
     ["the reflection is unconfirmed", finding({ confirmed: false, severity: "info" }), get, cached],
     ["the page is not cacheable", finding(), get, responseOf({ "Cache-Control": "no-store" })],
+    ["a private, no-store page missed at the edge", finding({ name: "sid", source: "Cookie" }), get,
+      responseOf({ "Cache-Control": "private, no-store", "X-Cache": "HIT, MISS" })],
   ])("no candidate when %s", (_why, p, request, response) => {
     expect(applyCacheability([p], request, response)[0]!.gadget).toBeUndefined();
   });
