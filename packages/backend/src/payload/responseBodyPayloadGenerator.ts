@@ -1098,25 +1098,20 @@ const ResponseBodyPayloadGenerator = class {
 	) {
 		if (payload !== "<") return;
 		const markers = this._variantsOf(prefix + payload + suffix);
-		let pushed = false;
 		if (markers.some((m) => this._isPayloadInSpecifiedContext("script", m, false))) {
 			out.push({ char: payload, context: "js" });
-			pushed = true;
 		}
 		if (markers.some((m) => this._isPayloadInSpecifiedContext("style", m, false))) {
 			out.push({ char: payload, context: "css" });
-			pushed = true;
 		}
 		if (ctx.context.includes("srcdocHtmlInQuote")) {
 			if (markers.some((m) => this._markerInSrcdoc(m, true))) {
 				out.push({ char: payload, context: "srcdocHtmlInQuote" });
-				pushed = true;
 			}
 		}
 		if (ctx.context.includes("srcdocHtml")) {
 			if (markers.some((m) => this._markerInSrcdoc(m, false))) {
 				out.push({ char: payload, context: "srcdocHtml" });
-				pushed = true;
 			}
 		}
 		if (ctx.context.includes("templateHtml")) {
@@ -1124,43 +1119,36 @@ const ResponseBodyPayloadGenerator = class {
 				|| markers.some((m) => this._markerInTemplateRaw(m));
 			if (inTemplate) {
 				out.push({ char: payload, context: "templateHtml" });
-				pushed = true;
 			}
 		}
 		if (ctx.context.includes("jsonInQuote")) {
 			if (markers.some((m) => this._markerInJsonScriptBlock(m, true))) {
 				out.push({ char: payload, context: "jsonInQuote" });
-				pushed = true;
 			}
 		}
 		if (ctx.context.includes("json") && !ctx.context.includes("jsonInQuote")) {
 			if (markers.some((m) => this._markerInJsonScriptBlock(m, false))) {
 				out.push({ char: payload, context: "json" });
-				pushed = true;
 			}
 		}
 		if (ctx.context.includes("rawtextElement")) {
 			if (markers.some((m) => this._containsTextOutsideTags(m, []))) {
 				out.push({ char: payload, context: "rawtextElement" });
-				pushed = true;
 			}
 		}
 		if (ctx.context.includes("svgContext")) {
 			if (markers.some((m) => this._containsTextOutsideTags(m, []))) {
 				out.push({ char: payload, context: "svgContext" });
-				pushed = true;
 			}
 		}
 		if (ctx.context.includes("mathContext")) {
 			if (markers.some((m) => this._containsTextOutsideTags(m, []))) {
 				out.push({ char: payload, context: "mathContext" });
-				pushed = true;
 			}
 		}
 		if (ctx.context.includes("htmlComment")) {
 			if (markers.some((m) => this.body.includes(m))) {
 				out.push({ char: payload, context: "htmlComment" });
-				pushed = true;
 			}
 		}
 		// A raw "<" in genuine HTML flow text is an html breakout, even when a looser

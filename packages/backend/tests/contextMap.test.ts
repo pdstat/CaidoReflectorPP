@@ -1,4 +1,4 @@
-import { toCanonical, isEscapedCanonical, prettyPrintContext } from "../src/analysis/contextMap.js";
+import { toCanonical, prettyPrintContext } from "../src/analysis/contextMap.js";
 
 describe("contextMap.toCanonical", () => {
   const cases: Array<[string, string]> = [
@@ -107,21 +107,6 @@ describe("contextMap.toCanonical", () => {
 
   test("unknown returns undefined", () => {
     expect(toCanonical("someWeirdContextXYZ" as any)).toBeUndefined();
-  });
-});
-
-describe("contextMap.isEscapedCanonical", () => {
-  test("escaped variants true", () => {
-    expect(isEscapedCanonical("attributeEscaped")).toBe(true);
-    expect(isEscapedCanonical("eventHandlerEscaped")).toBe(true);
-    expect(isEscapedCanonical("jsonEscaped")).toBe(true);
-  });
-  test("non-escaped variants false", () => {
-    expect(isEscapedCanonical("js")).toBe(false);
-    expect(isEscapedCanonical("attributeInQuote")).toBe(false);
-  });
-  test("undefined false", () => {
-    expect(isEscapedCanonical(undefined)).toBe(false);
   });
 });
 

@@ -28,7 +28,3 @@ export function addEncodedSignal(holder: any, signal: EncodedSignal) {
 export function getEncodedSignals(holder: any): EncodedSignal[] | undefined {
   return (holder as WithEncodedSignals)[STORE_KEY];
 }
-
-export function setEncodedSignals(holder: any, signals: EncodedSignal[]) {
-  (holder as WithEncodedSignals)[STORE_KEY] = signals;
-}

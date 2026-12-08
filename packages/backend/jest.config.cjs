@@ -24,7 +24,6 @@ module.exports = {
   '^../stores/configStore\\.js$': '<rootDir>/src/stores/configStore.ts',
   '^../core/types\.js$': '<rootDir>/src/core/types.ts',
   '^../../core/types\\.js$': '<rootDir>/src/core/types.ts',
-  '^../../payload/payloadGenerator\\.js$': '<rootDir>/src/payload/payloadGenerator.ts',
   '^./context\\.js$': '<rootDir>/src/analysis/bodyReflection/context.ts',
   '^./probes\\.js$': '<rootDir>/src/analysis/bodyReflection/probes.ts',
   '^./mergeEncodedSignals\\.js$': '<rootDir>/src/analysis/mergeEncodedSignals.ts',
