@@ -50,7 +50,7 @@ const PROBES: Record<"mime" | "charset", string> = { mime: "text/html", charset:
 // Sends text/html (MIME position) or ISO-2022-JP (charset position) as the whole value and
 // reports whether the response Content-Type took it. A baseline that is already text/html
 // gains nothing from MIME control. A send error is inconclusive.
-export async function probeContentType(
+async function probeContentType(
   sdk: any, request: any, param: RequestParameter, baselineCt: string,
   position: "mime" | "charset",
 ): Promise<boolean> {

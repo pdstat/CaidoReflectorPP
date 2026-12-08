@@ -12,8 +12,8 @@ import { checkBodyParams } from "./bodyReflection/bodyReflection.js";
 // echoes the name alone, a parameter name (source ParamName). Either is then probed through
 // the normal body pipeline, with the discovery response as the baseline.
 
-export const PARAM_NAME_KEY = "(param name)";
-export const RAW_QUERY_KEY = "(raw query)";
+const PARAM_NAME_KEY = "(param name)";
+const RAW_QUERY_KEY = "(raw query)";
 
 const discovered = new Set<string>();
 

@@ -9,7 +9,7 @@ export const KEY_WORDS = [
   '[]'
 ];
 
-export const COMMON_ANALYTICS_HOSTS = [
+const COMMON_ANALYTICS_HOSTS = [
   'google-analytics.com',
   'optimizely.com',
   'intercom.io',
@@ -45,7 +45,7 @@ export const COMMON_ANALYTICS_HOSTS = [
 ];
 export const COMMON_ANALYTICS_HOSTS_SET = new Set(COMMON_ANALYTICS_HOSTS);
 
-export const COMMON_ANALYTICS_ENDPOINTS = ['/socket.io/'];
+const COMMON_ANALYTICS_ENDPOINTS = ['/socket.io/'];
 export const COMMON_ANALYTICS_ENDPOINTS_SET = new Set(COMMON_ANALYTICS_ENDPOINTS);
 
 // A param reflecting without confirming for this many distinct values (in one set of
