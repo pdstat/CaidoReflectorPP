@@ -736,7 +736,7 @@ describe("runProbes() first-batch count", () => {
       { context: ["html"], payload: ["<"] }, "html"
     );
     expect(result.firstBatchCount).toEqual({
-      matches: [[3, 15], [23, 35]], value: countMarker, code: 200,
+      matches: [[3, 15], [23, 35]], value: countMarker, code: 200, body,
     });
   });
 

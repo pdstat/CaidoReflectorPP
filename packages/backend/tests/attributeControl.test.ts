@@ -88,6 +88,19 @@ describe("attribute gadgets in the body scan", () => {
     expect(found?.context ?? "").not.toMatch(/^Attribute Control/);
   });
 
+  test("a value that only occurs inside a static gadget attribute is not a gadget", async () => {
+    const template = page('<iframe src="/3ds" sandbox="allow-forms allow-scripts"></iframe>'
+      + '<script type="application/json">{"policy":"__REFLECT__"}</script>');
+    const f: ReplayFixture = {
+      name: "static-sandbox",
+      request: { host: "static-sandbox.step14.example.com", path: "/p", query: "q=all" },
+      baseline: { code: 200, headers: { "Content-Type": "text/html" }, body: template.replace(/__REFLECT__/g, "all") },
+      reflection: { source: "URL", param: "q", bodyTemplate: template, escape: htmlEscape },
+    };
+    const found = (await runFixture(f)).body;
+    expect(found.map((r) => r.context)).not.toContainEqual(expect.stringMatching(/^Attribute Control/));
+  });
+
   test("an attribute outside the table stays as it was", async () => {
     const [f] = (await runFixture(fixture("title", page('<a href="/next" title="__REFLECT__">next</a>'), htmlEscape))).body;
     expect(f?.context ?? "").not.toMatch(/^Attribute Control/);

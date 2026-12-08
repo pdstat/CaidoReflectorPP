@@ -225,7 +225,7 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
   const live = (confirmed || reflected) && !sdk.scan?.abortReason;
   const metaFound = metaAt ? metaChars(metaAt, allowedChars, literalChars) : [];
   const attr = live && !metaAt && !scan.structured && !scan.scriptLike
-    ? attributeControlAt(bodyText, baselineMatches) : undefined;
+    ? await probedAttributeControl(scan, param, baselineMatches) : undefined;
   // A value in a <meta> tag (Q22) or a gadget attribute such as target or nonce (Q21).
   const override = live && metaAt
     ? overridingFinding(param, metaLabel(metaAt, metaFound), baselineMatches, metaFound, grade)
@@ -314,6 +314,23 @@ function noteCharset(
 // is worse.
 // A finding labelled by where the value sits, unless the param's own finding is more severe
 // (a quote that breaks out of the tag).
+// The gadget attribute the param's value sits in. A match in the baseline can be chance, a
+// short value inside a static attribute ("all" in sandbox="allow-forms"), so the attribute
+// counts only when a marker sent in the param lands in that same attribute.
+async function probedAttributeControl(
+  scan: BodyScan, param: any, baselineMatches: Array<[number, number]>
+): Promise<string | undefined> {
+  const attr = attributeControlAt(scan.bodyText, baselineMatches);
+  if (!attr) return undefined;
+  const count = await runCountProbe(scan.sdk, scan.request, param);
+  if (!count || attributeControlAt(count.body, count.matches) !== attr) {
+    scan.sdk.console.log(`[Reflector++] "${param.key}" matched in a ${attr} attribute the probe `
+      + `marker did not reach; not an attribute gadget`);
+    return undefined;
+  }
+  return attr;
+}
+
 function overridingFinding(
   param: any, context: string, matches: Array<[number, number]>,
   allowedChars: string[], grade: { isConfirmed: boolean; severity: ReturnType<typeof classifySeverity> }
