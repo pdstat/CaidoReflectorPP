@@ -16,7 +16,7 @@ export interface CrlfVariant {
 }
 
 // Tried in order, stopping at the first that injects a header.
-export const CRLF_VARIANTS: CrlfVariant[] = [
+const CRLF_VARIANTS: CrlfVariant[] = [
   { decoded: "\r\n", label: "%0D%0A" },
   { decoded: "\n", label: "%0A" },
   // U+560D U+560A: servers that keep the low byte of each code unit emit \r \n. The often
@@ -57,7 +57,7 @@ async function send(
   }
 }
 
-export function hasHeader(response: any, name: string): boolean {
+function hasHeader(response: any, name: string): boolean {
   const headers: Record<string, unknown> = response?.getHeaders?.() ?? {};
   const wanted = name.toLowerCase();
   return Object.keys(headers).some((k) => k.toLowerCase() === wanted);

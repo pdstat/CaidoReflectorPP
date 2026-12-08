@@ -20,7 +20,7 @@ import { checkHeaderReflections } from "./headerReflection.js";
 
 // The routing headers rewrite the path, which would hide what the host headers do to the
 // page, so they go in a request of their own.
-export const CACHE_PROBE_GROUPS: Array<Array<{ name: string; prefix: string }>> = [
+const CACHE_PROBE_GROUPS: Array<Array<{ name: string; prefix: string }>> = [
   [
     { name: "X-Forwarded-Host", prefix: "" },
     { name: "X-Forwarded-Scheme", prefix: "" },

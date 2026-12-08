@@ -19,7 +19,7 @@ export const parseQueryString = (query: string): { [key: string]: string } => {
 // What a browser leaves raw in a query string. A reflection of the raw query carries only
 // these, or a char the server decoded (docs/reflection-gap-plan.md, Q18). "'" is not one: it is
 // in the WHATWG special-query percent-encode set, and Caido's proxy encodes it too.
-export const RAW_QUERY_CHARS = new Set([
+const RAW_QUERY_CHARS = new Set([
   '!', '$', '(', ')', '*', ',', ';', ':', '@', '{', '}', '|', '\\', '^', '/', '?', '`',
 ]);
 
