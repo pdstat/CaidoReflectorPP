@@ -138,6 +138,7 @@ async function backslashQuoteCombo(
         const pg = isJsContentType(probe.response.getHeader('Content-Type'))
             ? new JsResponseBodyPayloadGenerator(body)
             : new ResponseBodyPayloadGenerator(body);
+        if (pg instanceof JsResponseBodyPayloadGenerator && body.includes(suf)) await pg.prepare();
         if (pg.isInScriptOutsideString(suf)) return 'breakout';
         return body.includes(pre) && body.includes(suf) ? 'sealed' : 'inconclusive';
     } catch (e) {
@@ -559,12 +560,16 @@ function htmlPageOf(response: object, body: string): InstanceType<typeof Respons
 }
 
 // Waits for a turn of its own to build the probe's detector (a full HTML parse on a page),
-// then for another before the analysis, so neither holds the runtime with the other.
-async function readyToAnalyse(probe: any): Promise<void> {
+// then for another before the analysis, so neither holds the runtime with the other. A
+// script detector lexes over turns of its own, when the batch's first marker came back.
+async function readyToAnalyse(probe: any, markers: Marker[]): Promise<void> {
     await yieldToHost();
     if (!bodyScannable(probe.response.getHeader('Content-Type'), probe.response.getHeader('X-Content-Type-Options'))) return;
-    detectorFor(probe);
+    const detector = detectorFor(probe);
     await yieldToHost();
+    if (typeof detector.prepare !== 'function' || !markers[0]) return;
+    const body: string = probe.response.getBody()?.toText() || '';
+    if (body.includes(markers[0].pre)) await detector.prepare();
 }
 
 // Reads one probe response into `state`. Returns the markers whose char arrived literal in
@@ -591,6 +596,9 @@ function analyseProbe(
     }
     const hits: Marker[] = [];
     for (const m of markers) {
+        // Both needles start with the marker's random prefix: when it is absent, one scan
+        // of the body settles both (a scan of a large script is tens of ms in QuickJS).
+        if (!probeBody.includes(m.pre)) continue;
         const encodedNeedle = m.pre + encodeURIComponent(m.ch) + m.suf;
         const decodedNeedle = m.pre + m.ch + m.suf;
         const foundEncoded = probeBody.includes(encodedNeedle);
@@ -659,7 +667,7 @@ async function runAlternates(
             sdk.console.log(`[Reflector++] Alternate probe error for ${param.key}: ${settled.error}`);
             continue;
         }
-        await readyToAnalyse(settled.probe);
+        await readyToAnalyse(settled.probe, batch);
         for (const m of analyseProbe(sdk, param, contextInfo, state, batch, settled.probe)) {
             via[m.ch] ??= m.via!;
         }
@@ -695,7 +703,7 @@ export async function runProbes(
         try {
             const settled = await outcome;
             if ('error' in settled) throw settled.error;
-            await readyToAnalyse(settled.probe);
+            await readyToAnalyse(settled.probe, markers);
             if (i === 0) {
                 firstBatchCount = countMarker(settled.probe, markers[0]!.pre, sdk);
                 firstProbe = settled.probe;

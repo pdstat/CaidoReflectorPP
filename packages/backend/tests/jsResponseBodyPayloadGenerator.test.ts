@@ -141,3 +141,25 @@ describe("JsResponseBodyPayloadGenerator percent-encoded reflections", () => {
         expect(gen(`var a = 1;`, "nothere").context).toEqual(["js"]);
     });
 });
+
+describe("JsResponseBodyPayloadGenerator.prepare()", () => {
+    // Dense enough that prepare() takes several turns: quotes, template literals and
+    // comments on every line, the value in each kind of position.
+    const lines: string[] = [];
+    for (let i = 0; i < 60_000; i++) {
+        lines.push(i % 997 === 0
+            ? `f(REF); s = "REF"; t = \`REF\`; // REF\nq = 'a\\'REF';`
+            : `g${i} = \`row \${a} => \${b}\` + "s\\"x" + 'y'; /* c */ // n${i}`);
+    }
+    const body = lines.join("\n");
+
+    test("gives the same answers as lexing in one go", async () => {
+        const prepared = new JsResponseBodyPayloadGenerator(body);
+        await prepared.prepare();
+        const fresh = new JsResponseBodyPayloadGenerator(body);
+        expect(prepared.generate(sdk(), "REF")).toEqual(fresh.generate(sdk(), "REF"));
+        expect(prepared.detect(sdk(), { context: [] }, "REF", "", ""))
+            .toEqual(fresh.detect(sdk(), { context: [] }, "REF", "", ""));
+        expect(prepared.isInScriptOutsideString("f(REF")).toBe(fresh.isInScriptOutsideString("f(REF"));
+    });
+});

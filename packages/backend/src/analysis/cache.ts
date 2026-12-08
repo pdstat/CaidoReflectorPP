@@ -4,6 +4,7 @@ import { isScanAborted } from "../net/probeLimiter.js";
 import { buildEndpoint } from "../utils/http.js";
 import { addPair } from "../utils/query.js";
 import { randomValue } from "../utils/text.js";
+import { yieldToHost } from "../utils/schedule.js";
 import { checkBodyParams } from "./bodyReflection/bodyReflection.js";
 import { checkHeaderReflections } from "./headerReflection.js";
 
@@ -109,14 +110,33 @@ function headerValues(response: any): string {
   return Object.values(all).flat().join("\n").toLowerCase();
 }
 
-function hitsIn(response: any, params: RequestParameter[]): Hit[] {
-  const body = (response?.getBody?.()?.toText?.() ?? "").toLowerCase();
+// Characters of body lowercased per turn by containsIgnoringCase: about 25 ms in QuickJS.
+const LOWERCASE_SLICE = 1 << 20;
+
+// For each lowercase needle, whether body.toLowerCase() contains it. An exact match settles
+// a needle at once; the rest are looked for one lowercased slice per turn, the slices
+// overlapping by a needle's length so a match across a boundary is found. Lowercasing a
+// multi-megabyte body in one call holds QuickJS for hundreds of milliseconds.
+export async function containsIgnoringCase(body: string, needles: string[]): Promise<boolean[]> {
+  const found = needles.map((n) => body.includes(n));
+  const overlap = Math.max(0, ...needles.map((n) => n.length));
+  for (let at = 0; at < body.length && !found.every(Boolean); at += LOWERCASE_SLICE) {
+    await yieldToHost();
+    const lower = body.slice(Math.max(0, at - overlap), at + LOWERCASE_SLICE).toLowerCase();
+    needles.forEach((n, i) => {
+      if (!found[i] && lower.includes(n)) found[i] = true;
+    });
+  }
+  return found;
+}
+
+async function hitsIn(response: any, params: RequestParameter[]): Promise<Hit[]> {
+  const body: string = response?.getBody?.()?.toText?.() ?? "";
   const headers = headerValues(response);
+  const markers = params.map((param) => (param.value ?? "").toLowerCase());
+  const inBody = await containsIgnoringCase(body, markers);
   return params
-    .map((param) => {
-      const marker = (param.value ?? "").toLowerCase();
-      return { param, inBody: body.includes(marker), inHeaders: headers.includes(marker) };
-    })
+    .map((param, i) => ({ param, inBody: inBody[i]!, inHeaders: headers.includes(markers[i]!) }))
     .filter((h) => h.inBody || h.inHeaders);
 }
 
@@ -136,7 +156,8 @@ async function discover(request: any, sdk: any, group: typeof CACHE_PROBE_GROUPS
   try {
     const probe = await sdk.requests.send(spec);
     const code = probe.response?.getCode?.() ?? 0;
-    const hits = hitsIn(probe.response, params).map((h) => ({ ...h, param: { ...h.param, code } }));
+    const found = await hitsIn(probe.response, params);
+    const hits = found.map((h) => ({ ...h, param: { ...h.param, code } }));
     return hits.length ? { input: probe, hits } : undefined;
   } catch (e) {
     if (isScanAborted(e)) throw e;

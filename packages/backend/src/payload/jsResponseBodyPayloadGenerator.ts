@@ -1,4 +1,11 @@
 import type { LogSdk } from "../core/types.js";
+import { JsLexer } from "./jsQuoteTable.js";
+import { yieldToHost } from "../utils/schedule.js";
+
+// prepare() lexes for about this long per turn, checking the clock every LEX_STEPS steps
+// (a step can jump a long string, so steps alone do not bound a turn).
+const LEX_MS_PER_TURN = 50;
+const LEX_STEPS = 2_000;
 
 // Payload generator for standalone JavaScript responses (application/javascript,
 // text/javascript, ...). The whole body is script, so -- unlike the HTML-aware
@@ -8,7 +15,7 @@ import type { LogSdk } from "../core/types.js";
 // contract so probeRunner can swap it in by content-type.
 const JsResponseBodyPayloadGenerator = class {
     body: string;
-    private _lexTable?: Uint8Array;
+    private _lexer?: JsLexer;
 
     constructor(body: string) {
         this.body = body;
@@ -17,48 +24,32 @@ const JsResponseBodyPayloadGenerator = class {
     // Lexer states, indexed by the codes stored in the table.
     private static readonly _STATES = ["", '"', "'", "`", "//", "/*"];
 
-    // Lexical state before every body position, computed in one pass: the enclosing quote
-    // char, a // or /* */ comment, or code (""). A quote or comment start is escaped when an
-    // odd run of backslashes precedes it. Regex literals are not tracked; an escaped "/"
-    // (as in /a\/\//) is never taken as a comment start.
+    // Lexical state before every body position (JsLexer), built once per body: by prepare()
+    // a turn at a time, or here in one go when nothing prepared it.
     private _lexStates(): Uint8Array {
-        if (this._lexTable) return this._lexTable;
-        const body = this.body;
-        const n = body.length;
-        const table = new Uint8Array(n + 1);
-        let state = 0;
-        let backslashes = 0; // length of the run of "\" ending just before body[i]
-        let i = 0;
-        while (i < n) {
-            table[i] = state;
-            const ch = body[i];
-            const next = body[i + 1];
-            const escaped = backslashes % 2 === 1;
-            let pair = false; // the transition consumed body[i] and body[i + 1]
-            if (state === 4) {
-                if (ch === "\n" || ch === "\r" || ch === "\u2028" || ch === "\u2029") state = 0;
-            } else if (state === 5) {
-                if (ch === "*" && next === "/") { state = 0; pair = true; }
-            } else if (state !== 0) {
-                if (ch === JsResponseBodyPayloadGenerator._STATES[state] && !escaped) state = 0;
-            } else if (ch === '"' || ch === "'" || ch === "`") {
-                if (!escaped) state = JsResponseBodyPayloadGenerator._STATES.indexOf(ch);
-            } else if (ch === "/" && (next === "/" || next === "*") && !escaped) {
-                state = next === "/" ? 4 : 5;
-                pair = true;
-            }
-            if (pair) {
-                table[i + 1] = state;
-                backslashes = 0;
-                i += 2;
-            } else {
-                backslashes = ch === "\\" ? backslashes + 1 : 0;
-                i += 1;
-            }
+        const lexer = this._lexerOf();
+        lexer.advance(Infinity);
+        return lexer.table;
+    }
+
+    private _lexerOf(): JsLexer {
+        this._lexer ??= new JsLexer(this.body);
+        return this._lexer;
+    }
+
+    /**
+     * Builds the lexer table over several turns, yielding between them: a dense
+     * multi-megabyte bundle takes seconds to lex in QuickJS. Await it before generate(),
+     * detect() or isInScriptOutsideString() on a large body.
+     */
+    public async prepare(): Promise<void> {
+        const lexer = this._lexerOf();
+        while (!lexer.done) {
+            const until = Date.now() + LEX_MS_PER_TURN;
+            let finished = lexer.advance(LEX_STEPS);
+            while (!finished && Date.now() < until) finished = lexer.advance(LEX_STEPS);
+            if (!finished) await yieldToHost();
         }
-        table[n] = state;
-        this._lexTable = table;
-        return table;
     }
 
     // Lexical state at `index`: the enclosing quote char, "comment", or "" in code.

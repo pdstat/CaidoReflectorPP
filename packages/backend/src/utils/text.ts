@@ -32,6 +32,43 @@ const findAll = (text: string, needle: string): Array<[number, number]> => {
   return out;
 };
 
+// Whether `name` (lowercase ASCII) follows the "<" at body[at], ASCII case-insensitively.
+const opensTag = (body: string, at: number, name: string): boolean => {
+  for (let i = 0; i < name.length; i++) {
+    if ((body.charCodeAt(at + 1 + i) | 0x20) !== name.charCodeAt(i)) return false;
+  }
+  return true;
+};
+
+/**
+ * Every match of a /gi regex whose matches all start with "<" + name, the same matches
+ * body.matchAll would give. `sticky` is that regex with the flags "iy" instead of "gi"; it
+ * is tried only where such a tag opens, found with indexOf: QuickJS has no literal
+ * prefilter, so a whole-body regex costs ~30 ns a char, half a second on a 12 MB script.
+ *
+ * Args:
+ *   body: the text to search.
+ *   name: the tag name, lowercase ASCII letters.
+ *   sticky: the regex, with the "y" flag; its lastIndex is overwritten.
+ */
+export function matchTags(body: string, name: string, sticky: RegExp): RegExpExecArray[] {
+  const out: RegExpExecArray[] = [];
+  let at = body.indexOf("<");
+  while (at !== -1) {
+    let next = at + 1;
+    if (opensTag(body, at, name)) {
+      sticky.lastIndex = at;
+      const m = sticky.exec(body);
+      if (m) {
+        out.push(m);
+        next = at + Math.max(m[0].length, 1);
+      }
+    }
+    at = body.indexOf("<", next);
+  }
+  return out;
+}
+
 export const findMatches = (text: string | undefined, substring: string, fromProbe=false, sdk?: LogSdk): Array<[number, number]> => {
   if (!text) return [];
 

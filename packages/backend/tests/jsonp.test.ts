@@ -21,6 +21,42 @@ describe("callback position", () => {
     const at = body.lastIndexOf("cb1");
     expect(inCallbackPosition(body, [[at, at + 3]])).toBe(expected);
   });
+
+  // The regex form inCallbackPosition replaced, kept as the reference its answers must match.
+  const reference = (body: string, start: number, end: number): boolean =>
+    /(?:^|[;{}]|\*\/|&&|\|\|)\s*$/.test(body.slice(0, start)) && /^\s*\(/.test(body.slice(end));
+
+  test("matches the regex form on random bodies at every offset", () => {
+    const alphabet = [";", "{", "}", "*", "/", "&", "|", "(", " ", "\n", "\t", " ", " ", "x", "="];
+    let seed = 7;
+    const next = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 2 ** 32;
+    };
+    for (let n = 0; n < 300; n++) {
+      let body = "";
+      const length = Math.floor(next() * 14);
+      for (let i = 0; i < length; i++) body += alphabet[Math.floor(next() * alphabet.length)];
+      for (let start = 0; start <= body.length; start++) {
+        for (let end = start; end <= body.length; end++) {
+          expect([body, start, end, inCallbackPosition(body, [[start, end]])])
+            .toEqual([body, start, end, reference(body, start, end)]);
+        }
+      }
+    }
+  });
+
+  test("stays fast with many matches in a multi-megabyte script", () => {
+    const line = "var a = 'xchat';\n";
+    const body = line.repeat(400_000);
+    const matches: Array<[number, number]> = [];
+    for (let n = 0; n < 400_000; n += 500) {
+      matches.push([n * line.length + 9, n * line.length + 14]);
+    }
+    const started = Date.now();
+    expect(inCallbackPosition(body, matches)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(200);
+  });
 });
 
 describe("scriptHosts", () => {
