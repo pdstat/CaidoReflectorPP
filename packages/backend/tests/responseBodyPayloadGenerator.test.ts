@@ -1,5 +1,5 @@
 // __tests__/payloadGenerator.spec.ts
-import ResponseBodyPayloadGenerator from "../src/payload/responseBodyPayloadGenerator.ts";
+import ResponseBodyPayloadGenerator from "../src/payload/responseBodyPayloadGenerator.js";
 
 const sdk = () => ({ console: { log: jest.fn() } });
 

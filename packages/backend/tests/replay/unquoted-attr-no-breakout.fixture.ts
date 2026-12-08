@@ -1,4 +1,4 @@
-import type { ReplayFixture } from "./replayHarness.ts";
+import type { ReplayFixture } from "./replayHarness.js";
 
 // Synthetic case modelling the FP class fixed in this iteration: a value echoed into an
 // unquoted attribute where the server strips whitespace, "<" and ">". "=", ";" and quotes

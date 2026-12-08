@@ -4,7 +4,7 @@ import { bodyScannable, isXmlContentType } from "../src/utils/http.js";
 import { gadgetFor } from "../src/analysis/gadgets.js";
 import { generateReport } from "../src/analysis/reporting.js";
 import { ConfigStore } from "../src/stores/configStore.js";
-import { runFixture, type ReplayFixture, type EscapeSpec, DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.ts";
+import { runFixture, type ReplayFixture, type EscapeSpec, DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
 describe("XML lexer", () => {
   const at = (body: string) => new XmlResponseBodyPayloadGenerator(body).contextAt(body.indexOf("VAL"));

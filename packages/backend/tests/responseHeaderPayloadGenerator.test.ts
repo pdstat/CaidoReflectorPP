@@ -1,4 +1,4 @@
-import { ResponseHeaderPayloadGenerator } from "../src/payload/responseHeaderPayloadGenerator.ts";
+import { ResponseHeaderPayloadGenerator } from "../src/payload/responseHeaderPayloadGenerator.js";
 
 describe("ResponseHeaderPayloadGenerator.buildPlan", () => {
   test("single header (Location) includes expected chars with no duplicates", () => {

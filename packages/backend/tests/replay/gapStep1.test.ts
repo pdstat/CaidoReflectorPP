@@ -1,4 +1,4 @@
-import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.ts";
+import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.js";
 
 // Step 1 of docs/reflection-gap-plan.md: script data blocks, extra rawtext elements and
 // tag/attribute name positions, driven end-to-end through the real detection code.

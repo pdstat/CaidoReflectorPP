@@ -6,9 +6,9 @@ import { buildEndpoint, isEventStream, isJsContentType, isXmlContentType } from 
 import { enumerateRequestParameters } from "../../utils/params.js";
 import { classifySeverity } from "../scoring.js";
 import { toCanonical, CONTEXT } from "../contextMap.js";
-import JsonResponseBodyPayloadGenerator from "../../payload/jsonResponseBodyPayloadGenerator.ts";
-import JsResponseBodyPayloadGenerator from "../../payload/jsResponseBodyPayloadGenerator.ts";
-import ResponseBodyPayloadGenerator from "../../payload/responseBodyPayloadGenerator.ts";
+import JsonResponseBodyPayloadGenerator from "../../payload/jsonResponseBodyPayloadGenerator.js";
+import JsResponseBodyPayloadGenerator from "../../payload/jsResponseBodyPayloadGenerator.js";
+import ResponseBodyPayloadGenerator from "../../payload/responseBodyPayloadGenerator.js";
 import { SseResponseBodyPayloadGenerator, XmlResponseBodyPayloadGenerator } from "../../payload/xmlResponseBodyPayloadGenerator.js";
 import { EVENT_STREAM, stylesheetControl, xmlLabel } from "../xmlSse.js";
 import { inCallbackPosition, jsonpFinding, probeCallback } from "../jsonp.js";

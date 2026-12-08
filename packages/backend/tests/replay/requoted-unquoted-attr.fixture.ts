@@ -1,4 +1,4 @@
-import type { ReplayFixture } from "./replayHarness.ts";
+import type { ReplayFixture } from "./replayHarness.js";
 
 // Synthetic case modelling the FP class fixed in this iteration: a minifier emits the
 // attribute unquoted (`value=orch`), replaces " ' < > with spaces, and re-quotes the value

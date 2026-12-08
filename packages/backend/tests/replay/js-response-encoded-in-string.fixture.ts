@@ -1,4 +1,4 @@
-import type { ReplayFixture } from "./replayHarness.ts";
+import type { ReplayFixture } from "./replayHarness.js";
 
 // Synthetic case modelling the FP class fixed in this iteration: a conversion-tag JS response
 // echoes query params percent-encoded inside a single-quoted URL string ("\x26eid\x3d<v>").

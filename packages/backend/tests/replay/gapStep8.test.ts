@@ -1,4 +1,4 @@
-import { runFixture, type ReplayFixture } from "./replayHarness.ts";
+import { runFixture, type ReplayFixture } from "./replayHarness.js";
 import { ConfigStore } from "../../src/stores/configStore.js";
 
 // Step 8 of docs/reflection-gap-plan.md: a Referer carries only what a browser leaves raw in a

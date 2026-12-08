@@ -1,4 +1,4 @@
-import type { ReplayFixture } from "./replayHarness.ts";
+import type { ReplayFixture } from "./replayHarness.js";
 
 // Synthetic case modelling the FP class fixed in this iteration: a value reflected into a
 // double-quoted JSON string inside an inline <script>, where the serializer escapes `"`, `\`

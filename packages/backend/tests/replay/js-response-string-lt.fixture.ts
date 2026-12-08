@@ -1,4 +1,4 @@
-import type { ReplayFixture } from "./replayHarness.ts";
+import type { ReplayFixture } from "./replayHarness.js";
 
 // Synthetic case modelling the FP class fixed in this iteration: a standalone JavaScript
 // response (a tag-manager container) reflecting an id into double-quoted JSON strings, with
