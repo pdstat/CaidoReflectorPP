@@ -1,4 +1,6 @@
-import { applyCacheability, checkCacheHeaders, isCacheable } from "../src/analysis/cache.js";
+import {
+  applyCacheability, checkCacheHeaders, containsIgnoringCase, isCacheable,
+} from "../src/analysis/cache.js";
 import { applyRequestHeaderDelivery } from "../src/analysis/delivery.js";
 import { gadgetFor } from "../src/analysis/gadgets.js";
 import { generateReport } from "../src/analysis/reporting.js";
@@ -216,5 +218,28 @@ describe("forwarding headers (active)", () => {
     const request = { ...srv.request, getMethod: () => "POST" };
     expect(await checkCacheHeaders(request, srv.sdk, false, { body: true, headers: true })).toEqual([]);
     expect(srv.sent).toHaveLength(0);
+  });
+});
+
+describe("containsIgnoringCase", () => {
+  const reference = (body: string, needles: string[]) =>
+    needles.map((n) => body.toLowerCase().includes(n));
+
+  test("finds a needle in any case across every lowercased-slice boundary", async () => {
+    const slice = 1 << 20;
+    const filler = "x".repeat(3 * slice);
+    for (const at of [0, slice - 7, slice - 3, slice, 2 * slice - 1, 3 * slice - 8]) {
+      const body = filler.slice(0, at) + "AbCd1234" + filler.slice(at);
+      const needles = ["abcd1234", "zzzz9999"];
+      expect(await containsIgnoringCase(body, needles)).toEqual(reference(body, needles));
+    }
+  });
+
+  test("matches lowercasing the whole body on small inputs", async () => {
+    for (const body of ["", "abc", "ABC", "a\u212Ab", "x\u0130y", "MiXeD123"]) {
+      const needles = ["", "abc", "akb", "mixed123", "xi", "q"];
+      const found = await containsIgnoringCase(body, needles);
+      expect([body, found]).toEqual([body, reference(body, needles)]);
+    }
   });
 });

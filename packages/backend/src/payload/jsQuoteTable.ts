@@ -1,9 +1,13 @@
-// For each offset i of a script: the index of the JS string quote open before src[i], or -1
-// in code position. Backslash escapes only inside a string; outside a string any of " ' `
-// opens one, and only the same char closes it.
+// Per-offset lexical tables of a script: buildQuoteOpenTable for an inline script in HTML,
+// JsLexer for a standalone script response.
 //
 // Runs between quotes and escapes are found with indexOf and written with fill, both native:
-// a character-by-character loop over a large inline script costs QuickJS a second per page.
+// a character-by-character loop costs QuickJS a second per large inline script, and minutes
+// on a multi-megabyte bundle.
+
+// buildQuoteOpenTable: for each offset i, the index of the JS string quote open before
+// src[i], or -1 in code position. Backslash escapes only inside a string; outside a string
+// any of " ' ` opens one, and only the same char closes it.
 
 const QUOTES = ['"', "'", "`"] as const;
 
@@ -58,4 +62,145 @@ export function buildQuoteOpenTable(src: string): Int32Array {
   }
   table[n] = open;
   return table;
+}
+
+// Whether an odd run of "\" ends just before src[at].
+function isEscaped(src: string, at: number): boolean {
+  let i = at;
+  while (i > 0 && src.charCodeAt(i - 1) === 92) i--;
+  return (at - i) % 2 === 1;
+}
+
+// Next offset of `ch` at or after `from`, given the last answer `at` for it (-2 before the
+// first search): reused while it is still ahead, Infinity when there is none.
+function nextOf(src: string, ch: string, at: number, from: number): number {
+  if (at >= from) return at;
+  const found = src.indexOf(ch, from);
+  return found === -1 ? Infinity : found;
+}
+
+const DQ = 34;
+const SQ = 39;
+const SLASH = 47;
+const STAR = 42;
+
+/**
+ * Lexical state before every offset of a standalone script, as codes in `table`: 0 code,
+ * 1 inside "...", 2 inside '...', 3 inside `...`, 4 a // comment, 5 a /* *\/ comment. The
+ * table has src.length + 1 entries. A quote or comment start preceded by an odd run of
+ * backslashes does not open; regex literals are not tracked.
+ *
+ * Built in steps (advance), so a caller can yield between them: a dense multi-megabyte
+ * bundle has over a million transitions, seconds of work in QuickJS.
+ */
+export class JsLexer {
+  readonly table: Uint8Array;
+  private state = 0;
+  private i = 0;
+  // Cached next offsets of " ' ` / \n \r U+2028 U+2029 */ (see nextOf).
+  private dq = -2;
+  private sq = -2;
+  private bt = -2;
+  private sl = -2;
+  private lf = -2;
+  private cr = -2;
+  private ls = -2;
+  private ps = -2;
+  private ce = -2;
+  private finished = false;
+
+  constructor(private readonly src: string) {
+    this.table = new Uint8Array(src.length + 1);
+  }
+
+  get done(): boolean {
+    return this.finished;
+  }
+
+  /** Runs up to `steps` transitions; returns whether the table is complete. */
+  advance(steps: number): boolean {
+    if (this.finished) return true;
+    const n = this.src.length;
+    for (let step = 0; step < steps && this.i < n; step++) {
+      if (this.state === 0) this.leaveCode();
+      else if (!this.leaveOpen()) break;
+    }
+    if (this.i < n && this.state === 0) return false;
+    if (this.i < n && this.endOfOpen() !== -1) return false;
+    // The script ended, or the string or comment open at i never closes.
+    this.table.fill(this.state, this.i, n + 1);
+    this.finished = true;
+    return true;
+  }
+
+  // From code position: to just past the next quote or comment start (entering it), or to
+  // the end when there is none. Table entries in code stay 0.
+  private leaveCode(): void {
+    const src = this.src;
+    const q = this.nextCodeEvent();
+    if (q === Infinity) {
+      this.i = src.length;
+      return;
+    }
+    this.i = q + 1;
+    if (isEscaped(src, q)) return;
+    const ch = src.charCodeAt(q);
+    if (ch !== SLASH) {
+      this.state = ch === DQ ? 1 : ch === SQ ? 2 : 3;
+      return;
+    }
+    const next = src.charCodeAt(q + 1);
+    if (next !== SLASH && next !== STAR) return;
+    this.state = next === SLASH ? 4 : 5;
+    this.table[q + 1] = this.state;
+    this.i = q + 2;
+  }
+
+  // Offset of the next " ' ` or / at or after i, or Infinity.
+  private nextCodeEvent(): number {
+    const { src, i } = this;
+    this.dq = nextOf(src, '"', this.dq, i);
+    this.sq = nextOf(src, "'", this.sq, i);
+    this.bt = nextOf(src, "`", this.bt, i);
+    this.sl = nextOf(src, "/", this.sl, i);
+    return Math.min(this.dq, this.sq, this.bt, this.sl);
+  }
+
+  // From inside a string or comment: to just past its end, back in code. False when it
+  // never ends.
+  private leaveOpen(): boolean {
+    const end = this.endOfOpen();
+    if (end === -1) return false;
+    this.table.fill(this.state, this.i, end + 1);
+    this.i = end + (this.state === 5 ? 2 : 1);
+    this.state = 0;
+    return true;
+  }
+
+  // Offset of the char ending the string or comment open at i ("*" of a closing "*\/"),
+  // or -1 when it runs to the end of the script.
+  private endOfOpen(): number {
+    const { src, i, state } = this;
+    let end: number;
+    if (state === 4) {
+      this.lf = nextOf(src, "\n", this.lf, i);
+      this.cr = nextOf(src, "\r", this.cr, i);
+      this.ls = nextOf(src, "\u2028", this.ls, i);
+      this.ps = nextOf(src, "\u2029", this.ps, i);
+      end = Math.min(this.lf, this.cr, this.ls, this.ps);
+    } else if (state === 5) {
+      end = this.ce = nextOf(src, "*/", this.ce, i);
+    } else {
+      end = this.closingQuote(state === 1 ? '"' : state === 2 ? "'" : "`");
+    }
+    return end === Infinity ? -1 : end;
+  }
+
+  // Offset of the first unescaped `quote` at or after i, or Infinity.
+  private closingQuote(quote: string): number {
+    const src = this.src;
+    let close = src.indexOf(quote, this.i);
+    while (close !== -1 && isEscaped(src, close)) close = src.indexOf(quote, close + 1);
+    return close === -1 ? Infinity : close;
+  }
 }

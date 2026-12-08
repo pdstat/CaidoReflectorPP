@@ -51,6 +51,8 @@ interface BodyScan {
     generate: (sdk: any, value: string) => any;
     // URL attributes holding a value, on an HTML page (Q4).
     urlSinksWith?: (value: string) => Array<{ url: string; sink: UrlSink }>;
+    // Builds a script's lexer table over several turns, before generate (large bundles).
+    prepare?: () => Promise<void>;
   };
   baselineCode: number;
   endpoint: string;
@@ -160,6 +162,9 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
   }
   sdk.console.log(`[Reflector++] Checking parameter "${param.key}" (source: ${param.source}, value: "${param.value}")`);
 
+  // Params start together: without a turn each, every param's baseline search (several
+  // scans of the body when there is no literal echo) runs in one block.
+  await yieldToHost();
   const baselineMatches = findMatches(bodyText, param.value, false, sdk);
   if (baselineMatches.length === 0) {
     detectEncodedOnly(sdk, scan.input, param.key, param.source, param.value, bodyText);
@@ -167,9 +172,9 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
   }
 
   sdk.console.log(`[Reflector++] Found ${baselineMatches.length} baseline reflection(s) for "${param.key}"`);
-  // Params start together: without a turn between them, every param's baseline analysis
-  // runs in one block.
+  // A turn of its own for the baseline analysis that follows (payload generation).
   await yieldToHost();
+  await scan.payloadGenerator.prepare?.();
   const generated = scan.payloadGenerator.generate(sdk as any, param.value);
   const metaAt = metaTagAt(bodyText, param.value, baselineMatches);
   const withExtra = withExtraPayload(generated, [

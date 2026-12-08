@@ -1,4 +1,5 @@
 import type { GadgetType, SeverityTier } from "../core/types.js";
+import { matchTags } from "../utils/text.js";
 
 // A page with no declared charset (docs/reflection-gap-plan.md, Q13) and values reflected in
 // a <meta> tag (Q22).
@@ -59,11 +60,13 @@ function attr(tag: string, name: string): string | undefined {
   return m ? (m[1] ?? m[2] ?? m[3] ?? "") : undefined;
 }
 
+const META_TAG = /<meta\b[^>]*>/iy;
+
 // The meta tag a reflection of `value` sits in, and for a CSP whether it lands in report-uri.
 export function metaTagAt(
   body: string, value: string, matches: Array<[number, number]>,
 ): { kind: MetaKind; reportUri: boolean } | undefined {
-  for (const m of body.matchAll(/<meta\b[^>]*>/gi)) {
+  for (const m of matchTags(body, "meta", META_TAG)) {
     const start = m.index ?? 0;
     const end = start + m[0].length;
     if (!matches.some(([s]) => s >= start && s < end)) continue;

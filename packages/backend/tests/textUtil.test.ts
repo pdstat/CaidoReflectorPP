@@ -1,4 +1,6 @@
-import { randomValue, findMatches, encVariants, computeKeywordCounts } from '../src/utils/text.js';
+import {
+  randomValue, findMatches, encVariants, computeKeywordCounts, matchTags,
+} from '../src/utils/text.js';
 
 describe('text utilities', () => {
   describe('randomValue', () => {
@@ -69,5 +71,34 @@ describe('text utilities', () => {
       const counts = computeKeywordCounts('anything here', []);
       expect(counts).toEqual([]);
     });
+  });
+});
+
+describe("matchTags", () => {
+  const META = /<meta\b[^>]*>/gi;
+  const JSON_SCRIPT = /<script[^>]*type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  const sticky = (re: RegExp) => new RegExp(re.source, "iy");
+  const shape = (ms: RegExpExecArray[] | RegExpMatchArray[]) => ms.map((m) => [m.index, ...m]);
+
+  // Deterministic PRNG so a failure reproduces.
+  let seed = 3;
+  const next = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  };
+  const pieces = ["<", ">", "<meta", "<META ", "<Meta-x", "<metab", "<script", "<SCRIPT ",
+    " type='application/json'", ' type="application/json"', "</script>", "</SCRIPT>",
+    "x", " ", "\n",
+    "<meta<meta>", "<scriptx>"];
+  const body = () => Array.from({ length: Math.floor(next() * 16) },
+    () => pieces[Math.floor(next() * pieces.length)]).join("");
+
+  const cases: Array<[RegExp, string]> = [[META, "meta"], [JSON_SCRIPT, "script"]];
+  test.each(cases)("matches matchAll on random bodies (%s)", (re, name) => {
+    for (let n = 0; n < 4000; n++) {
+      const b = body();
+      expect([b, shape(matchTags(b, name, sticky(re)))])
+        .toEqual([b, shape([...b.matchAll(re)])]);
+    }
   });
 });

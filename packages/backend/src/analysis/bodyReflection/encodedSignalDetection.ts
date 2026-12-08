@@ -1,7 +1,7 @@
 // Encoded-only reflection detection logic extracted from bodyReflection.ts
 // Identifies URL-encoded, HTML-entity, or JSON (\uXXXX) reflected variants when no literal echo is present.
 
-import { encVariants, findMatches } from "../../utils/text.js";
+import { encVariants, findMatches, matchTags } from "../../utils/text.js";
 import { addEncodedSignal } from "../encodedSignalsStore.js";
 import { CONTEXT } from "../contextMap.js";
 
@@ -13,6 +13,8 @@ function decodeJsonUnicodeEscapes(s: string): string {
     return s.replace(/\\(\\|u([0-9a-fA-F]{4}))/g, (m: string, _esc: string, hex?: string) =>
         hex ? String.fromCharCode(parseInt(hex, 16)) : m);
 }
+
+const JSON_SCRIPT = /<script[^>]*type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/iy;
 
 export function detectEncodedOnly(
     sdk: SDK,
@@ -26,9 +28,7 @@ export function detectEncodedOnly(
     const urlHitCount = findMatches(bodyText, url, false, sdk).length;
     const htmlHitCount = findMatches(bodyText, html, false, sdk).length;
     let jsonUniHitCount = 0;
-    const jsonScriptRegex = /<script[^>]*type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/gi;
-    let m: RegExpExecArray | null;
-    while ((m = jsonScriptRegex.exec(bodyText)) !== null) {
+    for (const m of matchTags(bodyText, "script", JSON_SCRIPT)) {
         // The value has no literal echo anywhere in the body (the caller checked), so a match
         // in the unescaped JSON is an echo that went through at least one \uXXXX escape.
         const txt = m[1] || "";

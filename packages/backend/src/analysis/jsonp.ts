@@ -1,5 +1,6 @@
 import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "../core/types.js";
 import { isScanAborted } from "../net/probeLimiter.js";
+import { isJsSpace } from "../payload/tagPositions.js";
 import { encodeForSource, mutateParamValue } from "../utils/query.js";
 import { randomValue } from "../utils/text.js";
 
@@ -20,11 +21,31 @@ export function jsonpSeverity(label: string): SeverityTier {
   return label === JSONP_CSP ? "medium" : "low";
 }
 
+const CALL_AFTER = new Set([";", "{", "}"]);
+const CALL_AFTER_PAIRS = new Set(["*/", "&&", "||"]);
+
 // The value is called: after the body start, a statement end, a block start ("try{cb("),
 // a comment or a guard ("typeof cb === 'function' && cb("), and before "(".
+//
+// Reads only the whitespace around each match: a regex over the text before a match
+// rescans the body up to it, which on a multi-megabyte script with hundreds of matches
+// holds QuickJS for minutes.
 export function inCallbackPosition(body: string, matches: Array<[number, number]>): boolean {
   return matches.some(([start, end]) =>
-    /(?:^|[;{}]|\*\/|&&|\|\|)\s*$/.test(body.slice(0, start)) && /^\s*\(/.test(body.slice(end)));
+    calledAfter(body, start) && body[skipSpaceFrom(body, end)] === "(");
+}
+
+function skipSpaceFrom(body: string, at: number): number {
+  while (at < body.length && isJsSpace(body.charCodeAt(at))) at++;
+  return at;
+}
+
+function calledAfter(body: string, start: number): boolean {
+  let at = start;
+  while (at > 0 && isJsSpace(body.charCodeAt(at - 1))) at--;
+  if (at === 0) return true;
+  if (CALL_AFTER.has(body[at - 1] as string)) return true;
+  return at >= 2 && CALL_AFTER_PAIRS.has(body.slice(at - 2, at));
 }
 
 function calledAt(body: string, name: string): boolean {
