@@ -55,6 +55,8 @@ export interface CountProbeResult {
     matches: Array<[number, number]>;
     value: string;
     code: number;
+    // The probe's response body, which `matches` index into.
+    body: string;
 }
 
 // String-terminating characters, in priority order. An error-gated reflection
@@ -823,7 +825,7 @@ export async function runProbes(
 function countMarker(probe: any, marker: string, sdk: SDK): CountProbeResult {
     const body = probe.response.getBody()?.toText() || '';
     const matches = findMatches(body, marker, true, sdk);
-    return { matches, value: marker, code: probe.response.getCode?.() ?? 0 };
+    return { matches, value: marker, code: probe.response.getCode?.() ?? 0, body };
 }
 
 export async function runCountProbe(
