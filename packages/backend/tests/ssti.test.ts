@@ -50,6 +50,15 @@ describe("evaluatedSyntax", () => {
   test("a product inside a longer number is not a match", () => {
     expect(evaluatedSyntax(p, `9${product(0)}1`, "")).toBeUndefined();
   });
+
+  test("a product at the start or end of the body is a match", () => {
+    expect(evaluatedSyntax(p, product(0), "")).toBe(0);
+    expect(evaluatedSyntax(p, `x ${product(0)}`, "")).toBe(0);
+  });
+
+  test("a later standalone occurrence matches after one inside a longer number", () => {
+    expect(evaluatedSyntax(p, `9${product(0)} ${product(0)}`, "")).toBe(0);
+  });
 });
 
 describe("templateErrorEngine", () => {
@@ -57,6 +66,34 @@ describe("templateErrorEngine", () => {
     expect(templateErrorEngine("jinja2.exceptions.TemplateSyntaxError: unexpected '*'", "")).toBe("Jinja2");
     expect(templateErrorEngine("FreeMarker template error (DEBUG mode)", "")).toBe("FreeMarker");
     expect(templateErrorEngine("Liquid syntax error: Unknown tag", "")).toBe("Liquid");
+  });
+
+  test.each([
+    ["jinja2.exceptions.UndefinedError", "Jinja2"],
+    ["UndefinedError: 'x' is undefined", "Jinja2"],
+    ["Twig_Error_Syntax", "Twig"],
+    ["Twig\\Error\\SyntaxError", "Twig"],
+    ["Template render error: (unknown path)", "Nunjucks"],
+    ["freemarker.core.ParseException", "FreeMarker"],
+    ["mako.exceptions.SyntaxException", "Mako"],
+    ["mako.runtime.Undefined", "Mako"],
+    ["org.thymeleaf.exceptions", "Thymeleaf"],
+    ["org.apache.velocity.exception.ParseErrorException", "Velocity"],
+    ["javax.el.ELException", "EL"],
+    ["jakarta.el.PropertyNotFoundException", "EL"],
+    ["ActionView::Template::Error", "ERB"],
+    ["(erb):1: syntax error", "ERB"],
+    ["SyntaxError: ejs:3", "EJS"],
+    ["Parse error on line 1:\n{{a*b}}\n--^\nExpecting 'ID'", "Handlebars"],
+    ["SmartyCompilerException", "Smarty"],
+    ['Syntax error in template "string:x"', "Smarty"],
+    ["Liquid error: undefined", "Liquid"],
+    ["tornado.template.ParseError", "Tornado"],
+    ["RazorEngine.Templating.TemplateCompilationException", "Razor"],
+    ["Microsoft.AspNetCore.Razor.Language", "Razor"],
+    ["template: page:1: unexpected", "Go template"],
+  ])("names %j as %s", (text, engine) => {
+    expect(templateErrorEngine(text, "")).toBe(engine);
   });
 
   test("an error already in the baseline is not new", () => {

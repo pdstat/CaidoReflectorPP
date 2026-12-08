@@ -91,3 +91,28 @@ describe('context utilities', () => {
     });
   });
 });
+
+describe('getTags matches the split-based tag name reading', () => {
+  const reference = (body: string) => {
+    const tags: Array<{ start: number; end: number; name: string }> = [];
+    let start = 0;
+    for (;;) {
+      start = body.indexOf('<', start);
+      if (start === -1) break;
+      const end = body.indexOf('>', start);
+      if (end === -1) break;
+      tags.push({ start, end: end + 1, name: body.slice(start + 1, end).split(/\s+/)[0]!.toLowerCase() });
+      start = end + 1;
+    }
+    return tags;
+  };
+  const pieces = ['<', '>', ' ', '\t', '\n', ' ', 'DIV', 'a', '/', '=', '"x"', ' ', 'İ'];
+  let seed = 11;
+  const next = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+  test('on random bodies', () => {
+    for (let n = 0; n < 2000; n++) {
+      const body = Array.from({ length: Math.floor(next() * 14) }, () => pieces[Math.floor(next() * pieces.length)]).join('');
+      expect([body, getTags(body)]).toEqual([body, reference(body)]);
+    }
+  });
+});

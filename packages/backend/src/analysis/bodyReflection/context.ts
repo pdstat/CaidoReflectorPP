@@ -1,6 +1,8 @@
 // Body reflection context utilities extracted from reflector++.ts
 // Provides lightweight DOM-less heuristics to classify reflection contexts.
 
+import { isJsSpace } from "../../payload/tagPositions.js";
+
 export interface Tag {
   start: number;
   end: number;
@@ -16,7 +18,9 @@ export const getTags = (body: string): Tag[] => {
     if (start === -1) break;
     const end = body.indexOf(">", start);
     if (end === -1) break;
-    const name = body.slice(start + 1, end).split(/\s+/)[0].toLowerCase();
+    let nameEnd = start + 1;
+    while (nameEnd < end && !isJsSpace(body.charCodeAt(nameEnd))) nameEnd++;
+    const name = body.slice(start + 1, nameEnd).toLowerCase();
     tags.push({ start, end: end + 1, name });
     start = end + 1;
   }

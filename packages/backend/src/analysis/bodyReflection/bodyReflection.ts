@@ -25,6 +25,7 @@ import {
   CHARSET_ESCAPES, charsetLabel, lacksCharset, metaLabel, metaTagAt, metaWithBody
 } from "../charsetMeta.js";
 import { SEVERITY_ORDER } from "../../core/types.js";
+import { yieldToHost } from "../../utils/schedule.js";
 
 type ReflectedParameter = AnalyzedReflectedParameter;
 
@@ -166,6 +167,9 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
   }
 
   sdk.console.log(`[Reflector++] Found ${baselineMatches.length} baseline reflection(s) for "${param.key}"`);
+  // Params start together: without a turn between them, every param's baseline analysis
+  // runs in one block.
+  await yieldToHost();
   const generated = scan.payloadGenerator.generate(sdk as any, param.value);
   const metaAt = metaTagAt(bodyText, param.value, baselineMatches);
   const withExtra = withExtraPayload(generated, [

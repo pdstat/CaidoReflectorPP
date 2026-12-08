@@ -27,6 +27,7 @@ import { cstiFinding, cstiSeverity } from "../csti.js";
 import { isRefererParam, refererDrops } from "../delivery.js";
 import { alternatesFor, takesAlternates } from "../transforms.js";
 import { CHARSET_ESCAPES } from "../charsetMeta.js";
+import { yieldToHost } from "../../utils/schedule.js";
 
 export interface ProbeResult {
     confirmed: boolean;
@@ -265,7 +266,7 @@ function passiveUrlHost(param: any, contextInfo: any, firstProbe: any, marker: s
     const baseline: Array<{ url: string; sink: UrlSink }> = contextInfo?.hostSinks ?? [];
     if (baseline.length === 0 || !firstProbe || !marker) return undefined;
     const body = firstProbe.response.getBody()?.toText() || '';
-    const probed = new Set(new ResponseBodyPayloadGenerator(body).urlSinksWith(marker)
+    const probed = new Set(htmlPageOf(firstProbe.response, body).urlSinksWith(marker)
         .filter(({ url }) => hostPositionIn(url, marker)).map(({ sink }) => sink));
     const found: Array<{ position: UrlControlPosition; sink: UrlSink }> = [];
     for (const { url, sink } of baseline) {
@@ -518,7 +519,19 @@ interface ProbeState {
     literalChars: Set<string>;
 }
 
+// The detector reading a probe response, built once per response.
+const detectors = new WeakMap<object, any>();
+
 function detectorFor(probe: any): any {
+    let detector = detectors.get(probe.response);
+    if (!detector) {
+        detector = newDetector(probe);
+        detectors.set(probe.response, detector);
+    }
+    return detector;
+}
+
+function newDetector(probe: any): any {
     const ctHeader = probe.response.getHeader('Content-Type');
     const probeBody = probe.response.getBody()?.toText() || '';
     const normalizedContentType = Array.isArray(ctHeader)
@@ -529,7 +542,29 @@ function detectorFor(probe: any): any {
     if (isJsContentType(contentType)) return new JsResponseBodyPayloadGenerator(probeBody);
     if (isXmlContentType(contentType)) return new XmlResponseBodyPayloadGenerator(probeBody);
     if (isEventStream(contentType)) return new SseResponseBodyPayloadGenerator(probeBody);
-    return new ResponseBodyPayloadGenerator(probeBody);
+    return htmlPageOf(probe.response, probeBody);
+}
+
+// Parsed HTML of each probe response, so the character analysis and the passive URL host
+// check read one parse: a large page takes hundreds of milliseconds to parse in QuickJS.
+const htmlPages = new WeakMap<object, InstanceType<typeof ResponseBodyPayloadGenerator>>();
+
+function htmlPageOf(response: object, body: string): InstanceType<typeof ResponseBodyPayloadGenerator> {
+    let page = htmlPages.get(response);
+    if (!page) {
+        page = new ResponseBodyPayloadGenerator(body);
+        htmlPages.set(response, page);
+    }
+    return page;
+}
+
+// Waits for a turn of its own to build the probe's detector (a full HTML parse on a page),
+// then for another before the analysis, so neither holds the runtime with the other.
+async function readyToAnalyse(probe: any): Promise<void> {
+    await yieldToHost();
+    if (!bodyScannable(probe.response.getHeader('Content-Type'), probe.response.getHeader('X-Content-Type-Options'))) return;
+    detectorFor(probe);
+    await yieldToHost();
 }
 
 // Reads one probe response into `state`. Returns the markers whose char arrived literal in
@@ -558,8 +593,8 @@ function analyseProbe(
     for (const m of markers) {
         const encodedNeedle = m.pre + encodeURIComponent(m.ch) + m.suf;
         const decodedNeedle = m.pre + m.ch + m.suf;
-        const foundEncoded = findMatches(probeBody, encodedNeedle, true, sdk).length > 0;
-        const foundDecoded = findMatches(probeBody, decodedNeedle, true, sdk).length > 0;
+        const foundEncoded = probeBody.includes(encodedNeedle);
+        const foundDecoded = probeBody.includes(decodedNeedle);
         if (!foundEncoded && !foundDecoded) continue;
         state.reflected = true;
         if (foundDecoded) state.literalChars.add(m.ch);
@@ -624,6 +659,7 @@ async function runAlternates(
             sdk.console.log(`[Reflector++] Alternate probe error for ${param.key}: ${settled.error}`);
             continue;
         }
+        await readyToAnalyse(settled.probe);
         for (const m of analyseProbe(sdk, param, contextInfo, state, batch, settled.probe)) {
             via[m.ch] ??= m.via!;
         }
@@ -659,6 +695,7 @@ export async function runProbes(
         try {
             const settled = await outcome;
             if ('error' in settled) throw settled.error;
+            await readyToAnalyse(settled.probe);
             if (i === 0) {
                 firstBatchCount = countMarker(settled.probe, markers[0]!.pre, sdk);
                 firstProbe = settled.probe;

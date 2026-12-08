@@ -104,3 +104,46 @@ describe("pageLibraries", () => {
     expect(new ResponseBodyPayloadGenerator(html).pageLibraries()).toMatchObject(expected);
   });
 });
+
+describe("templateProbeHits scopes", () => {
+  const m = { p: "pmark", a: "amark", b: "bmark", c: "cmark", s: "smark" };
+  const ATTRS = ["", "ng-app", "data-ng-app", "v-scope", "x-data", "ng-non-bindable", "v-pre", "ng-app x-data"];
+
+  // The walk the cached scope chain replaced: from the element up, any ng-non-bindable or
+  // v-pre turns interpolation off; otherwise each scope root is listed, nearest first.
+  function referenceScopes(attrsByDepth: string[]): string[] {
+    const scopes: string[] = [];
+    for (let d = attrsByDepth.length - 1; d >= 0; d--) {
+      const names = attrsByDepth[d]!.split(" ").filter(Boolean);
+      if (names.includes("ng-non-bindable") || names.includes("v-pre")) return [];
+      if (names.some((n) => ["ng-app", "data-ng-app"].includes(n))) scopes.push("AngularJS");
+      if (names.includes("v-scope")) scopes.push("petite-vue");
+      if (names.includes("x-data")) scopes.push("Alpine");
+    }
+    return scopes;
+  }
+
+  function rng(seed: number): () => number {
+    let s = seed >>> 0;
+    return () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 2 ** 32;
+    };
+  }
+
+  test("match the ancestor walk on random nesting, with shared ancestors", () => {
+    const next = rng(7);
+    for (let n = 0; n < 200; n++) {
+      // Several leaves under one shared chain, so later hits reuse cached ancestors.
+      const shared = Array.from({ length: Math.floor(next() * 4) }, () => ATTRS[Math.floor(next() * ATTRS.length)]!);
+      const leaves = Array.from({ length: 1 + Math.floor(next() * 3) }, () =>
+        Array.from({ length: Math.floor(next() * 3) }, () => ATTRS[Math.floor(next() * ATTRS.length)]!));
+      const open = (attrs: string[]) => attrs.map((a) => `<div ${a}>`).join("");
+      const close = (attrs: string[]) => "</div>".repeat(attrs.length);
+      const html = open(shared) + leaves.map((l, i) => `<span>${open(l)}${m.p}{{${m.a}}}${m.b}#${i}${close(l)}</span>`).join("")
+        + close(shared);
+      const hits = new ResponseBodyPayloadGenerator(html).templateProbeHits(m);
+      expect([html, hits.map((h) => h.scopes)]).toEqual([html, leaves.map((l) => referenceScopes([...shared, ...l]))]);
+    }
+  });
+});
