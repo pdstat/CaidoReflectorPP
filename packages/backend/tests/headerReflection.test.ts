@@ -1,6 +1,6 @@
 import { headerParamsStore } from "../src/stores/paramStore.js";
 import { checkHeaderReflections, confirmHeaderReflection } from "../src/analysis/headerReflection.js";
-import { ResponseHeaderPayloadGenerator } from "../src/payload/responseHeaderPayloadGenerator.ts";
+import { ResponseHeaderPayloadGenerator } from "../src/payload/responseHeaderPayloadGenerator.js";
 
 // Build a mutable spec used by confirmHeaderReflection
 const makeRequest = (opts: Partial<{ query: string; method: string; cookies: string; body: string; contentType: string }>) => {

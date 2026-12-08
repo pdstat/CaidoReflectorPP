@@ -1,4 +1,4 @@
-import type { ReplayFixture } from "./replayHarness.ts";
+import type { ReplayFixture } from "./replayHarness.js";
 
 // Synthetic case modelling the FP class fixed in this iteration: a standalone JS response
 // echoes a version param into its trailing `//# sourceMappingURL=` line comment. The server

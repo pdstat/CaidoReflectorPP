@@ -1,4 +1,4 @@
-import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.ts";
+import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.js";
 import { gadgetFor } from "../../src/analysis/gadgets.js";
 
 // Step 6 of docs/reflection-gap-plan.md: client-side template injection (Q6), templating

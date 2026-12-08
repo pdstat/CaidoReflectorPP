@@ -270,7 +270,7 @@ export const mutateParamValue = (
     }
     if (param.source === 'Path') {
       const parts = param.key.split(':');
-      const segIdx = parseInt(parts[1], 10);
+      const segIdx = parseInt(parts[1] ?? '', 10);
       const path = requestSpec.getPath?.() || '';
       const segments = path.split('/');
       let realIdx = 0;

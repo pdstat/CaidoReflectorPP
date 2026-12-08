@@ -1,4 +1,4 @@
-import JsResponseBodyPayloadGenerator from "../src/payload/jsResponseBodyPayloadGenerator.ts";
+import JsResponseBodyPayloadGenerator from "../src/payload/jsResponseBodyPayloadGenerator.js";
 
 const sdk = () => ({ console: { log: jest.fn() } });
 

@@ -2,7 +2,6 @@
   "name": "caidoreflector-plus-plus",
   "version": "1.0.0",
   "description": "Advanced reflected parameter detector with scoring, encoded signal analysis, and contextual probes.",
-  "main": "index.js",
   "type": "module",
   "scripts": {
     "typecheck": "pnpm -r typecheck",

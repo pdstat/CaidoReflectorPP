@@ -1,18 +1,18 @@
-import { runFixture, buildReplaySdk, type ReplayFixture } from "./replayHarness.ts";
-import exampleFixture from "./example.fixture.ts";
-import jsonBodyFixture from "./json-body.fixture.ts";
-import genericHeaderFixture from "./generic-header.fixture.ts";
-import scriptCloseFixture from "./script-close-escape.fixture.ts";
-import encodedTextFixture from "./encoded-text-raw-script.fixture.ts";
-import nestedJsonFixture from "./nested-json-script.fixture.ts";
-import requotedAttrFixture from "./requoted-unquoted-attr.fixture.ts";
-import jsResponseLtFixture from "./js-response-string-lt.fixture.ts";
-import jsCommentFixture from "./js-response-comment.fixture.ts";
-import unquotedNoBreakoutFixture from "./unquoted-attr-no-breakout.fixture.ts";
-import quotedAttrRawLtFixture from "./quoted-attr-raw-lt.fixture.ts";
-import jsEncodedInStringFixture from "./js-response-encoded-in-string.fixture.ts";
-import foreignQuoteFixture from "./foreign-quote-collision.fixture.ts";
-import jsonErrorStringFixture from "./json-structure-error-string.fixture.ts";
+import { runFixture, buildReplaySdk, type ReplayFixture } from "./replayHarness.js";
+import exampleFixture from "./example.fixture.js";
+import jsonBodyFixture from "./json-body.fixture.js";
+import genericHeaderFixture from "./generic-header.fixture.js";
+import scriptCloseFixture from "./script-close-escape.fixture.js";
+import encodedTextFixture from "./encoded-text-raw-script.fixture.js";
+import nestedJsonFixture from "./nested-json-script.fixture.js";
+import requotedAttrFixture from "./requoted-unquoted-attr.fixture.js";
+import jsResponseLtFixture from "./js-response-string-lt.fixture.js";
+import jsCommentFixture from "./js-response-comment.fixture.js";
+import unquotedNoBreakoutFixture from "./unquoted-attr-no-breakout.fixture.js";
+import quotedAttrRawLtFixture from "./quoted-attr-raw-lt.fixture.js";
+import jsEncodedInStringFixture from "./js-response-encoded-in-string.fixture.js";
+import foreignQuoteFixture from "./foreign-quote-collision.fixture.js";
+import jsonErrorStringFixture from "./json-structure-error-string.fixture.js";
 
 describe("replay harness", () => {
   test("reproduces a confirmed JS-string breakout through the real detection code", async () => {

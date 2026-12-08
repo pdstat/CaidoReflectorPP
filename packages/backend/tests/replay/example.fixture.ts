@@ -1,4 +1,4 @@
-import type { ReplayFixture } from "./replayHarness.ts";
+import type { ReplayFixture } from "./replayHarness.js";
 
 // Synthetic worked example (no real-target data): a URL param reflected unescaped inside a
 // double-quoted JS string in an inline <script>. The server escapes nothing, so a probed

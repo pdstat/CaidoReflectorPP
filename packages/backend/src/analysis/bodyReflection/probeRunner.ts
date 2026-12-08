@@ -10,9 +10,9 @@ import { allowedDetectionContextsFor, isLiteralContext } from "../../utils/conte
 import { classifySeverity } from "../scoring.js";
 import { CONTEXT, prettyPrintContext, toCanonical } from "../contextMap.js";
 import type { SeverityTier, UrlSink } from "../../core/types.js";
-import JsonResponseBodyPayloadGenerator from "../../payload/jsonResponseBodyPayloadGenerator.ts";
-import JsResponseBodyPayloadGenerator from "../../payload/jsResponseBodyPayloadGenerator.ts";
-import ResponseBodyPayloadGenerator from "../../payload/responseBodyPayloadGenerator.ts";
+import JsonResponseBodyPayloadGenerator from "../../payload/jsonResponseBodyPayloadGenerator.js";
+import JsResponseBodyPayloadGenerator from "../../payload/jsResponseBodyPayloadGenerator.js";
+import ResponseBodyPayloadGenerator from "../../payload/responseBodyPayloadGenerator.js";
 import { SseResponseBodyPayloadGenerator, XmlResponseBodyPayloadGenerator } from "../../payload/xmlResponseBodyPayloadGenerator.js";
 import { isJsContentType } from "../../utils/http.js";
 import { SCHEME_VARIANTS, urlSchemeIsJavascript } from "../../utils/scheme.js";

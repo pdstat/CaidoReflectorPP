@@ -20,11 +20,9 @@ export const DEFAULT_PROBE_RATE_PER_SECOND = 5
 export class PluginSettings {
 
     private storage: FrontendSDK["storage"];
-    private sdk: FrontendSDK;
 
     constructor(private sdk: FrontendSDK) {
         this.storage = sdk.storage;
-        this.sdk = sdk;
     }
 
     private getSettingsObj(): Record<string, any> {

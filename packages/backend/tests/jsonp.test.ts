@@ -4,7 +4,7 @@ import { buildStructuredDataBlock, generateReport } from "../src/analysis/report
 import { run } from "../src/reflector++.js";
 import { ConfigStore } from "../src/stores/configStore.js";
 import type { AnalyzedReflectedParameter } from "../src/core/types.js";
-import { runFixture, type ReplayFixture, DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.ts";
+import { runFixture, type ReplayFixture, DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
 describe("callback position", () => {
   test.each([

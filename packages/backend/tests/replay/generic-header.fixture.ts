@@ -1,4 +1,4 @@
-import type { ReplayFixture } from "./replayHarness.ts";
+import type { ReplayFixture } from "./replayHarness.js";
 
 // Synthetic case for the FP class fixed in this iteration: a value reflected into a generic,
 // non-security response header (Timing-Allow-Origin). Even though breakout chars survive, a

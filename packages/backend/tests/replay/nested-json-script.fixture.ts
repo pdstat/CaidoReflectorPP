@@ -1,4 +1,4 @@
-import type { ReplayFixture } from "./replayHarness.ts";
+import type { ReplayFixture } from "./replayHarness.js";
 
 // Synthetic case modelling the FP class fixed in this iteration: a value three string
 // layers deep (Next.js RSC flight data: a route key inside a JSON tree inside a JS string

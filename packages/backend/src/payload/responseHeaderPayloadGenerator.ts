@@ -1,6 +1,6 @@
 // Context-aware payload generation & detection for response header reflections.
 // Mirrors the philosophy of body reflection probing but simplified for headers.
-import { randomValue } from "../utils/text.ts"
+import { randomValue } from "../utils/text.js"
 
 
 export interface HeaderProbeMarker { ch: string; pre: string; suf: string; needle: string; }

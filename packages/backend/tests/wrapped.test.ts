@@ -7,7 +7,7 @@ import { gadgetFor, selectReportable } from "../src/analysis/gadgets.js";
 import { generateReport } from "../src/analysis/reporting.js";
 import { ConfigStore } from "../src/stores/configStore.js";
 import type { RequestParameter } from "../src/core/types.js";
-import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.ts";
+import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
 // This @types/node predates the "base64url" encoding name: convert through standard base64.
 const toUrl = (b: string) => b.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

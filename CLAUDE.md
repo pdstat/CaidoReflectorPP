@@ -54,7 +54,7 @@ cd packages/backend && npx jest tests/<filename>.test.ts
 - `payload/` — Payload generators for probing (body, header, JSON contexts)
 - `stores/` — Singletons: `configStore` (runtime settings), `paramStore` (tracked params), `errorStore` (error tracking), `encodedSignalsStore`
 - `utils/` — HTTP helpers, parameter enumeration, query parsing, text matching
-- `core/` — Shared types (`types.ts`) and constants (`constants.ts` — analytics hosts, common words)
+- `core/` — Shared types (`types.ts`) and constants (`constants.ts` — analytics hosts, probe keywords)
 
 ### Frontend
 
@@ -62,7 +62,7 @@ Vue 3 app registered at `/reflector-config` in Caido's sidebar. Settings UI cont
 
 ## Module System
 
-TypeScript source uses ESM with `.js` extensions in imports (e.g., `import { foo } from "./bar.js"`). This is required for the Vite build. Jest resolves these via extensive `moduleNameMapper` entries in `jest.config.cjs` — when adding new source files, you may need to add corresponding mappings.
+TypeScript source uses ESM with `.js` extensions in imports (e.g., `import { foo } from "./bar.js"`). This is required for the Vite build. Tests use the same `.js` suffix; one generic `moduleNameMapper` rule in `jest.config.cjs` strips it, so new files need no jest config.
 
 ## Plugin Configuration
 

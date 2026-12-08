@@ -1,4 +1,4 @@
-import type { ReplayFixture } from "./replayHarness.ts";
+import type { ReplayFixture } from "./replayHarness.js";
 
 // Synthetic case modelling the FN class fixed in this iteration: a value carried in a raw
 // application/json request body, reflected unescaped into a single-quoted JS string in an

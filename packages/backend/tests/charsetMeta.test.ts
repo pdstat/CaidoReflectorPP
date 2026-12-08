@@ -1,7 +1,7 @@
 import { lacksCharset, metaLabel, metaTagAt } from "../src/analysis/charsetMeta.js";
 import { gadgetFor } from "../src/analysis/gadgets.js";
 import { generateReport } from "../src/analysis/reporting.js";
-import { runFixture, type ReplayFixture, type EscapeSpec } from "./replay/replayHarness.ts";
+import { runFixture, type ReplayFixture, type EscapeSpec } from "./replay/replayHarness.js";
 
 const response = (ct: string) => ({ getHeader: (n: string) => (n === "Content-Type" ? [ct] : undefined) });
 

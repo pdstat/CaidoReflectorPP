@@ -1,7 +1,7 @@
 import { alternatesFor, takesAlternates } from "../src/analysis/transforms.js";
 import { generateReport, buildStructuredDataBlock } from "../src/analysis/reporting.js";
 import { ConfigStore } from "../src/stores/configStore.js";
-import { runFixture, type ReplayFixture } from "./replay/replayHarness.ts";
+import { runFixture, type ReplayFixture } from "./replay/replayHarness.js";
 import { unescape as lenientUnescape } from "node:querystring";
 
 describe("alternatesFor", () => {

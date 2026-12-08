@@ -6,7 +6,7 @@ import { gadgetFor } from "../src/analysis/gadgets.js";
 import { generateReport } from "../src/analysis/reporting.js";
 import { ConfigStore } from "../src/stores/configStore.js";
 import type { AnalyzedReflectedParameter } from "../src/core/types.js";
-import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.ts";
+import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
 type Headers = Record<string, string>;
 

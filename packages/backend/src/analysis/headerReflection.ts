@@ -2,7 +2,7 @@ import { RequestParameter, AnalyzedReflectedParameter, SEVERITY_ORDER, SeverityT
 import { classifySeverity } from "./scoring.js";
 import { enumerateRequestParameters } from "../utils/params.js";
 import { sendProbe } from "./bodyReflection/probes.js";
-import { ResponseHeaderPayloadGenerator } from "../payload/responseHeaderPayloadGenerator.ts";
+import { ResponseHeaderPayloadGenerator } from "../payload/responseHeaderPayloadGenerator.js";
 import { detectRedirectPosition } from "./redirectAnalysis.js";
 import { buildEndpoint } from "../utils/http.js";
 import { headerParamsStore } from "../stores/paramStore.js";

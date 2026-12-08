@@ -1,4 +1,4 @@
-import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.ts";
+import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.js";
 import { ConfigStore } from "../../src/stores/configStore.js";
 import { generateReport } from "../../src/analysis/reporting.js";
 

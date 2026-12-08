@@ -1,4 +1,4 @@
-import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.ts";
+import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.js";
 import { gadgetFor } from "../../src/analysis/gadgets.js";
 
 // Step 4b of docs/reflection-gap-plan.md: host, subdomain and path control of body URL
