@@ -223,12 +223,6 @@ export function toCanonical(raw?: string): CanonicalContext | undefined {
   return undefined; // unknown / leave as-is at call site if needed
 }
 
-export function isEscapedCanonical(ctx?: CanonicalContext | string): boolean {
-  if (!ctx) return false;
-  const c = (ctx as string).toLowerCase();
-  return c === 'attributeescaped' || c === 'eventhandlerescaped' || c === 'jsonescaped';
-}
-
 // Human readable label (used in reporting)
 export function prettyPrintContext(raw?: string): string | undefined {
   if (!raw) return undefined;

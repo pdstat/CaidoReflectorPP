@@ -1,15 +1,6 @@
 // Centralized constant collections used across the reflector++ workflow
 // Keeping both array and Set forms where membership tests occur frequently.
 
-export const COMMON_WORDS = [
-  "null",
-  "true",
-  "false",
-  "undefined",
-  "invalid"
-];
-export const COMMON_WORDS_SET = new Set(COMMON_WORDS);
-
 export const KEY_WORDS = [
   '\",\"',
   '<script',
@@ -17,7 +8,6 @@ export const KEY_WORDS = [
   '""',
   '[]'
 ];
-export const KEY_WORDS_SET = new Set(KEY_WORDS);
 
 export const COMMON_ANALYTICS_HOSTS = [
   'google-analytics.com',

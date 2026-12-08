@@ -36,7 +36,7 @@ export const modifyAmbiguousParameters = async (
   const ambIdx: number[] = [];
   for (let i = 0; i < params.length; i++) {
     const v = params[i].value || "";
-    if (v.length <= 2) ambIdx.push(i); // COMMON_WORDS handled earlier; keep simple here
+    if (v.length <= 2) ambIdx.push(i);
   }
   if (ambIdx.length === 0) return [input, params];
 
