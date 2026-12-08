@@ -2,6 +2,8 @@ import { parse, HTMLElement, Node } from "node-html-parser";
 
 import type { LogSdk, PageLibraries, TemplateHit, UrlSink } from "../core/types.js";
 import { urlSchemeIsJavascript } from "../utils/scheme.js";
+import { TagPositions, type TagPosition } from "./tagPositions.js";
+import { buildQuoteOpenTable } from "./jsQuoteTable.js";
 
 // Script types whose body a client-side template engine renders as HTML (Q8).
 const _TEMPLATING_SCRIPT_TYPES = new Set([
@@ -49,6 +51,8 @@ const ResponseBodyPayloadGenerator = class {
 	private _bodyLowerCache?: string;
 	private _tagSpanCache?: Spans;
 	private _handlerSpanCache?: Spans;
+	private _tagPositionIndex?: TagPositions;
+	private _scopeChainCache = new WeakMap<object, TemplateHit["scopes"] | null>();
 
 	// All nodes in document order (pre-order, the order a recursive walk visits them).
 	private _nodes(): any[] {
@@ -91,6 +95,16 @@ const ResponseBodyPayloadGenerator = class {
 		return els;
 	}
 
+	// Elements whose attributes, raw or entity-decoded, could hold `marker`, in document
+	// order. A decoded value differs from its raw text only where "&" starts an entity, so
+	// any other element can be skipped without decoding its attributes.
+	private _elsMaybeHolding(marker: string): any[] {
+		return this._select("*").filter((el) => {
+			const raw: unknown = el.rawAttrs;
+			return typeof raw !== "string" || raw.includes(marker) || raw.includes("&");
+		});
+	}
+
 	private _execScripts(): any[] {
 		if (!this._execScriptList) {
 			this._execScriptList = this._select("script").filter((el) =>
@@ -130,28 +144,13 @@ const ResponseBodyPayloadGenerator = class {
 		return this._bodyLowerCache;
 	}
 
-	// For each position i in src: the index of the JS string quote open before src[i], or
-	// -1 in code position. Backslash escapes only inside a string; outside a string any of
-	// " ' ` opens one, and only the same char closes it.
+	// See buildQuoteOpenTable; cached per script source.
 	private _quoteOpenTable(src: string): Int32Array {
 		let table = this._quoteOpenTables.get(src);
-		if (table) return table;
-		table = new Int32Array(src.length + 1);
-		let open = -1;
-		let escaped = false;
-		for (let i = 0; i < src.length; i++) {
-			table[i] = open;
-			const ch = src[i];
-			if (escaped) { escaped = false; continue; }
-			if (open !== -1) {
-				if (ch === "\\") { escaped = true; continue; }
-				if (ch === src[open]) open = -1;
-			} else if (ch === '"' || ch === "'" || ch === "`") {
-				open = i;
-			}
+		if (!table) {
+			table = buildQuoteOpenTable(src);
+			this._quoteOpenTables.set(src, table);
 		}
-		table[src.length] = open;
-		this._quoteOpenTables.set(src, table);
 		return table;
 	}
 
@@ -341,7 +340,7 @@ const ResponseBodyPayloadGenerator = class {
 	// True when an element attribute that can run a javascript: URL begins (as a browser
 	// reads it) with javascript: right before the marker.
 	public schemeExecutesAt(marker: string): boolean {
-		for (const el of this._select("*")) {
+		for (const el of this._elsMaybeHolding(marker)) {
 			const attrs: Record<string, string> = this._attrsOf(el);
 			for (const name in attrs) {
 				const value = attrs[name];
@@ -358,7 +357,7 @@ const ResponseBodyPayloadGenerator = class {
 	// the marker set the host.
 	public urlSinksWith(marker: string): Array<{ url: string; sink: UrlSink }> {
 		const out: Array<{ url: string; sink: UrlSink }> = [];
-		for (const el of this._select("*")) {
+		for (const el of this._elsMaybeHolding(marker)) {
 			const attrs: Record<string, string> = this._attrsOf(el);
 			for (const name in attrs) {
 				const value = attrs[name];
@@ -463,20 +462,8 @@ const ResponseBodyPayloadGenerator = class {
 		return false;
 	}
 
-	// Where an occurrence at body[pos] sits when it is in a start tag outside any attribute
-	// value: the tag name ("<VAL", "<x-VAL"), the start of an attribute name ("<a VAL"), a
-	// later part of one ("<a data-VAL"), or none of these.
 	private _namePositionAt(pos: number): "tagName" | "attrNameStart" | "attrNamePartial" | undefined {
-		const tagStart = this.body.lastIndexOf("<", pos);
-		// An end tag name ("</VAL>") is a tag name too: "x><svg onload=...>" breaks out of it.
-		if (tagStart !== -1 && this.body[tagStart + 1] === "/"
-			&& /^[a-z][^\s/>]*$/i.test(this.body.slice(tagStart + 2, pos) || "a")) {
-			return "tagName";
-		}
-		if (this._tagPositionAt(pos) !== "tag") return undefined;
-		const before = this.body.slice(tagStart + 1, pos);
-		if (/^[^\s/>]*$/.test(before)) return "tagName";
-		return /[\s/]$/.test(before) ? "attrNameStart" : "attrNamePartial";
+		return this._tagPositions().namePositionAt(pos);
 	}
 
 	private _handleNamePositions(
@@ -619,6 +606,8 @@ const ResponseBodyPayloadGenerator = class {
 					hits.push({ where: "script", name: type, ...evidence(raw), ...this._templateScope(n) });
 				}
 			}
+			const rawAttrs: unknown = n.rawAttrs;
+			if (typeof rawAttrs === "string" && !rawAttrs.includes(m.p) && !rawAttrs.includes("&")) continue;
 			const attrs: Record<string, string> = this._attrsOf(n);
 			for (const name in attrs) {
 				const value = attrs[name];
@@ -632,17 +621,41 @@ const ResponseBodyPayloadGenerator = class {
 	// Framework scope roots on `el` and its ancestors, and Bootstrap's data-html on `el`.
 	// A ng-non-bindable or v-pre on the way up turns interpolation off below it.
 	private _templateScope(el: any): { scopes: TemplateHit["scopes"]; dataHtml: boolean } {
-		const scopes: TemplateHit["scopes"] = [];
-		const has = (node: any, name: string) => node?.hasAttribute?.(name) === true;
-		for (let node = el; node && node.rawTagName; node = node.parentNode) {
-			if (has(node, "ng-non-bindable") || has(node, "v-pre")) return { scopes: [], dataHtml: false };
-			if (["ng-app", "data-ng-app", "x-ng-app"].some((a) => has(node, a))) scopes.push("AngularJS");
-			if (has(node, "v-scope")) scopes.push("petite-vue");
-			if (has(node, "x-data")) scopes.push("Alpine");
-		}
+		const scopes = this._scopeChain(el);
+		if (scopes === null) return { scopes: [], dataHtml: false };
 		const html = ["data-html", "data-bs-html"].some(
 			(a) => String(el?.getAttribute?.(a) ?? "").toLowerCase() === "true");
-		return { scopes, dataHtml: html };
+		return { scopes: [...scopes], dataHtml: html };
+	}
+
+	// Scope roots on `el` and its ancestors, nearest first, or null when a ng-non-bindable or
+	// v-pre on the way up turns interpolation off. Cached per element: a probe that lands
+	// hundreds of times would otherwise walk the same ancestors for every hit.
+	private _scopeChain(el: any): TemplateHit["scopes"] | null {
+		const has = (node: any, name: string) => node?.hasAttribute?.(name) === true;
+		const path: any[] = [];
+		let above: TemplateHit["scopes"] | null = [];
+		for (let node = el; node && node.rawTagName; node = node.parentNode) {
+			const cached = this._scopeChainCache.get(node);
+			if (cached !== undefined) {
+				above = cached;
+				break;
+			}
+			path.push(node);
+		}
+		for (let i = path.length - 1; i >= 0; i--) {
+			const node = path[i];
+			if (above !== null && (has(node, "ng-non-bindable") || has(node, "v-pre"))) above = null;
+			if (above !== null) {
+				const own: TemplateHit["scopes"] = [];
+				if (["ng-app", "data-ng-app", "x-ng-app"].some((a) => has(node, a))) own.push("AngularJS");
+				if (has(node, "v-scope")) own.push("petite-vue");
+				if (has(node, "x-data")) own.push("Alpine");
+				if (own.length > 0) above = [...own, ...above];
+			}
+			this._scopeChainCache.set(node, above);
+		}
+		return above;
 	}
 
 	// Template libraries the page loads, judged from script src and inline bootstrap calls.
@@ -851,7 +864,8 @@ const ResponseBodyPayloadGenerator = class {
 		const quoteAttrContexts = ["attributeInQuote", "urlAttrInQuote", "srcsetUrlInQuote", "metaRefresh"];
 		if (!(quoteAttrContexts.some((c) => ctx.context.includes(c)) && (payload === '"' || payload === "'"))) return;
 		sdk.console.log(`\[Reflector++] checking [${payload}] is reflected in quoted attribute`);
-		const allEls = this._select("*") as HTMLElement[];
+		const marker = prefix + payload + suffix;
+		const allEls = this._elsMaybeHolding(marker) as HTMLElement[];
 		let found = false;
 		for (let i = 0; i < allEls.length && !found; i++) {
 			const el = allEls[i];
@@ -859,7 +873,6 @@ const ResponseBodyPayloadGenerator = class {
 			for (const name in attrs) {
 				const raw = this._getRawAttrDetail(el, name);
 				if (!raw) continue;
-				const marker = prefix + payload + suffix;
 				if (raw.value.includes(marker)) {
 					// Only the ENCLOSING quote breaks out of the attribute; the other quote
 					// reflects inertly inside the value and must not count as a breakout.
@@ -1018,7 +1031,7 @@ const ResponseBodyPayloadGenerator = class {
 				aqFound = true;
 			}
 			if (!aqFound) {
-				for (const el of this._select("*")) {
+				for (const el of this._elsMaybeHolding(marker)) {
 					const attrs: Record<string, string> = this._attrsOf(el);
 					for (const name in attrs) {
 						const decoded = attrs[name];
@@ -1041,7 +1054,7 @@ const ResponseBodyPayloadGenerator = class {
 				ehFound = true;
 			}
 			if (!ehFound) {
-				for (const el of this._select("*")) {
+				for (const el of this._elsMaybeHolding(marker)) {
 					const attrs: Record<string, string> = this._attrsOf(el);
 					for (const name in attrs) {
 						if (!/^on/i.test(name)) continue;
@@ -1561,7 +1574,7 @@ const ResponseBodyPayloadGenerator = class {
 	}
 
 	private _markerInEventHandler(marker: string, quoted: boolean): boolean {
-		for (const el of this._select("*") as HTMLElement[]) {
+		for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
 			const attrs: Record<string, string> = this._attrsOf(el);
 			for (const name in attrs) {
 				if (!/^on/i.test(name)) continue;
@@ -1575,7 +1588,7 @@ const ResponseBodyPayloadGenerator = class {
 	}
 
 	private _markerInUrlAttr(marker: string): boolean {
-		for (const el of this._select("*") as HTMLElement[]) {
+		for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
 			const attrs: Record<string, string> = this._attrsOf(el);
 			for (const name in attrs) {
 				if (!this._urlAttrs.has(name.toLowerCase())) continue;
@@ -1587,7 +1600,7 @@ const ResponseBodyPayloadGenerator = class {
 	}
 
 	private _markerInStyleAttr(marker: string): boolean {
-		for (const el of this._select("*") as HTMLElement[]) {
+		for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
 			const attrs: Record<string, string> = this._attrsOf(el);
 			if (!("style" in attrs)) continue;
 			const raw = this._getRawAttrDetail(el, "style");
@@ -1597,7 +1610,7 @@ const ResponseBodyPayloadGenerator = class {
 	}
 
 	private _markerInAnyAttr(marker: string): boolean {
-		for (const el of this._select("*") as HTMLElement[]) {
+		for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
 			const attrs: Record<string, string> = this._attrsOf(el);
 			for (const name in attrs) {
 				const raw = this._getRawAttrDetail(el, name);
@@ -1624,31 +1637,13 @@ const ResponseBodyPayloadGenerator = class {
 		return quoted;
 	}
 
-	// Classifies body[pos] relative to the enclosing start tag: inside a quoted or unquoted
-	// attribute value, elsewhere in the tag (names/whitespace), or outside any tag (text).
-	private _tagPositionAt(pos: number): "quoted" | "unquoted" | "tag" | "text" {
-		const body = this.body;
-		const tagStart = body.lastIndexOf("<", pos);
-		if (tagStart === -1 || !/[a-z]/i.test(body[tagStart + 1] ?? "")) return "text";
-		let quote: '"' | "'" | "" | null = null;
-		for (let i = tagStart + 1; i < pos; i++) {
-			const ch = body[i];
-			if (quote === '"' || quote === "'") {
-				if (ch === quote) quote = null;
-			} else if (ch === ">") {
-				return "text";
-			} else if (quote === "") {
-				if (/\s/.test(ch)) quote = null;
-			} else if (ch === "=") {
-				let j = i + 1;
-				while (j < pos && /\s/.test(body[j])) j++;
-				const q = body[j];
-				if (j < pos && (q === '"' || q === "'")) { quote = q; i = j; }
-				else { quote = ""; i = j - 1; }
-			}
-		}
-		if (quote === null) return "tag";
-		return quote === "" ? "unquoted" : "quoted";
+	private _tagPositionAt(pos: number): TagPosition {
+		return this._tagPositions().positionAt(pos);
+	}
+
+	private _tagPositions(): TagPositions {
+		if (!this._tagPositionIndex) this._tagPositionIndex = new TagPositions(this.body);
+		return this._tagPositionIndex;
 	}
 
 	// True when the marker sits inside a start tag's text (from "<name " to its ">").
@@ -1657,7 +1652,7 @@ const ResponseBodyPayloadGenerator = class {
 	}
 
 	private _markerInCssUrl(marker: string): boolean {
-		for (const el of this._select("*") as HTMLElement[]) {
+		for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
 			const attrs: Record<string, string> = this._attrsOf(el);
 			if (!("style" in attrs)) continue;
 			const raw = this._getRawAttrDetail(el, "style");
@@ -1668,7 +1663,7 @@ const ResponseBodyPayloadGenerator = class {
 	}
 
 	private _markerInSrcsetAttr(marker: string): boolean {
-		for (const el of this._select("*") as HTMLElement[]) {
+		for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
 			const attrs: Record<string, string> = this._attrsOf(el);
 			if (!("srcset" in attrs)) continue;
 			const raw = this._getRawAttrDetail(el, "srcset");
@@ -2412,19 +2407,42 @@ const ResponseBodyPayloadGenerator = class {
 		}
 	}
 
+	// Tags loading a relative URL, each with the lowercase text it must start with.
+	private static readonly _RELATIVE_SCRIPT: [string, RegExp] =
+		["<script", /<script[^>]+src\s*=\s*["'](?!(?:https?:)?\/\/|\/[^/])/iy];
+	private static readonly _RELATIVE_LINK: [string, RegExp] =
+		["<link", /<link[^>]+href\s*=\s*["'](?!(?:https?:)?\/\/|\/[^/])/iy];
+	private static readonly _RELATIVE_FORM: [string, RegExp] =
+		["<form", /<form[^>]+action\s*=\s*["'](?!(?:https?:)?\/\/|\/[^/])/iy];
+
 	private _isEarlyReflection(reflectedValue: string): boolean {
 		const refIdx = this.body.indexOf(reflectedValue);
 		if (refIdx < 0) return false;
 		const before = this.body.substring(0, refIdx);
-		const relativeScriptRe = /<script[^>]+src\s*=\s*["'](?!(?:https?:)?\/\/|\/[^/])/i;
-		const relativeLinkRe = /<link[^>]+href\s*=\s*["'](?!(?:https?:)?\/\/|\/[^/])/i;
-		const relativeFormRe = /<form[^>]+action\s*=\s*["'](?!(?:https?:)?\/\/|\/[^/])/i;
 		const afterRef = this.body.substring(refIdx);
+		const { _RELATIVE_SCRIPT: script, _RELATIVE_LINK: link, _RELATIVE_FORM: form } = ResponseBodyPayloadGenerator;
 		return (
-			relativeScriptRe.test(afterRef) ||
-			relativeLinkRe.test(afterRef) ||
-			relativeFormRe.test(afterRef)
-		) && !relativeScriptRe.test(before);
+			this._matchesIn(afterRef, refIdx, script) ||
+			this._matchesIn(afterRef, refIdx, link) ||
+			this._matchesIn(afterRef, refIdx, form)
+		) && !this._matchesIn(before, 0, script);
+	}
+
+	// True when the sticky, case-insensitive `re` matches `text` (the body from `offset`) at
+	// some start of `prefix`. Trying only those starts gives the same answer as an unanchored
+	// search, without QuickJS running the regex at every offset of a large page.
+	private _matchesIn(text: string, offset: number, [prefix, re]: [string, RegExp]): boolean {
+		const lower = this._bodyLower();
+		if (lower.length !== this.body.length) {
+			return new RegExp(re.source, "i").test(text);
+		}
+		let at = lower.indexOf(prefix, offset);
+		while (at !== -1 && at < offset + text.length) {
+			re.lastIndex = at - offset;
+			if (re.test(text)) return true;
+			at = lower.indexOf(prefix, at + 1);
+		}
+		return false;
 	}
 
 	private _applyHtmlFallbackIfNeeded(

@@ -64,8 +64,19 @@ export function buildSstiProbe(indices: number[], rand: () => number = Math.rand
   return { value: parts.join("z"), products };
 }
 
+function isDigitAt(text: string, i: number): boolean {
+  const c = text.charCodeAt(i);
+  return c >= 48 && c <= 57;
+}
+
+// True when `n` is in `text` with no digit on either side.
 function containsNumber(text: string, n: string): boolean {
-  return new RegExp(`(?<!\\d)${n}(?!\\d)`).test(text);
+  let at = text.indexOf(n);
+  while (at !== -1) {
+    if (!isDigitAt(text, at - 1) && !isDigitAt(text, at + n.length)) return true;
+    at = text.indexOf(n, at + 1);
+  }
+  return false;
 }
 
 // The first syntax (in priority order) whose product is in the probe response and was not
@@ -83,29 +94,37 @@ export function evaluatedSyntax(
 
 // Messages a template engine emits when it fails to compile or render. Engine-specific
 // identifiers only: a generic "syntax error" would match SQL and JSON parser errors too.
-const ENGINE_ERRORS: Array<[RegExp, string]> = [
-  [/jinja2\.exceptions|TemplateSyntaxError|UndefinedError: '/, "Jinja2"],
-  [/Twig[\\_]Error/, "Twig"],
-  [/Template render error/, "Nunjucks"],
-  [/freemarker\.(?:core|template)|FreeMarker template error/, "FreeMarker"],
-  [/mako\.exceptions|mako\.runtime/, "Mako"],
-  [/org\.thymeleaf|TemplateProcessingException/, "Thymeleaf"],
-  [/org\.apache\.velocity/, "Velocity"],
-  [/javax\.el\.|jakarta\.el\.|ELException/, "EL"],
-  [/ActionView::Template::Error|\(erb\):\d+/, "ERB"],
-  [/\bejs:\d+/, "EJS"],
-  [/Parse error on line \d+:[\s\S]{0,200}Expecting /, "Handlebars"],
-  [/Smarty(?:Compiler)?Exception|Syntax error in template "/, "Smarty"],
-  [/Liquid (?:syntax )?error/, "Liquid"],
-  [/tornado\.template/, "Tornado"],
-  [/RazorEngine|Microsoft\.AspNetCore\.Razor/, "Razor"],
-  [/\btemplate: \w+:\d+: /, "Go template"],
+// Each pattern can only match where one of its literals occurs, so a body without any of
+// them skips the regex: QuickJS tries a regex at every offset of a large page.
+const ENGINE_ERRORS: Array<[RegExp, string, string[]]> = [
+  [/jinja2\.exceptions|TemplateSyntaxError|UndefinedError: '/, "Jinja2",
+    ["jinja2.exceptions", "TemplateSyntaxError", "UndefinedError: '"]],
+  [/Twig[\\_]Error/, "Twig", ["Twig"]],
+  [/Template render error/, "Nunjucks", ["Template render error"]],
+  [/freemarker\.(?:core|template)|FreeMarker template error/, "FreeMarker",
+    ["freemarker.", "FreeMarker template error"]],
+  [/mako\.exceptions|mako\.runtime/, "Mako", ["mako."]],
+  [/org\.thymeleaf|TemplateProcessingException/, "Thymeleaf", ["org.thymeleaf", "TemplateProcessingException"]],
+  [/org\.apache\.velocity/, "Velocity", ["org.apache.velocity"]],
+  [/javax\.el\.|jakarta\.el\.|ELException/, "EL", ["javax.el.", "jakarta.el.", "ELException"]],
+  [/ActionView::Template::Error|\(erb\):\d+/, "ERB", ["ActionView::Template::Error", "(erb):"]],
+  [/\bejs:\d+/, "EJS", ["ejs:"]],
+  [/Parse error on line \d+:[\s\S]{0,200}Expecting /, "Handlebars", ["Parse error on line "]],
+  [/Smarty(?:Compiler)?Exception|Syntax error in template "/, "Smarty", ["Smarty", 'Syntax error in template "']],
+  [/Liquid (?:syntax )?error/, "Liquid", ["Liquid "]],
+  [/tornado\.template/, "Tornado", ["tornado.template"]],
+  [/RazorEngine|Microsoft\.AspNetCore\.Razor/, "Razor", ["RazorEngine", "Microsoft.AspNetCore.Razor"]],
+  [/\btemplate: \w+:\d+: /, "Go template", ["template: "]],
 ];
+
+function engineErrorIn(text: string, pattern: RegExp, literals: string[]): boolean {
+  return literals.some((l) => text.includes(l)) && pattern.test(text);
+}
 
 // The engine named by a template error in the probe response that the baseline lacks.
 export function templateErrorEngine(text: string, baseline: string): string | undefined {
-  for (const [pattern, engine] of ENGINE_ERRORS) {
-    if (pattern.test(text) && !pattern.test(baseline)) return engine;
+  for (const [pattern, engine, literals] of ENGINE_ERRORS) {
+    if (engineErrorIn(text, pattern, literals) && !engineErrorIn(baseline, pattern, literals)) return engine;
   }
   return undefined;
 }
@@ -175,7 +194,7 @@ async function sendSstiProbe(
   const crashed = code >= 500 && base.code < 500;
   const hit = syntax !== undefined
     ? new RegExp(`(?<!\\d)${probe.products.get(syntax)}(?!\\d)`)
-    : ENGINE_ERRORS.find(([p]) => p.test(text))?.[0];
+    : ENGINE_ERRORS.find(([p, , literals]) => engineErrorIn(text, p, literals))?.[0];
   return { syntax, engine, crashed, evidence: hit ? around(text, hit) : "" };
 }
 

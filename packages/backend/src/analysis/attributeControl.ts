@@ -65,17 +65,36 @@ function rowFor(attr: string, tag?: string) {
 const TAG = /<([a-zA-Z][\w-]*)((?:\s+[^\s"'=<>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/g;
 const ATTR = /\s+([^\s"'=<>\/]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
 
-// The gadget attribute a reflection sits in the value of, if any.
+const GADGET_ATTRS = new Set(ROWS.flatMap((r) => r.attrs));
+
+// True when some offset in `sorted` (ascending) is in [from, to).
+function anyIn(sorted: number[], from: number, to: number): boolean {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((sorted[mid] as number) < from) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo < sorted.length && (sorted[lo] as number) < to;
+}
+
+// The gadget attribute a reflection sits in the value of, if any. Only tags holding a
+// reflection have their attributes read: a large page has tens of thousands of tags.
 export function attributeControlAt(body: string, matches: Array<[number, number]>): string | undefined {
+  if (matches.length === 0) return undefined;
+  const starts = matches.map(([s]) => s).sort((a, b) => a - b);
   for (const m of body.matchAll(TAG)) {
+    const tagAt = m.index ?? 0;
+    if (!anyIn(starts, tagAt, tagAt + m[0].length)) continue;
     const tag = m[1]!.toLowerCase();
-    const attrsAt = (m.index ?? 0) + 1 + m[1]!.length;
+    const attrsAt = tagAt + 1 + m[1]!.length;
     for (const a of m[2]!.matchAll(ATTR)) {
       if (a[2] === undefined) continue;
-      const valueEnd = attrsAt + (a.index ?? 0) + a[0].length;
-      const valueStart = valueEnd - a[2].length;
-      if (!matches.some(([s]) => s >= valueStart && s < valueEnd)) continue;
       const attr = a[1]!.toLowerCase();
+      if (!GADGET_ATTRS.has(attr)) continue;
+      const valueEnd = attrsAt + (a.index ?? 0) + a[0].length;
+      if (!anyIn(starts, valueEnd - a[2].length, valueEnd)) continue;
       if (rowFor(attr, tag)) return attr;
     }
   }
