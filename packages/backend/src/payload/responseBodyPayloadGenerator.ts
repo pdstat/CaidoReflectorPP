@@ -4,6 +4,7 @@ import type { LogSdk, PageLibraries, TemplateHit, UrlSink } from "../core/types.
 import { urlSchemeIsJavascript } from "../utils/scheme.js";
 import { TagPositions, type TagPosition } from "./tagPositions.js";
 import { buildQuoteOpenTable } from "./jsQuoteTable.js";
+import { decodeHtmlEntities, decodeJsEscapes, safeDecodeURIComponent } from "../utils/decode.js";
 
 // Script types whose body a client-side template engine renders as HTML (Q8).
 const _TEMPLATING_SCRIPT_TYPES = new Set([
@@ -265,26 +266,6 @@ const ResponseBodyPayloadGenerator = class {
 		return false;
 	}
 
-	private _htmlEntityDecode(s: string): string {
-		return s
-			.replace(/&lt;/gi, "<")
-			.replace(/&gt;/gi, ">")
-			.replace(/&amp;/gi, "&")
-			.replace(/&#(\d+);/g, (_: string, d: string) => String.fromCharCode(parseInt(d, 10)))
-			.replace(/&#x([0-9a-f]+);/gi, (_: string, h: string) => String.fromCharCode(parseInt(h, 16)));
-	}
-
-	private _jsEscapeDecode(s: string): string {
-		return s
-			// \xNN
-			.replace(/\\x([0-9a-f]{2})/gi, (_: string, h: string) => String.fromCharCode(parseInt(h, 16)))
-			// \uNNNN and \u{N}
-			.replace(/\\u\{([0-9a-f]+)\}/gi, (_: string, h: string) => String.fromCodePoint(parseInt(h, 16)))
-			.replace(/\\u([0-9a-f]{4})/gi, (_: string, h: string) => String.fromCharCode(parseInt(h, 16)))
-			// octal \NN or \NNN (0–377)
-			.replace(/\\([0-3]?[0-7]{1,2})/g, (_: string, o: string) => String.fromCharCode(parseInt(o, 8)));
-	}
-
 	private _uniq<T>(a: T[]): T[] { return Array.from(new Set(a)); }
 
 	private _isJsExecutableScriptType(t?: string | null): boolean {
@@ -514,11 +495,10 @@ const ResponseBodyPayloadGenerator = class {
 	}
 
 	private _variantsOf(s: string): string[] {
-		let urlDec = s;
-		try { urlDec = decodeURIComponent(s); } catch { }
-		const htmlDec = this._htmlEntityDecode(urlDec);
-		const jsDec = this._jsEscapeDecode(urlDec);
-		const htmlJsDec = this._jsEscapeDecode(htmlDec);
+		const urlDec = safeDecodeURIComponent(s);
+		const htmlDec = decodeHtmlEntities(urlDec);
+		const jsDec = decodeJsEscapes(urlDec);
+		const htmlJsDec = decodeJsEscapes(htmlDec);
 		return this._uniq([s, urlDec, htmlDec, jsDec, htmlJsDec]);
 	}
 

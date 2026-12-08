@@ -1,0 +1,35 @@
+// Decoding steps the payload generators combine to build the variants a reflected
+// marker may appear as. Each generator applies its own subset in its own order.
+
+export function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+export function decodeBasicHtmlEntities(value: string): string {
+  return value
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&amp;/gi, "&");
+}
+
+export function decodeHtmlEntities(value: string): string {
+  return decodeBasicHtmlEntities(value)
+    .replace(/&#(\d+);/g, (_m, digits: string) => String.fromCharCode(parseInt(digits, 10)))
+    .replace(/&#x([0-9a-f]+);/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+}
+
+export function decodeJsHexUnicodeEscapes(value: string): string {
+  return value
+    .replace(/\\x([0-9a-f]{2})/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\u\{([0-9a-f]+)\}/gi, (_m, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/\\u([0-9a-f]{4})/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+}
+
+export function decodeJsEscapes(value: string): string {
+  return decodeJsHexUnicodeEscapes(value)
+    .replace(/\\([0-3]?[0-7]{1,2})/g, (_m, oct: string) => String.fromCharCode(parseInt(oct, 8)));
+}

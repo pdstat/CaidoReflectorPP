@@ -1,4 +1,5 @@
 import type { LogSdk } from "../core/types.js";
+import { safeDecodeURIComponent } from "../utils/decode.js";
 
 // Payload generator for XML responses (application/xml, text/xml, RSS, Atom; Q16). The body
 // is parsed as XML, not HTML: a reflection is in text, a tag, a quoted attribute value,
@@ -90,8 +91,7 @@ export const XmlResponseBodyPayloadGenerator = class {
   }
 
   public generate(sdk: LogSdk, reflectedValue: string): { payload: string[]; context: string[] } {
-    let decoded = reflectedValue;
-    try { decoded = decodeURIComponent(reflectedValue); } catch { /* keep the raw value */ }
+    const decoded = safeDecodeURIComponent(reflectedValue);
     const contexts = new Set([...this._contextsOf(reflectedValue, 0), ...this._contextsOf(decoded, 0)]);
     if (contexts.size === 0) contexts.add("xmlText");
     const payload = new Set(["<", ">", "=", '"', "'", "/", ":"]);
