@@ -650,3 +650,26 @@ describe("generateReport server-side templates", () => {
     expect(out).not.toContain("Test:");
   });
 });
+
+describe("generateReport subdomain redirects and snippet escaping", () => {
+  const redirect = (aggressive: string[]) => generateReport({
+    name: "r", matches: [[0, 0]], context: "Response Header", severity: "high", confirmed: true,
+    source: "URL", aggressive, headers: ["Location"], redirectPosition: "subdomain",
+  } as any);
+
+  test("names the chars that break out of the subdomain", () => {
+    expect(redirect(["?", "\\", "<"])).toContain("Open redirect — subdomain breakout via `?`, `\\\\`");
+  });
+
+  test("without a breakout char it is subdomain injection", () => {
+    expect(redirect(["<"])).toContain("Subdomain injection");
+  });
+
+  test("snippets escape backticks, pipes and backslashes", () => {
+    const out = generateReport({
+      name: "q", matches: [[0, 3]], context: "html", severity: "high", confirmed: true,
+      source: "URL", value: "abc", aggressive: ["<"],
+    } as any, "abc|`\\");
+    expect(out).toContain("`abc\\|\\`\\\\` (offset 0)");
+  });
+});

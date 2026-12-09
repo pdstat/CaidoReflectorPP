@@ -1444,3 +1444,63 @@ describe("event handler nested-string flag", () => {
         expect(c.some((x) => x.startsWith("eventHandlerNestedString"))).toBe(false);
     });
 });
+
+describe("a raw < in contexts the parser keeps as text", () => {
+    const contextsOf = (h: string, ctx: string) =>
+        det(h, [ctx], "PRE", "<", "SUF").map((r: any) => r.context);
+
+    test("unquoted srcdoc", () => {
+        expect(contextsOf(`<iframe srcdoc=PRE<SUF></iframe>`, "srcdocHtml")).toContain("srcdocHtml");
+    });
+    test("template content", () => {
+        expect(contextsOf(`<template>PRE<SUF</template>`, "templateHtml")).toContain("templateHtml");
+    });
+    test("JSON script block", () => {
+        expect(contextsOf(`<script type="application/json">{"a":PRE<SUF}</script>`, "json")).toEqual(["json"]);
+    });
+    test("MathML, reported ahead of html", () => {
+        expect(contextsOf(`<math>PRE<SUF</math>`, "mathContext")[0]).toBe("mathContext");
+    });
+    test("HTML comment", () => {
+        expect(contextsOf(`<!-- PRE<SUF -->`, "htmlComment")).toContain("htmlComment");
+    });
+    test("template content inside an attribute", () => {
+        expect(contextsOf(`<template><img alt="PRE<SUF"></template>`, "templateHtml")).toEqual(["templateHtml"]);
+    });
+    test("template content inside an attribute, beside template text", () => {
+        expect(contextsOf(`<template>hello<img alt="PRE<SUF"></template>`, "templateHtml")).toEqual(["templateHtml"]);
+    });
+    test("a context the marker is not in is not reported", () => {
+        expect(contextsOf(`<p>PRE<SUF</p>`, "srcdocHtml")).not.toContain("srcdocHtml");
+    });
+});
+
+describe("a reflection no element holds", () => {
+    test("falls back to html when it sits in text outside tags", () => {
+        const g = new ResponseBodyPayloadGenerator(`<!DOCTYPE PRE<SUF>`).generate(sdk(), "PRE<SUF");
+        expect(g.context).toEqual(["html"]);
+        expect(g.payload).toContain("<");
+    });
+});
+
+describe("javascript: links and URL sinks", () => {
+    const M = "MRK123";
+    const contexts = (h: string) => new ResponseBodyPayloadGenerator(h).generate(sdk(), M).context;
+
+    test("a link with an element inside is clickable", () => {
+        expect(contexts(`<a href="${M}"><img src=x></a>`)).toContain("schemeTarget:click");
+    });
+    test("a link with nothing inside is hard to click", () => {
+        expect(contexts(`<a href="${M}"></a>`)).toContain("schemeTarget:clickHidden");
+    });
+    test("the srcset candidate and ping entry holding the marker", () => {
+        const sinks = (h: string) => new ResponseBodyPayloadGenerator(h).urlSinksWith(M);
+        expect(sinks(`<img srcset="a.png 1x, //${M}/b.png 2x">`)).toEqual([{ url: `//${M}/b.png`, sink: "media" }]);
+        expect(sinks(`<a href="/x" ping="/p //${M}/q">x</a>`)).toEqual([{ url: `//${M}/q`, sink: "media" }]);
+    });
+    test("a link rel the browser fetches is a media sink; other rels are not sinks", () => {
+        const sinks = (h: string) => new ResponseBodyPayloadGenerator(h).urlSinksWith(M);
+        expect(sinks(`<link rel="icon" href="//${M}/f.ico">`)).toEqual([{ url: `//${M}/f.ico`, sink: "media" }]);
+        expect(sinks(`<link rel="alternate" href="//${M}/f">`)).toEqual([]);
+    });
+});

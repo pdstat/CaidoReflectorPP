@@ -390,3 +390,12 @@ describe('reflection count from the first probe batch', () => {
         expect(out[0].value).toBe(countProbeValues[0]);
     });
 });
+
+describe("no declared charset, escapes stripped", () => {
+    test("one no-charset finding per page however many params reflect", async () => {
+        const html = `<html><body><p>alpha1</p><p>bravo2</p></body></html>`;
+        const response = makeResponse(html, { headers: { "Content-Type": "text/html" } });
+        const out = await checkBodyReflections({ request: baseRequest(`a=alpha1&b=bravo2`), response }, makeSdk());
+        expect(out.filter((p: any) => p.context === "No Charset Declared")).toHaveLength(1);
+    });
+});

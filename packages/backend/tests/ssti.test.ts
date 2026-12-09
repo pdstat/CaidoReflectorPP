@@ -1,9 +1,10 @@
 import {
-  buildSstiProbe, evaluatedSyntax, sstiLabel, templateErrorEngine, TEMPLATE_SYNTAXES,
+  buildSstiProbe, checkSsti, evaluatedSyntax, sstiLabel, templateErrorEngine, TEMPLATE_SYNTAXES,
 } from "../src/analysis/ssti.js";
 import { CONTEXT, toCanonical } from "../src/analysis/contextMap.js";
 import { classifySeverity } from "../src/analysis/scoring.js";
 import { gadgetFor } from "../src/analysis/gadgets.js";
+import { ConfigStore } from "../src/stores/configStore.js";
 
 const ALL = TEMPLATE_SYNTAXES.map((_, i) => i);
 
@@ -124,5 +125,27 @@ describe("labels", () => {
 
   test("the CSTI delimiter label stays CSTI", () => {
     expect(toCanonical("Template Delimiters (no framework scope)")).toBe(CONTEXT.CSTI);
+  });
+});
+
+describe("checkSsti", () => {
+  test("probes each param once, and again after the scan that probed it is aborted", async () => {
+    ConfigStore.setExtendedProbes(true);
+    const response = { getBody: () => ({ toText: () => "" }), getHeaders: () => ({}), getCode: () => 200 };
+    const request = {
+      getTls: () => false, getHost: () => "ssti.test", getPath: () => "/abort",
+      toSpec: () => ({ getQuery: () => "q=1", setQuery: () => {} }),
+    };
+    let sends = 0;
+    const scan = { onAbort: [] as Array<() => void> };
+    const sdk = { console: { log: () => {} }, scan, requests: { send: async () => { sends++; return { response }; } } };
+    const params = [{ key: "q", value: "1", source: "URL" }] as any;
+    await checkSsti(request, response, sdk, params);
+    expect(sends).toBe(1);
+    await checkSsti(request, response, sdk, params);
+    expect(sends).toBe(1);
+    for (const undo of scan.onAbort) undo();
+    await checkSsti(request, response, sdk, params);
+    expect(sends).toBe(2);
   });
 });
