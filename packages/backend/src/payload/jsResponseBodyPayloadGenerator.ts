@@ -1,6 +1,7 @@
 import type { LogSdk } from "../core/types.js";
 import { JsLexer } from "./jsQuoteTable.js";
 import { yieldToHost } from "../utils/schedule.js";
+import { decodeJsHexUnicodeEscapes, safeDecodeURIComponent } from "../utils/decode.js";
 
 // prepare() lexes for about this long per turn, checking the clock every LEX_STEPS steps
 // (a step can jump a long string, so steps alone do not bound a turn).
@@ -69,22 +70,11 @@ const JsResponseBodyPayloadGenerator = class {
         return ["js"];
     }
 
-    private _safeDecode(value: string): string {
-        try {
-            return decodeURIComponent(value);
-        } catch {
-            return value;
-        }
-    }
-
     private _variantsOf(value: string): string[] {
         const set = new Set<string>();
-        const once = this._safeDecode(value);
-        const twice = this._safeDecode(once);
-        const jsEscaped = twice
-            .replace(/\\x([0-9a-f]{2})/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)))
-            .replace(/\\u\{([0-9a-f]+)\}/gi, (_m, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-            .replace(/\\u([0-9a-f]{4})/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+        const once = safeDecodeURIComponent(value);
+        const twice = safeDecodeURIComponent(once);
+        const jsEscaped = decodeJsHexUnicodeEscapes(twice);
         [value, once, twice, jsEscaped].forEach((variant) => set.add(variant));
         return Array.from(set);
     }
@@ -99,7 +89,7 @@ const JsResponseBodyPayloadGenerator = class {
         // the confirmed-breakout gate stays meaningful on noisy ad traffic.
         const payloadSet = new Set<string>(['"', "'", "`", "\\", "(", ")", ";", "<", "/", "{", "}", "$"]);
         const contextSet = new Set<string>();
-        const markerBase = this._safeDecode(this._safeDecode(reflectedValue));
+        const markerBase = safeDecodeURIComponent(safeDecodeURIComponent(reflectedValue));
         // Servers often echo the value still percent-encoded (e.g. "%2C" inside a URL in a
         // string); without the encoded forms nothing matches and the context falls back to
         // code position ("js") -- the most severe one -- with no evidence for it.

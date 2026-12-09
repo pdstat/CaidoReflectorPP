@@ -1,4 +1,10 @@
 import type { LogSdk } from "../core/types.js";
+import {
+    decodeBasicHtmlEntities,
+    decodeHtmlEntities,
+    decodeJsEscapes,
+    safeDecodeURIComponent,
+} from "../utils/decode.js";
 
 const JsonResponseBodyPayloadGenerator = class {
     body: string;
@@ -43,33 +49,13 @@ const JsonResponseBodyPayloadGenerator = class {
         return found;
     }
 
-    private _safeDecode(value: string): string {
-        try {
-            return decodeURIComponent(value);
-        } catch {
-            return value;
-        }
-    }
-
     private _variantsOf(value: string): string[] {
         const set = new Set<string>();
-        const once = this._safeDecode(value);
-        const twice = this._safeDecode(once);
-        const htmlDecoded = twice
-            .replace(/&lt;/gi, "<")
-            .replace(/&gt;/gi, ">")
-            .replace(/&amp;/gi, "&")
-            .replace(/&#(\d+);/g, (_match, digits: string) => String.fromCharCode(parseInt(digits, 10)))
-            .replace(/&#x([0-9a-f]+);/gi, (_match, hex: string) => String.fromCharCode(parseInt(hex, 16)));
-        const jsEscaped = twice
-            .replace(/\\x([0-9a-f]{2})/gi, (_match, hex: string) => String.fromCharCode(parseInt(hex, 16)))
-            .replace(/\\u\{([0-9a-f]+)\}/gi, (_match, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-            .replace(/\\u([0-9a-f]{4})/gi, (_match, hex: string) => String.fromCharCode(parseInt(hex, 16)))
-            .replace(/\\([0-3]?[0-7]{1,2})/g, (_match, oct: string) => String.fromCharCode(parseInt(oct, 8)));
-        const htmlJsDecoded = jsEscaped
-            .replace(/&lt;/gi, "<")
-            .replace(/&gt;/gi, ">")
-            .replace(/&amp;/gi, "&");
+        const once = safeDecodeURIComponent(value);
+        const twice = safeDecodeURIComponent(once);
+        const htmlDecoded = decodeHtmlEntities(twice);
+        const jsEscaped = decodeJsEscapes(twice);
+        const htmlJsDecoded = decodeBasicHtmlEntities(jsEscaped);
         [value, once, twice, htmlDecoded, jsEscaped, htmlJsDecoded].forEach((variant) => set.add(variant));
         return Array.from(set);
     }
@@ -96,7 +82,7 @@ const JsonResponseBodyPayloadGenerator = class {
          */
         const payloadSet = new Set<string>(["\"", ",", "}", "]", ":"]);
         const contextSet = new Set<string>();
-        const markerBase = this._safeDecode(this._safeDecode(reflectedValue));
+        const markerBase = safeDecodeURIComponent(safeDecodeURIComponent(reflectedValue));
         for (const marker of this._variantsOf(markerBase)) {
             if (!marker) continue;
             let idx = -1;
