@@ -83,12 +83,56 @@ const DQ = 34;
 const SQ = 39;
 const SLASH = 47;
 const STAR = 42;
+const OPEN_BRACE = 123;
+const CLOSE_BRACE = 125;
+
+// The longest regex literal looked for: a "/" read as a regex start that does not close
+// within it is division, so a misread never scans a whole minified line.
+const REGEX_MAX = 2_000;
+const LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
+// Keywords after which "/" starts a regex literal rather than dividing.
+const REGEX_KEYWORDS = new Set([
+  "return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do",
+  "else", "yield", "await",
+]);
+
+// Whether the "/" at `q`, in code and not starting a comment, starts a regex literal: it
+// does after an operator, punctuation, a keyword or nothing, and divides after a value.
+export function regexAllowedAt(src: string, q: number): boolean {
+  let p = q - 1;
+  while (p >= 0 && /\s/.test(src[p]!)) p--;
+  if (p < 0) return true;
+  const c = src[p]!;
+  if ((c === "+" || c === "-") && src[p - 1] === c) return false;
+  if ("(,=:[!&|?{};+-*%<>~^}".includes(c)) return true;
+  if (!/[\w$]/.test(c)) return false;
+  let start = p;
+  while (start > 0 && /[\w$]/.test(src[start - 1]!)) start--;
+  return REGEX_KEYWORDS.has(src.slice(start, p + 1));
+}
+
+// Offset of the "/" closing the regex literal opened at `q`, or -1 when none does on the
+// same line within REGEX_MAX chars. A "/" inside a [...] class does not close it.
+export function regexEnd(src: string, q: number): number {
+  const limit = Math.min(src.length, q + 1 + REGEX_MAX);
+  let inClass = false;
+  for (let j = q + 1; j < limit; j++) {
+    const ch = src[j]!;
+    if (LINE_TERMINATOR.test(ch)) return -1;
+    if (ch === "\\") j++;
+    else if (ch === "[") inClass = true;
+    else if (ch === "]") inClass = false;
+    else if (ch === "/" && !inClass) return j;
+  }
+  return -1;
+}
 
 /**
  * Lexical state before every offset of a standalone script, as codes in `table`: 0 code,
- * 1 inside "...", 2 inside '...', 3 inside `...`, 4 a // comment, 5 a /* *\/ comment. The
- * table has src.length + 1 entries. A quote or comment start preceded by an odd run of
- * backslashes does not open; regex literals are not tracked.
+ * 1 inside "...", 2 inside '...', 3 inside `...`, 4 a // comment, 5 a /* *\/ comment, 6 a
+ * regex literal. The table has src.length + 1 entries. A quote or comment start preceded by
+ * an odd run of backslashes does not open. A template's ${...} is code up to its matching
+ * "}"; a "/" starts a regex literal where regexAllowedAt says so and regexEnd finds its end.
  *
  * Built in steps (advance), so a caller can yield between them: a dense multi-megabyte
  * bundle has over a million transitions, seconds of work in QuickJS.
@@ -97,7 +141,7 @@ export class JsLexer {
   readonly table: Uint8Array;
   private state = 0;
   private i = 0;
-  // Cached next offsets of " ' ` / \n \r U+2028 U+2029 */ (see nextOf).
+  // Cached next offsets of " ' ` / \n \r U+2028 U+2029 */ { } ${ (see nextOf).
   private dq = -2;
   private sq = -2;
   private bt = -2;
@@ -107,6 +151,11 @@ export class JsLexer {
   private ls = -2;
   private ps = -2;
   private ce = -2;
+  private ob = -2;
+  private cb = -2;
+  private ds = -2;
+  // Brace depth inside each open template ${...}, innermost last.
+  private readonly braces: number[] = [];
   private finished = false;
 
   constructor(private readonly src: string) {
@@ -145,25 +194,54 @@ export class JsLexer {
     this.i = q + 1;
     if (isEscaped(src, q)) return;
     const ch = src.charCodeAt(q);
-    if (ch !== SLASH) {
-      this.state = ch === DQ ? 1 : ch === SQ ? 2 : 3;
-      return;
-    }
-    const next = src.charCodeAt(q + 1);
-    if (next !== SLASH && next !== STAR) return;
-    this.state = next === SLASH ? 4 : 5;
-    this.table[q + 1] = this.state;
-    this.i = q + 2;
+    if (ch === SLASH) this.leaveSlash(q);
+    else if (ch === OPEN_BRACE) this.braces[this.braces.length - 1]! += 1;
+    else if (ch === CLOSE_BRACE) this.closeBrace();
+    else this.state = ch === DQ ? 1 : ch === SQ ? 2 : 3;
   }
 
-  // Offset of the next " ' ` or / at or after i, or Infinity.
+  // A "/" in code: a comment start, a regex literal (skipped past, its table entries 6) or
+  // division.
+  private leaveSlash(q: number): void {
+    const src = this.src;
+    const next = src.charCodeAt(q + 1);
+    if (next === SLASH || next === STAR) {
+      this.state = next === SLASH ? 4 : 5;
+      this.table[q + 1] = this.state;
+      this.i = q + 2;
+      return;
+    }
+    if (!regexAllowedAt(src, q)) return;
+    const end = regexEnd(src, q);
+    if (end === -1) return;
+    this.table.fill(6, q + 1, end + 1);
+    this.i = end + 1;
+  }
+
+  // A "}" in a template ${...}: the expression's own closes it, back in the template.
+  private closeBrace(): void {
+    const top = this.braces.length - 1;
+    if (this.braces[top]! > 0) {
+      this.braces[top]! -= 1;
+      return;
+    }
+    this.braces.pop();
+    this.state = 3;
+  }
+
+  // Offset of the next " ' ` or / at or after i, and of { or } inside a template ${...},
+  // or Infinity.
   private nextCodeEvent(): number {
     const { src, i } = this;
     this.dq = nextOf(src, '"', this.dq, i);
     this.sq = nextOf(src, "'", this.sq, i);
     this.bt = nextOf(src, "`", this.bt, i);
     this.sl = nextOf(src, "/", this.sl, i);
-    return Math.min(this.dq, this.sq, this.bt, this.sl);
+    const first = Math.min(this.dq, this.sq, this.bt, this.sl);
+    if (this.braces.length === 0) return first;
+    this.ob = nextOf(src, "{", this.ob, i);
+    this.cb = nextOf(src, "}", this.cb, i);
+    return Math.min(first, this.ob, this.cb);
   }
 
   // From inside a string or comment: to just past its end, back in code. False when it
@@ -173,12 +251,13 @@ export class JsLexer {
     if (end === -1) return false;
     this.table.fill(this.state, this.i, end + 1);
     this.i = end + (this.state === 5 ? 2 : 1);
+    if (this.state === 3 && this.src.charCodeAt(end) === OPEN_BRACE) this.braces.push(0);
     this.state = 0;
     return true;
   }
 
-  // Offset of the char ending the string or comment open at i ("*" of a closing "*\/"),
-  // or -1 when it runs to the end of the script.
+  // Offset of the char ending the string or comment open at i ("*" of a closing "*\/",
+  // "{" of a template's "${"), or -1 when it runs to the end of the script.
   private endOfOpen(): number {
     const { src, i, state } = this;
     let end: number;
@@ -190,10 +269,20 @@ export class JsLexer {
       end = Math.min(this.lf, this.cr, this.ls, this.ps);
     } else if (state === 5) {
       end = this.ce = nextOf(src, "*/", this.ce, i);
+    } else if (state === 3) {
+      end = Math.min(this.closingQuote("`"), this.expressionStart() + 1);
     } else {
-      end = this.closingQuote(state === 1 ? '"' : state === 2 ? "'" : "`");
+      end = this.closingQuote(state === 1 ? '"' : "'");
     }
     return end === Infinity ? -1 : end;
+  }
+
+  // Offset of the first unescaped "${" at or after i, or Infinity.
+  private expressionStart(): number {
+    const src = this.src;
+    this.ds = nextOf(src, "${", this.ds, this.i);
+    while (this.ds !== Infinity && isEscaped(src, this.ds)) this.ds = nextOf(src, "${", -2, this.ds + 1);
+    return this.ds;
   }
 
   // Offset of the first unescaped `quote` at or after i, or Infinity.

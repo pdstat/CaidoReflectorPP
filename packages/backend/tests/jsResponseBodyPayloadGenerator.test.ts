@@ -163,3 +163,49 @@ describe("JsResponseBodyPayloadGenerator.prepare()", () => {
         expect(prepared.isInScriptOutsideString("f(REF")).toBe(fresh.isInScriptOutsideString("f(REF"));
     });
 });
+
+describe("inside a template expression, comment or regex literal", () => {
+    test("a string inside a template ${} is a quoted string, not template text", () => {
+        expect(gen('var t = `a${f("REF")}b`;').context).toEqual(["jsInQuote"]);
+        expect(det('t = `a${f("AAAAA"ZZZZZ")}b`', "AAAAA", '"', "ZZZZZ").map((r) => r.context))
+            .toContain("jsInQuote");
+    });
+
+    test("a value directly in a template ${} is code", () => {
+        expect(gen("var t = `a${REF}b`;").context).toEqual(["js"]);
+    });
+
+    test.each([
+        ["/* REF */ x();", "*/"],
+        ["x(); // REF", "\n"],
+        ["x(); // REF", "\u2028"],
+        ["var r = /[']REF/g;", "/"],
+    ])("%j probes %j", (body, terminator) => {
+        expect(gen(body).payload).toContain(terminator);
+    });
+
+    test("a code-position value probes no comment terminator", () => {
+        expect(gen("REF(1);").payload).not.toEqual(expect.arrayContaining(["*/", "\n"]));
+    });
+
+    test.each([
+        ["x = 1; /* AAAAA*/ZZZZZ */", "*/"],
+        ["x = 1; // AAAAA\nZZZZZ", "\n"],
+        ["r = /a[']AAAAA/ZZZZZ/g;", "/"],
+    ])("a terminator that puts the suffix in code is a js breakout: %j", (body, ch) => {
+        expect(det(body, "AAAAA", ch, "ZZZZZ")).toEqual([{ char: ch, context: "js" }]);
+    });
+
+    test.each([
+        ["x = 1; /* AAAAA\"ZZZZZ */", '"'],
+        ["x = 1; // AAAAA\\nZZZZZ", "\\n"],
+        ["r = /a[AAAAA/ZZZZZ]/g;", "/"],
+    ])("a char that leaves the suffix inert confirms nothing: %j", (body, ch) => {
+        expect(det(body, "AAAAA", ch, "ZZZZZ")).toEqual([]);
+    });
+
+    test("a quote inside a regex literal no longer opens a string", () => {
+        expect(gen("var r = /[^']+/; var s = 'REF';").context).toEqual(["jsInQuote", "jsInSQuote"]);
+        expect(gen("var r = /[^']+/; REF(1);").context).toEqual(["js"]);
+    });
+});

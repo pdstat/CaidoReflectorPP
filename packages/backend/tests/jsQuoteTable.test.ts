@@ -1,4 +1,4 @@
-import { JsLexer, buildQuoteOpenTable } from "../src/payload/jsQuoteTable.js";
+import { JsLexer, buildQuoteOpenTable, regexAllowedAt, regexEnd } from "../src/payload/jsQuoteTable.js";
 
 // The character loop buildQuoteOpenTable replaced.
 function reference(src: string): Int32Array {
@@ -49,11 +49,12 @@ describe("buildQuoteOpenTable", () => {
   });
 });
 
-// The character loop JsLexer replaced (JsResponseBodyPayloadGenerator._lexStates).
+// JsLexer as a character loop: the spec its native-search version must match.
 function referenceLexStates(body: string): Uint8Array {
   const STATES = ["", '"', "'", "`", "//", "/*"];
   const n = body.length;
   const table = new Uint8Array(n + 1);
+  const braces: number[] = [];
   let state = 0;
   let backslashes = 0;
   let i = 0;
@@ -67,13 +68,33 @@ function referenceLexStates(body: string): Uint8Array {
       if (ch === "\n" || ch === "\r" || ch === "\u2028" || ch === "\u2029") state = 0;
     } else if (state === 5) {
       if (ch === "*" && next === "/") { state = 0; pair = true; }
+    } else if (state === 3 && ch === "$" && next === "{" && !escaped) {
+      table[i + 1] = 3;
+      braces.push(0);
+      state = 0;
+      backslashes = 0;
+      i += 2;
+      continue;
     } else if (state !== 0) {
       if (ch === STATES[state] && !escaped) state = 0;
+    } else if (escaped) {
+      // An escaped char in code opens nothing.
     } else if (ch === '"' || ch === "'" || ch === "`") {
-      if (!escaped) state = STATES.indexOf(ch);
-    } else if (ch === "/" && (next === "/" || next === "*") && !escaped) {
+      state = STATES.indexOf(ch);
+    } else if (ch === "/" && (next === "/" || next === "*")) {
       state = next === "/" ? 4 : 5;
       pair = true;
+    } else if (ch === "/" && regexAllowedAt(body, i) && regexEnd(body, i) !== -1) {
+      const end = regexEnd(body, i);
+      table.fill(6, i + 1, end + 1);
+      backslashes = 0;
+      i = end + 1;
+      continue;
+    } else if (ch === "{" && braces.length) {
+      braces[braces.length - 1]! += 1;
+    } else if (ch === "}" && braces.length) {
+      if (braces[braces.length - 1]! > 0) braces[braces.length - 1]! -= 1;
+      else { braces.pop(); state = 3; }
     }
     if (pair) {
       table[i + 1] = state;
@@ -111,13 +132,42 @@ describe("JsLexer", () => {
     ["/* unterminated", "a block comment to the end"],
     ["s = '\\\\' + 'x'", "an even run of backslashes before a quote"],
     ["c = 1 // x\u2028y = '1'", "a U+2028 line terminator"],
+    ["t = `a${f(\"b\")}c` + 'd'", "a string inside a template expression"],
+    ["t = `a${ {k: `in${x}`}.k }b`; y", "nested braces and a nested template"],
+    ["t = `a\\${b}c`", "an escaped ${ stays template text"],
+    ["r = /[/']+/g.test(s); u = 'x'", "a regex literal holding a quote and a / in a class"],
+    ["a = b / c / d; e = 'f'", "division, not a regex"],
+    ["return /x\\/y/.source", "a regex after a keyword with an escaped /"],
+    ["i++ / 2 / 3", "division after ++"],
   ])("matches the character loop on %j (%s)", (src) => {
     expect(Array.from(lexAll(src))).toEqual(Array.from(referenceLexStates(src)));
   });
 
+  // State at the offset of the first `mark`, as JsResponseBodyPayloadGenerator reads it.
+  const stateAt = (src: string, mark: string): number => lexAll(src)[src.indexOf(mark) + 1]!;
+
+  test.each([
+    ["t = `a${f(\"VAL\")}b`", 1],
+    ["t = `a${VAL}b`", 0],
+    ["t = `a${x}VAL`", 3],
+    ["t = `a${ {k:1}.k }VAL`", 3],
+    ["r = /[']VAL/; s = 1", 6],
+    ["r = /[']/; s = 'VAL'", 2],
+    ["x = 1 /* VAL */", 5],
+    ["x = a / VAL / 2", 0],
+  ])("%j: the value is in state %i", (src, state) => {
+    expect(stateAt(src, "VAL")).toBe(state);
+  });
+
+  test("a / with no closing / on its line is division", () => {
+    expect(regexEnd("x = (/ab\ncd/)", 5)).toBe(-1);
+    expect(regexAllowedAt("x = a /b/", 6)).toBe(false);
+    expect(regexAllowedAt("x = (/b/)", 5)).toBe(true);
+  });
+
   test("matches the character loop on random scripts", () => {
     const next = rng(11);
-    const alphabet = ['"', "'", "`", "\\", "/", "*", "\n", "\r", "\u2028", "a", " "];
+    const alphabet = ['"', "'", "`", "\\", "/", "*", "\n", "\r", "\u2028", "a", " ", "$", "{", "}", "(", "[", "]", "="];
     for (let n = 0; n < 5000; n++) {
       const src = randomScript(next, alphabet);
       expect([src, Array.from(lexAll(src))]).toEqual([src, Array.from(referenceLexStates(src))]);
@@ -126,7 +176,7 @@ describe("JsLexer", () => {
 
   test("builds the same table when advanced a few transitions at a time", () => {
     const next = rng(13);
-    const alphabet = ['"', "'", "`", "\\", "/", "*", "\n", "a", " "];
+    const alphabet = ['"', "'", "`", "\\", "/", "*", "\n", "a", " ", "$", "{", "}", "(", "["];
     for (let n = 0; n < 3000; n++) {
       const src = randomScript(next, alphabet);
       const lexer = new JsLexer(src);

@@ -627,6 +627,16 @@ describe("generateReport - standalone JS response PoC", () => {
     expect(out).toContain("executable script position");
     expect(out).toContain("Test: `;alert(1)//`");
   });
+
+  test.each([
+    [["*/"], "Block comment ended by `*/`: code execution", "*/alert(1)/*"],
+    [["\n"], "Line comment ended by `\\n`: code execution", "%0Aalert(1)//"],
+    [["\u2028"], "Line comment ended by `U+2028`: code execution", "%E2%80%A8alert(1)//"],
+  ])("a comment ended by %j names it and closes it in the payload", (chars, assessment, payload) => {
+    const out = generateReport(mk({ context: "js", aggressive: chars, isJsResponse: true }));
+    expect(out).toContain(assessment);
+    expect(out).toContain(`Test: \`${payload}\``);
+  });
 });
 
 describe("generateReport server-side templates", () => {
