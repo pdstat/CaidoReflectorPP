@@ -104,8 +104,11 @@ function severityOf(contextLabel: string, chars: Set<string>): SeverityTier {
 // detections are dropped for it (the char may still count in HTML/attribute contexts).
 const QUOTE_CHARS = new Set(["'", '"', "`"]);
 const JS_STRING_DETECTIONS = new Set(["jsInQuote", "jsInQuoteEscaped", "js", "jsTemplateLiteral"]);
-// Where the browser entity-decodes a value before running it as JS (on* attributes).
-const ENTITY_DECODED_CONTEXTS = new Set(["eventHandlerAttrInQuote", "eventHandlerAttr"]);
+// Where the browser entity-decodes a value before running it: as JS (on* attributes) or as
+// the frame's HTML (iframe srcdoc).
+const ENTITY_DECODED_CONTEXTS = new Set([
+    "eventHandlerAttrInQuote", "eventHandlerAttr", "srcdocHtmlInQuote", "srcdocHtml",
+]);
 
 // Script contexts where a lone "<" only matters as the start of "</script". Many
 // serializers (Marko, Next.js, serialize-javascript, PHP json_encode) escape the
@@ -577,7 +580,7 @@ async function readyToAnalyse(probe: any, markers: Marker[]): Promise<void> {
 }
 
 // A char that arrived only as an HTML entity ("&#039;") is live only where the browser
-// entity-decodes the value before running it as JS.
+// entity-decodes the value before running it.
 function liveEntityDetections(sdk: SDK, detectPg: any, contextInfo: any, m: Marker): any[] {
     return detectPg.detect({ console: (sdk as any).console }, { context: contextInfo.context }, m.pre, m.ch, m.suf)
         .filter((d: any) => ENTITY_DECODED_CONTEXTS.has(d.context));

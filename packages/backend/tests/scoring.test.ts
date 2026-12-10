@@ -720,3 +720,22 @@ describe("classifySeverity: JSONP callbacks", () => {
     })).toBe("medium");
   });
 });
+
+describe("iframe srcdoc", () => {
+    const sev = (context: string, chars: string[]) => classifySeverity({ confirmed: true, context, allowedChars: chars });
+    test("the enclosing quote ends the attribute -> high", () => {
+        expect(sev('Iframe Srcdoc (")', ['"'])).toBe("high");
+        expect(sev("Iframe Srcdoc (')", ["'"])).toBe("high");
+    });
+    test("the other quote is inert", () => {
+        expect(sev('Iframe Srcdoc (")', ["'"])).toBe("low");
+    });
+    test("a space or > ends an unquoted srcdoc -> high", () => {
+        expect(sev("Iframe Srcdoc (unquoted)", [" "])).toBe("high");
+        expect(sev("Iframe Srcdoc (unquoted)", [">"])).toBe("high");
+        expect(sev("Iframe Srcdoc (unquoted)", ['"'])).toBe("low");
+    });
+    test("< opens a tag in the frame -> high", () => {
+        expect(sev('Iframe Srcdoc (")', ["<"])).toBe("high");
+    });
+});
