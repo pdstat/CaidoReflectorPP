@@ -2,7 +2,7 @@ import { parse, HTMLElement, Node } from "node-html-parser";
 
 import type { LogSdk, PageLibraries, TemplateHit, UrlSink } from "../core/types.js";
 import { urlSchemeIsJavascript } from "../utils/scheme.js";
-import { TagPositions, type TagPosition } from "./tagPositions.js";
+import { isJsSpace, TagPositions, type TagPosition } from "./tagPositions.js";
 import { buildQuoteOpenTable } from "./jsQuoteTable.js";
 import { decodeHtmlEntities, decodeJsEscapes, safeDecodeURIComponent } from "../utils/decode.js";
 
@@ -158,7 +158,9 @@ const ResponseBodyPayloadGenerator = class {
 	// Start/end of every regex match region in the body, for "is this marker occurrence
 	// inside any region" queries. Regions are found left to right and their ends never
 	// decrease, so the last region starting at or before a position has the furthest end.
-	private static _spansContain(spans: Spans, body: string, marker: string): boolean {
+	// With `startOnly`, an occurrence counts when it starts inside a region: a breakout char
+	// in the marker ends the region itself.
+	private static _spansContain(spans: Spans, body: string, marker: string, startOnly = false): boolean {
 		if (spans.starts.length === 0) return false;
 		if (marker.length === 0) return true; // "" is inside every region
 		let pos = body.indexOf(marker);
@@ -168,29 +170,30 @@ const ResponseBodyPayloadGenerator = class {
 				const mid = (lo + hi) >> 1;
 				if (spans.starts[mid] <= pos) { last = mid; lo = mid + 1; } else hi = mid - 1;
 			}
-			if (last !== -1 && pos + marker.length <= spans.ends[last]) return true;
+			if (last !== -1 && (startOnly ? pos : pos + marker.length) <= spans.ends[last]) return true;
 			pos = body.indexOf(marker, pos + 1);
 		}
 		return false;
 	}
 
-	// Each start tag "<name ..." up to its first ">" (inclusive).
+	// Each start tag "<name ..." up to its ">" (inclusive).
 	private _tagSpans(): Spans {
 		if (this._tagSpanCache) return this._tagSpanCache;
 		const spans: Spans = { starts: [], ends: [] };
 		const tagRe = /<[a-z][a-z0-9]*\s/gi;
 		let tm;
 		while ((tm = tagRe.exec(this.body)) !== null) {
-			const tagEnd = this.body.indexOf('>', tm.index);
+			const tagEnd = this._startTagEnd(tm.index);
 			if (tagEnd === -1) continue;
-			spans.starts.push(tm.index);
-			spans.ends.push(tagEnd + 1);
+			ResponseBodyPayloadGenerator._pushSpan(spans, tm.index, tagEnd + 1);
 		}
 		this._tagSpanCache = spans;
 		return spans;
 	}
 
-	// Each on*= attribute value region: up to the tag's ">" (exclusive), else 500 chars.
+	// Each on*= attribute value region: up to the next ">" (exclusive) after the value's
+	// closing quote, as a ">" in the handler's own JS ("i => f(i)") does not end the tag;
+	// else 500 chars. A marker counts when it starts here (a breaker in it ends the value).
 	private _handlerSpans(): Spans {
 		if (this._handlerSpanCache) return this._handlerSpanCache;
 		const spans: Spans = { starts: [], ends: [] };
@@ -198,13 +201,48 @@ const ResponseBodyPayloadGenerator = class {
 		let m;
 		while ((m = re.exec(this.body)) !== null) {
 			const start = m.index + m[0].length;
-			const tagEnd = this.body.indexOf('>', start);
-			spans.starts.push(start);
-			spans.ends.push(start + (tagEnd === -1 ? 500 : tagEnd - start));
+			const q = this.body[start];
+			const close = q === '"' || q === "'" ? this.body.indexOf(q, start + 1) : start;
+			const tagEnd = close === -1 ? -1 : this.body.indexOf(">", close);
+			ResponseBodyPayloadGenerator._pushSpan(spans, start, tagEnd === -1 ? start + 500 : tagEnd);
 		}
 		this._handlerSpanCache = spans;
 		return spans;
 	}
+
+	// _spansContain reads the last region starting at or before an offset, so ends must not
+	// decrease: a region nested in an earlier one (a tag inside a srcdoc value) keeps its end.
+	private static _pushSpan(spans: Spans, start: number, end: number): void {
+		const prev = spans.ends[spans.ends.length - 1];
+		spans.starts.push(start);
+		spans.ends.push(prev !== undefined && prev > end ? prev : end);
+	}
+
+	// Offset of the ">" ending the start tag that `from` lies in, or -1. As in the browser, a
+	// quote right after "=" opens a value that a ">" inside does not end. Jumps with indexOf
+	// (a per-char loop is slow in QuickJS), looks for the next ">" again only once a quoted
+	// value has passed it, and gives up after more values than a real tag has, so a "<x "
+	// match inside a long script costs about what one indexOf(">") did.
+	private _startTagEnd(from: number): number {
+		const body = this.body;
+		let gt = body.indexOf(">", from);
+		let i = from;
+		for (let values = 0; gt !== -1 && values < ResponseBodyPayloadGenerator._MAX_TAG_VALUES; values++) {
+			const eq = body.indexOf("=", i);
+			if (eq === -1 || gt < eq) return gt;
+			i = eq + 1;
+			while (i < body.length && isJsSpace(body.charCodeAt(i))) i++;
+			const q = body[i];
+			if (q !== '"' && q !== "'") continue;
+			const close = body.indexOf(q, i + 1);
+			if (close === -1) return -1;
+			i = close + 1;
+			if (i > gt) gt = body.indexOf(">", i);
+		}
+		return -1;
+	}
+
+	private static _MAX_TAG_VALUES = 64;
 
 	// ---------- Utilities ----------
 
@@ -1399,13 +1437,14 @@ const ResponseBodyPayloadGenerator = class {
 		const _handlerChars = new Set([";", '"', "'", "(", ")", "&", " "]);
 		if (ctx.context.includes("eventHandlerAttrInQuote")
 			&& _handlerChars.has(payload)) {
-			if (this._markerInEventHandler(marker, true)) {
+			if (this._markerInEventHandler(marker, true, true)) {
 				out.push({ char: payload, context: "eventHandlerAttrInQuote" });
 			}
 		}
+		// ">" ends an unquoted handler (and its tag), never a quoted one.
 		if (ctx.context.includes("eventHandlerAttr")
-			&& _handlerChars.has(payload)) {
-			if (this._markerInEventHandler(marker, false)) {
+			&& (_handlerChars.has(payload) || payload === ">")) {
+			if (this._markerInEventHandler(marker, false, true)) {
 				out.push({ char: payload, context: "eventHandlerAttr" });
 			}
 		}
@@ -1541,18 +1580,22 @@ const ResponseBodyPayloadGenerator = class {
 		}
 	}
 
-	private _markerInEventHandler(marker: string, quoted: boolean): boolean {
+	// With `decoded`, a marker in the entity-decoded handler value counts as well.
+	private _markerInEventHandler(marker: string, quoted: boolean, decoded = false): boolean {
 		for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
 			const attrs: Record<string, string> = this._attrsOf(el);
 			for (const name in attrs) {
 				if (!/^on/i.test(name)) continue;
 				const raw = this._getRawAttrDetail(el, name);
-				if (!raw) continue;
-				if (quoted && (raw.quote === '"' || raw.quote === "'") && raw.value.includes(marker)) return true;
-				if (!quoted && raw.quote === "" && raw.value.includes(marker)) return true;
+				if (!raw || (raw.quote !== "") !== quoted) continue;
+				if (raw.value.includes(marker)) return true;
+				// The handler runs the entity-decoded value, so an encoded quote is live JS. An
+				// encoded char cannot end the attribute, and an encoded "&" starts no entity.
+				const inertDecoded = /[<>&\s]/.test(marker) || (raw.quote !== "" && marker.includes(raw.quote));
+				if (decoded && !inertDecoded && attrs[name].includes(marker)) return true;
 			}
 		}
-		return ResponseBodyPayloadGenerator._spansContain(this._handlerSpans(), this.body, marker);
+		return ResponseBodyPayloadGenerator._spansContain(this._handlerSpans(), this.body, marker, true);
 	}
 
 	private _markerInUrlAttr(marker: string): boolean {
@@ -1886,7 +1929,10 @@ const ResponseBodyPayloadGenerator = class {
 		set.add("(");
 		set.add(")");
 		set.add("&");
-		if (!quote) set.add(" ");
+		if (!quote) {
+			set.add(" ");
+			set.add(">");
+		}
 	}
 	private _hasAncestorTag(node: any, tagUpper: string): boolean {
 		let p: any = node;

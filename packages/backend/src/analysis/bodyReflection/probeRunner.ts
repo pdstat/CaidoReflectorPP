@@ -104,6 +104,8 @@ function severityOf(contextLabel: string, chars: Set<string>): SeverityTier {
 // detections are dropped for it (the char may still count in HTML/attribute contexts).
 const QUOTE_CHARS = new Set(["'", '"', "`"]);
 const JS_STRING_DETECTIONS = new Set(["jsInQuote", "jsInQuoteEscaped", "js", "jsTemplateLiteral"]);
+// Where the browser entity-decodes a value before running it as JS (on* attributes).
+const ENTITY_DECODED_CONTEXTS = new Set(["eventHandlerAttrInQuote", "eventHandlerAttr"]);
 
 // Script contexts where a lone "<" only matters as the start of "</script". Many
 // serializers (Marko, Next.js, serialize-javascript, PHP json_encode) escape the
@@ -574,6 +576,13 @@ async function readyToAnalyse(probe: any, markers: Marker[]): Promise<void> {
     if (body.includes(markers[0].pre)) await detector.prepare();
 }
 
+// A char that arrived only as an HTML entity ("&#039;") is live only where the browser
+// entity-decodes the value before running it as JS.
+function liveEntityDetections(sdk: SDK, detectPg: any, contextInfo: any, m: Marker): any[] {
+    return detectPg.detect({ console: (sdk as any).console }, { context: contextInfo.context }, m.pre, m.ch, m.suf)
+        .filter((d: any) => ENTITY_DECODED_CONTEXTS.has(d.context));
+}
+
 // Reads one probe response into `state`. Returns the markers whose char arrived literal in
 // an accepted or HTML-family context.
 function analyseProbe(
@@ -605,12 +614,18 @@ function analyseProbe(
         const decodedNeedle = m.pre + m.ch + m.suf;
         const foundEncoded = probeBody.includes(encodedNeedle);
         const foundDecoded = probeBody.includes(decodedNeedle);
-        if (!foundEncoded && !foundDecoded) continue;
+        let entityDetections: any[] | undefined;
+        if (!foundEncoded && !foundDecoded) {
+            if (!probeBody.includes(m.pre + '&')) continue;
+            entityDetections = liveEntityDetections(sdk, detectPg, contextInfo, m);
+            if (entityDetections.length === 0) continue;
+        }
         state.reflected = true;
         if (foundDecoded) state.literalChars.add(m.ch);
         // Only whether an escape arrives matters (Q13); it confirms nothing by itself.
         if (CHARSET_ESCAPES.includes(m.ch) || sealedInString) continue;
-        let detections = detectPg.detect({ console: (sdk as any).console }, { context: contextInfo.context }, m.pre, m.ch, m.suf);
+        let detections = entityDetections
+            ?? detectPg.detect({ console: (sdk as any).console }, { context: contextInfo.context }, m.pre, m.ch, m.suf);
         if (QUOTE_CHARS.has(m.ch) && typeof detectPg.isQuoteInertInScript === 'function'
             && detectPg.isQuoteInertInScript(markers[0]!.pre, m.pre, m.ch, m.suf)) {
             sdk.console.log(`[Reflector++] "${m.ch}" for ${param.key} sits in a foreign-quote JS string; inert`);
@@ -760,15 +775,17 @@ export async function runProbes(
     }
     // Event-handler nested-string gate (parallels the JSON block above): when the value
     // sits inside a JS string literal within an on* handler (onclick="f('VAL')"), the
-    // code-position chars ( ; ( ) & space ), a bare "\\", and the other quote are trapped
+    // code-position chars ( ; ( ) space ), a bare "\\", and the other quote are trapped
     // inside that string -- only the string's own delimiter breaks out of it, and the
     // attribute's breaker (its quote, or a space when unquoted) ends the whole attribute.
+    // A raw "&" is never trapped: the handler runs the entity-decoded value, where "&#39"
+    // is a quote.
     // Drop the trapped survivors; if nothing exploitable remains, it is not confirmed.
     const ehNested = ctxArr.find((c: string) => typeof c === "string" && c.startsWith("eventHandlerNestedString:"));
     if (confirmed && ehNested) {
         const [delim, attrBreaker] = ehNested.slice("eventHandlerNestedString:".length);
         if (delim && !successfulChars.has(delim)) {
-            for (const sc of [";", "(", ")", "&", " ", "\\", '"', "'"]) {
+            for (const sc of [";", "(", ")", " ", "\\", '"', "'"]) {
                 if (sc !== delim && sc !== attrBreaker) successfulChars.delete(sc);
             }
             const hasExploitable = [...successfulChars].some(c => c !== "");
