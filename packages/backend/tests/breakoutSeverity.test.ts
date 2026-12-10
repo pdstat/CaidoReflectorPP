@@ -80,4 +80,15 @@ describe("Location header", () => {
   test("a value deeper in the path stays medium", async () => {
     expect((await redirect("locdeep", "/app/__REFLECT__"))?.severity).toBe("medium");
   });
+
+  test("a value that ends the host is host-suffix -> high", async () => {
+    const f = await redirect("lochost", "https://shop.example.com__REFLECT__/home");
+    expect(f?.redirectPosition).toBe("host-suffix");
+    expect(f?.severity).toBe("high");
+  });
+
+  test("a value in front of the host's own labels stays a subdomain", async () => {
+    const f = await redirect("locsub", "https://__REFLECT__.shop.example.com/home");
+    expect(f?.redirectPosition).toBe("subdomain");
+  });
 });

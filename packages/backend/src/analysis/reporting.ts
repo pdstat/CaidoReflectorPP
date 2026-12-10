@@ -427,6 +427,8 @@ function redirectAssessment(
       return "Scheme injection — protocol manipulation";
     case 'host':
       return "Open redirect — host control";
+    case 'host-suffix':
+      return "Open redirect — the value ends the host: `.evil.com` makes it an attacker's subdomain";
     case 'subdomain': {
       const breakouts = getSubdomainBreakoutChars(chars);
       if (breakouts.length > 0) {
@@ -595,6 +597,8 @@ function redirectTestPayload(
       return 'http';
     case 'host':
       return 'evil.com';
+    case 'host-suffix':
+      return '.evil.com';
     case 'subdomain': {
       const breakouts = getSubdomainBreakoutChars(chars);
       if (breakouts.length > 0) return `evil.com${breakouts[0]}`;

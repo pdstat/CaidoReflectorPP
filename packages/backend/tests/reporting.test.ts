@@ -681,6 +681,15 @@ describe("generateReport subdomain redirects and snippet escaping", () => {
     expect(redirect(["<"])).toContain("Subdomain injection");
   });
 
+  test("a value that ends the host needs no breakout char", () => {
+    const out = generateReport({
+      name: "r", matches: [[0, 0]], context: "Response Header", severity: "high", confirmed: true,
+      source: "URL", aggressive: [], headers: ["Location"], redirectPosition: "host-suffix",
+    } as any);
+    expect(out).toContain("the value ends the host: `.evil.com` makes it an attacker's subdomain");
+    expect(out).toContain("Test: `.evil.com`");
+  });
+
   test("snippets escape backticks, pipes and backslashes", () => {
     const out = generateReport({
       name: "q", matches: [[0, 3]], context: "html", severity: "high", confirmed: true,

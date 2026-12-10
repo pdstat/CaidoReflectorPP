@@ -76,6 +76,9 @@ function classifyAuthorityOrPath(
 
   if (!afterAuth.includes('/')) {
     if (afterAuth.endsWith(':')) return 'unknown';
+    // The value ends the host ("https://site.comVAL/"): ".attacker.example" makes the host
+    // site.com.attacker.example with no breakout char at all.
+    if (/^(?:[/?#:\\]|$)/.test(suffix)) return 'host-suffix';
     return 'subdomain';
   }
 
@@ -91,6 +94,7 @@ export function classifyRedirectSeverity(
   switch (position) {
     case 'full-url':
     case 'host':
+    case 'host-suffix':
     case 'scheme':
       return 'high';
     case 'subdomain':
