@@ -2231,11 +2231,12 @@ const ResponseBodyPayloadGenerator = class {
 					payloadSet.add("");
 				}
 				// A value nested in a JS string literal within the handler
-				// (onclick="f('VAL')") can only break out with that string's delimiter; the
-				// code-position chars ( ; ( ) & ) are trapped. Flag it with the delimiter so
-				// runProbes drops those inert survivors.
+				// (onclick="f('VAL')") can only break out of that string with its delimiter; the
+				// code-position chars ( ; ( ) & ) are trapped. The attribute's own quote (a space
+				// when unquoted) still ends the attribute. Flag both, string delimiter first, so
+				// runProbes drops only the inert survivors.
 				const delim = raw ? this._handlerValueStringDelimiter(raw.value, reflectedValue) : null;
-				if (delim) contextSet.add("eventHandlerNestedString:" + delim);
+				if (delim) contextSet.add("eventHandlerNestedString:" + delim + (quoted ? raw!.quote : " "));
 				return;
 			}
 			if (lower === "style") {

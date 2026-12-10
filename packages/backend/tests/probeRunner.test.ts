@@ -855,7 +855,7 @@ describe("runCountProbe()", () => {
       const sdk = buildSdk(async () => ({ response: buildResponse(bodyFor([...survive])) }));
       const result = await runProbes(
         sdk, buildRequestWrapper(), { key: "hide", source: "URL", value: "orig" },
-        { context: ["eventHandlerAttrInQuote", "eventHandlerNestedString:'"], payload: [";", "(", ")", "'", "\\"] },
+        { context: ["eventHandlerAttrInQuote", "eventHandlerNestedString:'\""], payload: [";", "(", ")", "'", "\\"] },
         "Event Handler Attribute (quoted)"
       );
       expect(result.reflected).toBe(true);
@@ -869,7 +869,7 @@ describe("runCountProbe()", () => {
       const sdk = buildSdk(async () => ({ response: buildResponse(bodyFor([...survive])) }));
       const result = await runProbes(
         sdk, buildRequestWrapper(), { key: "hide", source: "URL", value: "orig" },
-        { context: ["eventHandlerAttrInQuote", "eventHandlerNestedString:'"], payload: [";", "(", ")", "'"] },
+        { context: ["eventHandlerAttrInQuote", "eventHandlerNestedString:'\""], payload: [";", "(", ")", "'"] },
         "Event Handler Attribute (quoted)"
       );
       expect(result.confirmed).toBe(true);

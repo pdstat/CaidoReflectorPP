@@ -760,15 +760,16 @@ export async function runProbes(
     }
     // Event-handler nested-string gate (parallels the JSON block above): when the value
     // sits inside a JS string literal within an on* handler (onclick="f('VAL')"), the
-    // code-position chars ( ; ( ) & space ), a bare "\\", and the non-enclosing quote are
-    // trapped inside that string -- only the string's own delimiter breaks out. Drop the
-    // trapped survivors; if nothing exploitable remains, the reflection is not confirmed.
+    // code-position chars ( ; ( ) & space ), a bare "\\", and the other quote are trapped
+    // inside that string -- only the string's own delimiter breaks out of it, and the
+    // attribute's breaker (its quote, or a space when unquoted) ends the whole attribute.
+    // Drop the trapped survivors; if nothing exploitable remains, it is not confirmed.
     const ehNested = ctxArr.find((c: string) => typeof c === "string" && c.startsWith("eventHandlerNestedString:"));
     if (confirmed && ehNested) {
-        const delim = ehNested.slice("eventHandlerNestedString:".length);
-        if (!successfulChars.has(delim)) {
+        const [delim, attrBreaker] = ehNested.slice("eventHandlerNestedString:".length);
+        if (delim && !successfulChars.has(delim)) {
             for (const sc of [";", "(", ")", "&", " ", "\\", '"', "'"]) {
-                if (sc !== delim) successfulChars.delete(sc);
+                if (sc !== delim && sc !== attrBreaker) successfulChars.delete(sc);
             }
             const hasExploitable = [...successfulChars].some(c => c !== "");
             if (!hasExploitable) confirmed = false;
