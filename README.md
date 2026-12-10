@@ -140,7 +140,8 @@ packages/
         mergeEncodedSignals.ts Encoded-only signal detection
         scoring.ts             Severity classification
         reporting.ts           Finding report generation
-        contextMap.ts          Context normalization (25 canonical contexts)
+        contextMap.ts          Context normalization to canonical names
+        encodedSignalsStore.ts Encoded signal accumulation
       payload/
         responseBodyPayloadGenerator.ts    DOM-aware probe generation
         responseHeaderPayloadGenerator.ts  Header-specific probes
@@ -149,7 +150,6 @@ packages/
         configStore.ts         Runtime settings singleton
         paramStore.ts          Parameter deduplication tracking
         errorStore.ts          Error tracking for retry avoidance
-        encodedSignalsStore.ts Encoded signal accumulation
       utils/                   HTTP helpers, parameter enumeration, text matching
       core/                    Types and constants
   frontend/          Caido frontend plugin (Vue 3 + PrimeVue + Tailwind)
