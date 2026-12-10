@@ -52,7 +52,7 @@ cd packages/backend && npx jest tests/<filename>.test.ts
 
 - `analysis/` — Detection logic. `bodyReflection/` handles HTML/JS/JSON context detection, probe generation, and encoded signal detection. `headerReflection.ts` handles response header reflections.
 - `payload/` — Payload generators for probing (body, header, JSON contexts)
-- `stores/` — Singletons: `configStore` (runtime settings), `paramStore` (tracked params), `errorStore` (error tracking), `encodedSignalsStore`
+- `stores/` — Singletons: `configStore` (runtime settings), `paramStore` (tracked params), `errorStore` (error tracking). The `encodedSignalsStore` singleton lives in `analysis/`
 - `utils/` — HTTP helpers, parameter enumeration, query parsing, text matching
 - `core/` — Shared types (`types.ts`) and constants (`constants.ts` — analytics hosts, probe keywords)
 
