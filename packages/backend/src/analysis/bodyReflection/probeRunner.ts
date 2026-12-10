@@ -80,12 +80,13 @@ const HTML_FAMILY_CONTEXTS = new Set<string>([
     "html", "svgContext", "mathContext", "rawtextElement", "htmlComment", "htmlBaseInjection",
 ]);
 
-// Tie-break order when several HTML-family contexts share the top severity: plain HTML
-// flow text is the most direct and least ambiguous, so it is preferred over a looser
-// rawtext/comment match that may have claimed the same raw "<" occurrence.
-const HTML_FAMILY_PREFERENCE = [
+// Tie-break order, as display labels, when several live contexts share the top severity:
+// plain HTML flow text is the most direct and least ambiguous, so it is preferred over a
+// looser rawtext/comment match that may have claimed the same raw "<" occurrence. An
+// attribute quote breakout ranks after all of them.
+const LIVE_PREFERENCE = [
     "html", "svgContext", "mathContext", "htmlBaseInjection", "rawtextElement", "htmlComment",
-];
+].map((c) => prettyPrintContext(c) ?? c);
 
 // `contextLabel` must be a display label (e.g. "HTML Comment", "Script String (\")"),
 // not a raw detection key -- classifySeverity reads the enclosing quote from the label,
@@ -518,9 +519,10 @@ function sendMarkerBatches(sdk: SDK, request: any, param: any, all: Marker[]): S
 
 interface ProbeState {
     successfulChars: Set<string>;
-    // Breakout chars seen literal in an HTML-family context, keyed by that context.
-    // Used after probing to escalate past a sealed context the ladder chose first.
-    htmlFamilyChars: Map<string, Set<string>>;
+    // Breakout chars seen live in an HTML-family context or as an attribute's enclosing
+    // quote, keyed by that context's display label. Used after probing to escalate past a
+    // sealed context the ladder chose first.
+    liveElsewhere: Map<string, Set<string>>;
     confirmed: boolean;
     reflected: boolean;
     bestContext: string;
@@ -643,11 +645,14 @@ function analyseProbe(
         if (literalInContext) state.successfulChars.add(m.ch);
         for (const d of detections) {
             if (isLiteralContext(d.context) && HTML_FAMILY_CONTEXTS.has(d.context)) {
-                let s = state.htmlFamilyChars.get(d.context);
-                if (!s) { s = new Set<string>(); state.htmlFamilyChars.set(d.context, s); }
-                s.add(m.ch);
+                addLive(state, prettyPrintContext(d.context) ?? d.context, m.ch);
                 hit = true;
             }
+        }
+        const attrLabel = attributeQuoteBreakout(detectPg, detections, acceptedCtx, m);
+        if (attrLabel) {
+            addLive(state, attrLabel, m.ch);
+            hit = true;
         }
         if (hit) hits.push(m);
         if (/^html$/i.test(state.bestContext) || /^body$/i.test(state.bestContext)) {
@@ -656,6 +661,25 @@ function analyseProbe(
         }
     }
     return hits;
+}
+
+function addLive(state: ProbeState, label: string, ch: string): void {
+    let chars = state.liveElsewhere.get(label);
+    if (!chars) { chars = new Set<string>(); state.liveElsewhere.set(label, chars); }
+    chars.add(ch);
+}
+
+// The label of an attribute breakout the chosen context does not take (a sealed script
+// string elsewhere on the page): the quote ended an attribute value, which therefore ends
+// with the marker's prefix. The quoted-attribute detection alone accepts a marker anywhere.
+function attributeQuoteBreakout(
+    detectPg: any, detections: any[], acceptedCtx: Set<string>, m: Marker
+): string | undefined {
+    if (acceptedCtx.size === 0 || acceptedCtx.has(CONTEXT.ATTRIBUTE_IN_QUOTE)) return undefined;
+    if (!detections.some((d: any) => d.context === CONTEXT.ATTRIBUTE_IN_QUOTE)) return undefined;
+    if (typeof detectPg.quoteEndingAttrAt !== 'function') return undefined;
+    if (detectPg.quoteEndingAttrAt(m.pre) !== m.ch) return undefined;
+    return `Tag Attribute (${m.ch}) Value`;
 }
 
 // Whether an ISO-2022-JP escape sent in the normal batch came back raw; undefined when none
@@ -697,6 +721,28 @@ async function runAlternates(
     return Object.keys(via).length ? via : undefined;
 }
 
+// Escalate to a live context when the ladder chose a sealed one. Report the worst breakout
+// that actually works: a tag-opening char that survived in HTML text (or SVG/MathML/
+// rawtext/comment), or a quote that ends an attribute value, switches the finding to that
+// context when it scores higher, so a sealed JS string does not mask live XSS. A tie keeps
+// the chosen context: an HTML-text detection is loose and may be a "<" inside an attribute.
+function escalateToLive(
+    chosen: string, chosenChars: Set<string>, live: Map<string, Set<string>>
+): { label: string; chars: Set<string> } | undefined {
+    const chosenRank = SEVERITY_RANK[severityOf(chosen, chosenChars)];
+    let best: { label: string; chars: Set<string>; rank: number; pref: number } | undefined;
+    for (const [label, chars] of live) {
+        const rank = SEVERITY_RANK[severityOf(label, chars)];
+        if (rank <= chosenRank) continue;
+        const known = LIVE_PREFERENCE.indexOf(label);
+        const pref = known === -1 ? LIVE_PREFERENCE.length : known;
+        if (!best || rank > best.rank || (rank === best.rank && pref < best.pref)) {
+            best = { label, chars, rank, pref };
+        }
+    }
+    return best && { label: best.label, chars: best.chars };
+}
+
 export async function runProbes(
     sdk: SDK,
     request: any,
@@ -705,10 +751,10 @@ export async function runProbes(
     initialBestContext: string
 ): Promise<ProbeResult> {
     const state: ProbeState = {
-        successfulChars: new Set<string>(), htmlFamilyChars: new Map(),
+        successfulChars: new Set<string>(), liveElsewhere: new Map(),
         confirmed: false, reflected: false, bestContext: initialBestContext, literalChars: new Set(),
     };
-    const { successfulChars, htmlFamilyChars } = state;
+    const { successfulChars, liveElsewhere } = state;
     let firstBatchCount: CountProbeResult | undefined;
     let firstProbe: any;
     let batchFailed = false;
@@ -799,32 +845,17 @@ export async function runProbes(
     // A Referer carries only what a browser leaves raw in a URL: drop the rest before any
     // context is chosen, so a quote that never arrives cannot outrank what does (host control).
     if (isRefererParam(param)) {
-        for (const set of [successfulChars, ...htmlFamilyChars.values()]) {
+        for (const set of [successfulChars, ...liveElsewhere.values()]) {
             for (const c of [...set]) if (refererDrops(c)) set.delete(c);
         }
         if (successfulChars.size === 0) confirmed = false;
     }
-    // Escalate to a live HTML-family context when the ladder chose a sealed context.
-    // Report the worst breakout that actually works: if a tag-opening char survived in
-    // HTML text (or SVG/MathML/rawtext/comment) and scores higher than the chosen
-    // context, switch to it so a sealed JS string / attribute does not mask live XSS.
-    // Among contexts that tie on severity, prefer the most direct one (plain HTML over
-    // a looser rawtext/comment match that may have claimed the same occurrence).
-    if (confirmed && htmlFamilyChars.size > 0) {
-        const chosenRank = SEVERITY_RANK[severityOf(bestContext, successfulChars)];
-        let best: { ctx: string; chars: Set<string>; rank: number; pref: number } | undefined;
-        for (const [ctx, chars] of htmlFamilyChars) {
-            const rank = SEVERITY_RANK[severityOf(prettyPrintContext(ctx) ?? ctx, chars)];
-            if (rank <= chosenRank) continue;
-            const pref = HTML_FAMILY_PREFERENCE.indexOf(ctx);
-            if (!best || rank > best.rank || (rank === best.rank && pref < best.pref)) {
-                best = { ctx, chars, rank, pref };
-            }
-        }
-        if (best) {
-            bestContext = prettyPrintContext(best.ctx) ?? best.ctx;
+    if (confirmed) {
+        const escalated = escalateToLive(bestContext, successfulChars, liveElsewhere);
+        if (escalated) {
+            bestContext = escalated.label;
             successfulChars.clear();
-            for (const c of best.chars) successfulChars.add(c);
+            for (const c of escalated.chars) successfulChars.add(c);
         }
     }
     const urlHost = passiveUrlHost(param, contextInfo, firstProbe, batches[0]?.markers[0]?.pre);

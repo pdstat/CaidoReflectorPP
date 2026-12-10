@@ -867,6 +867,18 @@ const ResponseBodyPayloadGenerator = class {
 		}
 	}
 
+	// The quote of an attribute value that ends right after `prefix`: the char after the
+	// prefix closed the value. Undefined when no quoted value ends there.
+	public quoteEndingAttrAt(prefix: string): string | undefined {
+		for (const el of this._elsMaybeHolding(prefix) as HTMLElement[]) {
+			for (const name in this._attrsOf(el)) {
+				const raw = this._getRawAttrDetail(el, name);
+				if (raw?.quote && raw.value.endsWith(prefix)) return raw.quote;
+			}
+		}
+		return undefined;
+	}
+
 	// ------- detect() helper breakdown -------
 	private _detectAttributeQuotePayload(
 		sdk: any,
