@@ -15,6 +15,7 @@ export interface JsSink {
   // The value starts the string the sink receives (needed to set a URL scheme or host).
   atStart: boolean;
   // For a code sink: the quote of the string literal, inside that code, holding the value.
+  // For an HTML sink: the quote of the attribute value, inside that markup, holding it.
   quote?: "'" | '"';
 }
 
@@ -260,6 +261,36 @@ function nestedQuote(prefix: string): "'" | '"' | undefined {
   return open;
 }
 
+type MarkupState = "text" | "tag" | "equals" | "'" | '"';
+
+// One step of a minimal HTML tokenizer: text, a tag from `<letter`, `=` then a quote opening
+// an attribute value that the same quote closes.
+function markupStep(state: MarkupState, ch: string, next: string): MarkupState {
+  if (state === "'" || state === '"') return ch === state ? "tag" : state;
+  if (state === "text") return ch === "<" && /[a-z]/i.test(next) ? "tag" : "text";
+  if (ch === ">") return "text";
+  if (ch === "=") return "equals";
+  if (state === "equals" && (ch === "'" || ch === '"')) return ch;
+  return state === "equals" && /\s/.test(ch) ? "equals" : "tag";
+}
+
+// The quote of the attribute value left open before the value in markup an HTML sink
+// parses, if any.
+function attributeQuote(prefix: string): "'" | '"' | undefined {
+  const html = decodeJsString(prefix);
+  let state: MarkupState = "text";
+  for (let i = 0; i < html.length; i += 1) {
+    state = markupStep(state, html[i] ?? "", html[i + 1] ?? "");
+  }
+  return state === "'" || state === '"' ? state : undefined;
+}
+
+// The quote the value must break in the code or markup its sink receives, if any.
+function sinkQuote(kind: JsSinkKind, prefix: string): "'" | '"' | undefined {
+  if (kind === "code") return nestedQuote(prefix);
+  return kind === "html" ? attributeQuote(prefix) : undefined;
+}
+
 // The string literal token holding `index`, if any.
 function literalAt(toks: Tok[], index: number): number {
   return toks.findIndex(
@@ -294,7 +325,7 @@ export function jsSinkAt(script: string, index: number): JsSink | undefined {
   if (!target) return undefined;
   const atStartHere = prefix === "" && s === t;
   if ("sink" in target) {
-    const quote = target.sink.kind === "code" ? nestedQuote(prefix) : undefined;
+    const quote = sinkQuote(target.sink.kind, prefix);
     return {
       ...target.sink,
       atStart: atStartHere,
@@ -303,7 +334,13 @@ export function jsSinkAt(script: string, index: number): JsSink | undefined {
   }
   const hop = sinkOfHop(toks, target.hop, t + 1);
   if (!hop) return undefined;
-  return { kind: hop.kind, name: hop.name, atStart: atStartHere && hop.first };
+  const quote = sinkQuote(hop.kind, prefix);
+  return {
+    kind: hop.kind,
+    name: hop.name,
+    atStart: atStartHere && hop.first,
+    ...(quote ? { quote } : {}),
+  };
 }
 
 // The runtime value of JS string literal source text: escapes decoded.
@@ -356,17 +393,22 @@ export const arrivesAs = (chars: string[], ch: string): boolean =>
 // Code sinks need a call: "(" or a template-tag backtick.
 export const CALL_CHARS = ["(", "`"];
 
-// HTML sink: critical when "<" reaches it at runtime. Code sink: critical when a call char
+// HTML sink: critical when "<" reaches it at runtime, high when the value sits in a quoted
+// attribute of that markup and the quote arrives. Code sink: critical when a call char
 // survives and, if the value sits in a quoted string of the code, a quote arrives too. URL
 // sink: critical with a working javascript: variant, medium with host control. Anything
 // else is a low sink-fed-string gadget.
 export function jsSinkSeverity(label: string, chars: string[]): SeverityTier {
   const m = LABEL_RE.exec(label.trim());
   const kind = m?.[1]?.toLowerCase();
-  if (kind === "html") return arrivesAs(chars, "<") ? "critical" : "low";
+  const quoted = /, quoted\)$/i.test(label.trim());
+  const quoteArrives = arrivesAs(chars, "'") || arrivesAs(chars, '"');
+  if (kind === "html") {
+    if (arrivesAs(chars, "<")) return "critical";
+    return quoted && quoteArrives ? "high" : "low";
+  }
   if (kind === "code") {
-    const quoted = /, quoted\)$/i.test(label.trim());
-    const quoteOk = !quoted || arrivesAs(chars, "'") || arrivesAs(chars, '"');
+    const quoteOk = !quoted || quoteArrives;
     return quoteOk && chars.some((c) => CALL_CHARS.includes(c))
       ? "critical"
       : "low";

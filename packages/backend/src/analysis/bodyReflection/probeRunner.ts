@@ -396,10 +396,12 @@ async function runJsUrlProbes(sdk: SDK, request: any, param: any): Promise<strin
 async function jsSinkFinding(
     sdk: SDK, request: any, param: any, sink: JsSink, returned: string[], literal: Set<string>
 ): Promise<{ label: string; chars: string[] }> {
-    if (sink.kind === "html") return { label: jsSinkLabel(sink), chars: returned.filter((r) => arrivesAs([r], "<")) };
+    const quote = sink.quote;
+    const quotes = quote ? returned.filter((r) => arrivesAs([r], quote)) : [];
+    if (sink.kind === "html") {
+        return { label: jsSinkLabel(sink), chars: [...returned.filter((r) => arrivesAs([r], "<")), ...quotes] };
+    }
     if (sink.kind === "code") {
-        const quote = sink.quote;
-        const quotes = quote ? returned.filter((r) => arrivesAs([r], quote)) : [];
         return { label: jsSinkLabel(sink), chars: [...quotes, ...CALL_CHARS.filter((c) => literal.has(c))] };
     }
     const url = sink.atStart ? await runJsUrlProbes(sdk, request, param) : undefined;
