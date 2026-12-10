@@ -149,11 +149,11 @@ describe("body: unconfirmed-value cap", () => {
 });
 
 describe("header check: dedupe and cap", () => {
-  // Echoes q into X-Session only when alphanumeric; the probe canary carries special
-  // characters, so the reflection never confirms.
+  // Echoes q into X-Session only when it looks like a session value, never the probe's
+  // canary, so the reflection never confirms.
   const alnumHeader: Target = (v) => ({
     body: "<html><body><p>ok</p></body></html>",
-    headers: /^[a-z0-9]+$/i.test(v) ? { "X-Session": `s=${v}` } : {},
+    headers: /^(?:sess|same)\d+abc$/.test(v) ? { "X-Session": `s=${v}` } : {},
   });
   // Echoes anything into X-Echo: confirms on the first probe.
   const echoHeader: Target = (v) => ({ body: "<html><body><p>ok</p></body></html>", headers: { "X-Echo": v } });
@@ -186,7 +186,7 @@ describe("header check: dedupe and cap", () => {
     // dropped after the header check has already recorded its confirmation.
     const throttledBody: Target = (v) => {
       if (v.startsWith("first")) return { body: `<html><body><p>${v}</p></body></html>`, headers: { "X-Echo": v } };
-      if (v.includes("_HDR_CANARY_")) return { body: "ok", headers: { "X-Echo": v } };
+      if (v.includes("hdrcanary")) return { body: "ok", headers: { "X-Echo": v } };
       return { body: "busy", headers: { "Retry-After": "0" }, code: 429, delayMs: 20 };
     };
     const dropped = await scan("hdrdrop.test", throttledBody, "first1");

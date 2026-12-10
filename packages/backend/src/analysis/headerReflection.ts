@@ -11,6 +11,7 @@ import { ConfigStore } from "../stores/configStore.js";
 import { contentTypeControl } from "./contentType.js";
 import { dispositionLabel, dispositionPosition } from "./responseHeaders.js";
 import { crlfLabel, runCrlfLadder } from "./crlf.js";
+import { randomValue } from "../utils/text.js";
 
 type ReflectedParameter = AnalyzedReflectedParameter;
 
@@ -61,7 +62,7 @@ export async function confirmHeaderReflection(
   headerNames: string[],
   sdk: any
 ): Promise<{ confirmed: string[]; allowedChars: string[]; canary: string; valueEnd: string; probeHeaders: Record<string, string | string[]>; failed: boolean; }> {
-  const CANARY = `_HDR_CANARY_${Math.random().toString(36).slice(2, 10)}`;
+  const CANARY = `hdrcanary${randomValue(8)}`;
   try {
     const requestSpec = originalRequest.toSpec();
     // Build header probing plan (context-aware chars)

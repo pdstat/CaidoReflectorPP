@@ -372,13 +372,13 @@ describe("short-value host collision (canary resolves the true position)", () =>
   });
 
   test("the unique canary reflects only at the controlled trailing-query position", () => {
-    const loc = location.replace("VALUE", "_HDR_CANARY_7weisdka");
-    expect(detectRedirectPosition(loc, "_HDR_CANARY_7weisdka", "Location")).toBe("query");
+    const loc = location.replace("VALUE", "hdrcanary7weisdka");
+    expect(detectRedirectPosition(loc, "hdrcanary7weisdka", "Location")).toBe("query");
   });
 
   test("a canary that lands at the host start is still a real open redirect", () => {
     expect(
-      detectRedirectPosition("https://_HDR_CANARY_7weisdka.evil.com/p", "_HDR_CANARY_7weisdka", "Location")
+      detectRedirectPosition("https://hdrcanary7weisdka.evil.com/p", "hdrcanary7weisdka", "Location")
     ).toBe("subdomain");
   });
 });
