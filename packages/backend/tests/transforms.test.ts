@@ -1,4 +1,4 @@
-import { alternateInjection, alternatesFor, takesAlternates } from "../src/analysis/transforms.js";
+import { alternateInjection, alternatesFor, alternateText, takesAlternates } from "../src/analysis/transforms.js";
 import { generateReport, buildStructuredDataBlock } from "../src/analysis/reporting.js";
 import { ConfigStore } from "../src/stores/configStore.js";
 import { runFixture, type ReplayFixture } from "./replay/replayHarness.js";
@@ -20,6 +20,12 @@ describe("alternatesFor", () => {
 
   test("a char with no named entity has no named form", () => {
     expect(alternatesFor("(").map((a) => a.via)).not.toContain("html-entity-named");
+  });
+
+  test("a form is written as its decoded value, else its wire bytes", () => {
+    expect(alternateText("<", "html-entity-named")).toBe("&lt;");
+    expect(alternateText("<", "overlong-utf8")).toBe("%C0%BC");
+    expect(alternateText("<", "</SCRIPT>")).toBeUndefined();
   });
 
   test.each([[" "], ["\n"], [""], ["</"], ["é"]])("%j has none", (ch) => {
@@ -174,6 +180,11 @@ describe("second pass through the body scan", () => {
     });
     expect(sent.filter((v) => /^[a-z0-9]{8}$/.test(v))).toHaveLength(1);
     expect(sent.filter((v) => /^[a-z0-9]{5}<[a-z0-9]{5}$/.test(v))).toHaveLength(0);
+  });
+
+  test("the report's test payload writes < in the form that got through", async () => {
+    const f = (await finding(fixture("payload", decodeEntities)))!;
+    expect(generateReport(f)).toContain("Test: `&#60;img src=x onerror=alert(1)>`");
   });
 
   test("the report and REFLECTOR_DATA say which form got through", async () => {

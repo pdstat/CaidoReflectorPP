@@ -37,6 +37,12 @@ export function alternatesFor(ch: string): Alternate[] {
   return out;
 }
 
+// How `ch` is written in the form named `via`: the decoded value, else the wire bytes.
+export function alternateText(ch: string, via: string): string | undefined {
+  const alt = alternatesFor(ch).find((a) => a.via === via);
+  return alt && (alt.value ?? alt.wire);
+}
+
 // Sources injected as the URL-decoded value: the wire form goes straight into the query or
 // form pair. Sources carried in JSON get the decoded value, which the JSON layer encodes.
 const WIRE_SOURCES = new Set(["URL", "Body", "ParamName"]);

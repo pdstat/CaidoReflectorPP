@@ -8,6 +8,7 @@ import { SCHEME_VARIANTS } from "../utils/scheme.js";
 
 import { prettyPrintContext, toCanonical, CONTEXT } from "./contextMap.js";
 import { arrivesAs, jsSinkSeverity } from "./jsSink.js";
+import { alternateText } from "./transforms.js";
 import { mergeEncodedSignals, EncodedSignalEntry } from "./mergeEncodedSignals.js";
 import { getSubdomainBreakoutChars } from "./redirectAnalysis.js";
 import { syntaxOfLabel } from "./ssti.js";
@@ -248,6 +249,12 @@ function urlControlAssessment(context: string): string {
     return `Subdomain control in the ${what} URL: the host stays under the site's domain`;
   }
   return `Path control in the ${what} URL on a fixed host (path traversal / CSPT gadget)`;
+}
+
+// A payload with each char that got through only in a transformation form written in it.
+function inAlternateForms(payload: string, via: Record<string, string> | undefined): string {
+  const forms = via ?? {};
+  return [...payload].map((c) => (forms[c] && alternateText(c, forms[c])) || c).join("");
 }
 
 const inCode = (c: string): string => `\`${JSON.stringify(c).slice(1, -1)}\``;
@@ -668,8 +675,9 @@ export function generateReport(
     param.context, param.aggressive ?? [], param.headers,
     param.redirectPosition, param.isJsResponse
   )?.replace('</script>', closeTag?.startsWith('</') ? closeTag : '</script>');
+  const shownPayload = payload && inAlternateForms(payload, param.via);
   const quoteParts = [assessment];
-  if (payload) quoteParts.push(`Test: \`${payload}\``);
+  if (shownPayload) quoteParts.push(`Test: \`${shownPayload}\``);
   out += `\n> ${quoteParts.join(". ")}\n`;
   if (param.gadget === "header-source") {
     out += `> A victim's browser does not send a chosen value in this request header: `
