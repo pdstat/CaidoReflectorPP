@@ -25,7 +25,7 @@ import {
 } from "../jsSink.js";
 import { cstiFinding, cstiSeverity } from "../csti.js";
 import { isRefererParam, refererDrops } from "../delivery.js";
-import { alternatesFor, takesAlternates } from "../transforms.js";
+import { alternateInjection, alternatesFor, takesAlternates } from "../transforms.js";
 import { CHARSET_ESCAPES } from "../charsetMeta.js";
 import { yieldToHost } from "../../utils/schedule.js";
 
@@ -697,6 +697,30 @@ function takeCharsetEscapes(state: ProbeState, payload: string[]): boolean | und
     return CHARSET_ESCAPES.some((e) => state.literalChars.has(e));
 }
 
+const markersIn = (probe: any, markers: Marker[]): boolean => {
+    const body = probe.response.getBody()?.toText() || '';
+    return markers.some((m) => body.includes(m.pre));
+};
+
+// A batch none of whose markers came back, while a plain marker does: one of its chars makes
+// the server refuse the value (a filter's error page), hiding the rest. Each is sent alone.
+async function isolateBlocked(
+    sdk: SDK, request: any, param: any, contextInfo: any, state: ProbeState, blocked: Marker[][]
+): Promise<void> {
+    const plain: Marker = { ch: '', pre: randomValue(8), suf: '' };
+    const [check] = sendMarkerBatches(sdk, request, param, [plain]);
+    const settled = await check!.outcome;
+    if ('error' in settled || !markersIn(settled.probe, [plain])) return;
+    sdk.console.log(`[Reflector++] ${param.key}: a batch was refused; probing its chars one at a time`);
+    const singles = blocked.flat().map((m) => sendMarkerBatches(sdk, request, param, [m])[0]!);
+    for (const { markers, outcome } of singles) {
+        const one = await outcome;
+        if ('error' in one) continue;
+        await readyToAnalyse(one.probe, markers);
+        analyseProbe(sdk, param, contextInfo, state, markers, one.probe);
+    }
+}
+
 // The failed chars that would raise the severity in the chosen context (one that arrived
 // already cannot).
 function alternateCandidates(state: ProbeState, payload: string[]): string[] {
@@ -712,7 +736,10 @@ async function runAlternates(
 ): Promise<Record<string, string> | undefined> {
     if (!state.reflected || !ConfigStore.getExtendedProbes() || !takesAlternates(param)) return undefined;
     const markers: Marker[] = alternateCandidates(state, payload).flatMap((ch) =>
-        alternatesFor(ch).map((a) => ({ ch, pre: randomValue(5), suf: randomValue(5), wire: a.wire, via: a.via })));
+        alternatesFor(ch).flatMap((a) => {
+            const wire = alternateInjection(param, a);
+            return wire === undefined ? [] : [{ ch, pre: randomValue(5), suf: randomValue(5), wire, via: a.via }];
+        }));
     const via: Record<string, string> = {};
     for (const { markers: batch, outcome } of sendMarkerBatches(sdk, request, param, markers)) {
         const settled = await outcome;
@@ -766,6 +793,7 @@ export async function runProbes(
     let firstBatchCount: CountProbeResult | undefined;
     let firstProbe: any;
     let batchFailed = false;
+    const blocked: Marker[][] = [];
     if (!contextInfo || !Array.isArray(contextInfo.payload) || contextInfo.payload.length === 0) {
         return { confirmed: false, reflected: false, successfulChars, bestContext: initialBestContext, batchFailed: false };
     }
@@ -784,11 +812,13 @@ export async function runProbes(
                 firstProbe = settled.probe;
             }
             analyseProbe(sdk, param, contextInfo, state, markers, settled.probe);
+            if (markers.length > 1 && !markersIn(settled.probe, markers)) blocked.push(markers);
         } catch (e) {
             batchFailed = true;
             (sdk as any).console.log(`[Reflector++] Probe error for ${param.key}: ${e}`);
         }
     }
+    if (blocked.length) await isolateBlocked(sdk, request, param, contextInfo, state, blocked);
     const charsetEscapes = takeCharsetEscapes(state, orderedPayload);
     const breakoutPayload = orderedPayload.filter((c) => !CHARSET_ESCAPES.includes(c));
     let via = batchFailed ? undefined : await runAlternates(sdk, request, param, contextInfo, state, breakoutPayload);
