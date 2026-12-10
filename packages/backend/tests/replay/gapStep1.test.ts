@@ -46,11 +46,11 @@ describe("script data blocks", () => {
 });
 
 describe("rawtext elements", () => {
-  test.each(["noembed", "noframes"])("<%s> content needs its closing tag (medium, not high)", async (tag) => {
+  test.each(["noembed", "noframes"])("<%s> content closed by its end tag opens markup (high)", async (tag) => {
     const f = await finding(fixture(tag, `<html><body><${tag}>__REFLECT__</${tag}></body></html>`));
     expect(f?.confirmed).toBe(true);
     expect(f!.context).toBe("RAWTEXT/RCDATA Element");
-    expect(f!.severity).toBe("medium");
+    expect(f!.severity).toBe("high");
   });
 
   test("<plaintext> content cannot be escaped, so it is never a confirmed HTML breakout", async () => {

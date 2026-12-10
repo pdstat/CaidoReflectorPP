@@ -46,7 +46,7 @@ export function resolveBestContext(
         else if (ctxArr.includes('urlAttrInQuote')) bestContext = 'URL Attribute' + quoteSuffix;
         else if (ctxArr.includes('urlAttr')) bestContext = 'URL Attribute (unquoted)';
         else if (ctxArr.includes('cssUrl')) bestContext = 'CSS url()';
-        else if (ctxArr.includes('styleAttrInQuote')) bestContext = 'Style Attribute (quoted)';
+        else if (ctxArr.includes('styleAttrInQuote')) bestContext = 'Style Attribute' + quoteSuffix;
         else if (ctxArr.includes('styleAttr')) bestContext = 'Style Attribute (unquoted)';
         else if (ctxArr.includes('srcsetUrlInQuote')) bestContext = 'Srcset Attribute' + quoteSuffix;
         else if (ctxArr.includes('srcsetUrl')) bestContext = 'Srcset Attribute (unquoted)';

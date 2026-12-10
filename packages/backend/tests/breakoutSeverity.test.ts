@@ -1,0 +1,83 @@
+import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
+
+function run(name: string, template: string, escape: EscapeSpec) {
+  return runFixture({
+    name,
+    request: { host: `${name}.sev.example.com`, path: "/p", query: "q=refval123" },
+    baseline: {
+      code: 200, headers: { "Content-Type": "text/html; charset=utf-8" },
+      body: template.replace(/__REFLECT__/g, "refval123"),
+    },
+    reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
+  });
+}
+const body = async (name: string, template: string, escape: EscapeSpec): Promise<any> =>
+  (await run(name, template, escape)).body.find((p: any) => p.confirmed);
+
+const strip = (re: RegExp): EscapeSpec => ({ custom: (v) => v.replace(re, "") });
+// PHP htmlspecialchars ENT_COMPAT: ' stays raw.
+const ENT_COMPAT: EscapeSpec = { custom: (v) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+  .replace(/>/g, "&gt;").replace(/"/g, "&quot;") };
+const JSON_ESCAPED: EscapeSpec = { custom: (v) => v.replace(/\\/g, "\\\\").replace(/"/g, '\\"') };
+
+describe("style attribute breakout", () => {
+  test("the enclosing quote ends the attribute -> high", async () => {
+    const p = await body("styleq", `<div style='color:__REFLECT__'>x</div>`, ENT_COMPAT);
+    expect(p?.context).toBe("Style Attribute (')");
+    expect(p?.severity).toBe("high");
+  });
+
+  test("the other quote stays in the CSS -> medium", async () => {
+    const p = await body("styleother", `<div style="color:__REFLECT__">x</div>`, strip(/["<>]/g));
+    expect(p?.severity).toBe("medium");
+  });
+
+  test("a space ends an unquoted style attribute -> high", async () => {
+    const p = await body("styleu", `<div style=color:__REFLECT__>x</div>`, strip(/['"<>]/g));
+    expect(p?.severity).toBe("high");
+  });
+
+  test("a > ends an unquoted style attribute -> high", async () => {
+    const p = await body("styleugt", `<div style=color:__REFLECT__>x</div>`, strip(/['" ]/g));
+    expect(p?.severity).toBe("high");
+  });
+});
+
+describe("RCDATA element breakout", () => {
+  test("</title> then a tag -> high", async () => {
+    const p = await body("title", `<title>__REFLECT__</title><body>x</body>`, {});
+    expect(p?.severity).toBe("high");
+  });
+});
+
+describe("import map", () => {
+  const MAP = `<script type="importmap">{"imports":{"a":"/m/__REFLECT__.js"}}</script>`;
+  test("</script> ends the map even with the string sealed -> critical", async () => {
+    const p = await body("importmap", MAP, JSON_ESCAPED);
+    expect(p?.aggressive).toEqual(expect.arrayContaining(["<", "/"]));
+    expect(p?.severity).toBe("critical");
+  });
+
+  test("an escaped </ (<\\/) leaves a lone < inert -> not critical", async () => {
+    const p = await body("importmapesc", MAP,
+      { custom: (v) => (JSON_ESCAPED.custom as (s: string) => string)(v).replace(/<\//g, "<\\/") });
+    expect(p?.severity).not.toBe("critical");
+  });
+});
+
+describe("Location header", () => {
+  const redirect = (name: string, location: string) => runFixture({
+    name,
+    request: { host: `${name}.sev.example.com`, path: "/login", query: "next=dashboard123" },
+    baseline: { code: 302, body: "", headers: { Location: location.replace("__REFLECT__", "dashboard123") } },
+    reflection: { source: "URL", param: "next", headerTemplates: { Location: location } },
+  }).then((r) => r.header[0]);
+
+  test("a value right after the leading / -> //evil.com is host control -> high", async () => {
+    expect((await redirect("locroot", "/__REFLECT__"))?.severity).toBe("high");
+  });
+
+  test("a value deeper in the path stays medium", async () => {
+    expect((await redirect("locdeep", "/app/__REFLECT__"))?.severity).toBe("medium");
+  });
+});

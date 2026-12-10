@@ -406,6 +406,10 @@ function redirectAssessment(
       }
       return "Subdomain injection";
     }
+    case 'path-root':
+      return chars.includes('/') || chars.includes('\\')
+        ? "Open redirect — a leading `/` or `\\` makes a protocol-relative `//host`"
+        : "Path manipulation in redirect";
     case 'path':
       return "Path manipulation in redirect";
     case 'query':
@@ -563,6 +567,8 @@ function redirectTestPayload(
       if (breakouts.length > 0) return `evil.com${breakouts[0]}`;
       return 'evil';
     }
+    case 'path-root':
+      return '/evil.com';
     case 'path':
       return '../../../evil-page';
     case 'query':

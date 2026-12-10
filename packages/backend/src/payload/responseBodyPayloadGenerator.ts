@@ -1545,7 +1545,7 @@ const ResponseBodyPayloadGenerator = class {
 				out.push({ char: payload, context: "jsTemplateLiteral" });
 			}
 		}
-		const _importMapChars = new Set(['"', "'", ",", "}", "]", ":", "\\"]);
+		const _importMapChars = new Set(['"', "'", ",", "}", "]", ":", "\\", "<", "/"]);
 		if (ctx.context.includes("importMapString") && _importMapChars.has(payload)) {
 			if (this._markerInImportMap(marker, true)) {
 				out.push({ char: payload, context: "importMapString" });
@@ -2124,6 +2124,9 @@ const ResponseBodyPayloadGenerator = class {
 			payloadSet.add("}");
 			payloadSet.add("]");
 			payloadSet.add(":");
+			// The HTML parser ends the map at "</script", whatever the JSON escaping.
+			payloadSet.add("<");
+			payloadSet.add("/");
 			try {
 				sdk?.console?.log?.(
 					`[Reflector++][gen] SCRIPT hit: type="importmap" ctx=${quotes.length ? "importMapString" : "importMap"}`
@@ -2314,6 +2317,7 @@ const ResponseBodyPayloadGenerator = class {
 				const quoted = raw?.quote === '"' || raw?.quote === "'";
 				if (quoted) {
 					contextSet.add("styleAttrInQuote");
+					contextSet.add(raw!.quote === '"' ? "attrInDQuote" : "attrInSQuote");
 					this._addStyleAttrProbes(payloadSet, raw!.quote);
 				} else {
 					contextSet.add("styleAttr");
