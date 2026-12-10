@@ -1392,16 +1392,17 @@ const ResponseBodyPayloadGenerator = class {
 				out.push({ char: payload, context: "styleAttrInQuote" });
 			}
 		}
-		if (ctx.context.includes("styleAttr") && _styleChars.has(payload)) {
-			if (this._markerInStyleAttr(marker)) {
-				out.push({ char: payload, context: "styleAttr" });
-			}
+		if (ctx.context.includes("styleAttr")
+			&& (_styleChars.has(payload) ? this._markerInStyleAttr(marker) : this._unquotedGtBreakout(payload, marker))) {
+			out.push({ char: payload, context: "styleAttr" });
 		}
 		const _srcsetChars = new Set(['"', "'", "/", ",", " "]);
-		if ((ctx.context.includes("srcsetUrlInQuote") || ctx.context.includes("srcsetUrl"))
-			&& _srcsetChars.has(payload)) {
-			if (this._markerInSrcsetAttr(marker)) {
-				const c = ctx.context.includes("srcsetUrlInQuote")
+		if (ctx.context.includes("srcsetUrlInQuote") || ctx.context.includes("srcsetUrl")) {
+			const inSrcset = _srcsetChars.has(payload)
+				? this._markerInSrcsetAttr(marker)
+				: ctx.context.includes("srcsetUrl") && this._unquotedGtBreakout(payload, marker);
+			if (inSrcset) {
+				const c = ctx.context.includes("srcsetUrlInQuote") && payload !== ">"
 					? "srcsetUrlInQuote" : "srcsetUrl";
 				out.push({ char: payload, context: c });
 			}
@@ -1449,10 +1450,12 @@ const ResponseBodyPayloadGenerator = class {
 			}
 		}
 		const _urlChars = new Set([":", "//", "?", "#", "&", "=", "'", '"', " "]);
-		if ((ctx.context.includes("urlAttrInQuote") || ctx.context.includes("urlAttr"))
-			&& _urlChars.has(payload)) {
-			if (this._markerInUrlAttr(marker)) {
-				const c = ctx.context.includes("urlAttrInQuote")
+		if (ctx.context.includes("urlAttrInQuote") || ctx.context.includes("urlAttr")) {
+			const inUrl = _urlChars.has(payload)
+				? this._markerInUrlAttr(marker)
+				: ctx.context.includes("urlAttr") && this._unquotedGtBreakout(payload, marker);
+			if (inUrl) {
+				const c = ctx.context.includes("urlAttrInQuote") && payload !== ">"
 					? "urlAttrInQuote" : "urlAttr";
 				out.push({ char: payload, context: c });
 			}
@@ -1693,6 +1696,18 @@ const ResponseBodyPayloadGenerator = class {
 		return false;
 	}
 
+	// A ">" whose marker starts in an unquoted attribute value ends the value and its tag.
+	// (The tag-span fallback needs the whole marker inside the tag, which this ">" ends.)
+	private _unquotedGtBreakout(payload: string, marker: string): boolean {
+		if (payload !== ">") return false;
+		let pos = this.body.indexOf(marker);
+		while (pos !== -1) {
+			if (this._tagPositionAt(pos) === "unquoted") return true;
+			pos = this.body.indexOf(marker, pos + 1);
+		}
+		return false;
+	}
+
 	// The frame parses the entity-decoded value as HTML, so an encoded "<" opens a tag there
 	// (any other encoded char is inert or cannot end the attribute).
 	private _markerInSrcdoc(marker: string, quoted: boolean): boolean {
@@ -1901,7 +1916,10 @@ const ResponseBodyPayloadGenerator = class {
 		set.add("#");
 		set.add("&");
 		set.add("=");
-		if (!quoted) set.add(" ");
+		if (!quoted) {
+			set.add(" ");
+			set.add(">");
+		}
 	}
 	private _addCssUrlProbes(set: Set<string>) {
 		set.add(")");
@@ -1921,7 +1939,10 @@ const ResponseBodyPayloadGenerator = class {
 		set.add(")");
 		set.add(";");
 		set.add(":");
-		if (!quote) set.add(" ");
+		if (!quote) {
+			set.add(" ");
+			set.add(">");
+		}
 	}
 	private _addJsHandlerProbes(set: Set<string>, quote?: string) {
 		if (quote) set.add(quote);
@@ -2343,6 +2364,7 @@ const ResponseBodyPayloadGenerator = class {
 					contextSet.add("srcsetUrl");
 					payloadSet.add("");
 					payloadSet.add(" ");
+					payloadSet.add(">");
 				}
 				payloadSet.add("/");
 				payloadSet.add(",");
