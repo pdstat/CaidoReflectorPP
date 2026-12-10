@@ -1,4 +1,4 @@
-import { alternatesFor, takesAlternates } from "../src/analysis/transforms.js";
+import { alternateInjection, alternatesFor, takesAlternates } from "../src/analysis/transforms.js";
 import { generateReport, buildStructuredDataBlock } from "../src/analysis/reporting.js";
 import { ConfigStore } from "../src/stores/configStore.js";
 import { runFixture, type ReplayFixture } from "./replay/replayHarness.js";
@@ -26,11 +26,30 @@ describe("alternatesFor", () => {
     expect(alternatesFor(ch)).toEqual([]);
   });
 
-  test("only values URL-decoded once take them", () => {
+  test("only values URL-decoded once, or carried in JSON, take them", () => {
     expect(takesAlternates({ source: "URL" })).toBe(true);
     expect(takesAlternates({ source: "Body" })).toBe(true);
+    expect(takesAlternates({ source: "UrlJson" })).toBe(true);
+    expect(takesAlternates({ source: "BodyJsonRaw" })).toBe(true);
     expect(takesAlternates({ source: "Header" })).toBe(false);
     expect(takesAlternates({ source: "Cookie" })).toBe(false);
+  });
+
+  test("a JSON-carried value gets the decoded form; wire-only forms are skipped", () => {
+    const forms = (source: "URL" | "UrlJson" | "Header") => Object.fromEntries(
+      alternatesFor("<").map((a) => [a.via, alternateInjection({ source }, a)]));
+    expect(forms("URL")["html-entity-named"]).toBe("%26lt%3B");
+    expect(forms("UrlJson")).toEqual({
+      "fullwidth-nfkc": "\uFF1C",
+      "overlong-utf8": undefined,
+      "percent-u": "%u003C",
+      "double-url": "%3C",
+      "html-entity": "&#60;",
+      "js-hex": "\\x3c",
+      "js-unicode": "\\u003c",
+      "html-entity-named": "&lt;",
+    });
+    expect(Object.values(forms("Header")).every((f) => f === undefined)).toBe(true);
   });
 });
 
@@ -103,6 +122,58 @@ describe("second pass through the body scan", () => {
     f.reflection.escape = { default: "raw", custom: (v) => { sent.push(v); return v; } };
     expect((await finding(f))?.aggressive).toContain("<");
     expect(sent.some((v) => v.includes("＜"))).toBe(false);
+  });
+
+  // KDP report shape: a raw tag start is refused, entities are decoded before output.
+  test("a JSON body value whose entities are decoded is high, via an entity", async () => {
+    const template = "<html><body><td>__REFLECT__</td></body></html>";
+    const f = await finding({
+      name: "jsonentity",
+      request: {
+        host: "jsonentity.step10.example.com", path: "/p", method: "POST",
+        contentType: "application/json", body: JSON.stringify({ t: [{ id: "hello1234" }] }),
+      },
+      baseline: { code: 200, headers: { "Content-Type": "text/html" }, body: template.replace("__REFLECT__", "hello1234") },
+      reflection: {
+        source: "BodyJsonRaw", param: "id", jsonPath: ["t", "0", "id"], bodyTemplate: template,
+        escape: { map: { "<": "drop", ">": "drop" }, custom: decodeEntities },
+      },
+    });
+    expect(f?.confirmed).toBe(true);
+    expect(f!.aggressive).toContain("<");
+    expect(f!.severity).toBe("high");
+    expect(f!.via?.["<"]).toMatch(/^html-entity/);
+  });
+
+  // KDP report shape over a query param: "<" then a letter gets {"exception":true} for the
+  // whole value, so the batch carrying "<" reflects nothing until its chars go alone.
+  test("a value refused whole for one char is probed char by char, then via an entity", async () => {
+    const template = "<html><body><td>__REFLECT__</td></body></html>";
+    const f = await finding({
+      name: "refused",
+      request: { host: "refused.step10.example.com", path: "/p", query: "q=hello1234" },
+      baseline: { code: 200, headers: { "Content-Type": "text/html" }, body: template.replace("__REFLECT__", "hello1234") },
+      probeBody: (v) => (/<[a-z]/i.test(v) ? '{"exception":true}' : undefined),
+      reflection: { source: "URL", param: "q", bodyTemplate: template, escape: { custom: decodeEntities } },
+    });
+    expect(f?.confirmed).toBe(true);
+    expect(f!.aggressive).toEqual(expect.arrayContaining(["<", "'", '"']));
+    expect(f!.severity).toBe("high");
+    expect(f!.via?.["<"]).toMatch(/^html-entity/);
+  });
+
+  test("a value no probe reflects gets one plain check, not a probe per char", async () => {
+    const sent: string[] = [];
+    const template = "<html><body><td>__REFLECT__</td></body></html>";
+    await runFixture({
+      name: "silent",
+      request: { host: "silent.step10.example.com", path: "/p", query: "q=hello1234" },
+      baseline: { code: 200, headers: { "Content-Type": "text/html" }, body: template.replace("__REFLECT__", "hello1234") },
+      probeBody: (v) => { sent.push(v); return "<html><body>nothing</body></html>"; },
+      reflection: { source: "URL", param: "q", bodyTemplate: template },
+    });
+    expect(sent.filter((v) => /^[a-z0-9]{8}$/.test(v))).toHaveLength(1);
+    expect(sent.filter((v) => /^[a-z0-9]{5}<[a-z0-9]{5}$/.test(v))).toHaveLength(0);
   });
 
   test("the report and REFLECTOR_DATA say which form got through", async () => {

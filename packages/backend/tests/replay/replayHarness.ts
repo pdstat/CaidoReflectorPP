@@ -95,6 +95,8 @@ export interface ReplayFixture {
   };
   /** Status of a probe response, from the injected value (e.g. a 500 on a template error). */
   probeCode?: (injected: string) => number;
+  /** A whole probe body that replaces the reflection, e.g. a filter's error page; undefined reflects. */
+  probeBody?: (injected: string) => string | undefined;
   reflection: ReflectionSpec;
   /**
    * Plugin configuration in effect when the finding was produced. Part of faithfully
@@ -190,9 +192,9 @@ export const buildReplaySdk = (fixture: ReplayFixture) => ({
     send: async (spec: any) => {
       const injected = extractInjected(spec, fixture.reflection) ?? "";
       const r = fixture.reflection;
-      const body = r.bodyTemplate != null
+      const body = fixture.probeBody?.(injected) ?? (r.bodyTemplate != null
         ? substitute(r.bodyTemplate, injected, r)
-        : (fixture.baseline.body ?? "");
+        : (fixture.baseline.body ?? ""));
       const headers: Record<string, string | string[]> = {};
       for (const [k, v] of Object.entries(fixture.baseline.headers ?? {})) headers[k] = v;
       for (const [k, tpl] of Object.entries(r.headerTemplates ?? {})) {
