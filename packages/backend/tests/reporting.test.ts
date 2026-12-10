@@ -292,6 +292,12 @@ describe("generateReport script string sinks", () => {
     expect(out).not.toContain("Test:");
   });
 
+  test("an HTML sink in a quoted attribute breaks out with that quote", () => {
+    const out = report("Script String into HTML Sink (innerHTML, quoted)", ["'"]);
+    expect(out).toContain("inside a quoted attribute; its quote arrives (as `'`): attribute breakout");
+    expect(out).toContain("Test: `' tabindex=1 autofocus onfocus=alert(1) x='`");
+  });
+
   test("a quoted code sink breaks its quote", () => {
     const out = report("Script String into Code Sink (setTimeout, quoted)", ["\\'", "("]);
     expect(out).toContain("Script string is executed by setTimeout; its quote is breakable");

@@ -259,6 +259,10 @@ function jsSinkAssessment(context: string, chars: string[]): string {
     if (arrivesAs(chars, "<")) {
       return `Script string reaches ${sink}; \`<\` arrives at runtime (as ${shown}): DOM XSS`;
     }
+    if (jsSinkSeverity(context, chars) === "high") {
+      const where = `Script string reaches ${sink} inside a quoted attribute`;
+      return `${where}; its quote arrives (as ${shown}): attribute breakout`;
+    }
     return `Script string reaches ${sink}, but no \`<\` arrives at runtime (gadget)`;
   }
   if (/code sink/i.test(context)) {
@@ -276,7 +280,10 @@ function jsSinkAssessment(context: string, chars: string[]): string {
 
 function jsSinkPayload(context: string, chars: string[]): string | undefined {
   if (/html sink/i.test(context)) {
-    return arrivesAs(chars, "<") ? `<img src=x onerror=alert(1)>` : undefined;
+    if (arrivesAs(chars, "<")) return `<img src=x onerror=alert(1)>`;
+    if (jsSinkSeverity(context, chars) !== "high") return undefined;
+    const quote = arrivesAs(chars, '"') ? '"' : "'";
+    return `${quote} tabindex=1 autofocus onfocus=alert(1) x=${quote}`;
   }
   if (/code sink/i.test(context)) {
     if (jsSinkSeverity(context, chars) !== "critical") return undefined;

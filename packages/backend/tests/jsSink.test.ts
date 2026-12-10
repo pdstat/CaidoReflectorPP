@@ -32,6 +32,21 @@ describe("jsSinkAt: direct sinks", () => {
     expect(at(`eval("f(\\"${V}\\")");`)).toMatchObject({ kind: "code", quote: '"' });
     expect(at(`eval("f('a') + ${V}");`)).toEqual({ kind: "code", name: "eval", atStart: false });
   });
+
+  test("a value inside a quoted attribute of innerHTML markup carries that quote", () => {
+    expect(at(`d.innerHTML = "<a href='/u/${V}'>x</a>";`)).toMatchObject({ kind: "html", quote: "'" });
+    expect(at(`d.innerHTML = '<img alt="a" src=\\x22/i/${V}\\x22>';`)).toMatchObject({ kind: "html", quote: '"' });
+  });
+
+  test.each([
+    [`d.innerHTML = "<p>it's ${V}</p>";`],
+    [`d.innerHTML = "<a title='x'>${V}</a>";`],
+    [`d.innerHTML = "<a href=/u/${V}>";`],
+    [`d.innerHTML = "<a data-x='1' b=${V}>";`],
+    [`d.innerHTML = "a = '${V}";`],
+  ])("no attribute quote is open before the value: %s", (script) => {
+    expect(at(script)?.quote).toBeUndefined();
+  });
 });
 
 describe("jsSinkAt: one hop", () => {
@@ -125,6 +140,11 @@ describe("labels and severity", () => {
     [html, ["\\X3C"], "low"],
     [html, ["&lt;"], "low"],
     [html, [], "low"],
+    ["Script String into HTML Sink (innerHTML, quoted)", ["'"], "high"],
+    ["Script String into HTML Sink (innerHTML, quoted)", ["\\x27"], "high"],
+    ["Script String into HTML Sink (innerHTML, quoted)", ["\\x3c"], "critical"],
+    ["Script String into HTML Sink (innerHTML, quoted)", [], "low"],
+    [html, ["'"], "low"],
     [code, ["\\x27", "("], "critical"],
     [code, ["\\x27"], "low"],
     [code, ["("], "low"],
