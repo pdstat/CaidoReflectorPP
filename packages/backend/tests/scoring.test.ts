@@ -711,3 +711,12 @@ describe("classifySeverity", () => {
     })).toBe('high');
   });
 });
+
+describe("classifySeverity: JSONP callbacks", () => {
+  test("a callback name is low, medium where another origin's CSP allows the endpoint", () => {
+    expect(classifySeverity({ confirmed: true, allowedChars: [], context: "JSONP Callback" })).toBe("low");
+    expect(classifySeverity({
+      confirmed: true, allowedChars: [], context: "JSONP Callback (CSP bypass)",
+    })).toBe("medium");
+  });
+});

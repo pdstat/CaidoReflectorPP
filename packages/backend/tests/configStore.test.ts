@@ -30,3 +30,27 @@ describe("ConfigStore probe limits", () => {
     expect(ConfigStore.getProbeRatePerSecond()).toBe(5);
   });
 });
+
+describe("ConfigStore settings set from the UI", () => {
+  const toggles: Array<[string, () => boolean, (v: boolean) => void]> = [
+    ["enabled", ConfigStore.getEnabled, ConfigStore.setEnabled],
+    ["probe out of scope", ConfigStore.getProbeOutOfScopeRequests, ConfigStore.setProbeOutOfScopeRequests],
+    ["response headers", ConfigStore.getCheckResponseHeaderReflections, ConfigStore.setCheckResponseHeaderReflections],
+    ["log unconfirmed", ConfigStore.getLogUnconfirmedFindings, ConfigStore.setLogUnconfirmedFindings],
+  ];
+
+  test.each(toggles)("%s round-trips", (_name, get, set) => {
+    const before = get();
+    set(!before);
+    expect(get()).toBe(!before);
+    set(before);
+    expect(get()).toBe(before);
+  });
+
+  test("the path blocklist round-trips", () => {
+    const before = ConfigStore.getPathBlocklist();
+    ConfigStore.setPathBlocklist(["/logout", "*.png"]);
+    expect(ConfigStore.getPathBlocklist()).toEqual(["/logout", "*.png"]);
+    ConfigStore.setPathBlocklist(before);
+  });
+});

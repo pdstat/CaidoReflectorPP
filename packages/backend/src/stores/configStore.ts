@@ -4,8 +4,6 @@ export class ConfigStore {
 
     private _enabled = true;
 
-    private _passiveReflectionsOnly = false;
-
     private _probeOutOfScopeRequests = false;
 
     private _logUnconfirmedFindings = false;
@@ -151,17 +149,6 @@ export class ConfigStore {
             throw new Error(`Probe rate must be a number from 0 to 1000 requests/s, got ${value}`);
         }
         ConfigStore.instance._probeRatePerSecond = value;
-    }
-
-    static getPassiveReflectionsOnly(): boolean {
-        return ConfigStore.instance._passiveReflectionsOnly;
-    }
-
-    static setPassiveReflectionsOnly(value: boolean) {
-        ConfigStore.instance._passiveReflectionsOnly = value;
-    }
-
-    constructor() {
     }
 
 }

@@ -243,3 +243,19 @@ describe("containsIgnoringCase", () => {
     }
   });
 });
+
+describe("each endpoint is probed once per session", () => {
+  test("again only after the scan that probed it is aborted", async () => {
+    const srv = server(() => ({}), "/abort");
+    const scan = { onAbort: [] as Array<() => void> };
+    const sdk = { ...srv.sdk, scan };
+    await checkCacheHeaders(srv.request, sdk, false, { body: true, headers: true });
+    const first = srv.sent.length;
+    expect(first).toBeGreaterThan(0);
+    await checkCacheHeaders(srv.request, sdk, false, { body: true, headers: true });
+    expect(srv.sent.length).toBe(first);
+    for (const undo of scan.onAbort) undo();
+    await checkCacheHeaders(srv.request, sdk, false, { body: true, headers: true });
+    expect(srv.sent.length).toBe(2 * first);
+  });
+});
