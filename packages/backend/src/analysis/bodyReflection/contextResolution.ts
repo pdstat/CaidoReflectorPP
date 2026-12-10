@@ -51,7 +51,7 @@ export function resolveBestContext(
         else if (ctxArr.includes('srcsetUrlInQuote')) bestContext = 'Srcset Attribute' + quoteSuffix;
         else if (ctxArr.includes('srcsetUrl')) bestContext = 'Srcset Attribute (unquoted)';
         else if (ctxArr.includes('metaRefresh')) bestContext = 'Meta Refresh URL' + (quoteSuffix === ' (quoted)' ? '' : quoteSuffix);
-        else if (ctxArr.includes('srcdocHtmlInQuote')) bestContext = 'Iframe Srcdoc (quoted)';
+        else if (ctxArr.includes('srcdocHtmlInQuote')) bestContext = 'Iframe Srcdoc' + quoteSuffix;
         else if (ctxArr.includes('srcdocHtml')) bestContext = 'Iframe Srcdoc (unquoted)';
         else if (ctxArr.includes('templateHtml')) bestContext = 'Template HTML';
         else if (ctxArr.includes('jsonInQuote')) bestContext = 'JSON Script Block (string)';

@@ -41,6 +41,8 @@ describe("contextMap.toCanonical", () => {
     ["Srcset Attribute (quoted)", "attributeInQuote"],
     ["Meta Refresh URL", "attributeInQuote"],
     ["Iframe Srcdoc (quoted)", "html"],
+    ['Iframe Srcdoc (")', "html"],
+    ["Iframe Srcdoc (')", "html"],
     ["Template HTML", "html"],
     ["JSON Script Block (string)", "jsonString"],
     ["JSON Script Block", "jsonStructure"],

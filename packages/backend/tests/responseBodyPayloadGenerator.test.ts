@@ -843,8 +843,14 @@ describe("detect() — specialized context handlers", () => {
         expect(res.map((r: any) => r.context)).toContain("srcsetUrl");
     });
 
-    test("escaped srcdoc does NOT confirm", () => {
+    test("an entity-encoded < in srcdoc confirms: the frame parses the decoded value", () => {
         const h = `<iframe srcdoc="PRE&lt;SUF"></iframe>`;
+        const res = det(h, ["srcdocHtmlInQuote"], "PRE", "<", "SUF");
+        expect(res.map((r: any) => r.context)).toContain("srcdocHtmlInQuote");
+    });
+
+    test("a double-encoded < in srcdoc does NOT confirm", () => {
+        const h = `<iframe srcdoc="PRE&amp;lt;SUF"></iframe>`;
         const res = det(h, ["srcdocHtmlInQuote"], "PRE", "<", "SUF");
         expect(res.map((r: any) => r.context)).not.toContain("srcdocHtmlInQuote");
     });

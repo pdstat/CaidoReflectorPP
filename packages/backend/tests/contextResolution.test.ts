@@ -74,6 +74,12 @@ describe("resolveBestContext", () => {
         expect(best).toBe("Iframe Srcdoc (quoted)");
     });
 
+    test("names the quote enclosing a srcdoc value", () => {
+        const dq = resolveBestContext(matches, html, undefined, { context: ["srcdocHtmlInQuote", "attrInDQuote"] });
+        const sq = resolveBestContext(matches, html, undefined, { context: ["srcdocHtmlInQuote", "attrInSQuote"] });
+        expect([dq, sq]).toEqual(['Iframe Srcdoc (")', "Iframe Srcdoc (')"]);
+    });
+
     test("maps templateHtml to Template HTML", () => {
         const best = resolveBestContext(matches, html, undefined, { context: ["templateHtml"] });
         expect(best).toBe("Template HTML");

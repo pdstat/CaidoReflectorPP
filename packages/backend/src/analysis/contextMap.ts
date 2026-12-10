@@ -107,6 +107,8 @@ const ALIASES: Record<string, CanonicalContext> = {
   'meta refresh url (")': 'attributeInQuote',
   "meta refresh url (')": 'attributeInQuote',
   'iframe srcdoc (quoted)': 'html',
+  'iframe srcdoc (")': 'html',
+  "iframe srcdoc (')": 'html',
   'iframe srcdoc (unquoted)': 'html',
   'template html': 'html',
   'json script block (string)': 'jsonString',

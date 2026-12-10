@@ -1693,12 +1693,16 @@ const ResponseBodyPayloadGenerator = class {
 		return false;
 	}
 
+	// The frame parses the entity-decoded value as HTML, so an encoded "<" opens a tag there
+	// (any other encoded char is inert or cannot end the attribute).
 	private _markerInSrcdoc(marker: string, quoted: boolean): boolean {
 		for (const el of this._select("iframe")) {
 			const raw = this._getRawAttrDetail(el as any, "srcdoc");
 			if (!raw) continue;
 			const isQuoted = raw.quote === '"' || raw.quote === "'";
-			if (quoted === isQuoted && raw.value.includes(marker)) return true;
+			if (quoted !== isQuoted) continue;
+			if (raw.value.includes(marker)) return true;
+			if (marker.includes("<") && this._attrsOf(el).srcdoc?.includes(marker)) return true;
 		}
 		return this._markerInRawAttrFallback(marker);
 	}
@@ -2368,6 +2372,7 @@ const ResponseBodyPayloadGenerator = class {
 				const quoted = raw?.quote === '"' || raw?.quote === "'";
 				if (quoted) {
 					contextSet.add("srcdocHtmlInQuote");
+					contextSet.add(raw!.quote === '"' ? "attrInDQuote" : "attrInSQuote");
 					payloadSet.add(raw!.quote);
 					for (const q of ["'", '"']) {
 						if (q !== raw!.quote) payloadSet.add(q);

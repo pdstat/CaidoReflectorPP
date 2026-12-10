@@ -91,6 +91,14 @@ function hasExpressionHole(chars: string[]): boolean {
   return chars.includes('$') && chars.includes('{');
 }
 
+// The enclosing quote of a quoted srcdoc, or a space or ">" when it is unquoted.
+function srcdocAttributeBreakout(context: string, chars: string[]): boolean {
+  const label = context.toLowerCase();
+  if (!label.startsWith('iframe srcdoc')) return false;
+  if (label.includes('(unquoted)')) return chars.includes(' ') || chars.includes('>');
+  return hasQuoteBreakout(chars, context);
+}
+
 const NAME_SEPARATORS = [' ', '/', '\t', '\n'];
 
 // A tag/attribute name position: "=" after a separator injects a handler attribute
@@ -201,6 +209,8 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
   if (canonical === CONTEXT.HTML_BASE_INJECTION && hasTagEscape(chars)) {
     return 'high';
   }
+  // A srcdoc value is also an iframe attribute: ending it adds a handler to the iframe.
+  if (srcdocAttributeBreakout(inp.context, chars)) return 'high';
   // Raw "<" in a context where it can open a new tag is a working reflected XSS:
   // directly, by borrowing a downstream ">" the page already contains, or as
   // dangling-markup data exfiltration. All high regardless of whether ">" also
