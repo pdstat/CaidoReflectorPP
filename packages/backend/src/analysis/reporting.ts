@@ -655,10 +655,12 @@ export function generateReport(
     param.context, param.aggressive ?? [], param.headers,
     param.redirectPosition, param.isJsResponse
   );
+  // A case-sensitive escaper lets only "</SCRIPT>" through: the payload uses that form.
+  const closeTag = param.via?.['<'];
   const payload = generateTestPayload(
     param.context, param.aggressive ?? [], param.headers,
     param.redirectPosition, param.isJsResponse
-  );
+  )?.replace('</script>', closeTag?.startsWith('</') ? closeTag : '</script>');
   const quoteParts = [assessment];
   if (payload) quoteParts.push(`Test: \`${payload}\``);
   out += `\n> ${quoteParts.join(". ")}\n`;

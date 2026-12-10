@@ -120,6 +120,8 @@ const SCRIPT_TAG_ESCAPE_CONTEXTS = new Set<string>([
     CONTEXT.IMPORT_MAP, CONTEXT.IMPORT_MAP_STRING,
 ]);
 
+const SCRIPT_CLOSE_UPPER = '</SCRIPT>';
+
 function needsScriptCloseProbe(bestContext: string, chars: Set<string>): boolean {
     if (!chars.has('<')) return false;
     const canonical = toCanonical(bestContext) ?? bestContext;
@@ -156,24 +158,28 @@ async function backslashQuoteCombo(
     }
 }
 
-// Sends "pre</script>suf" and reports whether the sequence came back escaped.
-// Returns false (keep "<") when the probe fails or the markers do not reflect at
-// all -- e.g. a WAF block -- so an inconclusive probe never downgrades a finding.
-async function scriptCloseIsEscaped(sdk: SDK, request: any, param: any): Promise<boolean> {
-    const seq = '</script>';
+type ScriptCloseOutcome = 'live' | 'uppercase' | 'escaped' | 'inconclusive';
+
+// Sends "pre</script>mid</SCRIPT>suf": the HTML parser ends a script on either case, and a
+// case-sensitive escaper misses the uppercase one. "inconclusive" when the probe fails or the
+// markers do not reflect at all (e.g. a WAF block), so it never downgrades a finding.
+async function scriptCloseOutcome(sdk: SDK, request: any, param: any): Promise<ScriptCloseOutcome> {
     const pre = randomValue(5);
+    const mid = randomValue(5);
     const suf = randomValue(5);
     const probeSpec: any = request.toSpec();
-    mutateParamValue(probeSpec, param, pre + encodeForSource(param, seq) + suf, sdk);
+    const value = pre + encodeForSource(param, '</script>') + mid + encodeForSource(param, SCRIPT_CLOSE_UPPER) + suf;
+    mutateParamValue(probeSpec, param, value, sdk);
     sdk.console.log(`[Reflector++] Script-close combo probe for ${param.key}`);
     try {
         const probe = await sdk.requests.send(probeSpec);
         const body: string = probe.response.getBody()?.toText() || '';
-        if (body.includes(pre + seq + suf)) return false;
-        return body.includes(pre) && body.includes(suf);
+        if (body.includes(pre + '</script>' + mid)) return 'live';
+        if (body.includes(mid + SCRIPT_CLOSE_UPPER + suf)) return 'uppercase';
+        return [pre, mid, suf].every((m) => body.includes(m)) ? 'escaped' : 'inconclusive';
     } catch (e) {
         sdk.console.log(`[Reflector++] Script-close combo probe error for ${param.key}: ${e}`);
-        return false;
+        return 'inconclusive';
     }
 }
 
@@ -783,7 +789,7 @@ export async function runProbes(
     }
     const charsetEscapes = takeCharsetEscapes(state, orderedPayload);
     const breakoutPayload = orderedPayload.filter((c) => !CHARSET_ESCAPES.includes(c));
-    const via = batchFailed ? undefined : await runAlternates(sdk, request, param, contextInfo, state, breakoutPayload);
+    let via = batchFailed ? undefined : await runAlternates(sdk, request, param, contextInfo, state, breakoutPayload);
     let { confirmed, bestContext } = state;
     const { reflected } = state;
     // A "\" only matters in a quoted JS string if it defeats the quote escaping. Test
@@ -797,14 +803,19 @@ export async function runProbes(
         if (outcome === 'sealed') successfulChars.delete('\\');
         sdk.console.log(`[Reflector++] Combo \\${enclosingQuote} for ${param.key}: ${outcome}`);
     }
-    if (confirmed && needsScriptCloseProbe(bestContext, successfulChars)
-        && await scriptCloseIsEscaped(sdk, request, param)) {
+    const scriptClose = confirmed && needsScriptCloseProbe(bestContext, successfulChars)
+        ? await scriptCloseOutcome(sdk, request, param) : undefined;
+    if (scriptClose === 'escaped') {
         // A templating script type renders its body as HTML, where a lone "<" still injects
         // markup: there the escaped "</" only rules out the "</script>" breakout.
         const template = /\(template\)/i.test(bestContext);
         const dropped = template ? '/' : '<';
         sdk.console.log(`[Reflector++] "</script>" escaped for ${param.key}; dropping "${dropped}"`);
         successfulChars.delete(dropped);
+    }
+    if (scriptClose === 'uppercase') {
+        sdk.console.log(`[Reflector++] Only "${SCRIPT_CLOSE_UPPER}" breaks out for ${param.key}`);
+        via = { ...via, '<': SCRIPT_CLOSE_UPPER };
     }
     // Post-processing: In JSON string contexts where quote breakout
     // is impossible (" and \ both escaped), structural chars (, } ] :)
