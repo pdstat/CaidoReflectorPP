@@ -116,6 +116,7 @@ const ENTITY_DECODED_CONTEXTS = new Set([
 // see both survive although "</script>" never can.
 const SCRIPT_TAG_ESCAPE_CONTEXTS = new Set<string>([
     CONTEXT.JS, CONTEXT.JS_IN_QUOTE, CONTEXT.JS_TEMPLATE_LITERAL, CONTEXT.SCRIPT_DATA_BLOCK,
+    CONTEXT.IMPORT_MAP, CONTEXT.IMPORT_MAP_STRING,
 ]);
 
 function needsScriptCloseProbe(bestContext: string, chars: Set<string>): boolean {

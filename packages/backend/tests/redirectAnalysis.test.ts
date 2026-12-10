@@ -124,9 +124,15 @@ describe("detectRedirectPosition", () => {
       )).toBe("path");
     });
 
-    test("param as relative path root", () => {
+    test("param right after the leading / is path-root", () => {
       expect(detectRedirectPosition("/test123", "test123", "Location"))
-        .toBe("path");
+        .toBe("path-root");
+    });
+
+    test("path-root is high when / or \\ survives (//host), else medium", () => {
+      expect(classifyRedirectSeverity("path-root", ["/"])).toBe("high");
+      expect(classifyRedirectSeverity("path-root", ["\\"])).toBe("high");
+      expect(classifyRedirectSeverity("path-root", [".", ":"])).toBe("medium");
     });
   });
 

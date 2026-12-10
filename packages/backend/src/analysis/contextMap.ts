@@ -98,6 +98,8 @@ const ALIASES: Record<string, CanonicalContext> = {
   'url attribute (unquoted)': 'attribute',
   'css url()': 'css',
   'style attribute (quoted)': 'cssInQuote',
+  'style attribute (")': 'cssInQuote',
+  "style attribute (')": 'cssInQuote',
   'style attribute (unquoted)': 'css',
   'srcset attribute (quoted)': 'attributeInQuote',
   'srcset attribute (")': 'attributeInQuote',

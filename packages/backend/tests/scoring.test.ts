@@ -518,10 +518,10 @@ describe("classifySeverity", () => {
   });
 
   // Feature 1: RAWTEXT/RCDATA
-  test("confirmed rawtextElement with closing tag + < is medium", () => {
+  test("confirmed rawtextElement with closing tag + < is high (tag injection)", () => {
     expect(classifySeverity({
       confirmed: true, allowedChars: ['</textarea>', '<'], context: 'rawtextElement'
-    })).toBe('medium');
+    })).toBe('high');
   });
 
   test("confirmed rawtextElement without closing tag is low", () => {

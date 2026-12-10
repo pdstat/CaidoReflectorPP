@@ -91,7 +91,7 @@ export function urlControlPosition(
   if (position === "subdomain") return "subdomain";
   // A value at the start that does not resolve to the marker host lost its "//": it is a
   // relative path on the page's own origin.
-  if (position === "path" || position === "full-url") return "path";
+  if (position === "path" || position === "path-root" || position === "full-url") return "path";
   return undefined;
 }
 

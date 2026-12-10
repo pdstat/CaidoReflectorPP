@@ -91,10 +91,10 @@ function hasExpressionHole(chars: string[]): boolean {
   return chars.includes('$') && chars.includes('{');
 }
 
-// The enclosing quote of a quoted srcdoc, or a space or ">" when it is unquoted.
-function srcdocAttributeBreakout(context: string, chars: string[]): boolean {
+// In a srcdoc or style attribute: the enclosing quote, or a space or ">" when unquoted.
+function attributeValueBreakout(context: string, chars: string[]): boolean {
   const label = context.toLowerCase();
-  if (!label.startsWith('iframe srcdoc')) return false;
+  if (!label.startsWith('iframe srcdoc') && !label.startsWith('style attribute')) return false;
   if (label.includes('(unquoted)')) return chars.includes(' ') || chars.includes('>');
   return hasQuoteBreakout(chars, context);
 }
@@ -169,7 +169,8 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
   if (canonical === CONTEXT.SCRIPT_DATA_BLOCK && hasScriptTagEscape(chars)) {
     return 'critical';
   }
-  if ((canonical === CONTEXT.JSON_STRING || canonical === CONTEXT.JSON_STRUCTURE)
+  if ((canonical === CONTEXT.JSON_STRING || canonical === CONTEXT.JSON_STRUCTURE
+      || canonical === CONTEXT.IMPORT_MAP || canonical === CONTEXT.IMPORT_MAP_STRING)
       && hasScriptTagEscape(chars)) {
     return 'critical';
   }
@@ -209,8 +210,12 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
   if (canonical === CONTEXT.HTML_BASE_INJECTION && hasTagEscape(chars)) {
     return 'high';
   }
-  // A srcdoc value is also an iframe attribute: ending it adds a handler to the iframe.
-  if (srcdocAttributeBreakout(inp.context, chars)) return 'high';
+  // A srcdoc or style value is also an attribute: ending it adds a handler to the element.
+  if (attributeValueBreakout(inp.context, chars)) return 'high';
+  // Closing a RAWTEXT/RCDATA element ("</title>") and opening a tag is markup injection.
+  if (canonical === CONTEXT.RAWTEXT_ELEMENT && hasClosingTagBreakout(chars) && hasTagEscape(chars)) {
+    return 'high';
+  }
   // Raw "<" in a context where it can open a new tag is a working reflected XSS:
   // directly, by borrowing a downstream ">" the page already contains, or as
   // dangling-markup data exfiltration. All high regardless of whether ">" also
@@ -275,9 +280,6 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
   }
 
   // Medium tier
-  if (canonical === CONTEXT.RAWTEXT_ELEMENT) {
-    if (hasClosingTagBreakout(chars) && hasTagEscape(chars)) return 'medium';
-  }
   if (canonical === CONTEXT.HTML_BASE_INJECTION) return 'medium';
   if (CSS_CONTEXTS.has(canonical)) return 'medium';
   // Unquoted attribute without a surviving space or ">": nothing can end the value, so the

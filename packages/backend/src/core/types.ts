@@ -49,7 +49,7 @@ export type UrlSink =
 
 export type RedirectPosition =
   | 'full-url' | 'scheme' | 'host' | 'subdomain'
-  | 'path' | 'query' | 'fragment' | 'unknown';
+  | 'path-root' | 'path' | 'query' | 'fragment' | 'unknown';
 
 export const SEVERITY_ORDER: Record<SeverityTier, number> = {
   critical: 0, high: 1, medium: 2, low: 3, info: 4

@@ -47,6 +47,8 @@ export function detectRedirectPosition(
     );
   }
 
+  // Right after the leading "/": a "/" or a backslash in the value makes a protocol-relative "//host".
+  if (prefix === '/') return 'path-root';
   if (prefix.startsWith('/')) {
     if (prefix.includes('#')) return 'fragment';
     if (prefix.includes('?')) return 'query';
@@ -94,6 +96,8 @@ export function classifyRedirectSeverity(
     case 'subdomain':
       if (getSubdomainBreakoutChars(allowedChars).length > 0) return 'high';
       return 'medium';
+    case 'path-root':
+      return allowedChars.includes('/') || allowedChars.includes('\\') ? 'high' : 'medium';
     case 'path':
       return 'medium';
     case 'query':
