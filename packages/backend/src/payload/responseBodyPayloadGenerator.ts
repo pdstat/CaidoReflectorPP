@@ -4,7 +4,9 @@ import type { LogSdk, PageLibraries, TemplateHit, UrlSink } from "../core/types.
 import { urlSchemeIsJavascript } from "../utils/scheme.js";
 import { isJsSpace, TagPositions, type TagPosition } from "./tagPositions.js";
 import { buildQuoteOpenTable } from "./jsQuoteTable.js";
-import { decodeHtmlEntities, decodeJsEscapes, safeDecodeURIComponent } from "../utils/decode.js";
+import {
+	decodeHtmlEntities, decodeHtmlEntitiesOnce, decodeJsEscapes, safeDecodeURIComponent,
+} from "../utils/decode.js";
 
 // Script types whose body a client-side template engine renders as HTML (Q8).
 const _TEMPLATING_SCRIPT_TYPES = new Set([
@@ -113,6 +115,25 @@ const ResponseBodyPayloadGenerator = class {
 			);
 		}
 		return this._execScriptList;
+	}
+
+	/**
+	 * The script context of `marker` in the entity-decoded text of a <script> inside <svg>:
+	 * there the HTML parser reads the script as foreign content and decodes entities before
+	 * it runs, so an encoded quote is live JS. A decoded "<", ">", "&" or whitespace is only
+	 * script text. Undefined when no such script holds it.
+	 */
+	public svgScriptContextOf(marker: string): "jsInQuote" | "js" | undefined {
+		if (/[<>&\s]/.test(marker)) return undefined;
+		for (const el of this._execScripts()) {
+			if (!this._findAncestorTag(el.parentNode, ResponseBodyPayloadGenerator._SVG_MATH_ELEMENTS)) continue;
+			const raw = typeof el.rawText === "string" ? el.rawText : "";
+			const decoded = decodeHtmlEntitiesOnce(raw);
+			const pos = decoded.indexOf(marker);
+			if (pos === -1) continue;
+			return this._isInsideJsQuotedStringAt(decoded, pos) ? "jsInQuote" : "js";
+		}
+		return undefined;
 	}
 
 	// Decoded attributes (node-html-parser re-decodes them on every `attributes` access).

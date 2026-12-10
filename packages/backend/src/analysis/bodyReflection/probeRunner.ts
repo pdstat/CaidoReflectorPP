@@ -591,10 +591,14 @@ async function readyToAnalyse(probe: any, markers: Marker[]): Promise<void> {
 }
 
 // A char that arrived only as an HTML entity ("&#039;") is live only where the browser
-// entity-decodes the value before running it.
+// entity-decodes the value before running it: an on* handler, srcdoc, or a <script> in <svg>.
 function liveEntityDetections(sdk: SDK, detectPg: any, contextInfo: any, m: Marker): any[] {
-    return detectPg.detect({ console: (sdk as any).console }, { context: contextInfo.context }, m.pre, m.ch, m.suf)
+    const out = detectPg.detect({ console: (sdk as any).console }, { context: contextInfo.context }, m.pre, m.ch, m.suf)
         .filter((d: any) => ENTITY_DECODED_CONTEXTS.has(d.context));
+    const svgScript = typeof detectPg.svgScriptContextOf === 'function'
+        ? detectPg.svgScriptContextOf(m.pre + m.ch + m.suf) : undefined;
+    if (svgScript) out.push({ char: m.ch, context: svgScript });
+    return out;
 }
 
 // Reads one probe response into `state`. Returns the markers whose char arrived literal in
