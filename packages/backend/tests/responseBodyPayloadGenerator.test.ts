@@ -1504,3 +1504,11 @@ describe("javascript: links and URL sinks", () => {
         expect(sinks(`<link rel="alternate" href="//${M}/f">`)).toEqual([]);
     });
 });
+
+describe("generate() with a \\u{} escape above U+10FFFF in the reflected value", () => {
+    test("still generates payloads", () => {
+        const v = "x\\u{110000}y";
+        const { context } = gen(`<script>var a = "${v}";</script>`, v);
+        expect(context).toContain("jsInQuote");
+    });
+});

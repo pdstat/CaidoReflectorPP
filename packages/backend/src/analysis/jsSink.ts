@@ -1,4 +1,5 @@
 import type { SeverityTier } from "../core/types.js";
+import { decodeCodePointEscape } from "../utils/decode.js";
 import { SCHEME_VARIANTS } from "../utils/scheme.js";
 
 // Script strings that feed a DOM, code or navigation sink (docs/reflection-gap-plan.md, Q17):
@@ -309,9 +310,10 @@ export function jsSinkAt(script: string, index: number): JsSink | undefined {
 export function decodeJsString(raw: string): string {
   return raw.replace(
     /\\(?:x([0-9a-fA-F]{2})|u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|([0-7]{1,3})|([\s\S]))/g,
-    (_m, hex: string, brace: string, uni: string, oct: string, ch: string) => {
-      const code = hex ?? brace ?? uni;
-      if (code) return String.fromCodePoint(parseInt(code, 16));
+    (m: string, hex: string, brace: string, uni: string, oct: string, ch: string) => {
+      if (brace) return decodeCodePointEscape(m, brace);
+      const code = hex ?? uni;
+      if (code) return String.fromCharCode(parseInt(code, 16));
       if (oct) return String.fromCharCode(parseInt(oct, 8));
       const named: Record<string, string> = {
         n: "\n",

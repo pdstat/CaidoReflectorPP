@@ -22,10 +22,16 @@ export function decodeHtmlEntities(value: string): string {
     .replace(/&#x([0-9a-f]+);/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)));
 }
 
+// A \u{} escape above U+10FFFF is a JS syntax error, not a character: keep its text.
+export function decodeCodePointEscape(escape: string, hex: string): string {
+  const cp = parseInt(hex, 16);
+  return cp > 0x10ffff ? escape : String.fromCodePoint(cp);
+}
+
 export function decodeJsHexUnicodeEscapes(value: string): string {
   return value
     .replace(/\\x([0-9a-f]{2})/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)))
-    .replace(/\\u\{([0-9a-f]+)\}/gi, (_m, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/\\u\{([0-9a-f]+)\}/gi, decodeCodePointEscape)
     .replace(/\\u([0-9a-f]{4})/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)));
 }
 

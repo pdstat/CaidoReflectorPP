@@ -96,6 +96,7 @@ describe("decodeJsString", () => {
     ["\\'\\\"", `'"`],
     ["a\\nb", "a\nb"],
     ["line\\\ncont", "linecont"],
+    ["a\\u{110000}b", "a\\u{110000}b"],
   ])("%s", (raw, value) => {
     expect(decodeJsString(raw)).toBe(value);
   });

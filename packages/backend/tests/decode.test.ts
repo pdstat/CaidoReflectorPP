@@ -53,6 +53,10 @@ describe("decodeJsHexUnicodeEscapes", () => {
   test("leaves octal escapes alone", () => {
     expect(decodeJsHexUnicodeEscapes("\\74")).toBe("\\74");
   });
+  test("leaves a \\u{} escape above U+10FFFF alone", () => {
+    expect(decodeJsHexUnicodeEscapes("a\\u{110000}\\u{3c}")).toBe("a\\u{110000}<");
+    expect(decodeJsHexUnicodeEscapes("\\u{10FFFF}")).toBe("\u{10FFFF}");
+  });
 });
 
 describe("decodeJsEscapes", () => {
