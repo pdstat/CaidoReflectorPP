@@ -23,7 +23,15 @@ const JsResponseBodyPayloadGenerator = class {
     }
 
     // Lexer states, indexed by the codes stored in the table.
-    private static readonly _STATES = ["", '"', "'", "`", "//", "/*"];
+    private static readonly _STATES = ["", '"', "'", "`", "//", "/*", "regex"];
+
+    // Inert positions, with the chars that end them: a value there runs only when one of
+    // them arrives and puts what follows back in code.
+    private static readonly _TERMINATORS: Record<string, string[]> = {
+        "//": ["\n", "\u2028"],
+        "/*": ["*/"],
+        regex: ["/"],
+    };
 
     // Lexical state before every body position (JsLexer), built once per body: by prepare()
     // a turn at a time, or here in one go when nothing prepared it.
@@ -53,17 +61,16 @@ const JsResponseBodyPayloadGenerator = class {
         }
     }
 
-    // Lexical state at `index`: the enclosing quote char, "comment", or "" in code.
+    // Lexical state at `index`: the enclosing quote char, "//", "/*", "regex", or "" in code.
     private _lexStateAt(index: number): string {
-        const code = this._lexStates()[Math.max(0, Math.min(index, this.body.length))];
-        return code >= 4 ? "comment" : JsResponseBodyPayloadGenerator._STATES[code];
+        const code = this._lexStates()[Math.max(0, Math.min(index, this.body.length))]!;
+        return JsResponseBodyPayloadGenerator._STATES[code]!;
     }
 
-    // Inside a comment the reflection is inert unless a line terminator / "*/" survives,
-    // which this probe set does not test, so a comment position yields no context.
+    // A comment or regex literal yields no context of its own: see _TERMINATORS.
     private _contextAt(index: number): string[] {
         const quote = this._lexStateAt(index);
-        if (quote === "comment") return [];
+        if (quote in JsResponseBodyPayloadGenerator._TERMINATORS) return [];
         if (quote === "`") return ["jsTemplateLiteral"];
         if (quote === "'") return ["jsInQuote", "jsInSQuote"];
         if (quote === '"') return ["jsInQuote"];
@@ -101,6 +108,8 @@ const JsResponseBodyPayloadGenerator = class {
             let idx = -1;
             while ((idx = this.body.indexOf(marker, idx + 1)) !== -1) {
                 for (const c of this._contextAt(idx)) contextSet.add(c);
+                const ends = JsResponseBodyPayloadGenerator._TERMINATORS[this._lexStateAt(idx)];
+                for (const t of ends ?? []) payloadSet.add(t);
             }
         }
         if (contextSet.size === 0) contextSet.add("js");
@@ -124,10 +133,20 @@ const JsResponseBodyPayloadGenerator = class {
             while ((idx = this.body.indexOf(variant, idx + 1)) !== -1) {
                 // Classify at the payload char itself, not the prefix.
                 for (const c of this._contextAt(idx + prefix.length)) resultContexts.add(c);
+                if (this._endsInertAt(idx + prefix.length, idx + variant.length - suffix.length)) {
+                    resultContexts.add("js");
+                }
             }
         }
         sdk.console.log?.(`[Reflector++] JS detect payload=${payload} contexts=${Array.from(resultContexts).join(", ")}`);
         return Array.from(resultContexts).map((ctx) => ({ char: payload, context: ctx }));
+    }
+
+    // The payload char at `at` sits in a comment or regex literal and the suffix at
+    // `suffixAt` is back in code: the char ended it.
+    private _endsInertAt(at: number, suffixAt: number): boolean {
+        return this._lexStateAt(at) in JsResponseBodyPayloadGenerator._TERMINATORS
+            && this._lexStateAt(suffixAt) === "";
     }
 
     // Used by the combo (\ + quote) escalation probe: did the marker land in code

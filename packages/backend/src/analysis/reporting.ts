@@ -32,9 +32,24 @@ function tierLabel(tier: SeverityTier): string {
   return tier.charAt(0).toUpperCase() + tier.slice(1);
 }
 
+// A comment or regex literal in a JS response that a confirmed char ends (see
+// JsResponseBodyPayloadGenerator), with a payload that runs code after it. The line
+// breaks are given URL-encoded: a raw one cannot be shown in the report.
+const INERT_ENDS = [
+  { ch: "*/", what: "Block comment", payload: "*/alert(1)/*" },
+  { ch: "\n", what: "Line comment", payload: "%0Aalert(1)//" },
+  { ch: "\u2028", what: "Line comment", payload: "%E2%80%A8alert(1)//" },
+];
+
+function inertEnd(chars: string[]): { ch: string; what: string; payload: string } | undefined {
+  return INERT_ENDS.find((e) => chars.includes(e.ch));
+}
+
 function formatChar(ch: string): string {
   if (ch === " ") return "`space`";
   if (ch === "") return "`alphanumeric`";
+  if (ch === "\n") return "`\\n`";
+  if (ch === "\u2028") return "`U+2028`";
   return `\`${ch}\``;
 }
 
@@ -153,6 +168,8 @@ function generateAssessment(
   }
   if (canonical === CONTEXT.JS) {
     if (hasLt && !isJsResponse) return "Script escape via `<`";
+    const ended = isJsResponse ? inertEnd(chars) : undefined;
+    if (ended) return `${ended.what} ended by ${formatChar(ended.ch)}: code execution`;
     if (isJsResponse) return "Reflection in executable script position (code execution)";
     return "Script reflection, no breakout chars confirmed";
   }
@@ -490,6 +507,8 @@ function generateTestPayload(
   }
   if (canonical === CONTEXT.JS) {
     if (hasLt && !isJsResponse) return `</script><svg onload=alert(1)>`;
+    const ended = isJsResponse ? inertEnd(chars) : undefined;
+    if (ended) return ended.payload;
     if (isJsResponse) return `;alert(1)//`;
     return undefined;
   }
