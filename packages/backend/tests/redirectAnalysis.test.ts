@@ -105,6 +105,28 @@ describe("detectRedirectPosition", () => {
     });
   });
 
+  describe("host-suffix position: the value ends the host", () => {
+    test.each([
+      ["https://target.comtest123/path", "appended to the host, then a path"],
+      ["https://target.comtest123", "appended to the host, nothing after"],
+      ["https://www.test123?next=1", "after a label's dot, then a query"],
+      ["https://target.comtest123#x", "then a fragment"],
+      ["https://target.comtest123:8443/", "then a port"],
+      ["//target.comtest123/path", "protocol-relative"],
+    ])("%s (%s)", (url) => {
+      expect(detectRedirectPosition(url, "test123", "Location")).toBe("host-suffix");
+    });
+
+    test("in the middle of a label is still a subdomain", () => {
+      expect(detectRedirectPosition("https://atest123b.target.com/", "test123", "Location"))
+        .toBe("subdomain");
+    });
+
+    test("is high with no breakout char at all", () => {
+      expect(classifyRedirectSeverity("host-suffix", [])).toBe("high");
+    });
+  });
+
   describe("path position", () => {
     test("param in path segment", () => {
       expect(detectRedirectPosition(
@@ -350,13 +372,13 @@ describe("short-value host collision (canary resolves the true position)", () =>
   });
 
   test("the unique canary reflects only at the controlled trailing-query position", () => {
-    const loc = location.replace("VALUE", "_HDR_CANARY_7weisdka");
-    expect(detectRedirectPosition(loc, "_HDR_CANARY_7weisdka", "Location")).toBe("query");
+    const loc = location.replace("VALUE", "hdrcanary7weisdka");
+    expect(detectRedirectPosition(loc, "hdrcanary7weisdka", "Location")).toBe("query");
   });
 
   test("a canary that lands at the host start is still a real open redirect", () => {
     expect(
-      detectRedirectPosition("https://_HDR_CANARY_7weisdka.evil.com/p", "_HDR_CANARY_7weisdka", "Location")
+      detectRedirectPosition("https://hdrcanary7weisdka.evil.com/p", "hdrcanary7weisdka", "Location")
     ).toBe("subdomain");
   });
 });

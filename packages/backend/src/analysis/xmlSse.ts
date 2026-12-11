@@ -49,7 +49,8 @@ export function stylesheetControl(
     const href = /\bhref\s*=\s*(["'])(.*?)\1/i.exec(m[0])?.[2];
     if (!href?.includes(value)) continue;
     const position = detectRedirectPosition(href, value, "location");
-    if (position === "host" || (position === "full-url" && chars.includes("/"))) return STYLESHEET;
+    const host = position === "host" || position === "host-suffix";
+    if (host || (position === "full-url" && chars.includes("/"))) return STYLESHEET;
   }
   return undefined;
 }

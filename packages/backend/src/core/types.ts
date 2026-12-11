@@ -48,7 +48,7 @@ export type UrlSink =
   | 'meta-refresh' | 'frame' | 'link' | 'media';
 
 export type RedirectPosition =
-  | 'full-url' | 'scheme' | 'host' | 'subdomain'
+  | 'full-url' | 'scheme' | 'host' | 'host-suffix' | 'subdomain'
   | 'path-root' | 'path' | 'query' | 'fragment' | 'unknown';
 
 export const SEVERITY_ORDER: Record<SeverityTier, number> = {

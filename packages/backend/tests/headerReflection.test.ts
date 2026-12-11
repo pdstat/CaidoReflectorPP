@@ -38,11 +38,11 @@ const makeSdk = (options?: { reflectQuery?: string[]; reflectBody?: string[] }) 
         const body = spec.getBody?.()?.toText?.() || "";
         const headers: Record<string, string> = {};
         // If CANARY in query, echo it back in the configured headers
-        if (/(_HDR_CANARY_)/.test(query)) {
+        if (/(hdrcanary)/.test(query)) {
           for (const h of options?.reflectQuery || []) headers[h] = `ref:${query}`;
         }
         // If CANARY in body, echo similarly
-        if (/(_HDR_CANARY_)/.test(body)) {
+        if (/(hdrcanary)/.test(body)) {
           for (const h of options?.reflectBody || []) headers[h] = `bref:${body}`;
         }
         return {
@@ -136,7 +136,7 @@ describe("checkHeaderReflections", () => {
         send: async (spec: any) => {
           const query = spec.getQuery?.() || "";
             // Extract CANARY value (after param rewrite) and uppercase it in header
-          const m = /q=(_HDR_CANARY_[a-z0-9]+)/i.exec(query);
+          const m = /q=(hdrcanary[a-z0-9]+)/i.exec(query);
           const headers: Record<string,string> = {};
           if (m) {
             headers["X-Ref-CS"] = `echo:${m[1].toUpperCase()}`; // different casing
@@ -194,7 +194,7 @@ describe("checkHeaderReflections", () => {
         send: async (spec: any) => {
           const query = spec.getQuery?.() || "";
           // Extract CANARY inserted for p
-          const m = /p=(_HDR_CANARY_[a-z0-9]+)/.exec(query);
+          const m = /p=(hdrcanary[a-z0-9]+)/.exec(query);
           const headers: Record<string,string> = {};
           if (m) headers["X-Ref-Case"] = `wrapper-${m[1]}-suffix`; // unchanged casing
           return { response: { getCode: () => 200, getHeaders: () => headers } };
@@ -296,14 +296,14 @@ describe("confirmHeaderReflection (direct)", () => {
     jest.spyOn(ResponseHeaderPayloadGenerator, 'detect').mockReturnValue({ allowedChars: [] });
     let capturedCanary = '';
     const sdk = makeSdkConfirm(['X-Reflect'], (query) => {
-      const m = /redir=(_HDR_CANARY_[a-z0-9]+)/i.exec(query);
+      const m = /redir=(hdrcanary[a-z0-9]+)/i.exec(query);
       if (m) { capturedCanary = m[1]; return query.replace(m[1], m[1].toUpperCase()); }
       return query;
     });
     const originalRequest = makeRequest({ query: "redir=orig" });
     const param = { key: 'redir', value: 'orig', source: 'URL', method: 'GET', code: 200 } as any;
     const out = await confirmHeaderReflection(originalRequest as any, param, ['X-Reflect'], sdk);
-    expect(capturedCanary).toMatch(/^_HDR_CANARY_/);
+    expect(capturedCanary).toMatch(/^hdrcanary/);
     expect(out.confirmed).toEqual(['X-Reflect']);
   });
 

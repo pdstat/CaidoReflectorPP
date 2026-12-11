@@ -80,4 +80,29 @@ describe("Location header", () => {
   test("a value deeper in the path stays medium", async () => {
     expect((await redirect("locdeep", "/app/__REFLECT__"))?.severity).toBe("medium");
   });
+
+  test("a value that ends the host is host-suffix -> high", async () => {
+    const f = await redirect("lochost", "https://shop.example.com__REFLECT__/home");
+    expect(f?.redirectPosition).toBe("host-suffix");
+    expect(f?.severity).toBe("high");
+  });
+
+  test("a host filtered to [a-z0-9.-] still confirms and is host-suffix", async () => {
+    const f = await runFixture({
+      name: "lochostfilter",
+      request: { host: "lochostfilter.sev.example.com", path: "/login", query: "next=dashboard123" },
+      baseline: { code: 302, body: "", headers: { Location: "https://shop.example.comdashboard123/home" } },
+      reflection: {
+        source: "URL", param: "next", headerTemplates: { Location: "https://shop.example.com__REFLECT__/home" },
+        escape: { custom: (v) => v.toLowerCase().replace(/[^a-z0-9.-]/g, "") },
+      },
+    }).then((r) => r.header[0]);
+    expect(f?.redirectPosition).toBe("host-suffix");
+    expect(f?.severity).toBe("high");
+  });
+
+  test("a value in front of the host's own labels stays a subdomain", async () => {
+    const f = await redirect("locsub", "https://__REFLECT__.shop.example.com/home");
+    expect(f?.redirectPosition).toBe("subdomain");
+  });
 });

@@ -11,6 +11,7 @@ import { ConfigStore } from "../stores/configStore.js";
 import { contentTypeControl } from "./contentType.js";
 import { dispositionLabel, dispositionPosition } from "./responseHeaders.js";
 import { crlfLabel, runCrlfLadder } from "./crlf.js";
+import { randomValue } from "../utils/text.js";
 
 type ReflectedParameter = AnalyzedReflectedParameter;
 
@@ -45,18 +46,29 @@ const SKIP_RESPONSE_HEADERS = new Set([
   'x-runtime',
 ]);
 
+// The probe value as it came back, from the canary through the last marker, so what follows
+// it is the header's own text (".site.com" after a subdomain, "/path" after a host). Just the
+// canary when the last marker did not come back intact.
+export function probedSpan(header: string, canary: string, valueEnd: string): string {
+  const lower = header.toLowerCase();
+  const start = lower.indexOf(canary.toLowerCase());
+  const end = start < 0 ? -1 : lower.indexOf(valueEnd.toLowerCase(), start + canary.length);
+  return end < 0 ? canary : header.slice(start, end + valueEnd.length);
+}
+
 export async function confirmHeaderReflection(
   originalRequest: any,
   param: RequestParameter,
   headerNames: string[],
   sdk: any
-): Promise<{ confirmed: string[]; allowedChars: string[]; canary: string; probeHeaders: Record<string, string | string[]>; failed: boolean; }> {
-  const CANARY = `_HDR_CANARY_${Math.random().toString(36).slice(2, 10)}`;
+): Promise<{ confirmed: string[]; allowedChars: string[]; canary: string; valueEnd: string; probeHeaders: Record<string, string | string[]>; failed: boolean; }> {
+  const CANARY = `hdrcanary${randomValue(8)}`;
   try {
     const requestSpec = originalRequest.toSpec();
     // Build header probing plan (context-aware chars)
     const plan = ResponseHeaderPayloadGenerator.buildPlan(headerNames);
     const combinedValue = CANARY + plan.injectedValue; // Ensure canary present first for legacy confirmation
+    const valueEnd = plan.markers[plan.markers.length - 1]?.suf ?? CANARY;
     const probeParams: RequestParameter[] = [
       { ...param, value: combinedValue }
     ];
@@ -83,10 +95,10 @@ export async function confirmHeaderReflection(
       failed = true;
       sdk.console.log(`[Reflector++] Error reading headers for confirmation: ${e}`);
     }
-    return { confirmed, allowedChars, canary: CANARY, probeHeaders, failed };
+    return { confirmed, allowedChars, canary: CANARY, valueEnd, probeHeaders, failed };
   } catch (e) {
     sdk.console.log(`[Reflector++] Error confirming header reflection: ${e}`);
-    return { confirmed: [], allowedChars: [], canary: CANARY, probeHeaders: {}, failed: true };
+    return { confirmed: [], allowedChars: [], canary: CANARY, valueEnd: CANARY, probeHeaders: {}, failed: true };
   }
 }
 
@@ -173,7 +185,7 @@ export async function checkHeaderReflections(
     const headerContexts = potential.map((h) => h.toLowerCase());
     const tested = headerParamsStore.get();
     if (tested.paramTested(track.endpoint, param) || tested.capped(track.endpoint, param, headerContexts)) continue;
-    const { confirmed: confirmedHeaders, allowedChars: headerChars, canary, probeHeaders, failed } = await confirmHeaderReflection(request, param, potential, sdk);
+    const { confirmed: confirmedHeaders, allowedChars: headerChars, canary, valueEnd, probeHeaders, failed } = await confirmHeaderReflection(request, param, potential, sdk);
     if (failed || sdk.scan?.abortReason) continue;
     recordHeaderOutcome(track, param, headerContexts, confirmedHeaders.length > 0);
     if (confirmedHeaders.length > 0) {
@@ -198,7 +210,7 @@ export async function checkHeaderReflections(
             const probeVals = probeHeaders[h];
             const probeValue = Array.isArray(probeVals) ? probeVals[0] : probeVals;
             if (typeof probeValue === "string" && probeValue.toLowerCase().includes(canary.toLowerCase())) {
-              redirectPosition = detectRedirectPosition(probeValue, canary, h);
+              redirectPosition = detectRedirectPosition(probeValue, probedSpan(probeValue, canary, valueEnd), h);
             } else {
               const values = hdrs.get(h) ?? [];
               if (values.length > 0) {
