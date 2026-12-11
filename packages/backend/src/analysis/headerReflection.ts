@@ -59,12 +59,24 @@ export function probedSpan(header: string, canary: string, valueEnd: string): st
   return end < 0 ? canary : header.slice(start, end + valueEnd.length);
 }
 
+// The status and body size of the response to a header probe.
+export interface ProbeServed { code: number; bodyLength: number }
+
+// Whether the probe got the response the original request did: a server that checks the
+// value itself (an Origin it does not trust) can still echo it in a header while refusing
+// the request with an error status or an empty body.
+function servedLikeBaseline(response: any, served: ProbeServed | undefined): boolean {
+  if (!served) return false;
+  const baselineLength = response.getBody?.()?.toText?.()?.length ?? 0;
+  return served.code === (response.getCode?.() ?? 0) && (served.bodyLength > 0 || baselineLength === 0);
+}
+
 export async function confirmHeaderReflection(
   originalRequest: any,
   param: RequestParameter,
   headerNames: string[],
   sdk: any
-): Promise<{ confirmed: string[]; allowedChars: string[]; canary: string; valueEnd: string; probeHeaders: Record<string, string | string[]>; failed: boolean; }> {
+): Promise<{ confirmed: string[]; allowedChars: string[]; canary: string; valueEnd: string; probeHeaders: Record<string, string | string[]>; failed: boolean; probeServed?: ProbeServed; }> {
   const CANARY = `hdrcanary${randomValue(8)}`;
   try {
     const requestSpec = originalRequest.toSpec();
@@ -98,7 +110,11 @@ export async function confirmHeaderReflection(
       failed = true;
       sdk.console.log(`[Reflector++] Error reading headers for confirmation: ${e}`);
     }
-    return { confirmed, allowedChars, canary: CANARY, valueEnd, probeHeaders, failed };
+    const probeServed: ProbeServed = {
+      code: result.response.getCode?.() ?? 0,
+      bodyLength: result.response.getBody?.()?.toText?.()?.length ?? 0,
+    };
+    return { confirmed, allowedChars, canary: CANARY, valueEnd, probeHeaders, failed, probeServed };
   } catch (e) {
     sdk.console.log(`[Reflector++] Error confirming header reflection: ${e}`);
     return { confirmed: [], allowedChars: [], canary: CANARY, valueEnd: CANARY, probeHeaders: {}, failed: true };
@@ -227,7 +243,7 @@ export async function checkHeaderReflections(
     const headerContexts = potential.map((h) => h.toLowerCase());
     const tested = headerParamsStore.get();
     if (tested.paramTested(track.endpoint, param) || tested.capped(track.endpoint, param, headerContexts)) continue;
-    const { confirmed: confirmedHeaders, allowedChars: headerChars, canary, valueEnd, probeHeaders, failed } = await confirmHeaderReflection(request, param, potential, sdk);
+    const { confirmed: confirmedHeaders, allowedChars: headerChars, canary, valueEnd, probeHeaders, failed, probeServed } = await confirmHeaderReflection(request, param, potential, sdk);
     if (failed || sdk.scan?.abortReason) continue;
     recordHeaderOutcome(track, param, headerContexts, confirmedHeaders.length > 0);
     if (confirmedHeaders.length > 0) {
@@ -237,8 +253,10 @@ export async function checkHeaderReflections(
         name: param.key, matches: syntheticMatches, source: param.source, headers: confirmedHeaders,
         value: param.value, confirmed: true as const,
       };
+      // Credentials count only when the server answered the probe as it did the original
+      // request: a refused one exposes nothing to the echoed origin.
       const allowCredentials = baselineHeader(hdrs, 'access-control-allow-credentials')
-        .toLowerCase().includes('true');
+        .toLowerCase().includes('true') && servedLikeBaseline(response, probeServed);
       const redirectPosition = redirectPositionOf(
         confirmedHeaders, { canary, valueEnd, headers: probeHeaders }, hdrs, needles);
       let label = "Response Header";
