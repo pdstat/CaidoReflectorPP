@@ -709,3 +709,55 @@ describe("generateReport subdomain redirects and snippet escaping", () => {
     expect(out).toContain("`abc\\|\\`\\\\` (offset 0)");
   });
 });
+
+describe("generateReport encodings that got through", () => {
+  const report = (variants: any, refusedForms?: number) => generateReport({
+    name: "q", matches: [[0, 1]], context: "HTML", severity: "high", confirmed: true, source: "URL",
+    aggressive: ["<", ">"], variants, ...(refusedForms ? { refusedForms } : {}),
+  } as any, "");
+
+  test("the test payload uses a browser-layer form before an earlier server-layer one", () => {
+    const out = report({
+      "<": [{ form: "&#60;", via: "html-entity", layer: "server" }, { form: "%3C", via: "double-url", layer: "browser" }],
+      ">": [{ form: "&#62;", via: "html-entity", layer: "server" }],
+    });
+    expect(out).toContain("Test: `%3Cimg src=x onerror=alert(1)&#62;`");
+  });
+
+  test("lists every form in a table, escaping | and fencing a backtick", () => {
+    const out = report({
+      "<": [{ form: "a|b", via: "x", layer: "server" }, { form: "`", via: "y", layer: "browser" }],
+    });
+    expect(out).toContain("**Encodings that got through:**\n\n| Char | Form | Encoding | Decoded by |\n|---|---|---|---|\n");
+    expect(out).toContain("| `<` | `a\\|b` | x | server |\n| `<` | `` ` `` | y | browser |\n");
+  });
+
+  test("a form's backslash is shown once; a control char as its escape", () => {
+    const out = report({
+      "'": [{ form: "\\u{27}", via: "js-unicode-braced", layer: "server" }],
+      "<": [{ form: "a\tb\u0001", via: "z", layer: "browser" }],
+    });
+    expect(out).toContain("| `'` | `\\u{27}` | js-unicode-braced | server |");
+    expect(out).toContain("| `<` | `a\\tb\\u0001` | z | browser |");
+  });
+
+  test("no table and no refused line when every char arrived raw", () => {
+    const out = report(undefined);
+    expect(out).not.toContain("Encodings that got through");
+    expect(out).not.toContain("Refused forms");
+  });
+
+  test("counts refused forms, singular and plural", () => {
+    expect(report(undefined, 1)).toContain("**Refused forms:** 1 encoded form made the server refuse the value\n");
+    expect(report(undefined, 7)).toContain("**Refused forms:** 7 encoded forms made the server refuse the value\n");
+  });
+
+  test("REFLECTOR_DATA carries variants in place of via", () => {
+    const variants = { "<": [{ form: "&#60;", via: "html-entity", layer: "server" }] };
+    const block = buildStructuredDataBlock([{
+      name: "q", matches: [[0, 1]], context: "HTML", severity: "high", confirmed: true, aggressive: ["<"], variants,
+    } as any]);
+    expect(block).toContain(`"variants":${JSON.stringify(variants)}`);
+    expect(block).not.toContain('"via":{');
+  });
+});

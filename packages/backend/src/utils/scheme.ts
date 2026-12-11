@@ -12,6 +12,17 @@ export const SCHEME_VARIANTS: readonly string[] = [
   "java\nscript:",
 ];
 
+// The catalogue name of each variant after the first, for the encodings a report lists.
+export const SCHEME_VARIANT_NAMES: Readonly<Record<string, string>> = {
+  "JaVaScRiPt:": "scheme-mixed-case",
+  "java\tscript:": "scheme-tab",
+  "java&#x09;script:": "scheme-entity-tab",
+  "&#x6a;avascript:": "scheme-entity-letter",
+  "javascript&colon;": "scheme-entity-colon",
+  "\u0001javascript:": "scheme-leading-control",
+  "java\nscript:": "scheme-newline",
+};
+
 // How a browser reads the start of a URL attribute value (after entity decoding): leading
 // C0 controls and spaces are trimmed, ASCII tab/LF/CR are removed anywhere, and the scheme
 // is case-insensitive.

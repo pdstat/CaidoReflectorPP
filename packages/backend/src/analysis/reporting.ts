@@ -3,13 +3,14 @@ import {
   SeverityTier,
   RedirectPosition,
   SEVERITY_ORDER,
+  type EncodingVariant,
   type ServerDecoder
 } from "../core/types.js";
 import { SCHEME_VARIANTS } from "../utils/scheme.js";
 
 import { prettyPrintContext, toCanonical, CONTEXT } from "./contextMap.js";
 import { arrivesAs, jsSinkSeverity } from "./jsSink.js";
-import { alternateText } from "./transforms.js";
+import { SCRIPT_CLOSE_UPPER_VIA } from "./transforms.js";
 import { mergeEncodedSignals, EncodedSignalEntry } from "./mergeEncodedSignals.js";
 import { getSubdomainBreakoutChars } from "./redirectAnalysis.js";
 import { syntaxOfLabel } from "./ssti.js";
@@ -283,13 +284,43 @@ const SERVER_DECODING: Record<ServerDecoder, string> = {
   percentU: "%u escapes",
 };
 
-// A payload with each char that got through only in a transformation form written in it.
-function inAlternateForms(payload: string, via: Record<string, string> | undefined): string {
-  const forms = via ?? {};
-  return [...payload].map((c) => (forms[c] && alternateText(c, forms[c])) || c).join("");
+type Variants = Record<string, EncodingVariant[]>;
+
+// The form a test payload uses for a char: the first in catalogue order, a browser-layer one
+// first (gap plan E8). Never the "</SCRIPT>" close tag, which stands for a whole tag.
+function payloadForm(variants: EncodingVariant[] | undefined): string | undefined {
+  const forms = (variants ?? []).filter((v) => v.via !== SCRIPT_CLOSE_UPPER_VIA);
+  return (forms.find((v) => v.layer === "browser") ?? forms[0])?.form;
+}
+
+// A payload with each char that got through only in another form written in that form.
+function inAlternateForms(payload: string, variants: Variants | undefined): string {
+  return [...payload].map((c) => payloadForm(variants?.[c]) ?? c).join("");
 }
 
 const inCode = (c: string): string => `\`${JSON.stringify(c).slice(1, -1)}\``;
+
+const jsUnicodeEscape = (c: string): string =>
+  `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`;
+const CONTROL_NAMES: Record<string, string> = { "\t": "\\t", "\n": "\\n", "\r": "\\r" };
+
+// Code in a table cell: a control char written as its JS escape (a backslash in the form is
+// shown as is), "|" escaped, a backtick fenced by two.
+function tableCode(s: string): string {
+  const text = s
+    // eslint-disable-next-line no-control-regex -- control chars are what is made visible
+    .replace(/[\u0000-\u001f]/g, (c) => CONTROL_NAMES[c] ?? jsUnicodeEscape(c))
+    .replace(/\|/g, "\\|");
+  return text.includes("`") ? `\`\` ${text} \`\`` : `\`${text}\``;
+}
+
+function variantsTable(variants: Variants): string {
+  const rows = Object.entries(variants).flatMap(([ch, forms]) =>
+    forms.map((v) => `| ${tableCode(ch)} | ${tableCode(v.form)} | ${v.via} | ${v.layer} |`));
+  if (!rows.length) return "";
+  return "\n**Encodings that got through:**\n\n| Char | Form | Encoding | Decoded by |\n"
+    + `|---|---|---|---|\n${rows.join("\n")}\n`;
+}
 
 function jsSinkAssessment(context: string, chars: string[]): string {
   const sink = /\(([^,)]+)/.exec(context)?.[1] ?? "a sink";
@@ -703,9 +734,12 @@ export function generateReport(
   }
 
   if (param.aggressive?.length) {
-    const via = param.via ?? {};
-    const chars = param.aggressive.map((c) => (via[c] ? `${formatChar(c)} (as ${via[c]})` : formatChar(c)));
-    out += `\n**Reflected chars:** ${chars.join(" ")}\n`;
+    out += `\n**Reflected chars:** ${param.aggressive.map(formatChar).join(" ")}\n`;
+  }
+  if (param.variants) out += variantsTable(param.variants);
+  if (param.refusedForms) {
+    out += `\n**Refused forms:** ${param.refusedForms} encoded form`
+      + `${param.refusedForms === 1 ? "" : "s"} made the server refuse the value\n`;
   }
 
   const assessment = generateAssessment(
@@ -713,12 +747,12 @@ export function generateReport(
     param.redirectPosition, param.isJsResponse
   );
   // A case-sensitive escaper lets only "</SCRIPT>" through: the payload uses that form.
-  const closeTag = param.via?.['<'];
+  const closeTag = param.variants?.['<']?.find((v) => v.via === SCRIPT_CLOSE_UPPER_VIA)?.form;
   const payload = generateTestPayload(
     param.context, param.aggressive ?? [], param.headers,
     param.redirectPosition, param.isJsResponse
   )?.replace('</script>', closeTag?.startsWith('</') ? closeTag : '</script>');
-  const shownPayload = payload && inAlternateForms(payload, param.via);
+  const shownPayload = payload && inAlternateForms(payload, param.variants);
   const quoteParts = [assessment];
   if (shownPayload) quoteParts.push(`Test: \`${shownPayload}\``);
   out += `\n> ${quoteParts.join(". ")}\n`;
@@ -823,7 +857,7 @@ export function buildStructuredDataBlock(
     reflections: Array.isArray(p.matches) ? p.matches.length : 0,
     gadget: !!p.gadget,
     ...(p.gadget ? { gadgetType: p.gadget } : {}),
-    ...(p.via ? { via: p.via } : {}),
+    ...(p.variants ? { variants: p.variants } : {}),
     ...(p.cspBypassFor ? { cspBypassFor: p.cspBypassFor } : {}),
     ...(p.serverDecodes ? { serverDecodes: p.serverDecodes } : {})
   }));

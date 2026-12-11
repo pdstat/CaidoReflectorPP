@@ -1,6 +1,8 @@
 import { ConfigStore } from "../src/stores/configStore.js";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 import { probeLimiter } from "../src/net/probeLimiter.js";
+import { generateReport } from "../src/analysis/reporting.js";
+const firstVia = (f: any, ch: string): string | undefined => f?.variants?.[ch]?.[0]?.via;
 
 const page = (inner: string) => `<html><head><meta charset="utf-8"></head><body>${inner}</body></html>`;
 
@@ -27,24 +29,39 @@ describe("every probed char that did not arrive live is tried in every form", ()
     const f = await found("jsurlpct", page(`<a href="javascript:show('__REFLECT__')">x</a>`), strip(/['\\<>"&]/g));
     expect(f).toMatchObject({ severity: "critical" });
     expect(f.aggressive).toContain("'");
-    expect(f.via?.["'"]).toBe("double-url");
+    expect(firstVia(f, "'")).toBe("double-url");
   });
 
   test("a javascript: URL comment with line breaks stripped is ended by %0A", async () => {
     const f = await found("jsurlcomment", page(`<a href="javascript:show(1)//__REFLECT__">x</a>`), strip(/[\r\n<>"&]/g));
     expect(f?.aggressive).toContain("\n");
-    expect(f.via?.["\n"]).toBe("double-url");
+    expect(firstVia(f, "\n")).toBe("double-url");
   });
 
   test("a data: URL with < stripped is reached by %3C (sent as %253C)", async () => {
     const f = await found("datapct", page(`<iframe src="data:text/html,__REFLECT__"></iframe>`), strip(/[<>"]/g));
     expect(f?.aggressive).toContain("<");
-    expect(f.via?.["<"]).toBe("double-url");
+    expect(firstVia(f, "<")).toBe("double-url");
   });
 
   test("a char that only raises nothing is still tried: > in HTML text", async () => {
     const f = await found("gt", page(`<p>__REFLECT__</p>`), { map: { "<": "drop", ">": "drop" }, custom: decodeEntities });
-    expect(f.via).toMatchObject({ "<": "html-entity", ">": "html-entity" });
+    expect([firstVia(f, "<"), firstVia(f, ">")]).toEqual(["html-entity", "html-entity"]);
+  });
+});
+
+describe("every form that gets through is recorded", () => {
+  test("each live form of a char, in catalogue order, decoded by the server", async () => {
+    const f = await found("allforms", page(`<p>__REFLECT__</p>`), { map: { "<": "drop", ">": "drop" }, custom: decodeEntities });
+    expect(f.variants["<"]).toEqual([
+      { form: "&#60;", via: "html-entity", layer: "server" },
+      { form: "&#0060;", via: "html-entity-padded", layer: "server" },
+    ]);
+  });
+
+  test("a form the page holds as sent and the browser decodes is the browser layer", async () => {
+    const f = await found("browserlayer", page(`<a href="javascript:show('__REFLECT__')">x</a>`), strip(/['\\<>"&]/g));
+    expect(f.variants["'"]?.[0]).toEqual({ form: "%27", via: "double-url", layer: "browser" });
   });
 });
 
@@ -55,7 +72,13 @@ describe("request layout", () => {
   test("a %u or overlong form does not poison the forms a strict parser takes", async () => {
     const f = await found("strict", page(`<p>__REFLECT__</p>`), { map: { "<": "drop", ">": "drop" }, custom: decodeEntities }, strict);
     expect(f?.aggressive).toContain("<");
-    expect(f.via?.["<"]).toBe("html-entity");
+    expect(firstVia(f, "<")).toBe("html-entity");
+  });
+
+  test("a lone %u or overlong form the parser rejects counts as refused", async () => {
+    const f = await found("strict-one", page(`<p>__REFLECT__</p>`), { map: { "<": "drop" }, custom: decodeEntities }, strict);
+    expect(firstVia(f, "<")).toBe("html-entity");
+    expect(f.refusedForms).toBe(2);
   });
 
   test("the forms go in three requests: the parser-safe ones, %u alone, overlong alone", async () => {
@@ -91,19 +114,20 @@ describe("on a backlogged domain", () => {
   test("a char that raises the severity is still tried; one that raises nothing is not", async () => {
     backlogged();
     const f = await found("backlog-gt", page(`<p>__REFLECT__</p>`), { map: { "<": "drop", ">": "drop" }, custom: decodeEntities });
-    expect(f.via).toEqual({ "<": "html-entity" });
+    expect(Object.keys(f.variants)).toEqual(["<"]);
+    expect(firstVia(f, "<")).toBe("html-entity");
   });
 
   test("the line break that ends a javascript: URL comment is still tried", async () => {
     backlogged();
     const f = await found("backlog-comment", page(`<a href="javascript:show(1)//__REFLECT__">x</a>`), strip(/[\r\n<>"&]/g));
-    expect(f.via?.["\n"]).toBe("double-url");
+    expect(firstVia(f, "\n")).toBe("double-url");
   });
 
   test("the quote that ends a javascript: URL string is still tried", async () => {
     backlogged();
     const f = await found("backlog-string", page(`<a href="javascript:show('__REFLECT__')">x</a>`), strip(/['\\<>"&]/g));
-    expect(f.via?.["'"]).toBe("double-url");
+    expect(firstVia(f, "'")).toBe("double-url");
   });
 });
 
@@ -120,7 +144,9 @@ describe("a request refused whole is split until what passes is found", () => {
   test("an uncommon entity spelling the filter misses gets < through", async () => {
     const f = await found("waf-entity", page(`<p>__REFLECT__</p>`), { custom: decodeAll }, refuse);
     expect(f?.aggressive).toContain("<");
-    expect(f.via?.["<"]).toBe("html-entity-named-nosemi");
+    expect(firstVia(f, "<")).toBe("html-entity-named-nosemi");
+    expect(f.refusedForms).toBeGreaterThan(0);
+    expect(generateReport(f)).toMatch(/\*\*Refused forms:\*\* \d+ encoded forms made the server refuse the value/);
   });
 
   test("one refused form among many costs a few requests, not one per form", async () => {
@@ -131,7 +157,9 @@ describe("a request refused whole is split until what passes is found", () => {
     };
     const open = await run("waf-none");
     const one = await run("waf-one", (v) => (v.includes("&#60;") ? "<html><body>Forbidden</body></html>" : undefined));
-    expect(one.f.via?.["<"]).toBe("html-entity-padded");
+    expect(firstVia(one.f, "<")).toBe("html-entity-padded");
+    expect(one.f.refusedForms).toBe(1);
+    expect(open.f.refusedForms).toBeUndefined();
     expect(one.sent - open.sent).toBeGreaterThan(3);
     expect(one.sent - open.sent).toBeLessThan(20);
   });

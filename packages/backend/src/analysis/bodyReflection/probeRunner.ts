@@ -9,13 +9,15 @@ import { ConfigStore } from "../../stores/configStore.js";
 import { allowedDetectionContextsFor, isLiteralContext } from "../../utils/contexts.js";
 import { classifySeverity } from "../scoring.js";
 import { CONTEXT, prettyPrintContext, toCanonical } from "../contextMap.js";
-import type { SeverityTier, UrlSink } from "../../core/types.js";
+import type { EncodingVariant, SeverityTier, UrlSink } from "../../core/types.js";
 import JsonResponseBodyPayloadGenerator from "../../payload/jsonResponseBodyPayloadGenerator.js";
 import JsResponseBodyPayloadGenerator from "../../payload/jsResponseBodyPayloadGenerator.js";
 import ResponseBodyPayloadGenerator from "../../payload/responseBodyPayloadGenerator.js";
 import { SseResponseBodyPayloadGenerator, XmlResponseBodyPayloadGenerator } from "../../payload/xmlResponseBodyPayloadGenerator.js";
 import { isJsContentType } from "../../utils/http.js";
-import { SCHEME_VARIANTS, urlSchemeIsJavascript } from "../../utils/scheme.js";
+import {
+    SCHEME_VARIANT_NAMES, SCHEME_VARIANTS, urlSchemeIsJavascript,
+} from "../../utils/scheme.js";
 import {
     hostPositionIn, URL_CONTROL_PROBE_SUFFIX, type UrlControlPosition, urlControlLabel,
     urlControlPosition, urlControlSeverity
@@ -25,7 +27,10 @@ import {
 } from "../jsSink.js";
 import { cstiFinding, cstiSeverity } from "../csti.js";
 import { isRefererParam, refererDrops } from "../delivery.js";
-import { alternateInjection, alternatesFor, PARSER_UNSAFE_FORMS, takesAlternates } from "../transforms.js";
+import {
+    alternateInjection, alternatesFor, alternateText, PARSER_UNSAFE_FORMS, SCRIPT_CLOSE_UPPER_VIA,
+    takesAlternates,
+} from "../transforms.js";
 import { CHARSET_ESCAPES } from "../charsetMeta.js";
 import { yieldToHost } from "../../utils/schedule.js";
 import { probeLimiter } from "../../net/probeLimiter.js";
@@ -41,8 +46,10 @@ export interface ProbeResult {
     // A batch got no usable response (send error, timeout, abort), so the result is
     // incomplete and must not count as a clean "tested, not confirmed".
     batchFailed: boolean;
-    // Chars that got through only in another form, and the form (docs/reflection-gap-plan.md, Q14).
-    via?: Record<string, string>;
+    // Per char that got through only in another form, every such form (gap plan E8).
+    variants?: Record<string, EncodingVariant[]>;
+    // How many encoded forms made the server refuse the value outright.
+    refusedForms?: number;
     // Set when the payload carried the ISO-2022-JP escapes (Q13): whether one came back raw.
     charsetEscapes?: boolean;
     // Every char that came back raw between its markers, in any context.
@@ -197,9 +204,14 @@ function schemeTargetOf(ctxArr: string[]): SchemeTarget | undefined {
 }
 
 // Sends each javascript: variant at position 0 of the value, one request each, and returns
-// the first one the browser would read as a javascript: URL in the probe response. Stops at
-// a send error: a failed probe is inconclusive and must not be counted as filtered.
-async function runSchemeLadder(sdk: SDK, request: any, param: any): Promise<string | undefined> {
+// every one the browser would read as a javascript: URL in the probe response, with the
+// layer that made it one: the browser when the response holds the variant as sent. When the
+// plain scheme works, no other is tried. Stops at a send error: a failed probe is
+// inconclusive and must not be counted as filtered.
+interface SchemeHit { variant: string; layer: EncodingVariant["layer"] }
+
+async function runSchemeLadder(sdk: SDK, request: any, param: any): Promise<SchemeHit[]> {
+    const hits: SchemeHit[] = [];
     for (const variant of SCHEME_VARIANTS) {
         const marker = randomValue(8);
         const probeSpec: any = request.toSpec();
@@ -208,13 +220,17 @@ async function runSchemeLadder(sdk: SDK, request: any, param: any): Promise<stri
         try {
             const probe = await sdk.requests.send(probeSpec);
             const body: string = probe.response.getBody()?.toText() || '';
-            if (new ResponseBodyPayloadGenerator(body).schemeExecutesAt(marker)) return variant;
+            if (new ResponseBodyPayloadGenerator(body).schemeExecutesAt(marker)) {
+                const layer = body.includes(variant + marker) ? "browser" : "server";
+                hits.push({ variant, layer });
+                if (variant === SCHEME_VARIANTS[0]) break;
+            }
         } catch (e) {
             sdk.console.log(`[Reflector++] Scheme probe error for ${param.key}: ${e}`);
-            return undefined;
+            break;
         }
     }
-    return undefined;
+    return hits;
 }
 
 // A value that starts a URL attribute able to run javascript: is probed with the scheme
@@ -222,13 +238,17 @@ async function runSchemeLadder(sdk: SDK, request: any, param: any): Promise<stri
 // outranks what the character probes found.
 async function applySchemeLadder(
     sdk: SDK, request: any, param: any, ctxArr: string[],
-    state: { confirmed: boolean; bestContext: string; chars: Set<string> }
+    state: {
+        confirmed: boolean; bestContext: string; chars: Set<string>;
+        schemeForms?: EncodingVariant[];
+    }
 ): Promise<void> {
     const target = schemeTargetOf(ctxArr);
     // A request header never starts with a scheme the attacker chose: a Referer starts with
     // their http(s) origin, and a victim's browser sends no other header they pick.
     if (!target || !ConfigStore.getExtendedProbes() || param.source === 'Header') return;
-    const variant = await runSchemeLadder(sdk, request, param);
+    const hits = await runSchemeLadder(sdk, request, param);
+    const variant = hits[0]?.variant;
     if (!variant) return;
     const label = target === "clickHidden" ? "JavaScript URI (hidden link)" : "JavaScript URI";
     const rank = SEVERITY_RANK[severityOf(label, new Set([variant]))];
@@ -238,6 +258,12 @@ async function applySchemeLadder(
     state.bestContext = label;
     state.chars.clear();
     state.chars.add(variant);
+    const forms: EncodingVariant[] = [];
+    for (const { variant: form, layer } of hits) {
+        if (form === SCHEME_VARIANTS[0]) continue;
+        forms.push({ form, via: SCHEME_VARIANT_NAMES[form] ?? "scheme", layer });
+    }
+    if (forms.length) state.schemeForms = forms;
 }
 
 // Contexts whose reflection sits in a URL the browser may load or navigate to.
@@ -612,9 +638,13 @@ function liveEncodedDetections(sdk: SDK, detectPg: any, contextInfo: any, m: Mar
 
 // Reads one probe response into `state`. Returns the markers whose char arrived literal in
 // an accepted or HTML-family context.
+// A marker that came back live, and whether the response held its char raw ("server") or the
+// form as sent, decoded where it landed ("browser").
+interface Hit { marker: Marker; layer: EncodingVariant["layer"] }
+
 function analyseProbe(
     sdk: SDK, param: any, contextInfo: any, state: ProbeState, markers: Marker[], probe: any
-): Marker[] {
+): Hit[] {
     const ctHeader = probe.response.getHeader('Content-Type');
     const nosniffHeader = probe.response.getHeader('X-Content-Type-Options');
     if (!bodyScannable(ctHeader, nosniffHeader)) {
@@ -633,7 +663,7 @@ function analyseProbe(
     if (sealedInString) {
         sdk.console.log(`[Reflector++] ${param.key} probe landed inside a JSON string`);
     }
-    const hits: Marker[] = [];
+    const hits: Hit[] = [];
     for (const m of markers) {
         // Both needles start with the marker's random prefix: when it is absent, one scan
         // of the body settles both (a scan of a large script is tens of ms in QuickJS).
@@ -678,7 +708,7 @@ function analyseProbe(
             addLive(state, attrLabel, m.ch);
             hit = true;
         }
-        if (hit) hits.push(m);
+        if (hit) hits.push({ marker: m, layer: foundDecoded ? "server" : "browser" });
         if (/^html$/i.test(state.bestContext) || /^body$/i.test(state.bestContext)) {
             const preferred = detections.find((d: any) => isLiteralContext(d.context));
             if (preferred) state.bestContext = preferred.context;
@@ -769,17 +799,19 @@ const bisected = (group: Marker[]): Marker[][] => {
 // A request none of whose markers came back, while a plain marker does: one of its chars or
 // forms makes the server refuse the value (a filter's error page), hiding the rest. It is split
 // in half and re-sent until groups of three or fewer go one at a time (gap plan E4). Returns
-// the markers that came back live.
+// the markers that came back live, and those refused on their own.
 async function bisectBlocked(
     sdk: SDK, request: any, param: any, contextInfo: any, state: ProbeState, blocked: Marker[][]
-): Promise<Marker[]> {
+): Promise<{ live: Hit[]; refused: Marker[] }> {
+    const live: Hit[] = [];
+    const refused: Marker[] = [];
     const plain: Marker = { ch: '', pre: randomValue(8), suf: '' };
     const [check] = sendMarkerBatches(sdk, request, param, [plain]);
     const settled = await check!.outcome;
-    if ('error' in settled || !markersIn(settled.probe, [plain])) return [];
+    if ('error' in settled || !markersIn(settled.probe, [plain])) return { live, refused };
     sdk.console.log(`[Reflector++] ${param.key}: a request was refused; splitting it to find what passes`);
-    const live: Marker[] = [];
-    let pending = blocked;
+    let pending = blocked.filter((g) => g.length > 1);
+    refused.push(...blocked.filter((g) => g.length === 1).flat());
     while (pending.length) {
         const sent = pending.flatMap(bisected).map((g) => sendMarkerBatches(sdk, request, param, g, g.length)[0]!);
         pending = [];
@@ -788,10 +820,12 @@ async function bisectBlocked(
             if ('error' in one) continue;
             await readyToAnalyse(one.probe, markers);
             live.push(...analyseProbe(sdk, param, contextInfo, state, markers, one.probe));
-            if (markers.length > 1 && !markersIn(one.probe, markers)) pending.push(markers);
+            if (markersIn(one.probe, markers)) continue;
+            if (markers.length > 1) pending.push(markers);
+            else refused.push(markers[0]!);
         }
     }
-    return live;
+    return { live, refused };
 }
 
 // The chars that free a value the generator flagged as trapped: a JS string's delimiter, a
@@ -839,18 +873,21 @@ function alternateRequests(markers: Marker[]): Marker[][] {
     return groups.filter((g) => g.length > 0);
 }
 
+interface AlternatesOutcome { variants: Record<string, EncodingVariant[]>; refused: number }
+
 // Second pass (Q14, E2-E5): each char that did not arrive live, in every form of the
-// catalogue. Returns, per char that got through, its first form in catalogue order.
+// catalogue. Returns, per char that got through, every form that did in catalogue order, and
+// how many forms the server refused.
 async function runAlternates(
     sdk: SDK, request: any, param: any, contextInfo: any, state: ProbeState, payload: string[]
-): Promise<Record<string, string> | undefined> {
+): Promise<AlternatesOutcome | undefined> {
     if (!state.reflected || !ConfigStore.getExtendedProbes() || !takesAlternates(param)) return undefined;
     const chars = sweepChars(request, contextInfo, state, payload);
     if (chars.length < payload.length) {
         sdk.console.log(`[Reflector++] ${param.key}: domain backlogged; sweeping only [${chars.join(", ")}]`);
     }
     const markers = alternateMarkers(param, state, chars);
-    const live = new Set<Marker>();
+    const live = new Map<Marker, Hit["layer"]>();
     const blocked: Marker[][] = [];
     const sent = alternateRequests(markers).map((g) => sendMarkerBatches(sdk, request, param, g, g.length)[0]!);
     for (const { markers: batch, outcome } of sent) {
@@ -860,16 +897,25 @@ async function runAlternates(
             continue;
         }
         await readyToAnalyse(settled.probe, batch);
-        for (const m of analyseProbe(sdk, param, contextInfo, state, batch, settled.probe)) live.add(m);
-        if (batch.length > 1 && !markersIn(settled.probe, batch)) blocked.push(batch);
+        const hits = analyseProbe(sdk, param, contextInfo, state, batch, settled.probe);
+        for (const h of hits) live.set(h.marker, h.layer);
+        if (!markersIn(settled.probe, batch)) blocked.push(batch);
     }
-    if (blocked.length) {
-        for (const m of await bisectBlocked(sdk, request, param, contextInfo, state, blocked)) live.add(m);
+    const split = blocked.length
+        ? await bisectBlocked(sdk, request, param, contextInfo, state, blocked)
+        : { live: [], refused: [] };
+    for (const h of split.live) live.set(h.marker, h.layer);
+    const variants: Record<string, EncodingVariant[]> = {};
+    for (const m of markers) {
+        const layer = live.get(m);
+        if (!layer) continue;
+        const form = alternateText(m.ch, m.via!) ?? m.wire!;
+        (variants[m.ch] ??= []).push({ form, via: m.via!, layer });
     }
-    const via: Record<string, string> = {};
-    for (const m of markers) if (live.has(m)) via[m.ch] ??= m.via!;
-    if (Object.keys(via).length) sdk.console.log(`[Reflector++] ${param.key} lets through ${JSON.stringify(via)}`);
-    return Object.keys(via).length ? via : undefined;
+    if (Object.keys(variants).length) {
+        sdk.console.log(`[Reflector++] ${param.key} lets through ${JSON.stringify(variants)}`);
+    }
+    return { variants, refused: split.refused.length };
 }
 
 // Escalate to a live context when the ladder chose a sealed one. Report the worst breakout
@@ -937,7 +983,9 @@ export async function runProbes(
     if (blocked.length) await bisectBlocked(sdk, request, param, contextInfo, state, blocked);
     const charsetEscapes = takeCharsetEscapes(state, orderedPayload);
     const breakoutPayload = orderedPayload.filter((c) => !CHARSET_ESCAPES.includes(c));
-    let via = batchFailed ? undefined : await runAlternates(sdk, request, param, contextInfo, state, breakoutPayload);
+    const alternates = batchFailed ? undefined
+        : await runAlternates(sdk, request, param, contextInfo, state, breakoutPayload);
+    const variants: Record<string, EncodingVariant[]> = { ...alternates?.variants };
     let { confirmed, bestContext } = state;
     const { reflected } = state;
     // A "\" only matters in a quoted JS string if it defeats the quote escaping. Test
@@ -963,7 +1011,10 @@ export async function runProbes(
     }
     if (scriptClose === 'uppercase') {
         sdk.console.log(`[Reflector++] Only "${SCRIPT_CLOSE_UPPER}" breaks out for ${param.key}`);
-        via = { ...via, '<': SCRIPT_CLOSE_UPPER };
+        const upper: EncodingVariant = {
+            form: SCRIPT_CLOSE_UPPER, via: SCRIPT_CLOSE_UPPER_VIA, layer: "server",
+        };
+        variants['<'] = [...(variants['<'] ?? []), upper];
     }
     // Post-processing: In JSON string contexts where quote breakout
     // is impossible (" and \ both escaped), structural chars (, } ] :)
@@ -1001,18 +1052,23 @@ export async function runProbes(
         }
     }
     const urlHost = passiveUrlHost(param, contextInfo, firstProbe, batches[0]?.markers[0]?.pre);
-    const scheme = { confirmed, bestContext, chars: successfulChars, urlHost };
+    const scheme: {
+        confirmed: boolean; bestContext: string; chars: Set<string>;
+        urlHost: typeof urlHost; schemeForms?: EncodingVariant[];
+    } = { confirmed, bestContext, chars: successfulChars, urlHost };
     await applySchemeLadder(sdk, request, param, ctxArr, scheme);
     await applyUrlControl(sdk, request, param, ctxArr, scheme);
     await applyJsSink(sdk, request, param, ctxArr, scheme);
     await applyCsti(sdk, request, param, ctxArr, scheme);
     confirmed = scheme.confirmed;
     bestContext = scheme.bestContext;
-    const kept = Object.entries(via ?? {}).filter(([c]) => successfulChars.has(c));
+    const kept = Object.entries(variants).filter(([c]) => successfulChars.has(c));
+    if (scheme.schemeForms) kept.push([SCHEME_VARIANTS[0]!, scheme.schemeForms]);
     return {
         confirmed, reflected, successfulChars, bestContext, firstBatchCount, batchFailed,
         literalChars: state.literalChars,
-        ...(kept.length ? { via: Object.fromEntries(kept) } : {}),
+        ...(kept.length ? { variants: Object.fromEntries(kept) } : {}),
+        ...(alternates?.refused ? { refusedForms: alternates.refused } : {}),
         ...(charsetEscapes !== undefined ? { charsetEscapes } : {}),
     };
 }
