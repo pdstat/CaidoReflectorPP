@@ -105,11 +105,13 @@ function severityOf(contextLabel: string, chars: Set<string>): SeverityTier {
 // detections are dropped for it (the char may still count in HTML/attribute contexts).
 const QUOTE_CHARS = new Set(["'", '"', "`"]);
 const JS_STRING_DETECTIONS = new Set(["jsInQuote", "jsInQuoteEscaped", "js", "jsTemplateLiteral"]);
-// Where the browser entity-decodes a value before running it: as JS (on* attributes) or as
-// the frame's HTML (iframe srcdoc).
+// Where the browser entity-decodes a value before running it: as JS (on* attributes, a
+// javascript: URL) or as the frame's HTML (iframe srcdoc).
 const ENTITY_DECODED_CONTEXTS = new Set([
-    "eventHandlerAttrInQuote", "eventHandlerAttr", "srcdocHtmlInQuote", "srcdocHtml",
+    "eventHandlerAttrInQuote", "eventHandlerAttr", "srcdocHtmlInQuote", "srcdocHtml", "jsUri",
 ]);
+// Where the browser percent-decodes a value before running it.
+const PERCENT_DECODED_CONTEXTS = new Set(["jsUri"]);
 
 // Script contexts where a lone "<" only matters as the start of "</script". Many
 // serializers (Marko, Next.js, serialize-javascript, PHP json_encode) escape the
@@ -590,12 +592,17 @@ async function readyToAnalyse(probe: any, markers: Marker[]): Promise<void> {
     if (body.includes(markers[0].pre)) await detector.prepare();
 }
 
-// A char that arrived only as an HTML entity ("&#039;") is live only where the browser
-// entity-decodes the value before running it: an on* handler, srcdoc, or a <script> in <svg>.
-function liveEntityDetections(sdk: SDK, detectPg: any, contextInfo: any, m: Marker): any[] {
+// A char that arrived only encoded is live only where the browser decodes it before running
+// it. An HTML entity ("&#039;"): an on* handler, a javascript: URL, srcdoc, or a <script> in
+// <svg>. A percent escape ("%27"): a javascript: URL.
+function liveEncodedDetections(sdk: SDK, detectPg: any, contextInfo: any, m: Marker, body: string): any[] {
+    const entity = body.includes(m.pre + '&');
+    const percent = body.includes(m.pre + '%');
+    if (!entity && !percent) return [];
     const out = detectPg.detect({ console: (sdk as any).console }, { context: contextInfo.context }, m.pre, m.ch, m.suf)
-        .filter((d: any) => ENTITY_DECODED_CONTEXTS.has(d.context));
-    const svgScript = typeof detectPg.svgScriptContextOf === 'function'
+        .filter((d: any) => (entity && ENTITY_DECODED_CONTEXTS.has(d.context))
+            || (percent && PERCENT_DECODED_CONTEXTS.has(d.context)));
+    const svgScript = entity && typeof detectPg.svgScriptContextOf === 'function'
         ? detectPg.svgScriptContextOf(m.pre + m.ch + m.suf) : undefined;
     if (svgScript) out.push({ char: m.ch, context: svgScript });
     return out;
@@ -632,17 +639,19 @@ function analyseProbe(
         const decodedNeedle = m.pre + m.ch + m.suf;
         const foundEncoded = probeBody.includes(encodedNeedle);
         const foundDecoded = probeBody.includes(decodedNeedle);
-        let entityDetections: any[] | undefined;
-        if (!foundEncoded && !foundDecoded) {
-            if (!probeBody.includes(m.pre + '&')) continue;
-            entityDetections = liveEntityDetections(sdk, detectPg, contextInfo, m);
-            if (entityDetections.length === 0) continue;
+        let encodedDetections: any[] | undefined;
+        if (!foundDecoded) {
+            encodedDetections = liveEncodedDetections(sdk, detectPg, contextInfo, m, probeBody);
+            if (encodedDetections.length === 0) {
+                if (!foundEncoded) continue;
+                encodedDetections = undefined;
+            }
         }
         state.reflected = true;
         if (foundDecoded) state.literalChars.add(m.ch);
         // Only whether an escape arrives matters (Q13); it confirms nothing by itself.
         if (CHARSET_ESCAPES.includes(m.ch) || sealedInString) continue;
-        let detections = entityDetections
+        let detections = encodedDetections
             ?? detectPg.detect({ console: (sdk as any).console }, { context: contextInfo.context }, m.pre, m.ch, m.suf);
         if (QUOTE_CHARS.has(m.ch) && typeof detectPg.isQuoteInertInScript === 'function'
             && detectPg.isQuoteInertInScript(markers[0]!.pre, m.pre, m.ch, m.suf)) {
@@ -673,6 +682,34 @@ function analyseProbe(
         }
     }
     return hits;
+}
+
+// JS run from an attribute (an on* handler, a javascript: URL) where the value is trapped,
+// flagged by the generator as <kind>NestedString:<delim><attrBreaker> or
+// <kind>LineComment:<attrBreaker>. Only the string's delimiter (in a comment, a line break)
+// gets out; the attribute's breaker (its quote, or a space when unquoted) ends the whole
+// attribute. The code-position chars, a bare "\\" and the other quote are trapped. A raw "&"
+// is never trapped: the browser decodes "&#39" to a quote and "&#10" to a line break (in a
+// javascript: URL, "&#37;0A"). Drops the trapped survivors; false when nothing
+// exploitable remains.
+const JS_TRAPPED_CHARS = [";", "(", ")", " ", "\\", '"', "'", "//"];
+const JS_TRAP = /^(?:eventHandler|jsUri)(NestedString|LineComment):(.*)$/s;
+
+function jsTrapLeavesExploitable(ctxArr: string[], successfulChars: Set<string>): boolean {
+    let gated = false;
+    for (const c of ctxArr) {
+        const trap = typeof c === "string" ? JS_TRAP.exec(c) : null;
+        if (!trap) continue;
+        const inString = trap[1] === "NestedString";
+        const escape = inString ? trap[2]![0]! : "\n";
+        const attrBreaker = inString ? trap[2]![1] : trap[2]![0];
+        if (successfulChars.has(escape)) continue;
+        for (const sc of JS_TRAPPED_CHARS) {
+            if (sc !== attrBreaker) successfulChars.delete(sc);
+        }
+        gated = true;
+    }
+    return !gated || [...successfulChars].some(c => c !== "");
 }
 
 function addLive(state: ProbeState, label: string, ch: string): void {
@@ -870,25 +907,7 @@ export async function runProbes(
             if (!hasExploitable) confirmed = false;
         }
     }
-    // Event-handler nested-string gate (parallels the JSON block above): when the value
-    // sits inside a JS string literal within an on* handler (onclick="f('VAL')"), the
-    // code-position chars ( ; ( ) space ), a bare "\\", and the other quote are trapped
-    // inside that string -- only the string's own delimiter breaks out of it, and the
-    // attribute's breaker (its quote, or a space when unquoted) ends the whole attribute.
-    // A raw "&" is never trapped: the handler runs the entity-decoded value, where "&#39"
-    // is a quote.
-    // Drop the trapped survivors; if nothing exploitable remains, it is not confirmed.
-    const ehNested = ctxArr.find((c: string) => typeof c === "string" && c.startsWith("eventHandlerNestedString:"));
-    if (confirmed && ehNested) {
-        const [delim, attrBreaker] = ehNested.slice("eventHandlerNestedString:".length);
-        if (delim && !successfulChars.has(delim)) {
-            for (const sc of [";", "(", ")", " ", "\\", '"', "'"]) {
-                if (sc !== delim && sc !== attrBreaker) successfulChars.delete(sc);
-            }
-            const hasExploitable = [...successfulChars].some(c => c !== "");
-            if (!hasExploitable) confirmed = false;
-        }
-    }
+    if (confirmed && !jsTrapLeavesExploitable(ctxArr, successfulChars)) confirmed = false;
     // A Referer carries only what a browser leaves raw in a URL: drop the rest before any
     // context is chosen, so a quote that never arrives cannot outrank what does (host control).
     if (isRefererParam(param)) {
