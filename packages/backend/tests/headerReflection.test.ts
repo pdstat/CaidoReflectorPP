@@ -174,6 +174,29 @@ describe("checkHeaderReflections", () => {
     expect(out[0].headers).toEqual(["Location"]);
   });
 
+  test("a URL-encoded redirect target the server decodes into Location is probed (full control)", async () => {
+    // A redirect endpoint that URL-decodes its target param into Location.
+    const location = (query: string) => {
+      const m = /(?:^|&)red=([^&]*)/.exec(query);
+      return m ? decodeURIComponent(m[1]!.replace(/\+/g, " ")) : "";
+    };
+    const query = "type=host&red=https%3A%2F%2Fads.example.net%2Fs%2Fecm3%3Fid%3D44f7a9%26ex%3Dsc";
+    const req = makeRequest({ query });
+    const response = makeResponse({ Location: location(query) });
+    const sdk = {
+      console: { log: jest.fn() },
+      requests: {
+        send: async (spec: any) => ({
+          response: { getCode: () => 302, getHeaders: () => ({ Location: location(spec.getQuery()) }) },
+        }),
+      },
+    } as any;
+    const out = await checkHeaderReflections(req as any, response as any, sdk);
+    const red = out.find((f) => f.name === "red");
+    expect(red).toMatchObject({ headers: ["Location"], confirmed: true, severity: "high" });
+    expect(red!.redirectPosition).toBe("full-url");
+  });
+
   test("mixed infra + security headers only reports the security-relevant one", async () => {
     const req = makeRequest({ query: "redir=mytoken123" });
     const response = makeResponse({
