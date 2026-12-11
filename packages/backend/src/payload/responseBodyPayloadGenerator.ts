@@ -1627,11 +1627,21 @@ const ResponseBodyPayloadGenerator = class {
 				if (raw.value.includes(marker)) return true;
 				// The handler runs the entity-decoded value, so an encoded quote is live JS. An
 				// encoded char cannot end the attribute, and an encoded "&" starts no entity.
-				const inertDecoded = /[<>&\s]/.test(marker) || (raw.quote !== "" && marker.includes(raw.quote));
-				if (decoded && !inertDecoded && attrs[name].includes(marker)) return true;
+				if (decoded && !/[<>&\s]/.test(marker)
+					&& this._decodedHandlerCharLive(attrs[name], marker, raw.quote)) return true;
 			}
 		}
 		return ResponseBodyPayloadGenerator._spansContain(this._handlerSpans(), this.body, marker, true);
+	}
+
+	// Whether a marker in the decoded handler value carries a live char. An encoded copy of
+	// the attribute's own quote cannot end the attribute: it only acts where it ends the JS
+	// string around it (onclick="f(&quot;VAL&quot;)").
+	private _decodedHandlerCharLive(decodedValue: string, marker: string, attrQuote: string): boolean {
+		const at = decodedValue.indexOf(marker);
+		if (at === -1) return false;
+		if (attrQuote === "" || !marker.includes(attrQuote)) return true;
+		return this._jsQuoteOpenAt(decodedValue, at).quote === attrQuote;
 	}
 
 	private _markerInUrlAttr(marker: string): boolean {
@@ -2342,8 +2352,9 @@ const ResponseBodyPayloadGenerator = class {
 				// (onclick="f('VAL')") can only break out of that string with its delimiter; the
 				// code-position chars ( ; ( ) & ) are trapped. The attribute's own quote (a space
 				// when unquoted) still ends the attribute. Flag both, string delimiter first, so
-				// runProbes drops only the inert survivors.
-				const delim = raw ? this._handlerValueStringDelimiter(raw.value, reflectedValue) : null;
+				// runProbes drops only the inert survivors. The handler runs the entity-decoded
+				// value, so a string delimited by &quot; or &#39; is found there.
+				const delim = raw ? this._handlerValueStringDelimiter(decoded, reflectedValue) : null;
 				if (delim) contextSet.add("eventHandlerNestedString:" + delim + (quoted ? raw!.quote : " "));
 				return;
 			}

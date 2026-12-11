@@ -347,8 +347,9 @@ critical for `'`, which cannot end that string, and does not list `"`, which doe
 
 - [x] 0. Evidence and harness (E12, E13); before-baseline of the new endpoints
 - [x] 1. `+` as a space and the decoded baseline (E6)
-- [ ] 2. `&quot;`-delimited handler string
-- [ ] 3. `javascript:` URL body: entity and `%xx` breakouts, `//` comment newline (E7)
+- [x] 2. `&quot;`-delimited handler string
+- [ ] 3. `javascript:` URL body: entity and `%xx` breakouts; `//` comment newline there and in
+  event handlers (E7)
 - [ ] 4. SVG `animate`/`set`/`xlink:href` schemes and `data:` URLs (E7)
 - [ ] 5. `srcdoc` nested quote and `style` attribute entity quote (E7, E9)
 - [ ] 6. Catalogue, layout, bisection, full sweep and `variants` (E2–E5, E8, E9)

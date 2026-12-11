@@ -85,3 +85,30 @@ describe("event handler nested-string gate", () => {
     expect(out.some((p: any) => p.confirmed)).toBe(false);
   });
 });
+
+// The handler's own JS string is delimited by an entity: the JS engine runs the decoded value.
+const QUOT_DELIMITED = `<html><body><button onclick="show(&quot;__REFLECT__&quot;)">x</button></body></html>`;
+const APOS_DELIMITED = `<html><body><button onclick='show(&#39;__REFLECT__&#39;)'>x</button></body></html>`;
+
+describe("event handler string delimited by an entity", () => {
+  test("an encoded \" closes a &quot;-delimited string and is reported", async () => {
+    const out = await found("quotdelim", QUOT_DELIMITED, HTMLSPECIALCHARS);
+    expect(charsOf(out)).toContain('"');
+  });
+
+  test("with \" stripped, a ' cannot end a &quot;-delimited string: not confirmed", async () => {
+    const out = await found("quotdelimsealed", QUOT_DELIMITED, { custom: (v) => HTMLSPECIALCHARS.custom!(v.replace(/"/g, "")) });
+    expect(out.some((p: any) => p.confirmed)).toBe(false);
+  });
+
+  test("an encoded ' closes a &#39;-delimited string in a '-quoted attribute", async () => {
+    const out = await found("aposdelim", APOS_DELIMITED, HTMLSPECIALCHARS);
+    expect(charsOf(out)).toContain("'");
+  });
+
+  test("an encoded attribute quote in code position stays inert", async () => {
+    const CODE = `<html><body><button onclick="run(__REFLECT__)">x</button></body></html>`;
+    const out = await found("codeattrquote", CODE, { custom: (v) => entities(v.replace(/['();\\\s]/g, "")) });
+    expect(charsOf(out) ?? []).not.toContain('"');
+  });
+});
