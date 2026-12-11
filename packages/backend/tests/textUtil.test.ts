@@ -172,7 +172,23 @@ describe('findBaselineMatches (server-decoded values, gap plan E6)', () => {
       .toMatchObject({ needle: 'ab<cd', decodedBy: 'entity' });
   });
 
-  test.each(['Header', 'Cookie', 'Path', 'RawUrl', 'UrlB64'] as const)(
+  test('a Cookie value is URL-decoded first, its "+" kept unless decoding it as a space matches', () => {
+    expect(findBaselineMatches(page('ab<cd'), 'ab%26lt%3Bcd', 'Cookie'))
+      .toMatchObject({ needle: 'ab<cd', decodedBy: 'entity' });
+    expect(findBaselineMatches(page('a+b<cd'), 'a+b%26lt%3Bcd', 'Cookie'))
+      .toMatchObject({ needle: 'a+b<cd', decodedBy: 'entity' });
+    expect(findBaselineMatches(page('two words'), 'two+words', 'Cookie'))
+      .toMatchObject({ needle: 'two words', decodedBy: 'plus' });
+  });
+
+  test('a Path value is stored decoded: searched as it is, "+" a plus', () => {
+    expect(findBaselineMatches(page('ab<cd'), 'ab&lt;cd', 'Path'))
+      .toMatchObject({ needle: 'ab<cd', decodedBy: 'entity' });
+    expect(findBaselineMatches(page('ab<cd'), 'ab%26lt%3Bcd', 'Path').matches).toHaveLength(0);
+    expect(findBaselineMatches(page('two words'), 'two+words', 'Path').matches).toHaveLength(0);
+  });
+
+  test.each(['Header', 'RawUrl', 'UrlB64'] as const)(
     'a %s value is only matched literally and URL-decoded', (source) => {
       expect(findBaselineMatches(page('two words'), 'two+words', source).matches).toHaveLength(0);
       expect(findBaselineMatches(page('ab<cd'), 'ab&lt;cd', source).matches).toHaveLength(0);

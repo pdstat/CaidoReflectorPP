@@ -121,10 +121,13 @@ export interface BaselineMatch {
   decodedBy?: ServerDecoder;
 }
 
-// Sources whose value is the wire text: the server URL-decodes it, "+" being a space.
-const WIRE_SOURCES = new Set<ParamSource>(["URL", "Body", "ParamName"]);
+// Sources whose value is the wire text: the server URL-decodes it, "+" being a space in a
+// query or form pair. A cookie parser leaves "+" as it is. A path segment's value is stored
+// decoded already, like a JSON leaf.
+const PLUS_SPACE_SOURCES = new Set<ParamSource>(["URL", "Body", "ParamName"]);
+const WIRE_SOURCES = new Set<ParamSource>([...PLUS_SPACE_SOURCES, "Cookie"]);
 const DECODED_SOURCES = new Set<ParamSource>([
-  ...WIRE_SOURCES, "UrlJson", "BodyJson", "BodyJsonRaw",
+  ...WIRE_SOURCES, "UrlJson", "BodyJson", "BodyJsonRaw", "Path",
 ]);
 // As short a decoded text as a JSON leaf may be: shorter ones match by chance.
 const MIN_DECODED_LEN = 4;
@@ -133,10 +136,13 @@ const MIN_DECODED_LEN = 4;
 // escape syntax the value contains, so a plain value costs nothing.
 type DecodedForm = { needle: string; decodedBy: ServerDecoder };
 
-function serverDecodedForms(value: string, wire: boolean): DecodedForm[] {
-  const base = wire ? safeDecodeURIComponent(value.replace(/\+/g, " ")) : value;
+function serverDecodedForms(value: string, source: ParamSource): DecodedForm[] {
+  const wire = WIRE_SOURCES.has(source);
+  const plusAsSpace = safeDecodeURIComponent(value.replace(/\+/g, " "));
+  let base = value;
+  if (wire) base = PLUS_SPACE_SOURCES.has(source) ? plusAsSpace : safeDecodeURIComponent(value);
   const forms: DecodedForm[] = [];
-  if (wire && value.includes("+")) forms.push({ needle: base, decodedBy: "plus" });
+  if (wire && value.includes("+")) forms.push({ needle: plusAsSpace, decodedBy: "plus" });
   if (wire && /%25/i.test(value)) {
     forms.push({ needle: safeDecodeURIComponent(safeDecodeURIComponent(base)), decodedBy: "url3" });
   }
@@ -163,8 +169,8 @@ function serverDecodedForms(value: string, wire: boolean): DecodedForm[] {
  * Args:
  *   text: the response body.
  *   value: the param value as the request carries it.
- *   source: the param's source; Header, Cookie, Path, RawUrl and base64 values are matched
- *     literally and URL-decoded only.
+ *   source: the param's source; Header, RawUrl and base64 values are matched literally and
+ *     URL-decoded only.
  *   sdk: for logging.
  */
 export function findBaselineMatches(
@@ -174,7 +180,7 @@ export function findBaselineMatches(
   if (matches.length > 0 || !text || !source || !DECODED_SOURCES.has(source)) {
     return { matches, needle: value };
   }
-  for (const form of serverDecodedForms(value, WIRE_SOURCES.has(source))) {
+  for (const form of serverDecodedForms(value, source)) {
     const found = findAll(text, form.needle);
     if (found.length === 0) continue;
     sdk?.console.log(`[Reflector++] "${value}" reflects after server ${form.decodedBy} decoding`);
