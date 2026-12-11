@@ -107,9 +107,11 @@ export function alternateText(ch: string, via: string): string | undefined {
 }
 
 // Sources injected as the URL-decoded value: the wire form goes straight into the query or
-// form pair. Sources carried in JSON get the decoded value, which the JSON layer encodes.
-const WIRE_SOURCES = new Set(["URL", "Body", "ParamName"]);
-const VALUE_SOURCES = new Set(["UrlJson", "BodyJson", "BodyJsonRaw"]);
+// form pair, or the cookie. Sources carried in JSON get the decoded value, which the JSON
+// layer encodes; a path segment gets it too, and the path rewrite percent-encodes it whole.
+// Header, base64 and RawUrl values take no forms (gap plan E10).
+const WIRE_SOURCES = new Set(["URL", "Body", "ParamName", "Cookie"]);
+const VALUE_SOURCES = new Set(["UrlJson", "BodyJson", "BodyJsonRaw", "Path"]);
 
 export function takesAlternates(param: Pick<RequestParameter, "source">): boolean {
   return WIRE_SOURCES.has(param.source) || VALUE_SOURCES.has(param.source);

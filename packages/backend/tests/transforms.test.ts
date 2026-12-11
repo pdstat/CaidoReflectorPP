@@ -77,13 +77,23 @@ describe("alternatesFor", () => {
     expect(alternatesFor(ch)).toEqual([]);
   });
 
-  test("only values URL-decoded once, or carried in JSON, take them", () => {
+  test("values URL-decoded once, carried in JSON, or in a cookie or path segment take them", () => {
     expect(takesAlternates({ source: "URL" })).toBe(true);
     expect(takesAlternates({ source: "Body" })).toBe(true);
     expect(takesAlternates({ source: "UrlJson" })).toBe(true);
     expect(takesAlternates({ source: "BodyJsonRaw" })).toBe(true);
+    expect(takesAlternates({ source: "Cookie" })).toBe(true);
+    expect(takesAlternates({ source: "Path" })).toBe(true);
     expect(takesAlternates({ source: "Header" })).toBe(false);
-    expect(takesAlternates({ source: "Cookie" })).toBe(false);
+    expect(takesAlternates({ source: "RawUrl" })).toBe(false);
+    expect(takesAlternates({ source: "UrlB64" })).toBe(false);
+  });
+
+  test("a cookie gets the wire form; a path segment the decoded one, wire-only forms skipped", () => {
+    const forms = (source: "Cookie" | "Path") => Object.fromEntries(
+      alternatesFor("<").map((a) => [a.via, alternateInjection({ source }, a)]));
+    expect(forms("Cookie")).toMatchObject({ "html-entity-named": "%26lt%3B", "overlong-utf8": "%C0%BC" });
+    expect(forms("Path")).toMatchObject({ "html-entity-named": "&lt;", "double-url": "%3C", "overlong-utf8": undefined });
   });
 
   test("a JSON-carried value gets the decoded form; wire-only forms are skipped", () => {

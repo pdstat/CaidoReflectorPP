@@ -47,8 +47,11 @@ export interface EscapeSpec {
 
 export interface ReflectionSpec {
   /** Where the reflected parameter comes from. */
-  source: "URL" | "Body" | "BodyJsonRaw" | "Header";
-  /** The parameter name the value is carried in (URL/Body), or the request header name. */
+  source: "URL" | "Body" | "BodyJsonRaw" | "Header" | "Cookie" | "Path";
+  /**
+   * The parameter name the value is carried in (URL/Body), the cookie name, the request header
+   * name, or for Path the index of the segment among the non-empty ones.
+   */
   param: string;
   /** For BodyJsonRaw: the JSON path to the reflected string leaf in the request body. */
   jsonPath?: string[];
@@ -162,6 +165,18 @@ const extractInjected = (spec: any, reflection: ReflectionSpec): string | undefi
     } catch { return undefined; }
   }
   if (reflection.source === "Header") return spec.getHeader?.(reflection.param)?.[0];
+  // A cookie parser URL-decodes the value but leaves "+"; a router decodes a path segment.
+  if (reflection.source === "Cookie") {
+    for (const pair of (spec.getHeader?.("Cookie")?.[0] ?? "").split(/;\s*/)) {
+      const eq = pair.indexOf("=");
+      if (eq !== -1 && pair.slice(0, eq) === reflection.param) return lenientUnescape(pair.slice(eq + 1));
+    }
+    return undefined;
+  }
+  if (reflection.source === "Path") {
+    const segment = (spec.getPath?.() ?? "").split("/").filter(Boolean)[Number(reflection.param)];
+    return segment === undefined ? undefined : lenientUnescape(segment);
+  }
   const raw = reflection.source === "Body"
     ? (spec.getBody?.()?.toText?.() || "")
     : (spec.getQuery?.() || "");

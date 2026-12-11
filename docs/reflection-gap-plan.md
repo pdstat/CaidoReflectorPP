@@ -354,7 +354,7 @@ critical for `'`, which cannot end that string, and does not list `"`, which doe
 - [x] 4. SVG `animate`/`set`/`xlink:href` schemes and `data:` URLs (E7)
 - [x] 5. `srcdoc` nested quote and `style` attribute entity quote (E7, E9)
 - [x] 6. Catalogue, layout, bisection, full sweep and `variants` (E2–E5, E8, E9)
-- [ ] 7. Cookie and Path sources (E10)
+- [x] 7. Cookie and Path sources (E10)
 
 Steps 3 and 4 change context decisions mirrored by param-repeater; each PR notes that its
 parity corpus needs a rerun.
