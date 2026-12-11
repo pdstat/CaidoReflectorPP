@@ -1,0 +1,84 @@
+import { ConfigStore } from "../src/stores/configStore.js";
+import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
+
+const page = (inner: string) => `<html><head><meta charset="utf-8"></head><body>${inner}</body></html>`;
+
+function found(name: string, template: string, escape: EscapeSpec, probeBody?: (v: string) => string | undefined) {
+  return runFixture({
+    name,
+    request: { host: `${name}.catalogue.example.com`, path: "/p", query: "q=refval123" },
+    baseline: {
+      code: 200, headers: { "Content-Type": "text/html; charset=utf-8" },
+      body: template.replace(/__REFLECT__/g, "refval123"),
+    },
+    ...(probeBody ? { probeBody } : {}),
+    reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
+  }).then((r) => r.body.find((p: any) => p.confirmed));
+}
+
+const strip = (re: RegExp): EscapeSpec => ({ custom: (v) => v.replace(re, "") });
+const decodeEntities = (v: string) => v.replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(+n));
+
+beforeEach(() => ConfigStore.setExtendedProbes(true));
+
+describe("every probed char that did not arrive live is tried in every form", () => {
+  test("a javascript: URL string with its quotes stripped is broken by %27 (sent as %2527)", async () => {
+    const f = await found("jsurlpct", page(`<a href="javascript:show('__REFLECT__')">x</a>`), strip(/['\\<>"&]/g));
+    expect(f).toMatchObject({ severity: "critical" });
+    expect(f.aggressive).toContain("'");
+    expect(f.via?.["'"]).toBe("double-url");
+  });
+
+  test("a javascript: URL comment with line breaks stripped is ended by %0A", async () => {
+    const f = await found("jsurlcomment", page(`<a href="javascript:show(1)//__REFLECT__">x</a>`), strip(/[\r\n<>"&]/g));
+    expect(f?.aggressive).toContain("\n");
+    expect(f.via?.["\n"]).toBe("double-url");
+  });
+
+  test("a data: URL with < stripped is reached by %3C (sent as %253C)", async () => {
+    const f = await found("datapct", page(`<iframe src="data:text/html,__REFLECT__"></iframe>`), strip(/[<>"]/g));
+    expect(f?.aggressive).toContain("<");
+    expect(f.via?.["<"]).toBe("double-url");
+  });
+
+  test("a char that only raises nothing is still tried: > in HTML text", async () => {
+    const f = await found("gt", page(`<p>__REFLECT__</p>`), { map: { "<": "drop", ">": "drop" }, custom: decodeEntities });
+    expect(f.via).toMatchObject({ "<": "html-entity", ">": "html-entity" });
+  });
+});
+
+describe("request layout", () => {
+  // A strict decoder rejects the whole value when it holds a %u escape or invalid UTF-8.
+  const strict = (v: string) => (/%u[0-9a-f]{4}|\uFFFD/i.test(v) ? "<html><body>Bad Request</body></html>" : undefined);
+
+  test("a %u or overlong form does not poison the forms a strict parser takes", async () => {
+    const f = await found("strict", page(`<p>__REFLECT__</p>`), { map: { "<": "drop", ">": "drop" }, custom: decodeEntities }, strict);
+    expect(f?.aggressive).toContain("<");
+    expect(f.via?.["<"]).toBe("html-entity");
+  });
+
+  test("the forms go in three requests: the parser-safe ones, %u alone, overlong alone", async () => {
+    const sent: string[] = [];
+    await found("layout", page(`<p>__REFLECT__</p>`), { map: { "<": "drop", ">": "drop" }, custom: (v) => { sent.push(v); return v; } });
+    const withForms = sent.filter((v) => /&#60;|%u003C|\uFFFD/.test(v));
+    expect(withForms).toHaveLength(3);
+    expect(withForms.filter((v) => v.includes("&#60;") && /%u|\uFFFD/.test(v))).toHaveLength(0);
+    expect(withForms.filter((v) => v.includes("%u003C") && v.includes("\uFFFD"))).toHaveLength(0);
+  });
+
+  test("a form with no terminator is followed by a char that cannot extend it", async () => {
+    const sent: string[] = [];
+    await found("unterminated", page(`<p>__REFLECT__</p>`), { map: { "<": "drop", ">": "drop" }, custom: (v) => { sent.push(v); return v; } });
+    const safe = sent.find((v) => v.includes("&#60;"))!;
+    for (const form of ["&#60", "&#x3c", "&lt", "\\74"]) {
+      expect(safe).toMatch(new RegExp(form.replace(/[\\]/g, "\\\\") + "-"));
+    }
+  });
+
+  test("with Extended probes off no form is sent", async () => {
+    ConfigStore.setExtendedProbes(false);
+    const sent: string[] = [];
+    await found("off", page(`<p>__REFLECT__</p>`), { map: { "<": "drop", ">": "drop" }, custom: (v) => { sent.push(v); return v; } });
+    expect(sent.some((v) => v.includes("&#60;"))).toBe(false);
+  });
+});

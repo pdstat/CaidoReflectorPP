@@ -113,18 +113,18 @@ describe("a javascript: URL string", () => {
   });
 
   test("an entity-encoded attribute quote cannot end the attribute", async () => {
-    const out = await found("jsurlattrquote", JSURL_STRING, { custom: (v) => entities(v.replace(/['&]/g, "")) });
+    const out = await found("jsurlattrquote", JSURL_STRING, { custom: (v) => entities(v.replace(/['&%]/g, "")) });
     expect(confirmed(out)).toBe(false);
   });
 
-  test("with the quotes and & stripped, the chars that survive are trapped in the string", async () => {
-    expect(confirmed(await found("jsurlsealed", JSURL_STRING, strip(/['"&]/g)))).toBe(false);
+  test("with the quotes, & and % stripped, the chars that survive are trapped in the string", async () => {
+    expect(confirmed(await found("jsurlsealed", JSURL_STRING, strip(/['"&%]/g)))).toBe(false);
   });
 });
 
 describe("a // comment in JS run from an attribute", () => {
   test("in a javascript: URL a raw line break is stripped and the comment is sealed", async () => {
-    expect(confirmed(await found("jsurlcomment", JSURL_COMMENT, strip(/["&]/g)))).toBe(false);
+    expect(confirmed(await found("jsurlcomment", JSURL_COMMENT, strip(/["&%]/g)))).toBe(false);
   });
 
   test("in a javascript: URL %0A ends the comment", async () => {
