@@ -23,6 +23,9 @@ type Spans = { starts: number[]; ends: number[] };
 const ResponseBodyPayloadGenerator = class {
 	root: HTMLElement | Node;
 	body = "";
+	// The first probe marker's prefix when this is a probe response: the probe's chars all
+	// follow it, so a string they open is the probe's own, not the page's.
+	probeStart?: string;
 
 	constructor(html: string) {
 		this.body = html;
@@ -1476,12 +1479,12 @@ const ResponseBodyPayloadGenerator = class {
 		}
 		const _styleChars = new Set(["(", ")", ";", ":", "'", '"', " "]);
 		if (ctx.context.includes("styleAttrInQuote") && _styleChars.has(payload)) {
-			if (this._markerInStyleAttr(marker)) {
+			if (this._markerInStyleAttr(marker, true)) {
 				out.push({ char: payload, context: "styleAttrInQuote" });
 			}
 		}
 		if (ctx.context.includes("styleAttr")
-			&& (_styleChars.has(payload) ? this._markerInStyleAttr(marker) : this._unquotedGtBreakout(payload, marker))) {
+			&& (_styleChars.has(payload) ? this._markerInStyleAttr(marker, true) : this._unquotedGtBreakout(payload, marker))) {
 			out.push({ char: payload, context: "styleAttr" });
 		}
 		const _srcsetChars = new Set(['"', "'", "/", ",", " "]);
@@ -1502,14 +1505,10 @@ const ResponseBodyPayloadGenerator = class {
 			}
 		}
 		const _srcdocChars = new Set(["<", ">", '"', "'", "&", " "]);
-		if (ctx.context.includes("srcdocHtmlInQuote") && _srcdocChars.has(payload)) {
-			if (this._markerInSrcdoc(marker, true)) {
-				out.push({ char: payload, context: "srcdocHtmlInQuote" });
-			}
-		}
-		if (ctx.context.includes("srcdocHtml") && _srcdocChars.has(payload)) {
-			if (this._markerInSrcdoc(marker, false)) {
-				out.push({ char: payload, context: "srcdocHtml" });
+		for (const [context, quoted] of [["srcdocHtmlInQuote", true], ["srcdocHtml", false]] as const) {
+			if (!ctx.context.includes(context) || !_srcdocChars.has(payload)) continue;
+			if (this._markerInSrcdoc(marker, quoted) || this._srcdocNestedQuoteEnds(prefix, payload, quoted)) {
+				out.push({ char: payload, context });
 			}
 		}
 		const _jsonChars = new Set(['"', "'", ",", "}", "]", ":"]);
@@ -1692,12 +1691,16 @@ const ResponseBodyPayloadGenerator = class {
 
 	// Whether a marker in the decoded JS of an attribute (a handler, a javascript: URL) carries
 	// a live char. An encoded copy of the attribute's own quote cannot end the attribute: it
-	// only acts where it ends the JS string around it (onclick="f(&quot;VAL&quot;)").
+	// only acts where it ends the JS string around it (onclick="f(&quot;VAL&quot;)"), a string
+	// the page opened before the probe.
 	private _decodedJsCharLive(decodedValue: string, marker: string, attrQuote: string): boolean {
 		const at = decodedValue.indexOf(marker);
 		if (at === -1) return false;
 		if (attrQuote === "" || !marker.includes(attrQuote)) return true;
-		return this._jsQuoteOpenAt(decodedValue, at).quote === attrQuote;
+		const { quote, open } = this._jsQuoteOpenAt(decodedValue, at);
+		if (quote !== attrQuote) return false;
+		const probeAt = this.probeStart ? decodedValue.indexOf(this.probeStart) : -1;
+		return probeAt === -1 || open < probeAt;
 	}
 
 	// Whether a marker acts in a javascript: URL: written raw in a URL attribute, or in the JS
@@ -1747,12 +1750,18 @@ const ResponseBodyPayloadGenerator = class {
 		return this._markerInRawAttrFallback(marker);
 	}
 
-	private _markerInStyleAttr(marker: string): boolean {
+	// With `decoded`, a marker in the entity-decoded style value counts as well: the browser
+	// parses that as CSS. An encoded copy of the attribute's own quote only ends a CSS string
+	// there; an encoded space ends nothing.
+	private _markerInStyleAttr(marker: string, decoded = false): boolean {
 		for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
 			const attrs: Record<string, string> = this._attrsOf(el);
 			if (!("style" in attrs)) continue;
 			const raw = this._getRawAttrDetail(el, "style");
-			if (raw && raw.value.includes(marker)) return true;
+			if (!raw) continue;
+			if (raw.value.includes(marker)) return true;
+			if (decoded && !/[<>&\s]/.test(marker)
+				&& this._decodedJsCharLive(attrs["style"] ?? "", marker, raw.quote)) return true;
 		}
 		return this._markerInRawAttrFallback(marker);
 	}
@@ -1806,6 +1815,10 @@ const ResponseBodyPayloadGenerator = class {
 			const raw = this._getRawAttrDetail(el, "style");
 			if (!raw) continue;
 			if (/\burl\s*\(/i.test(raw.value) && raw.value.includes(marker)) return true;
+			// The browser parses the entity-decoded value as CSS (see _markerInStyleAttr).
+			const css = attrs["style"] ?? "";
+			if (!/[<>&\s]/.test(marker) && /\burl\s*\(/i.test(css)
+				&& this._decodedJsCharLive(css, marker, raw.quote)) return true;
 		}
 		return this._markerInRawAttrFallback(marker);
 	}
@@ -1854,6 +1867,33 @@ const ResponseBodyPayloadGenerator = class {
 			if (marker.includes("<") && this._attrsOf(el).srcdoc?.includes(marker)) return true;
 		}
 		return this._markerInRawAttrFallback(marker);
+	}
+
+	// Whether `quote`, after `prefix`, ends a quoted attribute value of a tag in the document a
+	// srcdoc holds (<iframe srcdoc="<img alt='VAL'>">). The frame parses the entity-decoded
+	// value, so an encoded quote does it as well as a raw one.
+	private _srcdocNestedQuoteEnds(prefix: string, quote: string, quoted: boolean): boolean {
+		if (quote !== '"' && quote !== "'") return false;
+		for (const el of this._select("iframe")) {
+			const raw = this._getRawAttrDetail(el as any, "srcdoc");
+			if (!raw || (raw.quote !== "") !== quoted) continue;
+			const doc = this._attrsOf(el).srcdoc;
+			if (!doc?.includes(prefix + quote)) continue;
+			if (new ResponseBodyPayloadGenerator(doc).quoteEndingAttrAt(prefix) === quote) return true;
+		}
+		return false;
+	}
+
+	// The quote of the attribute holding `value` in the document a srcdoc holds, if any.
+	private static _srcdocNestedQuote(doc: string, value: string): string | undefined {
+		const inner = new ResponseBodyPayloadGenerator(doc);
+		for (const el of inner._elsMaybeHolding(value) as HTMLElement[]) {
+			for (const name in inner._attrsOf(el)) {
+				const raw = inner._getRawAttrDetail(el, name);
+				if (raw?.quote && raw.value.includes(value)) return raw.quote;
+			}
+		}
+		return undefined;
 	}
 
 	private _markerInImportMap(marker: string, inquote: boolean): boolean {
@@ -2548,6 +2588,13 @@ const ResponseBodyPayloadGenerator = class {
 				payloadSet.add("<");
 				payloadSet.add(">");
 				payloadSet.add("&");
+				// A value in a quoted attribute of the frame's document: its quote ends that
+				// attribute there. runProbes names the finding after it.
+				const nested = ResponseBodyPayloadGenerator._srcdocNestedQuote(decoded, reflectedValue);
+				if (nested) {
+					contextSet.add(`srcdocNestedAttr:${nested}`);
+					payloadSet.add(nested);
+				}
 				return;
 			}
 			if ((tagName === "ANIMATE" || tagName === "SET") && ["values", "to", "from"].includes(lower)) {

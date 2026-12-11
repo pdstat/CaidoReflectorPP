@@ -106,10 +106,10 @@ function severityOf(contextLabel: string, chars: Set<string>): SeverityTier {
 const QUOTE_CHARS = new Set(["'", '"', "`"]);
 const JS_STRING_DETECTIONS = new Set(["jsInQuote", "jsInQuoteEscaped", "js", "jsTemplateLiteral"]);
 // Where the browser entity-decodes a value before running it: as JS (on* attributes, a
-// javascript: URL) or as a document (iframe srcdoc, a data: URL).
+// javascript: URL), as a document (iframe srcdoc, a data: URL) or as CSS (a style attribute).
 const ENTITY_DECODED_CONTEXTS = new Set([
     "eventHandlerAttrInQuote", "eventHandlerAttr", "srcdocHtmlInQuote", "srcdocHtml", "jsUri",
-    "dataUri",
+    "dataUri", "styleAttrInQuote", "styleAttr", "cssUrl",
 ]);
 // Where the browser percent-decodes a value before running it.
 const PERCENT_DECODED_CONTEXTS = new Set(["jsUri", "dataUri"]);
@@ -622,6 +622,7 @@ function analyseProbe(
     }
     const probeBody = probe.response.getBody()?.toText() || '';
     const detectPg = detectorFor(probe);
+    detectPg.probeStart = markers[0]!.pre;
     // A JSON-structure value whose batch landed inside a JSON string (an error message that
     // quotes it): its chars are string content there, not structure. Checked at the batch
     // start, since a raw '"' earlier in the batch puts later markers inside a string.
@@ -711,6 +712,17 @@ function jsTrapLeavesExploitable(ctxArr: string[], successfulChars: Set<string>)
         gated = true;
     }
     return !gated || [...successfulChars].some(c => c !== "");
+}
+
+// A srcdoc value in a quoted attribute of the frame's document (flagged by the generator as
+// srcdocNestedAttr:<quote>): when that quote got through, it ends the inner attribute, an
+// attribute breakout in the frame even where the srcdoc attribute itself holds.
+function srcdocNestedLabel(ctxArr: string[], bestContext: string, successfulChars: Set<string>): string {
+    if (!/^iframe srcdoc/i.test(bestContext)) return bestContext;
+    const flag = ctxArr.find((c) => typeof c === "string" && c.startsWith("srcdocNestedAttr:"));
+    const quote = flag?.slice("srcdocNestedAttr:".length);
+    if (!quote || !successfulChars.has(quote)) return bestContext;
+    return `Iframe Srcdoc nested attribute (${quote})`;
 }
 
 function addLive(state: ProbeState, label: string, ch: string): void {
@@ -909,6 +921,7 @@ export async function runProbes(
         }
     }
     if (confirmed && !jsTrapLeavesExploitable(ctxArr, successfulChars)) confirmed = false;
+    if (confirmed) bestContext = srcdocNestedLabel(ctxArr, bestContext, successfulChars);
     // A Referer carries only what a browser leaves raw in a URL: drop the rest before any
     // context is chosen, so a quote that never arrives cannot outrank what does (host control).
     if (isRefererParam(param)) {

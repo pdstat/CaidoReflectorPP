@@ -112,6 +112,8 @@ const ALIASES: Record<string, CanonicalContext> = {
   'iframe srcdoc (")': 'html',
   "iframe srcdoc (')": 'html',
   'iframe srcdoc (unquoted)': 'html',
+  'iframe srcdoc nested attribute (")': 'html',
+  "iframe srcdoc nested attribute (')": 'html',
   'template html': 'html',
   'json script block (string)': 'jsonString',
   'json script block': 'jsonStructure',
