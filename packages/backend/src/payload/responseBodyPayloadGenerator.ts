@@ -104,7 +104,7 @@ const ResponseBodyPayloadGenerator = class {
 	private _elsMaybeHolding(marker: string): any[] {
 		return this._select("*").filter((el) => {
 			const raw: unknown = el.rawAttrs;
-			return typeof raw !== "string" || raw.includes(marker) || raw.includes("&");
+			return typeof raw !== "string" || raw.includes(marker) || raw.includes("&") || raw.includes("%");
 		});
 	}
 
@@ -737,21 +737,61 @@ const ResponseBodyPayloadGenerator = class {
 		const open = this._quoteOpenTable(src)[Math.max(0, Math.min(idxStart, src.length))];
 		return { quote: open === -1 ? null : (src[open] as '"' | "'" | "`"), open };
 	}
-	// For a value reflected inside an on* handler, the delimiter of the JS string literal
-	// enclosing it (onclick="f('VAL')"), or null in code position. When the value reflects
-	// in several spots, a code-position occurrence wins (null): that one is directly
-	// executable. Only " and ' are reported -- a template literal (`) has ${} code holes,
-	// so its chars are not trapped and it must not be gated.
-	private _handlerValueStringDelimiter(handlerValue: string, reflectedValue: string): '"' | "'" | null {
-		let delim: '"' | "'" | null = null;
-		let pos = handlerValue.indexOf(reflectedValue);
+	// For a value reflected in JS run from an attribute, what traps it: the delimiter of the
+	// enclosing string literal (onclick="f('VAL')"), or a // line comment; null in code
+	// position. When the value reflects in several spots, a code-position occurrence wins
+	// (null): that one is directly executable, as is a mix of traps. Only " and ' are
+	// reported -- a template literal (`) has ${} code holes, so its chars are not trapped.
+	private _jsTrapOf(src: string, reflectedValue: string): '"' | "'" | "comment" | null {
+		let trap: '"' | "'" | "comment" | null = null;
+		let pos = src.indexOf(reflectedValue);
 		while (pos !== -1) {
-			const q = this._jsQuoteOpenAt(handlerValue, pos).quote;
-			if (q === null || q === "`") return null;
-			if (delim === null) delim = q;
-			pos = handlerValue.indexOf(reflectedValue, pos + 1);
+			const here = this._inJsLineComment(src, pos) ? "comment" : this._jsQuoteOpenAt(src, pos).quote;
+			if (here === null || here === "`") return null;
+			if (trap === null) trap = here;
+			else if (trap !== here) return null;
+			pos = src.indexOf(reflectedValue, pos + 1);
 		}
-		return delim;
+		return trap;
+	}
+
+	// Whether src[idx] follows a "//" in code position on the same line.
+	private _inJsLineComment(src: string, idx: number): boolean {
+		const lineStart = Math.max(src.lastIndexOf("\n", idx - 1), src.lastIndexOf("\r", idx - 1)) + 1;
+		let at = src.indexOf("//", lineStart);
+		while (at !== -1 && at < idx) {
+			if (this._jsQuoteOpenAt(src, at).quote === null) return true;
+			at = src.indexOf("//", at + 1);
+		}
+		return false;
+	}
+
+	// Flags where a value sits in JS run from an attribute, for runProbes to drop the chars
+	// trapped there: a // comment (only a line break ends it, so "\n" is probed) or a string
+	// (only its delimiter ends it). The attribute's own breaker still ends the attribute.
+	private _flagJsTrap(
+		src: string, reflectedValue: string, kind: "eventHandler" | "jsUri", attrBreaker: string,
+		payloadSet: Set<string>, contextSet: Set<string>
+	): void {
+		const trap = this._jsTrapOf(src, reflectedValue);
+		if (trap === "comment") {
+			contextSet.add(`${kind}LineComment:${attrBreaker}`);
+			payloadSet.add("\n");
+		} else if (trap) {
+			contextSet.add(`${kind}NestedString:${trap}${attrBreaker}`);
+		}
+	}
+
+	// The JS a javascript: URL runs: the entity-decoded value after the scheme, with the tabs
+	// and line breaks the URL parser strips removed, then percent-decoded (an invalid escape
+	// stays as written). Only %0A puts a line break in the code.
+	private static _jsUriSource(decodedAttr: string): string {
+		const body = decodedAttr.replace(/[\t\n\r]/g, "").replace(/^\s*javascript\s*:/i, "");
+		try {
+			return decodeURIComponent(body);
+		} catch {
+			return body.replace(/%([0-9a-f]{2})/gi, (_m, h: string) => String.fromCharCode(parseInt(h, 16)));
+		}
 	}
 
 	// True when a probed quote char lands, in every executable-script occurrence, inside a
@@ -1468,7 +1508,7 @@ const ResponseBodyPayloadGenerator = class {
 				out.push({ char: payload, context: "json" });
 			}
 		}
-		const _handlerChars = new Set([";", '"', "'", "(", ")", "&", " "]);
+		const _handlerChars = new Set([";", '"', "'", "(", ")", "&", " ", "\n"]);
 		if (ctx.context.includes("eventHandlerAttrInQuote")
 			&& _handlerChars.has(payload)) {
 			if (this._markerInEventHandler(marker, true, true)) {
@@ -1560,9 +1600,9 @@ const ResponseBodyPayloadGenerator = class {
 			&& this._markerInDataBlockScript(marker)) {
 			out.push({ char: payload, context: "scriptDataBlock" });
 		}
-		const _jsUriChars = new Set(["(", ")", ";", "'", '"', "//", "\\"]);
+		const _jsUriChars = new Set(["(", ")", ";", "'", '"', "//", "\\", "\n"]);
 		if (ctx.context.includes("jsUri") && _jsUriChars.has(payload)) {
-			if (this._markerInUrlAttr(marker)) {
+			if (this._markerInJsUri(marker)) {
 				out.push({ char: payload, context: "jsUri" });
 			}
 		}
@@ -1625,23 +1665,44 @@ const ResponseBodyPayloadGenerator = class {
 				const raw = this._getRawAttrDetail(el, name);
 				if (!raw || (raw.quote !== "") !== quoted) continue;
 				if (raw.value.includes(marker)) return true;
-				// The handler runs the entity-decoded value, so an encoded quote is live JS. An
-				// encoded char cannot end the attribute, and an encoded "&" starts no entity.
-				if (decoded && !/[<>&\s]/.test(marker)
-					&& this._decodedHandlerCharLive(attrs[name], marker, raw.quote)) return true;
+				// The handler runs the entity-decoded value, so an encoded quote is live JS, and an
+				// encoded line break ends a // comment. An encoded char cannot end the attribute,
+				// and an encoded "&" starts no entity.
+				if (decoded && !/[<>&]|[^\S\n]/.test(marker)
+					&& this._decodedJsCharLive(attrs[name], marker, raw.quote)) return true;
 			}
 		}
 		return ResponseBodyPayloadGenerator._spansContain(this._handlerSpans(), this.body, marker, true);
 	}
 
-	// Whether a marker in the decoded handler value carries a live char. An encoded copy of
-	// the attribute's own quote cannot end the attribute: it only acts where it ends the JS
-	// string around it (onclick="f(&quot;VAL&quot;)").
-	private _decodedHandlerCharLive(decodedValue: string, marker: string, attrQuote: string): boolean {
+	// Whether a marker in the decoded JS of an attribute (a handler, a javascript: URL) carries
+	// a live char. An encoded copy of the attribute's own quote cannot end the attribute: it
+	// only acts where it ends the JS string around it (onclick="f(&quot;VAL&quot;)").
+	private _decodedJsCharLive(decodedValue: string, marker: string, attrQuote: string): boolean {
 		const at = decodedValue.indexOf(marker);
 		if (at === -1) return false;
 		if (attrQuote === "" || !marker.includes(attrQuote)) return true;
 		return this._jsQuoteOpenAt(decodedValue, at).quote === attrQuote;
+	}
+
+	// Whether a marker acts in a javascript: URL: written raw in a URL attribute (a raw line
+	// break is stripped by the URL parser), or in the JS the URL runs once the browser
+	// entity- and percent-decodes it. Encoded, the attribute's own quote only ends a JS string.
+	private _markerInJsUri(marker: string): boolean {
+		const rawLive = !/[\t\n\r]/.test(marker);
+		for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
+			const attrs: Record<string, string> = this._attrsOf(el);
+			for (const name in attrs) {
+				if (!this._urlAttrs.has(name.toLowerCase())) continue;
+				const raw = this._getRawAttrDetail(el, name);
+				if (!raw) continue;
+				if (rawLive && raw.value.includes(marker)) return true;
+				if (!/^\s*javascript\s*:/i.test(attrs[name].replace(/[\t\n\r]/g, ""))) continue;
+				const src = ResponseBodyPayloadGenerator._jsUriSource(attrs[name]);
+				if (this._decodedJsCharLive(src, marker, raw.quote)) return true;
+			}
+		}
+		return rawLive && this._markerInRawAttrFallback(marker);
 	}
 
 	private _markerInUrlAttr(marker: string): boolean {
@@ -2348,14 +2409,11 @@ const ResponseBodyPayloadGenerator = class {
 					this._addJsHandlerProbes(payloadSet);
 					payloadSet.add("");
 				}
-				// A value nested in a JS string literal within the handler
-				// (onclick="f('VAL')") can only break out of that string with its delimiter; the
-				// code-position chars ( ; ( ) & ) are trapped. The attribute's own quote (a space
-				// when unquoted) still ends the attribute. Flag both, string delimiter first, so
-				// runProbes drops only the inert survivors. The handler runs the entity-decoded
-				// value, so a string delimited by &quot; or &#39; is found there.
-				const delim = raw ? this._handlerValueStringDelimiter(decoded, reflectedValue) : null;
-				if (delim) contextSet.add("eventHandlerNestedString:" + delim + (quoted ? raw!.quote : " "));
+				// The handler runs the entity-decoded value, so a string delimited by &quot; or
+				// &#39; is found there.
+				if (raw) {
+					this._flagJsTrap(decoded, reflectedValue, "eventHandler", quoted ? raw.quote : " ", payloadSet, contextSet);
+				}
 				return;
 			}
 			if (lower === "style") {
@@ -2383,6 +2441,10 @@ const ResponseBodyPayloadGenerator = class {
 				if (/^\s*javascript\s*:/i.test(beforeRef)) {
 					contextSet.add("jsUri");
 					this._addJsUriProbes(payloadSet, quoted ? raw!.quote : undefined);
+					const src = ResponseBodyPayloadGenerator._jsUriSource(decoded);
+					if (raw) {
+						this._flagJsTrap(src, reflectedValue, "jsUri", quoted ? raw.quote : " ", payloadSet, contextSet);
+					}
 					return;
 				}
 				if (/^\s*data\s*:/i.test(beforeRef)) {
