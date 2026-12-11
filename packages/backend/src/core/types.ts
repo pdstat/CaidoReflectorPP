@@ -59,6 +59,11 @@ export type UrlSink =
   | 'script' | 'base-script' | 'base' | 'stylesheet' | 'form-sensitive' | 'form'
   | 'meta-refresh' | 'frame' | 'link' | 'media';
 
+// "credentialed": the browser's credentials were sent and the server allows them, so data
+// behind them is readable. "credentials-unseen": the server allows credentials but none were
+// sent on this request. "private-network": a host only a victim's browser can reach.
+export type CorsExposure = 'credentialed' | 'credentials-unseen' | 'private-network';
+
 export type RedirectPosition =
   | 'full-url' | 'scheme' | 'host' | 'host-suffix' | 'subdomain'
   | 'path-root' | 'path' | 'query' | 'fragment' | 'unknown';
@@ -92,6 +97,9 @@ export interface ReflectedParameter {
   refusedForms?: number;
   // The severity before a request-header value was capped to low (analysis/delivery.ts).
   uncapped?: SeverityTier;
+  // What a reflected Access-Control-Allow-Origin lets the echoed origin read
+  // (analysis/headerReflection.ts).
+  corsExposure?: CorsExposure;
   // Origins whose CSP script-src allows this JSONP endpoint (analysis/jsonp.ts).
   cspBypassFor?: string[];
   // The value reflected only after the server decoded it this way (utils/text.ts).

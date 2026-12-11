@@ -1,5 +1,5 @@
 import { CONTEXT, toCanonical } from './contextMap.js';
-import type { SeverityTier, RedirectPosition } from '../core/types.js';
+import type { CorsExposure, SeverityTier, RedirectPosition } from '../core/types.js';
 import { cstiSeverity } from './csti.js';
 import { jsSinkSeverity } from './jsSink.js';
 import { contentTypeSeverity } from './contentType.js';
@@ -20,7 +20,7 @@ export interface SeverityInputs {
   header?: boolean;
   headerNames?: string[];
   redirectPosition?: RedirectPosition;
-  allowCredentials?: boolean;
+  corsExposure?: CorsExposure;
   // The reflection is in a standalone JavaScript response (application/javascript,
   // text/javascript, ...), not inline in an HTML <script>. The browser parses it as
   // script, never as HTML, so a "</script>" tag-escape cannot break out -- those
@@ -264,12 +264,13 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
     if (names.has('content-security-policy')) {
       return hasCSPBypassChars(chars) ? 'high' : 'medium';
     }
-    // A reflected Access-Control-Allow-Origin combined with Allow-Credentials: true
-    // exposes authenticated data to an attacker-chosen origin -> critical. Without
-    // credentials, the attacker can read only what any unauthenticated cross-origin
-    // request already can, so the misconfiguration is low severity, not high.
+    // A reflected Access-Control-Allow-Origin lets the echoed origin read the response through
+    // a victim's browser. That matters only for what the attacker cannot fetch directly: data
+    // behind the browser's credentials (critical) or, unconfirmed, credentials allowed but
+    // not seen, or a private-network host (medium). Otherwise it reads what anyone can.
     if (names.has('access-control-allow-origin')) {
-      return inp.allowCredentials ? 'critical' : 'low';
+      if (inp.corsExposure === 'credentialed') return 'critical';
+      return inp.corsExposure ? 'medium' : 'low';
     }
     // Link: "<", ">" or "," end the link and add another (preload, stylesheet, ...).
     if (names.has('link')) {

@@ -428,13 +428,16 @@ describe("classifySeverity", () => {
     })).toBe('low');
   });
 
-  test("confirmed reflected ACAO with Allow-Credentials:true is critical", () => {
+  test.each([
+    ["credentialed", "critical"],
+    ["credentials-unseen", "medium"],
+    ["private-network", "medium"],
+  ] as const)("confirmed reflected ACAO with %s exposure is %s", (corsExposure, severity) => {
     expect(classifySeverity({
       confirmed: true, allowedChars: [],
       context: 'Response Header', header: true,
-      headerNames: ['Access-Control-Allow-Origin'],
-      allowCredentials: true
-    })).toBe('critical');
+      headerNames: ['Access-Control-Allow-Origin'], corsExposure,
+    })).toBe(severity);
   });
 
   test("confirmed custom (generic) header is low, not medium", () => {
