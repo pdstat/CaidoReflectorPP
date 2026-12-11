@@ -84,6 +84,10 @@ export function isPrivateHost(host: string): boolean {
   return PRIVATE_NAME.test(h) || PRIVATE_IPV4.test(h) || h === "::1" || /^f[cd][0-9a-f]{2}:/.test(h);
 }
 
+// Authorization schemes the browser itself stores and replays on a credentialed cross-origin
+// request. A token a script sets (Bearer, Api-Key, ...) never goes with the victim's request.
+const BROWSER_AUTH = /^(basic|digest|negotiate|ntlm)\s/i;
+
 // What a reflected Access-Control-Allow-Origin lets the echoed origin read, if anything.
 // Nothing when the server refused the probe or the response holds no data; otherwise data
 // behind the browser's credentials, possibly so when they are allowed but none were sent
@@ -95,11 +99,13 @@ function corsExposureOf(
   if (!servedLikeBaseline(response, served) || !readableData(spec, response)) return undefined;
   const sent = (name: string) => {
     const v = spec.getHeader?.(name);
-    return (Array.isArray(v) ? v.join("") : v ?? "").trim() !== "";
+    return (Array.isArray(v) ? v.join("") : v ?? "").trim();
   };
   const allowsCredentials = baselineHeader(hdrs, 'access-control-allow-credentials')
     .toLowerCase().includes('true');
-  if (allowsCredentials && (sent("Cookie") || sent("Authorization"))) return 'credentialed';
+  if (allowsCredentials && (sent("Cookie") !== "" || BROWSER_AUTH.test(sent("Authorization")))) {
+    return 'credentialed';
+  }
   if (allowsCredentials) return 'credentials-unseen';
   if (isPrivateHost(String(spec.getHost?.() ?? ""))) return 'private-network';
   return undefined;
@@ -114,18 +120,25 @@ function servedLikeBaseline(response: any, served: ProbeServed | undefined): boo
   return served.code === (response.getCode?.() ?? 0) && (served.bodyLength > 0 || baselineLength === 0);
 }
 
+export type HeaderProbe = {
+  confirmed: string[]; allowedChars: string[]; canary: string; valueEnd: string;
+  probeHeaders: Record<string, string | string[]>; failed: boolean; probeServed?: ProbeServed;
+};
+
+// `prefix` goes before the canary: the original value, for a server that checks how it starts.
 export async function confirmHeaderReflection(
   originalRequest: any,
   param: RequestParameter,
   headerNames: string[],
-  sdk: any
-): Promise<{ confirmed: string[]; allowedChars: string[]; canary: string; valueEnd: string; probeHeaders: Record<string, string | string[]>; failed: boolean; probeServed?: ProbeServed; }> {
+  sdk: any,
+  prefix = ""
+): Promise<HeaderProbe> {
   const CANARY = `hdrcanary${randomValue(8)}`;
   try {
     const requestSpec = originalRequest.toSpec();
     // Build header probing plan (context-aware chars)
     const plan = ResponseHeaderPayloadGenerator.buildPlan(headerNames);
-    const combinedValue = CANARY + plan.injectedValue; // Ensure canary present first for legacy confirmation
+    const combinedValue = prefix + CANARY + plan.injectedValue;
     const valueEnd = plan.markers[plan.markers.length - 1]?.suf ?? CANARY;
     const probeParams: RequestParameter[] = [
       { ...param, value: combinedValue }
@@ -230,6 +243,8 @@ function headerNeedles(param: RequestParameter): string[] {
   return decoded === raw ? [raw] : [raw, decoded];
 }
 
+const REDIRECT_HEADER = /^(location|refresh)$/i;
+
 // Where in a Location or Refresh header the value lands. Classified from where the unique canary
 // reflected in the probe response, not from a re-search of the original value: a short or
 // common value ("1") can collide with incidental content earlier in the redirect URL (the "1"
@@ -239,7 +254,7 @@ function redirectPositionOf(
   probe: { canary: string; valueEnd: string; headers: Record<string, string | string[]> },
   hdrs: Map<string, string[]>, needles: string[]
 ): RedirectPosition | undefined {
-  const h = confirmedHeaders.find((name) => /^(location|refresh)$/i.test(name));
+  const h = confirmedHeaders.find((name) => REDIRECT_HEADER.test(name));
   if (!h) return undefined;
   const probeVals = probe.headers[h];
   const probeValue = Array.isArray(probeVals) ? probeVals[0] : probeVals;
@@ -252,6 +267,22 @@ function redirectPositionOf(
   const lower = value.toLowerCase();
   const needle = needles.find((n) => lower.includes(n.toLowerCase())) ?? needles[0]!;
   return detectRedirectPosition(value, needle, h);
+}
+
+// A redirect allowlist that checks only how the value starts refuses a probe that replaces
+// the value but takes one appended to it: "https://site.com" + ".attacker.example" leaves the
+// site. Tried once, when the value sits in a Location or Refresh header and the replacing
+// probe did not come back.
+async function probeHeaderValue(
+  request: any, param: RequestParameter, potential: string[], sdk: any, needles: string[]
+): Promise<HeaderProbe> {
+  const probe = await confirmHeaderReflection(request, param, potential, sdk);
+  if (probe.failed || probe.confirmed.length > 0 || Boolean(sdk.scan?.abortReason)) return probe;
+  if (!potential.some((h) => REDIRECT_HEADER.test(h))) return probe;
+  const decoded = needles[needles.length - 1];
+  sdk.console.log(`[Reflector++] "${param.key}" refused a replaced value in a redirect; `
+    + `probing with the probe appended to the original value`);
+  return confirmHeaderReflection(request, param, potential, sdk, decoded);
 }
 
 export async function checkHeaderReflections(
@@ -286,7 +317,7 @@ export async function checkHeaderReflections(
     const headerContexts = potential.map((h) => h.toLowerCase());
     const tested = headerParamsStore.get();
     if (tested.paramTested(track.endpoint, param) || tested.capped(track.endpoint, param, headerContexts)) continue;
-    const { confirmed: confirmedHeaders, allowedChars: headerChars, canary, valueEnd, probeHeaders, failed, probeServed } = await confirmHeaderReflection(request, param, potential, sdk);
+    const { confirmed: confirmedHeaders, allowedChars: headerChars, canary, valueEnd, probeHeaders, failed, probeServed } = await probeHeaderValue(request, param, potential, sdk, needles);
     if (failed || sdk.scan?.abortReason) continue;
     recordHeaderOutcome(track, param, headerContexts, confirmedHeaders.length > 0);
     if (confirmedHeaders.length > 0) {

@@ -36,6 +36,21 @@ describe("Referer sources", () => {
     expect(f!.context).not.toMatch(/JavaScript URI/);
   });
 
+  test("' arrives raw, so a single-quoted script string breaks out", async () => {
+    const f = await referer(refererFixture("jssq", `<html><body><script>var r = '__REFLECT__';</script></body></html>`));
+    expect(f?.confirmed).toBe(true);
+    expect(f!.context).toBe("Script String (')");
+    expect(f!.aggressive).toContain("'");
+    expect(f!.severity).toBe("critical");
+  });
+
+  test("' arrives raw, so a single-quoted attribute breaks out", async () => {
+    const f = await referer(refererFixture("attrsq", `<html><body><div title='__REFLECT__'>x</div></body></html>`));
+    expect(f?.confirmed).toBe(true);
+    expect(f!.aggressive).toContain("'");
+    expect(f!.aggressive ?? []).not.toContain('"');
+  });
+
   test("< never arrives, so HTML text with only a Referer is low", async () => {
     const f = await referer(refererFixture("text", `<html><body><p>From __REFLECT__</p></body></html>`));
     expect(f!.aggressive ?? []).not.toContain("<");

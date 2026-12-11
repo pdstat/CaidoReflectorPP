@@ -172,10 +172,12 @@ describe("checkHeaderReflections", () => {
   });
 
   // A reflected Origin on a request that returns JSON; `host` and `cookies` vary per case.
-  const corsCase = async (opts: { host?: string; cookies?: string; credentials: boolean }) => {
+  const corsCase = async (opts: { host?: string; cookies?: string; authorization?: string; credentials: boolean }) => {
     const req = makeRequest({ query: "o=https://val.example", ...(opts.cookies ? { cookies: opts.cookies } : {}) });
     const spec = req.toSpec();
-    const request = { toSpec: () => ({ ...spec, getHost: () => opts.host ?? "example.com" }) };
+    const getHeader = (n: string) => (n === "Authorization" && opts.authorization
+      ? [opts.authorization] : spec.getHeader?.(n));
+    const request = { toSpec: () => ({ ...spec, getHeader, getHost: () => opts.host ?? "example.com" }) };
     const headers: Record<string, string> = { "Access-Control-Allow-Origin": "https://val.example" };
     if (opts.credentials) headers["Access-Control-Allow-Credentials"] = "true";
     const body = '{"user":"v"}';
@@ -197,6 +199,15 @@ describe("checkHeaderReflections", () => {
 
   test("credentials allowed but none sent is medium, not confirmed", async () => {
     expect(await corsCase({ credentials: true })).toEqual([["medium", "credentials-unseen"]]);
+  });
+
+  test.each([
+    ["a script-set Bearer token", { authorization: "Bearer abc" }, ["medium", "credentials-unseen"]],
+    ["a script-set Api-Key token", { authorization: "Api-Key abc" }, ["medium", "credentials-unseen"]],
+    ["browser-managed Basic auth", { authorization: "Basic dTpw" }, ["critical", "credentialed"]],
+    ["a cookie", { cookies: "sid=1" }, ["critical", "credentialed"]],
+  ])("credentials allowed, %s sent", async (_why, sent, expected) => {
+    expect(await corsCase({ credentials: true, ...sent })).toEqual([expected]);
   });
 
   test("a private-network host is medium even without credentials", async () => {

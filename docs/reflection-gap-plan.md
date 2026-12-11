@@ -116,8 +116,9 @@ old-vs-new suite diff (`validation/tools/fullsuite.sh`).
 ### Request-header sources (step 8)
 A finding whose value comes from a request header is scored by what an attacker can make a
 victim's browser send:
-- `Referer`: chars a browser percent-encodes in a URL query (`"`, `'`, `<`, `>`, space, `#`,
-  controls) are dropped and the finding re-scored, never upwards. No `javascript:` scheme
+- `Referer`: chars a browser percent-encodes in both the path and the query of a URL (`"`,
+  `<`, `>`, space, `#`, controls) are dropped and the finding re-scored, never upwards. `'`
+  stays: the path leaves it raw (Referrer-Policy: unsafe-url sends the full URL). No `javascript:` scheme
   ladder: a Referer starts with the attacker's http(s) origin. Host control stays.
 - `Origin`: scored as it stands (a reflected Origin is CORS).
 - any other request header: a finding above low is capped at low, gadget `header-source`.

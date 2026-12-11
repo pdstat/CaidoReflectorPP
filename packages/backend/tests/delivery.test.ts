@@ -25,6 +25,14 @@ describe("Referer", () => {
     expect(p!.severity).toBe("critical");
   });
 
+  test("a single quote arrives raw in the path, so a single-quoted string breakout stays critical", () => {
+    const [p] = applyRequestHeaderDelivery([finding({
+      context: "Script String (')", severity: "critical", aggressive: ["'", "<", ";"],
+    })]);
+    expect(p!.aggressive).toEqual(["'", ";"]);
+    expect(p!.severity).toBe("critical");
+  });
+
   test("a javascript: scheme never arrives in a Referer", () => {
     const [p] = applyRequestHeaderDelivery([finding({
       context: "Script String into URL Sink (location)", severity: "critical", aggressive: ["javascript:"],

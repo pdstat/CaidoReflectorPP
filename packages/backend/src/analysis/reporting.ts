@@ -734,8 +734,9 @@ export function generateReport(
       + `${SERVER_DECODING[param.serverDecodes]} in the value\n`;
   }
 
-  if (param.aggressive?.length) {
-    out += `\n**Reflected chars:** ${param.aggressive.map(formatChar).join(" ")}\n`;
+  const shownChars = reportedChars(param);
+  if (shownChars.length) {
+    out += `\n**Reflected chars:** ${shownChars.map(formatChar).join(" ")}\n`;
   }
   if (param.variants) out += variantsTable(param.variants);
   if (param.refusedForms) {
@@ -856,6 +857,11 @@ export function buildEncodedSignalsSection(
   return out;
 }
 
+// The chars a finding lists. "" is the probe that only checks the value reflects, not a char.
+function reportedChars(p: AnalyzedReflectedParameter): string[] {
+  return (p.aggressive ?? []).filter((c) => c !== "");
+}
+
 export function buildStructuredDataBlock(
   params: AnalyzedReflectedParameter[]
 ): string {
@@ -865,7 +871,7 @@ export function buildStructuredDataBlock(
     context: p.context,
     severity: p.severity,
     confirmed: p.confirmed,
-    chars: p.aggressive ?? [],
+    chars: reportedChars(p),
     reflections: p.reflectionCount ?? (Array.isArray(p.matches) ? p.matches.length : 0),
     gadget: !!p.gadget,
     ...(p.gadget ? { gadgetType: p.gadget } : {}),
@@ -882,7 +888,7 @@ function headerVulnLabel(
   const names = new Set(param.headers?.map(h => h.toLowerCase()) ?? []);
   if (names.has('location') || names.has('refresh')) {
     const pos = param.redirectPosition;
-    if (pos === 'full-url' || pos === 'host' || pos === 'scheme'
+    if (pos === 'full-url' || pos === 'host' || pos === 'host-suffix' || pos === 'scheme'
         || pos === 'subdomain') {
       return 'Open Redirect';
     }

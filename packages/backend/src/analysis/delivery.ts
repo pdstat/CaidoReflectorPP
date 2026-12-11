@@ -6,16 +6,18 @@ import { classifySeverity } from "./scoring.js";
 // Findings whose value comes from a request header are scored by what an attacker can make a
 // victim's browser send there (docs/reflection-gap-plan.md, step 8):
 //
-// - Referer: the attacker's own page URL. Browsers percent-encode these in it (the WHATWG
-//   special-query percent-encode set), and it always starts with the attacker's http(s)
-//   origin, so a javascript: scheme never arrives. Host control of a URL is real.
+// - Referer: the attacker's own page URL, sent in full under Referrer-Policy: unsafe-url. A
+//   char arrives raw when either the path or the query leaves it raw: ' survives in the path,
+//   ` { } in the query. Browsers percent-encode the rest in both (the WHATWG path and query
+//   percent-encode sets), and it always starts with the attacker's http(s) origin, so a
+//   javascript: scheme never arrives. Host control of a URL is real.
 // - Origin: the attacker's origin. A reflected Origin is scored as it stands (CORS).
 // - Anything else (User-Agent, X-Forwarded-For, Accept-Language, custom headers): a victim's
 //   browser cannot be made to send a chosen value. A finding above low is capped at low as
 //   a header-source gadget; it needs a cache or another way to set the header.
 //   Server-side template injection is exempt: the attacker sends that request themselves.
 
-const REFERER_ENCODED = new Set(['"', "'", "<", ">", " ", "#", "\t", "\n", "\r"]);
+const REFERER_ENCODED = new Set(['"', "<", ">", " ", "#", "\t", "\n", "\r"]);
 
 // A char that never arrives raw in a Referer.
 export function refererDrops(c: string): boolean {

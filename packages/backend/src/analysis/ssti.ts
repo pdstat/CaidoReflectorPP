@@ -173,6 +173,10 @@ function around(text: string, needle: RegExp): string {
   return text.slice(lo, m.index + m[0].length + 40).replace(/\s+/g, " ").trim();
 }
 
+// A gateway or availability status (a rate-limiting proxy's bare 503) says nothing about
+// how the server handled the value.
+const UNAVAILABLE = new Set([502, 503, 504]);
+
 async function sendSstiProbe(
   sdk: any, request: any, param: RequestParameter, probe: SstiProbe, base: Baseline,
 ): Promise<ProbeOutcome | undefined> {
@@ -191,7 +195,7 @@ async function sendSstiProbe(
   }
   const syntax = evaluatedSyntax(probe, text, base.text);
   const engine = templateErrorEngine(text, base.text);
-  const crashed = code >= 500 && base.code < 500;
+  const crashed = code >= 500 && !UNAVAILABLE.has(code) && base.code < 500;
   const hit = syntax !== undefined
     ? new RegExp(`(?<!\\d)${probe.products.get(syntax)}(?!\\d)`)
     : ENGINE_ERRORS.find(([p, , literals]) => engineErrorIn(text, p, literals))?.[0];
