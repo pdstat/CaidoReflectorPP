@@ -350,7 +350,7 @@ critical for `'`, which cannot end that string, and does not list `"`, which doe
 - [x] 2. `&quot;`-delimited handler string
 - [x] 3. `javascript:` URL body: entity and `%xx` breakouts; `//` comment newline there and in
   event handlers (E7)
-- [ ] 4. SVG `animate`/`set`/`xlink:href` schemes and `data:` URLs (E7)
+- [x] 4. SVG `animate`/`set`/`xlink:href` schemes and `data:` URLs (E7)
 - [ ] 5. `srcdoc` nested quote and `style` attribute entity quote (E7, E9)
 - [ ] 6. Catalogue, layout, bisection, full sweep and `variants` (E2–E5, E8, E9)
 - [ ] 7. Cookie and Path sources (E10)

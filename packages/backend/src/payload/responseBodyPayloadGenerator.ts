@@ -786,11 +786,26 @@ const ResponseBodyPayloadGenerator = class {
 	// and line breaks the URL parser strips removed, then percent-decoded (an invalid escape
 	// stays as written). Only %0A puts a line break in the code.
 	private static _jsUriSource(decodedAttr: string): string {
-		const body = decodedAttr.replace(/[\t\n\r]/g, "").replace(/^\s*javascript\s*:/i, "");
+		return ResponseBodyPayloadGenerator._percentDecoded(
+			decodedAttr.replace(/[\t\n\r]/g, "").replace(/^\s*javascript\s*:/i, ""));
+	}
+
+	// The document a data: URL holds: the entity-decoded value after the first comma, with
+	// tabs and line breaks removed, then percent-decoded. Empty for base64 data, which no
+	// probe char reaches as written.
+	private static _dataUriContent(decodedAttr: string): string {
+		const url = decodedAttr.replace(/[\t\n\r]/g, "");
+		const comma = url.indexOf(",");
+		if (comma === -1 || /;\s*base64\s*$/i.test(url.slice(0, comma))) return "";
+		return ResponseBodyPayloadGenerator._percentDecoded(url.slice(comma + 1));
+	}
+
+	// Percent-decoded as a browser does it: an invalid escape stays as written.
+	private static _percentDecoded(s: string): string {
 		try {
-			return decodeURIComponent(body);
+			return decodeURIComponent(s);
 		} catch {
-			return body.replace(/%([0-9a-f]{2})/gi, (_m, h: string) => String.fromCharCode(parseInt(h, 16)));
+			return s.replace(/%([0-9a-f]{2})/gi, (_m, h: string) => String.fromCharCode(parseInt(h, 16)));
 		}
 	}
 
@@ -1608,7 +1623,7 @@ const ResponseBodyPayloadGenerator = class {
 		}
 		const _dataUriChars = new Set(["/", ",", ";", "<", ">", "'", '"']);
 		if (ctx.context.includes("dataUri") && _dataUriChars.has(payload)) {
-			if (this._markerInUrlAttr(marker)) {
+			if (this._markerInDataUri(marker)) {
 				out.push({ char: payload, context: "dataUri" });
 			}
 		}
@@ -1685,10 +1700,26 @@ const ResponseBodyPayloadGenerator = class {
 		return this._jsQuoteOpenAt(decodedValue, at).quote === attrQuote;
 	}
 
-	// Whether a marker acts in a javascript: URL: written raw in a URL attribute (a raw line
-	// break is stripped by the URL parser), or in the JS the URL runs once the browser
-	// entity- and percent-decodes it. Encoded, the attribute's own quote only ends a JS string.
+	// Whether a marker acts in a javascript: URL: written raw in a URL attribute, or in the JS
+	// the URL runs once the browser entity- and percent-decodes it. Encoded, the attribute's
+	// own quote only ends a JS string.
 	private _markerInJsUri(marker: string): boolean {
+		return this._markerInDecodedUrl(marker, /^\s*javascript\s*:/i, (attr, quote) =>
+			this._decodedJsCharLive(ResponseBodyPayloadGenerator._jsUriSource(attr), marker, quote));
+	}
+
+	// Whether a marker acts in a data: URL: written raw in a URL attribute, or in the document
+	// the URL holds once the browser entity- and percent-decodes it.
+	private _markerInDataUri(marker: string): boolean {
+		return this._markerInDecodedUrl(marker, /^\s*data\s*:/i, (attr) =>
+			ResponseBodyPayloadGenerator._dataUriContent(attr).includes(marker));
+	}
+
+	// A marker raw in a URL attribute (a raw tab or line break is stripped by the URL parser),
+	// or found by `liveIn` in the entity-decoded value of a URL attribute with `scheme`.
+	private _markerInDecodedUrl(
+		marker: string, scheme: RegExp, liveIn: (decodedAttr: string, attrQuote: string) => boolean
+	): boolean {
 		const rawLive = !/[\t\n\r]/.test(marker);
 		for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
 			const attrs: Record<string, string> = this._attrsOf(el);
@@ -1697,9 +1728,8 @@ const ResponseBodyPayloadGenerator = class {
 				const raw = this._getRawAttrDetail(el, name);
 				if (!raw) continue;
 				if (rawLive && raw.value.includes(marker)) return true;
-				if (!/^\s*javascript\s*:/i.test(attrs[name].replace(/[\t\n\r]/g, ""))) continue;
-				const src = ResponseBodyPayloadGenerator._jsUriSource(attrs[name]);
-				if (this._decodedJsCharLive(src, marker, raw.quote)) return true;
+				if (!scheme.test(attrs[name].replace(/[\t\n\r]/g, ""))) continue;
+				if (liveIn(attrs[name], raw.quote)) return true;
 			}
 		}
 		return rawLive && this._markerInRawAttrFallback(marker);
