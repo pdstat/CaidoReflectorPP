@@ -155,5 +155,6 @@ HTML-escaped, the finding was critical for `'` (which cannot end that string) an
 vuln-reflector covers both layers: `/decode[-strict]/<filter>/<decoder>/<context>` for server
 decoding (see its index page) and one named endpoint per browser-decoded context
 (`/jsurl-entity`, `/jsurl-pct`, `/jsurl-urlencode`, `/jsurl-comment`, `/svg-animate-scheme`,
-`/svg-set-scheme`, `/svg-xlink-scheme`, `/data-url-pct`, `/srcdoc-nested-quote`,
+`/svg-set-scheme`, `/svg-xlink-scheme`, `/svg-animate-entity-scheme`, `/data-url-pct`,
+`/data-url-entity`, `/data-url-urlencode`, `/srcdoc-nested-quote`,
 `/style-attr-entity`, `/handler-quot-delim`, `/handler-comment`).

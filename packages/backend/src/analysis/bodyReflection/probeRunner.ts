@@ -106,12 +106,13 @@ function severityOf(contextLabel: string, chars: Set<string>): SeverityTier {
 const QUOTE_CHARS = new Set(["'", '"', "`"]);
 const JS_STRING_DETECTIONS = new Set(["jsInQuote", "jsInQuoteEscaped", "js", "jsTemplateLiteral"]);
 // Where the browser entity-decodes a value before running it: as JS (on* attributes, a
-// javascript: URL) or as the frame's HTML (iframe srcdoc).
+// javascript: URL) or as a document (iframe srcdoc, a data: URL).
 const ENTITY_DECODED_CONTEXTS = new Set([
     "eventHandlerAttrInQuote", "eventHandlerAttr", "srcdocHtmlInQuote", "srcdocHtml", "jsUri",
+    "dataUri",
 ]);
 // Where the browser percent-decodes a value before running it.
-const PERCENT_DECODED_CONTEXTS = new Set(["jsUri"]);
+const PERCENT_DECODED_CONTEXTS = new Set(["jsUri", "dataUri"]);
 
 // Script contexts where a lone "<" only matters as the start of "</script". Many
 // serializers (Marko, Next.js, serialize-javascript, PHP json_encode) escape the
@@ -593,8 +594,8 @@ async function readyToAnalyse(probe: any, markers: Marker[]): Promise<void> {
 }
 
 // A char that arrived only encoded is live only where the browser decodes it before running
-// it. An HTML entity ("&#039;"): an on* handler, a javascript: URL, srcdoc, or a <script> in
-// <svg>. A percent escape ("%27"): a javascript: URL.
+// it. An HTML entity ("&#039;"): an on* handler, a javascript: or data: URL, srcdoc, or a
+// <script> in <svg>. A percent escape ("%27"): a javascript: or data: URL.
 function liveEncodedDetections(sdk: SDK, detectPg: any, contextInfo: any, m: Marker, body: string): any[] {
     const entity = body.includes(m.pre + '&');
     const percent = body.includes(m.pre + '%');
