@@ -99,6 +99,8 @@ Every endpoint accepts any query/body parameter name and reflects the first non-
 | Header reflection | `/header-location`, `/header-set-cookie`, `/header-csp`, `/header-cors` | 7 |
 | Encoded-only | `/encoded-url`, `/encoded-html`, `/encoded-json-unicode` | 3 |
 | Escaped variants | `/srcset-escaped`, `/srcdoc-escaped`, `/json-script-escaped` | 7 |
+| Server decoding | `/decode[-strict]/<filter>/<decoder>/<context>` (see `docs/encoding-matrix.md`) | family |
+| Browser decoding | `/jsurl-entity`, `/svg-animate-scheme`, `/data-url-pct`, `/handler-quot-delim` | 11 |
 | Multi-context | `/multi` (6 contexts in one response) | 1 |
 | POST variants | `POST /html`, `POST /js-in-quote` | 2 |
 | Cookie reflection | `/cookie-reflect` (reflects `username` cookie) | 1 |

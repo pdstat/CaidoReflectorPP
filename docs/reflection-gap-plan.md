@@ -142,7 +142,7 @@ victim's browser send:
 ### Transformation bypasses (Q14)
 - Second pass only for breakout chars that failed literally and would raise severity.
 - Alternates: fullwidth (NFKC/best-fit), `%C0%BC` overlong, `%u003C`, `%253C`, `&lt;`/`&#60;`,
-  `<`/`\x3c`.
+  `\u003c`/`\x3c`.
 - Hit counts the char as allowed; REFLECTOR_DATA records `via` (e.g. `{"<": "fullwidth-nfkc"}`).
 - Forms are written for one URL decode, so only URL, form-body and parameter-name values take
   them. Via names: `fullwidth-nfkc`, `overlong-utf8`, `percent-u`, `double-url`, `html-entity`,
@@ -179,7 +179,7 @@ victim's browser send:
   sink), using the existing lexer. No new dependency.
 - HTML/code sinks (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write(ln)`, `eval`,
   `Function`, string `setTimeout/setInterval`, jQuery `.html/.append/$()`) and runtime `<`
-  possible (literal or `\x3c`/`<`) → **critical**.
+  possible (literal or `\x3c`/`\u003c`) → **critical**.
 - URL sinks (`location`, `.href`, `.assign`, `.replace`, `window.open`, `.src/.href/.action`)
   with value at string start → Q2 ladder; `javascript:` → **critical**; host control →
   **medium**.
@@ -276,3 +276,83 @@ is added to the probe; a raw `;` lets the value add its own report-uri.
 - [x] 12. XML/SSE (Q16)
 - [x] 13. JSONP/CSP correlation (Q20)
 - [x] 14. Remaining gadget-only rows (Q21, Q11)
+
+## Encoded payloads (E1–E15)
+
+Agreed in a second grilling session (2026-12-11). Two questions: does a reflection the
+*server* decodes from an encoded value get found, and does an encoded reflection the *browser*
+decodes where it lands get scored? Evidence (headless Chromium and Firefox, a simulated
+decoding server) is in [encoding-matrix.md](encoding-matrix.md).
+
+- **Live rule (E1).** The char that acts is `browser(server(sent))`. A form is live in a context
+  when the breaker that context needs survives both layers as a working char: it breaks out, or
+  it reaches something that runs it. A decoded but inert form (`&quot;` inside a plain
+  attribute value) is not live.
+- **Catalogue (E2).** Per breaker char: `%253C`, `%25253C`; `%u003C`, `%C0%BC`; fullwidth
+  (NFKC); named entity with and without `;` (`&lt`, only `< > " &` have one) plus `&apos;`
+  `&colon;` `&lpar;` `&rpar;` `&grave;` `&dollar;`; decimal, zero-padded decimal and no-`;`
+  decimal; hex, `&#X`, padded hex and no-`;` hex; `\x3c`, `\u003c`, `\u{3c}`, `\74`, `\074`;
+  CSS `\3c `; `+` for a space. `&#37;27` only inside a `javascript:` URL. Not covered: Python
+  `\U`/`\N{}`, UTF-7, other stacked mixes.
+- **Layout (E3).** Three requests per param: every parser-safe form (one marker each, all chars
+  together), `%u` forms alone, overlong forms alone. A strict parser (Express qs, Java
+  `URLDecoder`) leaves a whole value undecoded on one malformed escape, which hid every other
+  form in the old single batch.
+- **Blocked (E4).** A request is blocked when none of its markers comes back but a plain marker
+  does (the existing refused test, `isolateBlocked`). A blocked request is split in half and
+  re-sent until groups of three or fewer go one form at a time. Status codes alone are not used.
+- **Sweep (E5).** Every breaker char the context needs that did not arrive live, whether or not
+  it raises severity, goes through every form; every live form is recorded (no first-hit stop).
+  Chars that arrived raw are skipped.
+- **Decoded baseline (E6).** When the literal and the two URL-decoded searches miss, the value
+  is searched again as the server would decode it: `+` as a space (also tried after a partial
+  match), a third URL decode, HTML entities, JS escapes, NFKC, CSS escapes. Only forms that
+  differ from the raw value are tried, with the literal-match guards. A match only admits the
+  param to probing; the decoder that matched is reported.
+- **Browser-decoded contexts (E7).** Exploit when the encoded form arrives as-is in: an event
+  handler JS string or `//` comment (all entity forms); the body of a `javascript:` URL (single
+  `%xx`, `&#37;xx`, entity forms; only `%0A` ends a `//` comment, a decoded newline is
+  stripped); a scheme position (`href`, iframe `src`, `action`, `formaction`, SVG `href`,
+  `xlink:href`, `<animate values>`, `<set to>`: entity forms incl. `&colon;` and
+  `java&Tab;script:`); `srcdoc` text, nested attribute or nested script string (entity forms);
+  SVG/MathML `<script>` (entity forms); `data:` URLs in iframe `src`, `object data`, `script
+  src` (`%xx`, `&#37;xx`, entity forms). A `style` attribute CSS string broken by an entity
+  quote is CSS injection (`cssInQuote`, medium), not script. JS escapes into a sink stay with
+  Q17. Page JS that re-reads decoded text into `innerHTML` is out of scope here.
+- **Report (E8).** `variants` replaces `via` in REFLECTOR_DATA:
+  `{"<": [{"form": "&#x3c;", "via": "html-entity-hex", "layer": "server"}, …]}`. `layer` is
+  `server` (the response holds the raw char) or `browser` (the response holds the form and the
+  context decodes it). `chars` keeps every live char. The description gains an "Encodings that
+  got through" table and one line counting refused forms. The test payload uses the first live
+  form in catalogue order, a `browser`-layer form first in a browser-decoded context.
+- **Severity (E9).** A char live through any form scores as if it arrived raw. The `style` and
+  `srcdoc` attribute breakout (`scoring.ts`) also accepts a browser-layer entity quote.
+- **Sources (E10).** The sweep and the decoded baseline cover URL, Body, ParamName, the JSON
+  sources, **Cookie** and **Path** (every form fully percent-encoded on the wire). Header, B64
+  and RawUrl stay out.
+- **Toggle (E11).** Decoded baseline, browser-layer recognition and scoring are always on; the
+  sweep stays behind Extended probes.
+- **Harness (E12).** vuln-reflector `/decode[-strict]/<filter>/<decoder>/<context>` (filters
+  `none`, `strip`, `waf`, `waf-canonical`; decoders `url`, `url2`, `entity`, `entity-hex`,
+  `entity-named`, `js`, `js-octal`, `css`, `nfkc`, `percent-u`, `overlong`) and one named
+  endpoint per browser-decoded context. Encoded original values are sent by `fullsuite.sh`.
+- **Evidence (E13).** `scripts/encfuzz.py` and `docs/encoding-matrix.md`.
+- **Engines (E15).** A context is live when it runs in any major engine; a finding names the
+  engines where an engine-specific form works.
+
+Bug found on the way: an event handler whose JS string is delimited by `&quot;` is scored
+critical for `'`, which cannot end that string, and does not list `"`, which does.
+
+### Delivery order (E14)
+
+- [ ] 0. Evidence and harness (E12, E13); before-baseline of the new endpoints
+- [ ] 1. `+` as a space and the decoded baseline (E6)
+- [ ] 2. `&quot;`-delimited handler string
+- [ ] 3. `javascript:` URL body: entity and `%xx` breakouts, `//` comment newline (E7)
+- [ ] 4. SVG `animate`/`set`/`xlink:href` schemes and `data:` URLs (E7)
+- [ ] 5. `srcdoc` nested quote and `style` attribute entity quote (E7, E9)
+- [ ] 6. Catalogue, layout, bisection, full sweep and `variants` (E2–E5, E8, E9)
+- [ ] 7. Cookie and Path sources (E10)
+
+Steps 3 and 4 change context decisions mirrored by param-repeater; each PR notes that its
+parity corpus needs a rerun.
