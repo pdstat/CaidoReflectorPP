@@ -110,6 +110,14 @@ function nameOrDataBlockPayload(
   return undefined;
 }
 
+// The quote a payload breaks out with: the one enclosing the value when the label names it
+// ("Script String (')") and it arrives, else '"' before "'".
+function breakingQuote(context: string, chars: string[]): string {
+  const enclosing = /\((['"])\)/.exec(context)?.[1];
+  if (enclosing && chars.includes(enclosing)) return enclosing;
+  return chars.includes('"') ? '"' : "'";
+}
+
 function generateAssessment(
   context: string,
   chars: string[],
@@ -120,7 +128,7 @@ function generateAssessment(
   const canonical = toCanonical(context) ?? context;
   const hasQuote = chars.includes('"') || chars.includes("'");
   const hasLt = chars.includes('<');
-  const quote = chars.includes('"') ? '"' : "'";
+  const quote = breakingQuote(context, chars);
 
   const nameOrBlock = nameOrDataBlockAssessment(canonical, chars);
   if (nameOrBlock) return nameOrBlock;
@@ -462,7 +470,7 @@ function generateTestPayload(
   const canonical = toCanonical(context) ?? context;
   const hasQuote = chars.includes('"') || chars.includes("'");
   const hasLt = chars.includes('<');
-  const quote = chars.includes('"') ? '"' : "'";
+  const quote = breakingQuote(context, chars);
 
   if (canonical === CONTEXT.SCRIPT_DATA_BLOCK || canonical === CONTEXT.TAG_NAME
       || canonical === CONTEXT.ATTRIBUTE_NAME) {

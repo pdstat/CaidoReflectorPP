@@ -667,6 +667,17 @@ describe("generateReport server-side templates", () => {
   });
 });
 
+describe("generateReport quote of a quoted context", () => {
+  test("a single-quoted script string breaks out with ' even when \" arrives too", () => {
+    const out = generateReport({
+      name: "q", matches: [[0, 0]], context: "Script String (')", severity: "critical",
+      confirmed: true, source: "URL", aggressive: ['"', "'"],
+    } as any);
+    expect(out).toContain("String breakout via `'`");
+    expect(out).toContain("Test: `'-alert(1)-'`");
+  });
+});
+
 describe("generateReport subdomain redirects and snippet escaping", () => {
   const redirect = (aggressive: string[]) => generateReport({
     name: "r", matches: [[0, 0]], context: "Response Header", severity: "high", confirmed: true,
