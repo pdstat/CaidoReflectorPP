@@ -1,6 +1,7 @@
 import type { DefineAPI, SDK } from "caido:plugin";
 import type { Request, Response } from "caido:utils";
-import { run as reflectorRun } from "./reflector++.js";
+import { retryDroppedScans, run as reflectorRun } from "./reflector++.js";
+import { scanRetries, type ScanDropStats } from "./stores/scanRetryStore.js";
 import { ConfigStore } from "./stores/configStore.js";
 import { probeLimiter, type ThrottledHost } from "./net/probeLimiter.js";
 
@@ -19,6 +20,7 @@ export type API = DefineAPI<{
     setProbeRatePerSecond: (sdk: SDK, value: number) => Promise<void>;
     getThrottledHosts: (sdk: SDK) => Promise<ThrottledHost[]>;
     resetThrottledHost: (sdk: SDK, host: string) => Promise<boolean>;
+    getScanDrops: (sdk: SDK) => Promise<ScanDropStats>;
 }>;
 
 export function init(sdk: SDK<API>) {
@@ -62,6 +64,7 @@ export function init(sdk: SDK<API>) {
     })
     sdk.api.register("getThrottledHosts", async () => probeLimiter.throttledHosts())
     sdk.api.register("resetThrottledHost", async (_sdk, host: string) => probeLimiter.resetHost(host))
+    sdk.api.register("getScanDrops", async () => scanRetries.stats())
     sdk.events.onInterceptResponse(async (sdk, request: Request, response: Response) => {
         if (!ConfigStore.getEnabled()) return;
         if (ConfigStore.getProbeOutOfScopeRequests() || sdk.requests.inScope(request)) {
@@ -71,5 +74,6 @@ export function init(sdk: SDK<API>) {
                 sdk.console.error(`[Reflector++] Scan failed for ${request.getUrl()}: ${e}`);
             });
         }
+        await retryDroppedScans(sdk);
     });
 }

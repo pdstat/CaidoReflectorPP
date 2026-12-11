@@ -1,5 +1,6 @@
 import { ConfigStore } from "../src/stores/configStore.js";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
+import { probeLimiter } from "../src/net/probeLimiter.js";
 
 const page = (inner: string) => `<html><head><meta charset="utf-8"></head><body>${inner}</body></html>`;
 
@@ -80,5 +81,28 @@ describe("request layout", () => {
     const sent: string[] = [];
     await found("off", page(`<p>__REFLECT__</p>`), { map: { "<": "drop", ">": "drop" }, custom: (v) => { sent.push(v); return v; } });
     expect(sent.some((v) => v.includes("&#60;"))).toBe(false);
+  });
+});
+
+describe("on a backlogged domain", () => {
+  afterEach(() => jest.restoreAllMocks());
+  const backlogged = () => jest.spyOn(probeLimiter, "isBacklogged").mockReturnValue(true);
+
+  test("a char that raises the severity is still tried; one that raises nothing is not", async () => {
+    backlogged();
+    const f = await found("backlog-gt", page(`<p>__REFLECT__</p>`), { map: { "<": "drop", ">": "drop" }, custom: decodeEntities });
+    expect(f.via).toEqual({ "<": "html-entity" });
+  });
+
+  test("the line break that ends a javascript: URL comment is still tried", async () => {
+    backlogged();
+    const f = await found("backlog-comment", page(`<a href="javascript:show(1)//__REFLECT__">x</a>`), strip(/[\r\n<>"&]/g));
+    expect(f.via?.["\n"]).toBe("double-url");
+  });
+
+  test("the quote that ends a javascript: URL string is still tried", async () => {
+    backlogged();
+    const f = await found("backlog-string", page(`<a href="javascript:show('__REFLECT__')">x</a>`), strip(/['\\<>"&]/g));
+    expect(f.via?.["'"]).toBe("double-url");
   });
 });

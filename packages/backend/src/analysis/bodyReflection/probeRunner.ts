@@ -28,6 +28,7 @@ import { isRefererParam, refererDrops } from "../delivery.js";
 import { alternateInjection, alternatesFor, PARSER_UNSAFE_FORMS, takesAlternates } from "../transforms.js";
 import { CHARSET_ESCAPES } from "../charsetMeta.js";
 import { yieldToHost } from "../../utils/schedule.js";
+import { probeLimiter } from "../../net/probeLimiter.js";
 
 export interface ProbeResult {
     confirmed: boolean;
@@ -775,6 +776,30 @@ async function isolateBlocked(
     }
 }
 
+// The chars that free a value the generator flagged as trapped: a JS string's delimiter, a
+// line break in a // comment, the quote of a srcdoc's inner attribute.
+function trapEscapes(ctxArr: string[]): Set<string> {
+    const out = new Set<string>();
+    for (const c of ctxArr) {
+        if (typeof c !== "string") continue;
+        const nested = /^(?:(?:eventHandler|jsUri)NestedString|srcdocNestedAttr):(.)/s.exec(c);
+        if (nested) out.add(nested[1]!);
+        if (/^(?:eventHandler|jsUri)LineComment:/.test(c)) out.add("\n");
+    }
+    return out;
+}
+
+// The chars the sweep tries. On a backlogged domain only those that can change the outcome:
+// one that would raise the severity, or one that frees a trapped value. The rest only add
+// forms to the inventory, and would delay the scans queued behind this one.
+function sweepChars(request: any, contextInfo: any, state: ProbeState, payload: string[]): string[] {
+    if (!probeLimiter.isBacklogged(String(request.getHost?.() ?? ""))) return payload;
+    const escapes = trapEscapes(contextInfo.context ?? []);
+    const base = SEVERITY_RANK[severityOf(state.bestContext, state.successfulChars)];
+    return payload.filter((c) => escapes.has(c)
+        || SEVERITY_RANK[severityOf(state.bestContext, new Set([...state.successfulChars, c]))] > base);
+}
+
 // Every form of every probed char that did not arrive live (gap plan E5). An unterminated form
 // is followed by "-", so the next marker's letters and digits cannot extend it.
 function alternateMarkers(param: any, state: ProbeState, payload: string[]): Marker[] {
@@ -802,7 +827,11 @@ async function runAlternates(
     sdk: SDK, request: any, param: any, contextInfo: any, state: ProbeState, payload: string[]
 ): Promise<Record<string, string> | undefined> {
     if (!state.reflected || !ConfigStore.getExtendedProbes() || !takesAlternates(param)) return undefined;
-    const markers = alternateMarkers(param, state, payload);
+    const chars = sweepChars(request, contextInfo, state, payload);
+    if (chars.length < payload.length) {
+        sdk.console.log(`[Reflector++] ${param.key}: domain backlogged; sweeping only [${chars.join(", ")}]`);
+    }
+    const markers = alternateMarkers(param, state, chars);
     const live = new Set<Marker>();
     const sent = alternateRequests(markers).map((g) => sendMarkerBatches(sdk, request, param, g, g.length)[0]!);
     for (const { markers: batch, outcome } of sent) {

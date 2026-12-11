@@ -1,4 +1,5 @@
-import { run } from "../src/reflector++.js";
+import { retryDroppedScans, run } from "../src/reflector++.js";
+import { scanRetries } from "../src/stores/scanRetryStore.js";
 import { ConfigStore } from "../src/stores/configStore.js";
 import { reqParamsStore } from "../src/stores/paramStore.js";
 import { SEND_TIMEOUTS } from "../src/net/probeLimiter.js";
@@ -93,6 +94,50 @@ describe("run() when the target throttles", () => {
     const again = makeSdk();
     await run({ request: req, response: htmlResponse("<p>hello</p>") }, again);
     expect(again.requests.send).not.toHaveBeenCalled();
+  });
+});
+
+describe("dropped scans run once more when their domain is idle", () => {
+  // Earlier tests leave dropped scans pending: retry them first, so each test sees its own.
+  beforeEach(() => retryDroppedScans(makeSdk()));
+
+  test("a scan dropped by a 429 is retried and reported", async () => {
+    const req = request("retry.test", "q=hello");
+    const before = scanRetries.stats();
+    await run({ request: req, response: htmlResponse("<p>hello</p>") }, makeSdk(() => 429, { "Retry-After": "0" }));
+    expect(scanRetries.stats().pending).toBe(before.pending + 1);
+
+    const healthy = makeSdk();
+    await retryDroppedScans(healthy);
+    expect(healthy.findings.create).toHaveBeenCalledTimes(1);
+    expect(healthy.console.log).toHaveBeenCalledWith("[Reflector++] Retrying dropped scan of GET /page");
+    expect(scanRetries.stats()).toMatchObject({ pending: before.pending, retried: before.retried + 1, missed: before.missed });
+  });
+
+  test("a retry dropped again is missed and listed, not retried", async () => {
+    const req = request("retry-missed.test", "q=hello");
+    const throttled = makeSdk(() => 429, { "Retry-After": "0" });
+    const before = scanRetries.stats();
+    await run({ request: req, response: htmlResponse("<p>hello</p>") }, throttled);
+    await retryDroppedScans(throttled);
+    expect(throttled.findings.create).not.toHaveBeenCalled();
+    expect(throttled.console.log).toHaveBeenCalledWith(expect.stringMatching(/missed, not retried again/));
+    const after = scanRetries.stats();
+    expect(after).toMatchObject({ pending: before.pending, retried: before.retried + 1, missed: before.missed + 1 });
+    expect(after.missedRequests[0]).toBe("GET /page");
+
+    const later = makeSdk();
+    await retryDroppedScans(later);
+    expect(later.requests.send).not.toHaveBeenCalled();
+  });
+
+  test("nothing is retried while the domain is still cooling down", async () => {
+    const req = request("retry-cooldown.test", "q=hello");
+    await run({ request: req, response: htmlResponse("<p>hello</p>") }, makeSdk(() => 429, { "Retry-After": "60" }));
+    const healthy = makeSdk();
+    await retryDroppedScans(healthy);
+    expect(healthy.requests.send).not.toHaveBeenCalled();
+    expect(scanRetries.stats().pending).toBeGreaterThan(0);
   });
 });
 

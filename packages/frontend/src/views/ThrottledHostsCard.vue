@@ -7,16 +7,19 @@ import { ref, onMounted, onUnmounted } from "vue"
 import { Reflector } from "@/types"
 
 type ThrottledHost = Awaited<ReturnType<typeof Reflector.sdk.backend.getThrottledHosts>>[number]
+type ScanDrops = Awaited<ReturnType<typeof Reflector.sdk.backend.getScanDrops>>
 
 const REFRESH_MS = 5000
 
 const hosts = ref<ThrottledHost[]>([])
+const drops = ref<ScanDrops>({ pending: 0, retried: 0, missed: 0, missedRequests: [] })
 const error = ref("")
 let timer: ReturnType<typeof setInterval> | undefined
 
 const refresh = async () => {
     try {
         hosts.value = await Reflector.sdk.backend.getThrottledHosts()
+        drops.value = await Reflector.sdk.backend.getScanDrops()
         error.value = ""
     } catch (e) {
         error.value = `Could not load throttled hosts: ${e}`
@@ -54,8 +57,9 @@ onUnmounted(() => {
         </template>
         <template #subtitle>
             Domains that answered 429 (or 503 with Retry-After) are paused; repeated blocks open
-            a circuit breaker and stop probing them for 15 minutes. Scans interrupted by a block
-            are dropped, and their parameters are retested on the next request.
+            a circuit breaker and stop probing them for 15 minutes. A scan interrupted by a block,
+            or left waiting too long behind other scans of its domain, is dropped and runs once
+            more when the domain is idle; dropped again, it is missed.
         </template>
 
         <template #content>
@@ -80,6 +84,16 @@ onUnmounted(() => {
                     </template>
                 </Column>
             </DataTable>
+            <p class="text-sm mt-4">
+                Dropped scans: {{ drops.pending }} waiting to retry · {{ drops.retried }} retried ·
+                {{ drops.missed }} missed
+            </p>
+            <div v-if="drops.missedRequests.length" class="mt-2">
+                <p class="text-sm text-muted">Missed (newest first), not scanned; revisit to scan them:</p>
+                <ul class="text-sm font-mono">
+                    <li v-for="(r, i) in drops.missedRequests" :key="i">{{ r }}</li>
+                </ul>
+            </div>
         </template>
     </Card>
 </template>
