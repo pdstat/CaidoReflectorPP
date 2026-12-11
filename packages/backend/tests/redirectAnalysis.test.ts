@@ -151,10 +151,10 @@ describe("detectRedirectPosition", () => {
         .toBe("path-root");
     });
 
-    test("path-root is high when / or \\ survives (//host), else medium", () => {
+    test("path-root is high when / or \\ survives (//host), else low", () => {
       expect(classifyRedirectSeverity("path-root", ["/"])).toBe("high");
       expect(classifyRedirectSeverity("path-root", ["\\"])).toBe("high");
-      expect(classifyRedirectSeverity("path-root", [".", ":"])).toBe("medium");
+      expect(classifyRedirectSeverity("path-root", [".", ":"])).toBe("low");
     });
   });
 
@@ -325,8 +325,8 @@ describe("classifyRedirectSeverity", () => {
     expect(classifyRedirectSeverity('subdomain', ['\\'])).toBe('high');
   });
 
-  test("path is medium", () => {
-    expect(classifyRedirectSeverity('path', ['/', '?'])).toBe('medium');
+  test("path on a fixed host is low", () => {
+    expect(classifyRedirectSeverity('path', ['/', '?', "'"])).toBe('low');
   });
 
   test("query is low", () => {

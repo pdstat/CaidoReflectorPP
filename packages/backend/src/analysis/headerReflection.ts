@@ -62,6 +62,22 @@ export function probedSpan(header: string, canary: string, valueEnd: string): st
 // The status and body size of the response to a header probe.
 export interface ProbeServed { code: number; bodyLength: number }
 
+// Whether a reflected Origin with credentials would let that origin read anything: the
+// request carried the browser's credentials and the response holds data. A preflight, an
+// empty, redirect or image response, or a request without cookies exposes nothing.
+function credentialedData(request: any, response: any): boolean {
+  const spec = request.toSpec?.() ?? request;
+  const sent = (name: string) => {
+    const v = spec.getHeader?.(name);
+    return (Array.isArray(v) ? v.join("") : v ?? "").trim() !== "";
+  };
+  const code = response.getCode?.() ?? 0;
+  const type = String([response.getHeader?.("Content-Type") ?? ""].flat()[0] ?? "").toLowerCase();
+  return (spec.getMethod?.() ?? "GET") !== "OPTIONS" && (sent("Cookie") || sent("Authorization"))
+    && code >= 200 && code < 300 && code !== 204
+    && (response.getBody?.()?.toText?.()?.length ?? 0) > 0 && !type.startsWith("image/");
+}
+
 // Whether the probe got the response the original request did: a server that checks the
 // value itself (an Origin it does not trust) can still echo it in a header while refusing
 // the request with an error status or an empty body.
@@ -253,10 +269,11 @@ export async function checkHeaderReflections(
         name: param.key, matches: syntheticMatches, source: param.source, headers: confirmedHeaders,
         value: param.value, confirmed: true as const,
       };
-      // Credentials count only when the server answered the probe as it did the original
-      // request: a refused one exposes nothing to the echoed origin.
+      // Credentials count only when there is data to read and the server answered the probe
+      // as it did the original request: a refused one exposes nothing to the echoed origin.
       const allowCredentials = baselineHeader(hdrs, 'access-control-allow-credentials')
-        .toLowerCase().includes('true') && servedLikeBaseline(response, probeServed);
+        .toLowerCase().includes('true') && servedLikeBaseline(response, probeServed)
+        && credentialedData(request, response);
       const redirectPosition = redirectPositionOf(
         confirmedHeaders, { canary, valueEnd, headers: probeHeaders }, hdrs, needles);
       let label = "Response Header";
