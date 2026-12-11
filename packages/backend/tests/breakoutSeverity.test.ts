@@ -77,8 +77,8 @@ describe("Location header", () => {
     expect((await redirect("locroot", "/__REFLECT__"))?.severity).toBe("high");
   });
 
-  test("a value deeper in the path stays medium", async () => {
-    expect((await redirect("locdeep", "/app/__REFLECT__"))?.severity).toBe("medium");
+  test("a value deeper in the path stays on the site -> low", async () => {
+    expect((await redirect("locdeep", "/app/__REFLECT__"))?.severity).toBe("low");
   });
 
   test("a value that ends the host is host-suffix -> high", async () => {

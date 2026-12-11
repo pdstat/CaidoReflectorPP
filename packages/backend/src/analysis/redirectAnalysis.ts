@@ -100,10 +100,11 @@ export function classifyRedirectSeverity(
     case 'subdomain':
       if (getSubdomainBreakoutChars(allowedChars).length > 0) return 'high';
       return 'medium';
+    // A path on a fixed host redirects within that site only: a canonical-host, HTTPS or
+    // trailing-slash redirect keeps the request's path. Only a leading "/" or "\\" leaves it.
     case 'path-root':
-      return allowedChars.includes('/') || allowedChars.includes('\\') ? 'high' : 'medium';
+      return allowedChars.includes('/') || allowedChars.includes('\\') ? 'high' : 'low';
     case 'path':
-      return 'medium';
     case 'query':
     case 'fragment':
       return 'low';

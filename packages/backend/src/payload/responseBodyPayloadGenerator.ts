@@ -997,12 +997,19 @@ const ResponseBodyPayloadGenerator = class {
 					out.push({ char: payload, context: "attributeEscaped" });
 			}
 		}
-		if (!found) {
-			const marker = prefix + payload + suffix;
-			if (this.body.includes(marker)) {
-				out.push({ char: payload, context: "attributeInQuote" });
-			}
+		// A quote that broke out ends the value early, so no attribute holds the marker: it
+		// stands in the tag's markup. A raw copy in text elsewhere breaks nothing.
+		if (!found && this._inTagMarkup(marker)) {
+			out.push({ char: payload, context: "attributeInQuote" });
 		}
+	}
+
+	// Whether some raw copy of `marker` stands between a tag's "<" and its ">".
+	private _inTagMarkup(marker: string): boolean {
+		for (let at = this.body.indexOf(marker); at !== -1; at = this.body.indexOf(marker, at + 1)) {
+			if (this.body.lastIndexOf("<", at) > this.body.lastIndexOf(">", at)) return true;
+		}
+		return false;
 	}
 
 	private _detectJsInQuote(

@@ -45,6 +45,19 @@ describe("PayloadGenerator.detect()", () => {
             expect(res.map((r: any) => r.context)).toContain("jsInQuote");
         });
 
+        test("Entity-encoded quote in the attribute, raw only in page text → no breakout", () => {
+            const body = `<input value="PRE&#034;SUF"><b>PRE"SUF</b>`;
+            const res = det(body, ["attributeInQuote", "html"], "PRE", '"', "SUF");
+            expect(res.map((r: any) => r.context)).not.toContain("attributeInQuote");
+            expect(res.map((r: any) => r.context)).toContain("attributeEscaped");
+        });
+
+        test("Raw quote ending the attribute early, marker in the tag markup → breakout", () => {
+            const body = `<input value="PRE"SUF"><b>x</b>`;
+            const res = det(body, ["attributeInQuote"], "PRE", '"', "SUF");
+            expect(res.map((r: any) => r.context)).toContain("attributeInQuote");
+        });
+
         test("Quoted attr with '/' literal → attributeInQuote", () => {
             const res = det(`<img alt="PRE/SUF">`, ["attributeInQuote"], "PRE", "/", "SUF");
             expect(res.map((r: any) => r.context)).toContain("attributeInQuote");

@@ -326,12 +326,12 @@ describe("classifySeverity", () => {
     })).toBe('medium');
   });
 
-  test("Location path position is medium", () => {
+  test("Location path position is low", () => {
     expect(classifySeverity({
       confirmed: true, allowedChars: ['/', '?'],
       context: 'Response Header', header: true,
       headerNames: ['Location'], redirectPosition: 'path'
-    })).toBe('medium');
+    })).toBe('low');
   });
 
   test("Location query position is low", () => {
