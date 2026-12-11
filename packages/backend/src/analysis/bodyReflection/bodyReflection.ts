@@ -147,7 +147,7 @@ export async function checkBodyParams(
 // A meta charset value is high once other text in the body (another reflection of it, or of
 // another param) can be re-read in the charset it sets.
 function withMetaBody(r: ReflectedParameter, reflectedOut: RequestParameter[]): ReflectedParameter {
-  const other = r.matches.length > 1 || reflectedOut.some((p) => p.key !== r.name);
+  const other = (r.reflectionCount ?? r.matches.length) > 1 || reflectedOut.some((p) => p.key !== r.name);
   const context = metaWithBody(r.context, other);
   if (context === r.context) return r;
   return { ...r, context, severity: classifySeverity({ confirmed: true, context, allowedChars: [], header: false }) };
@@ -167,7 +167,9 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
   await yieldToHost();
   const baseline = findBaselineMatches(bodyText, param.value, param.source, sdk);
   if (baseline.matches.length === 0) {
-    detectEncodedOnly(sdk, scan.input, param.key, param.source, param.value, bodyText);
+    // An encoded echo matters where the browser decodes it (HTML); in a script or JSON
+    // response it is only the value passed along, usually in another URL.
+    if (!scan.scriptLike) detectEncodedOnly(sdk, scan.input, param.key, param.source, param.value, bodyText);
     return undefined; // strict: no literal echo
   }
   const found = await probeReflection(scan, param, baseline);
@@ -246,11 +248,12 @@ async function probeReflection(
   }
   if (grade.isConfirmed) {
     const otherContexts = otherContextsOf(contextInfo, resolvedCtx);
-    let finalMatches = baselineMatches;
-    let finalValue = param.value;
+    // Matches stay those of the baseline body, which the snippets index; a unique marker's
+    // count replaces their number, since the baseline value can also occur where the param
+    // never reaches.
+    let markerCount: number | undefined;
     if (param.source === 'Path' && pathCountResult) {
-      finalMatches = pathCountResult.matches;
-      finalValue = pathCountResult.value;
+      markerCount = pathCountResult.matches.length;
     } else {
       // The first probe batch carries a unique leading marker, so its count stands in
       // for a separate count probe -- unless the batch changed the response status (e.g. a
@@ -260,17 +263,16 @@ async function probeReflection(
       const countResult = useFirstBatch && firstBatchCount
         ? firstBatchCount
         : await runCountProbe(sdk, request, param);
-      if (countResult && countResult.matches.length >= baselineMatches.length) {
-        finalMatches = countResult.matches;
-        finalValue = countResult.value;
-      }
+      if (countResult && countResult.matches.length > 0) markerCount = countResult.matches.length;
     }
+    const reflectionCount = markerCount !== undefined && markerCount !== baselineMatches.length
+      ? markerCount : undefined;
     // An aborted scan creates no finding, so it must not dedupe the param either.
     if (sdk.scan?.abortReason) return undefined;
     // Reflection confirmed here: dedupe this param by name from now on, so
     // later values are not re-probed now that a finding exists for it.
     reqParamsStore.get().markConfirmed(endpoint, param as any);
-    return { name: param.key, matches: finalMatches, context: resolvedCtx, aggressive: allowedChars.length ? allowedChars : undefined, source: param.source, value: finalValue, confirmed: true, severity: grade.severity, otherContexts, isJsResponse: scan.isJsResponse, ...unverifiedJwt(param), ...(variants ? { variants } : {}), ...(refusedForms ? { refusedForms } : {}) };
+    return { name: param.key, matches: baselineMatches, ...(reflectionCount !== undefined ? { reflectionCount } : {}), context: resolvedCtx, aggressive: allowedChars.length ? allowedChars : undefined, source: param.source, value: param.value, confirmed: true, severity: grade.severity, otherContexts, isJsResponse: scan.isJsResponse, ...unverifiedJwt(param), ...(variants ? { variants } : {}), ...(refusedForms ? { refusedForms } : {}) };
   }
   // A claim changed without re-signing came back: the token's signature is not verified.
   if (reflected && param.wrapping === 'jwt' && !sdk.scan?.abortReason) {

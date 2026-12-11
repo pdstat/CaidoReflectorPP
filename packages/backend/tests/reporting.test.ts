@@ -185,6 +185,17 @@ describe("buildRequestContextLine", () => {
   });
 });
 
+describe("generateReport encoded-only echo", () => {
+  test("has no snippet, since its match has no position", () => {
+    const out = generateReport({
+      name: "p", source: "URL", context: "Tag Attribute (encoded)", severity: "info",
+      confirmed: false, matches: [[0, 0]],
+    } as any, "<html>a%3Cb</html>");
+    expect(out).toContain("### p · Tag Attribute (encoded) · Info");
+    expect(out).not.toContain("**Snippets:**");
+  });
+});
+
 describe("buildEncodedSignalsSection", () => {
   test("merges duplicates, shows decoded pairs", () => {
     const section = buildEncodedSignalsSection([
@@ -227,6 +238,17 @@ describe("buildStructuredDataBlock", () => {
     expect(parsed[0].reflections).toBe(2);
     expect(parsed[0].gadget).toBe(false);
     expect(parsed[0]).not.toHaveProperty("gadgetType");
+  });
+
+  test("a marker count stands for the reflections, in the data and the report", () => {
+    const param: any = {
+      name: "q", source: "URL", context: "jsonString", severity: "low", confirmed: true,
+      value: "false", matches: [[0, 5], [10, 15], [20, 25]], reflectionCount: 1,
+    };
+    const parsed = JSON.parse(buildStructuredDataBlock([param])
+      .replace(/<!-- REFLECTOR_DATA\n/, "").replace(/\n-->/, ""));
+    expect(parsed[0].reflections).toBe(1);
+    expect(generateReport(param, "false")).toContain("· 1 reflection\n");
   });
 
   test("a gadget carries gadget:true and its gadgetType", () => {

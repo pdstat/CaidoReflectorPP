@@ -20,7 +20,7 @@ import { COMMON_ANALYTICS_HOSTS_SET, COMMON_ANALYTICS_ENDPOINTS_SET } from "./co
 import { mergeEncodedSignals } from "./analysis/mergeEncodedSignals.js";
 import { applyRequestHeaderDelivery } from "./analysis/delivery.js";
 import { selectReportable } from "./analysis/gadgets.js";
-import { CONTEXT } from "./analysis/contextMap.js";
+import { CONTEXT, prettyPrintContext } from "./analysis/contextMap.js";
 import { getEncodedSignals } from "./analysis/encodedSignalsStore.js";
 import { ConfigStore } from "./stores/configStore.js";
 import { probeLimiter, scanSdk, isScanAborted, type Scan } from "./net/probeLimiter.js";
@@ -203,7 +203,7 @@ async function createFinding(
             reflectedParameters.push({
                 name,
                 matches: new Array(m.count).fill([0, 0]) as Array<[number, number]>,
-                context: ctx,
+                context: prettyPrintContext(ctx) ?? ctx,
                 source: m.source as ReflectedParameter["source"],
                 confirmed: false,
                 severity: 'info'

@@ -237,7 +237,8 @@ export async function checkHeaderReflections(
         name: param.key, matches: syntheticMatches, source: param.source, headers: confirmedHeaders,
         value: param.value, confirmed: true as const,
       };
-      const allowCredentials = (hdrsJoinedLower.get('access-control-allow-credentials') ?? '').includes('true');
+      const allowCredentials = baselineHeader(hdrs, 'access-control-allow-credentials')
+        .toLowerCase().includes('true');
       const redirectPosition = redirectPositionOf(
         confirmedHeaders, { canary, valueEnd, headers: probeHeaders }, hdrs, needles);
       let label = "Response Header";

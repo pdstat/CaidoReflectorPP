@@ -673,7 +673,8 @@ function buildSnippets(
   const limit = Math.min(matches.length, maxSnippets);
   for (let i = 0; i < limit; i++) {
     const [start, end] = matches[i];
-    if (start === 0 && end === 0 && matches.length > 1) continue;
+    // An empty match stands for a reflection with no position (an encoded-only echo).
+    if (start === end) continue;
     const lo = Math.max(0, start - 40);
     const hi = Math.min(body.length, end + 40);
     const prefix = lo > 0 ? "..." : "";
@@ -696,7 +697,7 @@ export function generateReport(
   responseBody?: string
 ): string {
   const pretty = prettyPrintContext(param.context) ?? param.context;
-  const count = Array.isArray(param.matches) ? param.matches.length : 0;
+  const count = param.reflectionCount ?? (Array.isArray(param.matches) ? param.matches.length : 0);
   const tier = tierLabel(param.severity);
   const status = param.confirmed ? "**Confirmed**" : "**Unconfirmed**";
 
@@ -854,7 +855,7 @@ export function buildStructuredDataBlock(
     severity: p.severity,
     confirmed: p.confirmed,
     chars: p.aggressive ?? [],
-    reflections: Array.isArray(p.matches) ? p.matches.length : 0,
+    reflections: p.reflectionCount ?? (Array.isArray(p.matches) ? p.matches.length : 0),
     gadget: !!p.gadget,
     ...(p.gadget ? { gadgetType: p.gadget } : {}),
     ...(p.variants ? { variants: p.variants } : {}),

@@ -61,6 +61,12 @@ describe("cacheable reflections (passive)", () => {
     expect(generateReport(p!)).toContain("one request serves the reflection to every visitor (critical if an attacker sets it)");
   });
 
+  test("a value in Timing-Allow-Origin and another header is still a candidate", () => {
+    const p = finding({ name: "header:Origin", context: "Response Header",
+      headers: ["Timing-Allow-Origin", "Access-Control-Allow-Origin"] });
+    expect(applyCacheability([p], get, cached)[0]!.gadget).toBe("cache-poison-candidate");
+  });
+
   test("a cookie keeps its severity and gains the flag", () => {
     const [p] = applyCacheability([finding({ name: "session", source: "Cookie" })], get, cached);
     expect(p!.severity).toBe("critical");
@@ -75,6 +81,8 @@ describe("cacheable reflections (passive)", () => {
     ["the request is a POST", finding(), { getMethod: () => "POST" }, cached],
     ["the reflection is unconfirmed", finding({ confirmed: false, severity: "info" }), get, cached],
     ["the page is not cacheable", finding(), get, responseOf({ "Cache-Control": "no-store" })],
+    ["the value lands only in Timing-Allow-Origin", finding({ name: "header:Origin",
+      context: "Response Header", headers: ["Timing-Allow-Origin"] }), get, cached],
     ["a private, no-store page missed at the edge", finding({ name: "sid", source: "Cookie" }), get,
       responseOf({ "Cache-Control": "private, no-store", "X-Cache": "HIT, MISS" })],
   ])("no candidate when %s", (_why, p, request, response) => {
