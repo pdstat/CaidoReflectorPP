@@ -81,6 +81,14 @@ export function isCacheable(response: any): boolean {
   return !Number.isNaN(expires) && expires > now;
 }
 
+// Response headers a cached copy of the attacker's value can do nothing with: another
+// visitor's browser only shows the attacker's origin its resource timing.
+const CACHE_INERT_HEADERS = new Set(["timing-allow-origin"]);
+
+function onlyCacheInert(p: AnalyzedReflectedParameter): boolean {
+  return !!p.headers?.length && p.headers.every((h) => CACHE_INERT_HEADERS.has(h.toLowerCase()));
+}
+
 // The request header (or "cookie") a reflection's value comes from.
 function inputHeader(p: AnalyzedReflectedParameter): string | undefined {
   if (p.source === "Cookie") return "cookie";
@@ -95,7 +103,7 @@ export function applyCacheability(
   const vary = (headerText(response, "vary") ?? "").split(",").map((h) => h.trim());
   return reflections.map((p) => {
     const header = inputHeader(p);
-    if (!p.confirmed || !header || vary.includes(header)) return p;
+    if (!p.confirmed || !header || vary.includes(header) || onlyCacheInert(p)) return p;
     return { ...p, gadget: "cache-poison-candidate" };
   });
 }

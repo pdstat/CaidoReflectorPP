@@ -85,6 +85,25 @@ describe("checkHeaderReflections", () => {
     expect(out[0].source).toBe("URL");
   });
 
+  test("a reflected Origin with Allow-Credentials is critical, whatever the header case", async () => {
+    const req = makeRequest({ query: "o=https://val.example" });
+    const response = makeResponse({
+      "Access-Control-Allow-Origin": "https://val.example",
+      "Access-Control-Allow-Credentials": "true",
+    });
+    const sdk = makeSdk({ reflectQuery: ["Access-Control-Allow-Origin"] });
+    const out = await checkHeaderReflections(req as any, response as any, sdk);
+    expect(out.map((f) => [f.headers, f.severity])).toEqual([[["Access-Control-Allow-Origin"], "critical"]]);
+  });
+
+  test("a reflected Origin without Allow-Credentials is low", async () => {
+    const req = makeRequest({ query: "o=https://val.example" });
+    const response = makeResponse({ "Access-Control-Allow-Origin": "https://val.example" });
+    const sdk = makeSdk({ reflectQuery: ["Access-Control-Allow-Origin"] });
+    const out = await checkHeaderReflections(req as any, response as any, sdk);
+    expect(out.map((f) => f.severity)).toEqual(["low"]);
+  });
+
   test("body parameter confirmed across multiple headers", async () => {
     const req = makeRequest({ body: "token=abc123&x=2" });
     const response = makeResponse({ "X-Token": "abc123", Location: "https://e/x?token=abc123" });

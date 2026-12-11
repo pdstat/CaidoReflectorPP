@@ -89,6 +89,8 @@ const ALIASES: Record<string, CanonicalContext> = {
   'tag attribute (quoted) value': 'attributeInQuote',
   'tag attribute (unquoted) value': 'attribute',
   'tag attribute (encoded)': 'attributeEscaped',
+  'event handler attribute (encoded)': 'eventHandlerEscaped',
+  'script (json block, \\uxxxx)': 'jsonEscaped',
   'event handler attribute': 'eventHandler',
   'event handler attribute (quoted)': 'eventHandler',
   'event handler attribute (unquoted)': 'eventHandler',

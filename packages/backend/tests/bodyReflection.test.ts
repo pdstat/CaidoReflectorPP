@@ -1,5 +1,6 @@
 import { checkBodyReflections } from "../src/analysis/bodyReflection/bodyReflection.js";
 import { reqParamsStore } from "../src/stores/paramStore.js";
+import { getEncodedSignals } from "../src/analysis/encodedSignalsStore.js";
 
 // Helper to build a minimal SDK with controllable probe responses
 const makeSdk = (probeResponder?: (spec: any) => { code?: number; body?: string; headers?: Record<string, string | string[]> }) => {
@@ -90,6 +91,21 @@ describe("checkBodyReflections (expanded)", () => {
         }
     });
 
+    test("an encoded-only echo in HTML is recorded, in JSON or a script it is not", async () => {
+        const record = async (contentType: string) => {
+            const input: any = {
+                request: baseRequest('p=https://a.example/x', { path: '/' + contentType }),
+                response: makeResponse('{"next":"https%3A%2F%2Fa.example%2Fx"}',
+                    { headers: { "Content-Type": contentType } }),
+            };
+            await checkBodyReflections(input, makeSdk());
+            return (getEncodedSignals(input) ?? []).map((s) => s.name);
+        };
+        expect(await record("text/html")).toEqual(["p"]);
+        expect(await record("application/json")).toEqual([]);
+        expect(await record("text/javascript")).toEqual([]);
+    });
+
     test("form body parameter reflection (optional confirmation)", async () => {
         const html = `<span>FORMVAL</span>`;
         const sdk = makeSdk();
@@ -141,7 +157,7 @@ describe("checkBodyReflections (expanded)", () => {
 
         const match = out.find(r => r.name.includes(pathSeg));
         if (match) {
-            expect(match.matches.length).toBe(1);
+            expect(match.reflectionCount).toBe(1);
         }
     });
 
@@ -375,8 +391,9 @@ describe('reflection count from the first probe batch', () => {
         );
         expect(out.length).toBeGreaterThan(0);
         expect(countProbeValues).toHaveLength(0);
-        expect(out[0].matches).toHaveLength(2);
-        expect(out[0].value).toMatch(/^[a-z0-9]{12}$/);
+        expect(out[0].reflectionCount).toBe(2);
+        expect(out[0].matches).toHaveLength(1);
+        expect(out[0].value).toBe('reflectC');
     });
 
     test('falls back to a count probe when the first batch changed the status', async () => {
@@ -387,7 +404,34 @@ describe('reflection count from the first probe batch', () => {
         );
         expect(out.length).toBeGreaterThan(0);
         expect(countProbeValues).toHaveLength(1);
-        expect(out[0].value).toBe(countProbeValues[0]);
+        expect(out[0].reflectionCount).toBe(2);
+        expect(out[0].value).toBe('reflectD');
+    });
+
+    test('a value that also occurs where the param never reaches counts the marker once', async () => {
+        const sdk = {
+            console: { log: () => {} },
+            requests: {
+                send: async (spec: any) => {
+                    const m = (spec.getQuery?.() || '').match(/qs=([^&]*)/);
+                    let decoded = '';
+                    try { decoded = decodeURIComponent(m?.[1] ?? ''); } catch { decoded = m?.[1] ?? ''; }
+                    const body = `<html><body>${decoded} | reflectE reflectE</body></html>`;
+                    return { response: {
+                        getCode: () => 200,
+                        getBody: () => ({ toText: () => body }),
+                        getHeader: (): undefined => undefined,
+                    } };
+                },
+            },
+        } as any;
+        const baseline = '<html><body>reflectE | reflectE reflectE</body></html>';
+        const out = await checkBodyReflections(
+            { request: baseRequest('qs=reflectE'), response: makeResponse(baseline) }, sdk);
+        expect(out.length).toBeGreaterThan(0);
+        expect(out[0].matches).toHaveLength(3);
+        expect(out[0].reflectionCount).toBe(1);
+        expect(out[0].value).toBe('reflectE');
     });
 });
 

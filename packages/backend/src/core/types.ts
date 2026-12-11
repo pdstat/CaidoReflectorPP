@@ -70,6 +70,9 @@ export const SEVERITY_ORDER: Record<SeverityTier, number> = {
 export interface ReflectedParameter {
   name: string;
   matches: Array<[number, number]>;
+  // How many times a unique probe marker reflected, when it differs from matches.length: the
+  // baseline value can also occur where the param never reaches (a common word or origin).
+  reflectionCount?: number;
   context: string;
   aggressive?: string[];
   source?: ParamSource;

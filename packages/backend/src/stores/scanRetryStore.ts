@@ -1,8 +1,12 @@
 // Scans the probe limiter dropped (a queue wait or scan deadline passed, or the domain
 // blocked them), kept to run once more when their domain is idle. A scan dropped again, or
-// past the cap, is missed: its request is listed so the user can revisit it.
+// past a cap, is missed: its request is listed so the user can revisit it. Each domain may
+// hold only part of the queue, so a domain that blocks every scan cannot crowd out the rest.
+
+import { hostKey } from "../net/hostKey.js";
 
 const MAX_PENDING = 100;
+const MAX_PENDING_PER_DOMAIN = 10;
 const MAX_MISSED_LISTED = 50;
 
 export interface DroppedScan {
@@ -29,13 +33,23 @@ export class ScanRetryStore {
   dropped(input: any, attempt: number): "pending" | "missed" {
     const request = input.request;
     const label = `${request.getMethod?.() ?? "GET"} ${request.getUrl?.() ?? request.getPath?.() ?? ""}`;
-    if (attempt > 0 || this.pending.length >= MAX_PENDING) {
+    const host = String(request.getHost?.() ?? "");
+    // The same request already waiting covers this one.
+    if (attempt === 0 && this.pending.some((d) => d.label === label)) return "pending";
+    if (attempt > 0 || this.pending.length >= MAX_PENDING || this.domainFull(host)) {
       this.missed++;
       this.missedRequests = [label, ...this.missedRequests].slice(0, MAX_MISSED_LISTED);
       return "missed";
     }
-    this.pending.push({ input, host: String(request.getHost?.() ?? ""), label });
+    this.pending.push({ input, host, label });
     return "pending";
+  }
+
+  private domainFull(host: string): boolean {
+    const key = hostKey(host);
+    let count = 0;
+    for (const d of this.pending) if (hostKey(d.host) === key) count++;
+    return count >= MAX_PENDING_PER_DOMAIN;
   }
 
   /** Takes the oldest pending scan of each domain `isIdle` accepts. */
