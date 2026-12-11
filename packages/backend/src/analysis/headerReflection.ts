@@ -12,6 +12,7 @@ import { contentTypeControl } from "./contentType.js";
 import { dispositionLabel, dispositionPosition } from "./responseHeaders.js";
 import { crlfLabel, runCrlfLadder } from "./crlf.js";
 import { randomValue } from "../utils/text.js";
+import { safeDecodeURIComponent } from "../utils/decode.js";
 
 type ReflectedParameter = AnalyzedReflectedParameter;
 
@@ -153,6 +154,21 @@ function recordHeaderOutcome(
 // `reflectedOut` collects each param confirmed in a header, for the server-side template
 // probe (analysis/ssti.ts).
 // `params` defaults to the request's own.
+// The server URL-decodes a query, form or cookie value ("+" a space in a query or form pair),
+// so a header may hold the value as sent or its decoded text: a redirect URL sent as
+// https%3A%2F%2F... comes back in Location as https://...
+const PLUS_SPACE_SOURCES = new Set(["URL", "Body", "ParamName"]);
+
+function headerNeedles(param: RequestParameter): string[] {
+  const raw = param.value!;
+  let decoded = raw;
+  if (PLUS_SPACE_SOURCES.has(param.source)) {
+    decoded = safeDecodeURIComponent(raw.replace(/\+/g, " "));
+  }
+  if (param.source === "Cookie") decoded = safeDecodeURIComponent(raw);
+  return decoded === raw ? [raw] : [raw, decoded];
+}
+
 export async function checkHeaderReflections(
   request: any, response: any, sdk: any, reflectedOut: RequestParameter[] = [],
   params: RequestParameter[] = enumerateRequestParameters(request, sdk, response.getCode?.() ?? 0, false)
@@ -175,11 +191,11 @@ export async function checkHeaderReflections(
 
   for (const param of params) {
     if (!param.value) continue;
-    const needle = param.value.toLowerCase();
+    const needles = headerNeedles(param);
     const potential: string[] = [];
     for (const [name, joined] of hdrsJoinedLower.entries()) {
       if (SKIP_RESPONSE_HEADERS.has(name.toLowerCase())) continue;
-      if (joined.includes(needle)) potential.push(name);
+      if (needles.some((n) => joined.includes(n.toLowerCase()))) potential.push(name);
     }
     if (potential.length === 0) continue;
     const headerContexts = potential.map((h) => h.toLowerCase());
@@ -212,9 +228,11 @@ export async function checkHeaderReflections(
             if (typeof probeValue === "string" && probeValue.toLowerCase().includes(canary.toLowerCase())) {
               redirectPosition = detectRedirectPosition(probeValue, probedSpan(probeValue, canary, valueEnd), h);
             } else {
-              const values = hdrs.get(h) ?? [];
-              if (values.length > 0) {
-                redirectPosition = detectRedirectPosition(values[0], param.value, h);
+              const value = hdrs.get(h)?.[0];
+              if (value !== undefined) {
+                const lower = value.toLowerCase();
+                const needle = needles.find((n) => lower.includes(n.toLowerCase())) ?? param.value;
+                redirectPosition = detectRedirectPosition(value, needle, h);
               }
             }
             break;
