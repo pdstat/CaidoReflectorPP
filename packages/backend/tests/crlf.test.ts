@@ -154,6 +154,21 @@ describe("checkHeaderReflections with CRLF", () => {
     expect(generateReport(f!)).toContain("or the response redirects");
   });
 
+  test("a value that is the whole Location also reports the open redirect", async () => {
+    const { sdk, baseline } = server((v) => v, { code: 302, header: "Location" });
+    const out = await checkHeaderReflections(request("j3.test"), baseline, sdk);
+    expect(out.map((f) => [f.context, f.severity, f.redirectPosition])).toEqual([
+      ["Response Splitting (CRLF)", "critical", undefined],
+      ["Response Header", "high", "full-url"],
+    ]);
+  });
+
+  test("a split in a plain header is one finding: the splitting says it all", async () => {
+    const { sdk, baseline } = server((v) => v, { noBody: true });
+    const out = await checkHeaderReflections(request("j4.test"), baseline, sdk);
+    expect(out.map((f) => f.context)).toEqual(["Response Splitting (CRLF, headers only)"]);
+  });
+
   test("Extended probes off: a plain header reflection, no ladder", async () => {
     ConfigStore.setExtendedProbes(false);
     const { sdk, baseline, sent } = server((v) => v);
