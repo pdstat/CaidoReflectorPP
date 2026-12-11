@@ -25,7 +25,7 @@ import {
 } from "../jsSink.js";
 import { cstiFinding, cstiSeverity } from "../csti.js";
 import { isRefererParam, refererDrops } from "../delivery.js";
-import { alternateInjection, alternatesFor, takesAlternates } from "../transforms.js";
+import { alternateInjection, alternatesFor, PARSER_UNSAFE_FORMS, takesAlternates } from "../transforms.js";
 import { CHARSET_ESCAPES } from "../charsetMeta.js";
 import { yieldToHost } from "../../utils/schedule.js";
 
@@ -510,10 +510,10 @@ function buildBatches(sdk: SDK, request: any, param: any, orderedPayload: string
     })));
 }
 
-function sendMarkerBatches(sdk: SDK, request: any, param: any, all: Marker[]): SentBatch[] {
+function sendMarkerBatches(sdk: SDK, request: any, param: any, all: Marker[], size = BATCH): SentBatch[] {
     const out: SentBatch[] = [];
-    for (let i = 0; i < all.length; i += BATCH) {
-        const markers = all.slice(i, i + BATCH);
+    for (let i = 0; i < all.length; i += size) {
+        const markers = all.slice(i, i + size);
         const batch = markers.map((m) => m.via ? `${m.ch} (${m.via})` : m.ch);
         const injected = markers.map((m) => m.pre + (m.wire ?? encodeForSource(param, m.ch)) + m.suf).join("");
         const probeSpec: any = request.toSpec();
@@ -775,37 +775,47 @@ async function isolateBlocked(
     }
 }
 
-// The failed chars that would raise the severity in the chosen context (one that arrived
-// already cannot).
-function alternateCandidates(state: ProbeState, payload: string[]): string[] {
-    const base = SEVERITY_RANK[severityOf(state.bestContext, state.successfulChars)];
-    return payload.filter((c) =>
-        SEVERITY_RANK[severityOf(state.bestContext, new Set([...state.successfulChars, c]))] > base);
+// Every form of every probed char that did not arrive live (gap plan E5). An unterminated form
+// is followed by "-", so the next marker's letters and digits cannot extend it.
+function alternateMarkers(param: any, state: ProbeState, payload: string[]): Marker[] {
+    return payload.filter((ch) => !state.successfulChars.has(ch)).flatMap((ch) =>
+        alternatesFor(ch).flatMap((a) => {
+            const wire = alternateInjection(param, a);
+            if (wire === undefined) return [];
+            const suf = (a.unterminated ? "-" : "") + randomValue(5);
+            return [{ ch, pre: randomValue(5), suf, wire, via: a.via }];
+        }));
 }
 
-// Second pass (Q14): each failed char that would raise severity, in every alternate form.
-// Returns the form each newly allowed char got through in.
+// Three requests (gap plan E3): the forms every parser takes, then each form a strict parser
+// rejects, alone, so it cannot spoil the value the others ride in.
+function alternateRequests(markers: Marker[]): Marker[][] {
+    const unsafe = new Set<string>(PARSER_UNSAFE_FORMS);
+    const groups = [markers.filter((m) => !unsafe.has(m.via!))];
+    for (const form of PARSER_UNSAFE_FORMS) groups.push(markers.filter((m) => m.via === form));
+    return groups.filter((g) => g.length > 0);
+}
+
+// Second pass (Q14, E2-E5): each char that did not arrive live, in every form of the
+// catalogue. Returns, per char that got through, its first form in catalogue order.
 async function runAlternates(
     sdk: SDK, request: any, param: any, contextInfo: any, state: ProbeState, payload: string[]
 ): Promise<Record<string, string> | undefined> {
     if (!state.reflected || !ConfigStore.getExtendedProbes() || !takesAlternates(param)) return undefined;
-    const markers: Marker[] = alternateCandidates(state, payload).flatMap((ch) =>
-        alternatesFor(ch).flatMap((a) => {
-            const wire = alternateInjection(param, a);
-            return wire === undefined ? [] : [{ ch, pre: randomValue(5), suf: randomValue(5), wire, via: a.via }];
-        }));
-    const via: Record<string, string> = {};
-    for (const { markers: batch, outcome } of sendMarkerBatches(sdk, request, param, markers)) {
+    const markers = alternateMarkers(param, state, payload);
+    const live = new Set<Marker>();
+    const sent = alternateRequests(markers).map((g) => sendMarkerBatches(sdk, request, param, g, g.length)[0]!);
+    for (const { markers: batch, outcome } of sent) {
         const settled = await outcome;
         if ('error' in settled) {
             sdk.console.log(`[Reflector++] Alternate probe error for ${param.key}: ${settled.error}`);
             continue;
         }
         await readyToAnalyse(settled.probe, batch);
-        for (const m of analyseProbe(sdk, param, contextInfo, state, batch, settled.probe)) {
-            via[m.ch] ??= m.via!;
-        }
+        for (const m of analyseProbe(sdk, param, contextInfo, state, batch, settled.probe)) live.add(m);
     }
+    const via: Record<string, string> = {};
+    for (const m of markers) if (live.has(m)) via[m.ch] ??= m.via!;
     if (Object.keys(via).length) sdk.console.log(`[Reflector++] ${param.key} lets through ${JSON.stringify(via)}`);
     return Object.keys(via).length ? via : undefined;
 }

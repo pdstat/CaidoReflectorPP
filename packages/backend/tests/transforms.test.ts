@@ -5,21 +5,65 @@ import { runFixture, type ReplayFixture } from "./replay/replayHarness.js";
 import { unescape as lenientUnescape } from "node:querystring";
 
 describe("alternatesFor", () => {
-  test("< in every form, as sent on the wire", () => {
-    expect(Object.fromEntries(alternatesFor("<").map((a) => [a.via, a.wire]))).toEqual({
-      "fullwidth-nfkc": "%EF%BC%9C",
-      "overlong-utf8": "%C0%BC",
-      "percent-u": "%u003C",
-      "double-url": "%253C",
-      "html-entity": "%26%2360%3B",
-      "js-hex": "%5Cx3c",
-      "js-unicode": "%5Cu003c",
-      "html-entity-named": "%26lt%3B",
-    });
+  test("< in every form, in catalogue order, as the application sees it", () => {
+    expect(alternatesFor("<").map((a) => [a.via, a.value ?? a.wire])).toEqual([
+      ["double-url", "%3C"],
+      ["triple-url", "%253C"],
+      ["fullwidth-nfkc", "\uFF1C"],
+      ["html-entity", "&#60;"],
+      ["html-entity-named", "&lt;"],
+      ["html-entity-named-nosemi", "&lt"],
+      ["html-entity-padded", "&#0060;"],
+      ["html-entity-nosemi", "&#60"],
+      ["html-entity-hex", "&#x3c;"],
+      ["html-entity-hex-upper", "&#X3C;"],
+      ["html-entity-hex-padded", "&#x003c;"],
+      ["html-entity-hex-nosemi", "&#x3c"],
+      ["html-entity-percent", "&#37;3C"],
+      ["js-hex", "\\x3c"],
+      ["js-unicode", "\\u003c"],
+      ["js-unicode-braced", "\\u{3c}"],
+      ["js-octal", "\\74"],
+      ["js-octal3", "\\074"],
+      ["css-escape", "\\3c "],
+      ["percent-u", "%u003C"],
+      ["overlong-utf8", "%C0%BC"],
+    ]);
+  });
+
+  test("forms go on the wire URL-encoded once", () => {
+    const wire = Object.fromEntries(alternatesFor("<").map((a) => [a.via, a.wire]));
+    expect(wire).toMatchObject({ "double-url": "%253C", "html-entity": "%26%2360%3B", "js-hex": "%5Cx3c" });
+  });
+
+  test("only the forms with no terminator are flagged", () => {
+    expect(alternatesFor("<").filter((a) => a.unterminated).map((a) => a.via)).toEqual([
+      "html-entity-named-nosemi", "html-entity-nosemi", "html-entity-hex-nosemi", "js-octal",
+    ]);
   });
 
   test("a char with no named entity has no named form", () => {
-    expect(alternatesFor("(").map((a) => a.via)).not.toContain("html-entity-named");
+    expect(alternatesFor("~").map((a) => a.via)).not.toContain("html-entity-named");
+  });
+
+  test("a named entity with no legacy form has no ;-less spelling", () => {
+    expect(alternatesFor("'").map((a) => a.via)).not.toContain("html-entity-named-nosemi");
+  });
+
+  test("a three-digit octal code has one octal form", () => {
+    expect(alternatesFor("\\").filter((a) => a.via.startsWith("js-octal")).map((a) => a.value))
+      .toEqual(["\\134"]);
+  });
+
+  test("a space also goes as + and as an ideographic space", () => {
+    const forms = Object.fromEntries(alternatesFor(" ").map((a) => [a.via, a.value ?? a.wire]));
+    expect(forms).toMatchObject({ plus: "+", "fullwidth-nfkc": "\u3000", "html-entity": "&#32;" });
+  });
+
+  test("a line break has no fullwidth form but the others", () => {
+    const forms = Object.fromEntries(alternatesFor("\n").map((a) => [a.via, a.value ?? a.wire]));
+    expect(forms).not.toHaveProperty("fullwidth-nfkc");
+    expect(forms).toMatchObject({ "double-url": "%0A", "html-entity-named": "&NewLine;", "js-octal": "\\12" });
   });
 
   test("a form is written as its decoded value, else its wire bytes", () => {
@@ -28,7 +72,7 @@ describe("alternatesFor", () => {
     expect(alternateText("<", "</SCRIPT>")).toBeUndefined();
   });
 
-  test.each([[" "], ["\n"], [""], ["</"], ["é"]])("%j has none", (ch) => {
+  test.each([[""], ["</"], ["é"], ["\u0001"]])("%j has none", (ch) => {
     expect(alternatesFor(ch)).toEqual([]);
   });
 
@@ -45,15 +89,13 @@ describe("alternatesFor", () => {
     const forms = (source: "URL" | "UrlJson" | "Header") => Object.fromEntries(
       alternatesFor("<").map((a) => [a.via, alternateInjection({ source }, a)]));
     expect(forms("URL")["html-entity-named"]).toBe("%26lt%3B");
-    expect(forms("UrlJson")).toEqual({
+    expect(forms("UrlJson")).toMatchObject({
       "fullwidth-nfkc": "\uFF1C",
       "overlong-utf8": undefined,
       "percent-u": "%u003C",
       "double-url": "%3C",
       "html-entity": "&#60;",
       "js-hex": "\\x3c",
-      "js-unicode": "\\u003c",
-      "html-entity-named": "&lt;",
     });
     expect(Object.values(forms("Header")).every((f) => f === undefined)).toBe(true);
   });
@@ -184,12 +226,12 @@ describe("second pass through the body scan", () => {
 
   test("the report's test payload writes < in the form that got through", async () => {
     const f = (await finding(fixture("payload", decodeEntities)))!;
-    expect(generateReport(f)).toContain("Test: `&#60;img src=x onerror=alert(1)>`");
+    expect(generateReport(f)).toContain("Test: `&#60;img src=x onerror=alert(1)&#62;`");
   });
 
   test("the report and REFLECTOR_DATA say which form got through", async () => {
     const f = (await finding(fixture("report", (v) => v.normalize("NFKC"))))!;
     expect(generateReport(f)).toContain("`<` (as fullwidth-nfkc)");
-    expect(buildStructuredDataBlock([f])).toContain('"via":{"<":"fullwidth-nfkc"}');
+    expect(buildStructuredDataBlock([f])).toContain('"via":{"<":"fullwidth-nfkc",">":"fullwidth-nfkc"}');
   });
 });

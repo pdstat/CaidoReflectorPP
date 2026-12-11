@@ -1,39 +1,99 @@
 import type { RequestParameter } from "../core/types.js";
 
-// Transformation bypasses (docs/reflection-gap-plan.md, Q14). A breakout char that does not
-// survive literally is sent again in forms a server may turn back into it: Unicode
-// normalisation, a lenient UTF-8 or %u decoder, a second URL decode, entity or JS-escape
-// decoding. Each form is given as it goes on the wire, for a value URL-decoded once, and as
-// the value the application then sees.
+// Transformation bypasses (docs/reflection-gap-plan.md, Q14 and E2). A breakout char that does
+// not survive literally is sent again in every form a server or the browser may turn back into
+// it: a second or third URL decode, Unicode normalisation, a lenient UTF-8 or %u decoder, HTML
+// entities in each spelling, JS and CSS escapes. Each form is given as it goes on the wire, for
+// a value URL-decoded once, and as the value the application then sees. Forms come in
+// catalogue order: the first that gets through is the one a report shows.
 
 export interface Alternate {
   via: string;
   wire: string;
-  // The decoded value; none for a form that only exists as wire bytes (overlong UTF-8).
+  // The decoded value; none for a form that only exists as wire bytes (overlong UTF-8, "+").
   value?: string;
+  // The form has no terminator (&#x3c, &lt, \74): what follows must not extend it.
+  unterminated?: true;
 }
 
-const NAMED_ENTITY: Record<string, string> = { "<": "lt", ">": "gt", '"': "quot", "'": "apos", "&": "amp" };
+// Forms a strict decoder rejects, failing the whole value: each is sent in a request of its own.
+export const PARSER_UNSAFE_FORMS = ["percent-u", "overlong-utf8"] as const;
+
+const NAMED_ENTITY: Record<string, string> = {
+  "<": "lt", ">": "gt", '"': "quot", "'": "apos", "&": "amp", ":": "colon", "(": "lpar",
+  ")": "rpar", "`": "grave", "$": "dollar", "/": "sol", ";": "semi", "=": "equals",
+  "\\": "bsol", "\n": "NewLine", "\t": "Tab", "{": "lcub", "}": "rcub", ",": "comma",
+  "!": "excl", "#": "num", "%": "percnt", "+": "plus", "?": "quest", "@": "commat",
+  "[": "lsqb", "]": "rsqb", "*": "ast", "|": "verbar",
+};
+// Named references the HTML parser also decodes without the ";".
+const LEGACY_NAMED = new Set(["lt", "gt", "quot", "amp"]);
 
 const hex = (n: number) => n.toString(16).toUpperCase().padStart(2, "0");
 
 const encoded = (via: string, value: string): Alternate => ({ via, wire: encodeURIComponent(value), value });
+const unterminated = (via: string, value: string): Alternate => ({ ...encoded(via, value), unterminated: true });
 
-// The alternates for one printable ASCII char; none for anything else.
-export function alternatesFor(ch: string): Alternate[] {
-  const code = ch.length === 1 ? ch.charCodeAt(0) : 0;
-  if (code < 0x21 || code > 0x7e) return [];
-  const out: Alternate[] = [
-    encoded("fullwidth-nfkc", String.fromCharCode(code + 0xfee0)),
-    { via: "overlong-utf8", wire: `%${hex(0xc0 | (code >> 6))}%${hex(0x80 | (code & 63))}` },
-    { via: "percent-u", wire: `%u00${hex(code)}`, value: `%u00${hex(code)}` },
-    encoded("double-url", `%${hex(code)}`),
-    encoded("html-entity", `&#${code};`),
-    encoded("js-hex", `\\x${hex(code).toLowerCase()}`),
-    encoded("js-unicode", `\\u00${hex(code).toLowerCase()}`),
-  ];
+// Chars with forms: printable ASCII, the space, tab and line breaks.
+function hasForms(ch: string): boolean {
+  const code = ch.length === 1 ? ch.charCodeAt(0) : -1;
+  return (code >= 0x20 && code <= 0x7e) || code === 0x09 || code === 0x0a || code === 0x0d;
+}
+
+// A Unicode compatibility char that NFKC folds to `code`.
+function fullwidth(code: number): string | undefined {
+  if (code === 0x20) return "\u3000";
+  return code >= 0x21 && code <= 0x7e ? String.fromCharCode(code + 0xfee0) : undefined;
+}
+
+function urlForms(code: number): Alternate[] {
+  const out = [encoded("double-url", `%${hex(code)}`), encoded("triple-url", `%25${hex(code)}`)];
+  const wide = fullwidth(code);
+  if (wide) out.push(encoded("fullwidth-nfkc", wide));
+  return out;
+}
+
+function entityForms(ch: string, code: number): Alternate[] {
+  const out: Alternate[] = [encoded("html-entity", `&#${code};`)];
   const named = NAMED_ENTITY[ch];
   if (named) out.push(encoded("html-entity-named", `&${named};`));
+  if (named && LEGACY_NAMED.has(named)) out.push(unterminated("html-entity-named-nosemi", `&${named}`));
+  const h = code.toString(16);
+  out.push(
+    encoded("html-entity-padded", `&#${String(code).padStart(4, "0")};`),
+    unterminated("html-entity-nosemi", `&#${code}`),
+    encoded("html-entity-hex", `&#x${h};`),
+    encoded("html-entity-hex-upper", `&#X${h.toUpperCase()};`),
+    encoded("html-entity-hex-padded", `&#x${h.padStart(4, "0")};`),
+    unterminated("html-entity-hex-nosemi", `&#x${h}`),
+    encoded("html-entity-percent", `&#37;${hex(code)}`),
+  );
+  return out;
+}
+
+function escapeForms(code: number): Alternate[] {
+  const h = code.toString(16);
+  const oct = code.toString(8);
+  const out = [
+    encoded("js-hex", `\\x${h.padStart(2, "0")}`),
+    encoded("js-unicode", `\\u${h.padStart(4, "0")}`),
+    encoded("js-unicode-braced", `\\u{${h}}`),
+  ];
+  if (oct.length < 3) out.push(unterminated("js-octal", `\\${oct}`));
+  out.push(encoded("js-octal3", `\\${oct.padStart(3, "0")}`), encoded("css-escape", `\\${h} `));
+  return out;
+}
+
+// The alternates for one printable ASCII char, space, tab or line break; none for anything else.
+export function alternatesFor(ch: string): Alternate[] {
+  if (!hasForms(ch)) return [];
+  const code = ch.charCodeAt(0);
+  const out = [...urlForms(code), ...entityForms(ch, code), ...escapeForms(code)];
+  if (ch === " ") out.push({ via: "plus", wire: "+" });
+  out.push(
+    { via: "percent-u", wire: `%u${hex(code).padStart(4, "0")}`, value: `%u${hex(code).padStart(4, "0")}` },
+    { via: "overlong-utf8", wire: `%${hex(0xc0 | (code >> 6))}%${hex(0x80 | (code & 63))}` },
+  );
   return out;
 }
 

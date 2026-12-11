@@ -141,8 +141,8 @@ describe("end to end", () => {
     expect(out.some((p: any) => p.confirmed && p.severity === "high")).toBe(false);
   });
 
-  test("with ' stripped and \" raw, the srcdoc attribute itself is the breakout", async () => {
-    const escape = { custom: (v: string) => v.replace(/['<>]/g, "") };
+  test("with ' and & stripped and \" raw, the srcdoc attribute itself is the breakout", async () => {
+    const escape = { custom: (v: string) => v.replace(/['<>&]/g, "") };
     const out = (await found("srcdocouter", SRCDOC, escape)).find((p: any) => p.confirmed);
     expect(out).toMatchObject({ context: 'Iframe Srcdoc (")', severity: "high" });
   });

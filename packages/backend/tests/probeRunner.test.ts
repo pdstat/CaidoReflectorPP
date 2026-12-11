@@ -154,6 +154,8 @@ describe("runProbes()", () => {
   });
 
   test("Best context upgraded from html to jsInQuote (no successful chars due to gating)", async () => {
+    // The mocked markers are all "R"s, so an alternate form would match this body too.
+    ConfigStore.setExtendedProbes(false);
     mockDetectImpl.mockImplementation((pre, ch, suf, body) =>
       body.includes(pre + encodeURIComponent(ch) + suf) ? [{ context: 'jsInQuote', char: ch }] : []
     );
@@ -171,6 +173,7 @@ describe("runProbes()", () => {
     expect(result.confirmed).toBe(true);
     expect(result.bestContext).toBe("jsInQuote"); // upgraded
     expect(result.successfulChars.size).toBe(0); // gating prevented success addition
+    ConfigStore.setExtendedProbes(true);
   });
 
   test("Batching: second batch without reflections does not add chars", async () => {
