@@ -101,6 +101,39 @@ describe("Location header", () => {
     expect(f?.severity).toBe("high");
   });
 
+  // Audit 2026-12-11 (barker-social /go): the target must start with the site's own origin,
+  // else 403. A probe that replaces the value is refused; one appended to it gets through.
+  const allowlisted = (name: string, original: string, allow: (v: string) => boolean) => runFixture({
+    name,
+    request: { host: `${name}.sev.example.com`, path: "/go", query: `target=${encodeURIComponent(original)}` },
+    baseline: { code: 302, body: "", headers: { Location: original } },
+    reflection: {
+      source: "URL", param: "target", headerTemplates: { Location: "__REFLECT__" },
+      escape: { custom: (v) => (allow(v) ? v : "") },
+    },
+  }).then((r) => r.header[0]);
+
+  test("a prefix-checked redirect target is found by appending to the value -> high", async () => {
+    const f = await allowlisted("prefixallow", "https://site.example",
+      (v) => v.startsWith("https://site.example"));
+    expect(f?.confirmed).toBe(true);
+    expect(f?.redirectPosition).toBe("host-suffix");
+    expect(f?.severity).toBe("high");
+  });
+
+  test("a prefix-checked target ending in a path stays on the site -> low", async () => {
+    const f = await allowlisted("prefixpath", "https://site.example/home",
+      (v) => v.startsWith("https://site.example/"));
+    expect(f?.redirectPosition).toBe("path");
+    expect(f?.severity).toBe("low");
+  });
+
+  test("an exact-match allowlist refuses the appended probe too: no finding", async () => {
+    const f = await allowlisted("exactallow", "https://site.example",
+      (v) => v === "https://site.example");
+    expect(f).toBeUndefined();
+  });
+
   test("a value in front of the host's own labels stays a subdomain", async () => {
     const f = await redirect("locsub", "https://__REFLECT__.shop.example.com/home");
     expect(f?.redirectPosition).toBe("subdomain");

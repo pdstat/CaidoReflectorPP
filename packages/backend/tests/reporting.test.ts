@@ -269,6 +269,17 @@ describe("buildStructuredDataBlock", () => {
     expect(generateReport(param, "false")).toContain("· 1 reflection\n");
   });
 
+  test("the value-reflects probe (\"\") is not listed as a char", () => {
+    const param: any = {
+      name: "q", source: "URL", context: "Script String (')", severity: "high", confirmed: true,
+      aggressive: ["\\", "(", ""], matches: [[0, 1]],
+    };
+    const parsed = JSON.parse(buildStructuredDataBlock([param])
+      .replace(/<!-- REFLECTOR_DATA\n/, "").replace(/\n-->/, ""));
+    expect(parsed[0].chars).toEqual(["\\", "("]);
+    expect(generateReport(param, "x")).toMatch(/\*\*Reflected chars:\*\* `\\` `\(`\n/);
+  });
+
   test("a gadget carries gadget:true and its gadgetType", () => {
     const block = buildStructuredDataBlock([{
       name: "q", source: "URL", context: "Tag Name", severity: "low", confirmed: true,
@@ -473,6 +484,15 @@ describe("buildFindingTitle", () => {
     expect(title).toBe(
       'Reflected: (High) "url" in Location Header — Open Redirect'
     );
+  });
+
+  test("a value that ends the host of a Location is an open redirect", () => {
+    const title = buildFindingTitle([{
+      name: "target", matches: [[0, 1]], context: "Response Header",
+      severity: "high", confirmed: true, source: "URL",
+      headers: ["Location"], redirectPosition: "host-suffix"
+    }], true);
+    expect(title).toBe('Reflected: (High) "target" in Location Header — Open Redirect');
   });
 
   test("location header with path position has no vuln label", () => {

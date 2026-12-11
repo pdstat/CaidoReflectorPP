@@ -117,6 +117,12 @@ describe("errors split the polyglot", () => {
     expect(gadgetFor(f)).toBe("template-error");
   });
 
+  test.each([502, 503, 504])("a %i on some syntaxes is a gateway or rate limit, not a template", async (code) => {
+    const f = await ssti(fixture(`unavailable-${code}`, { default: "raw" },
+      (v) => (/\$\{|#\{|@\(/.test(v) ? code : 200)));
+    expect(f).toBeUndefined();
+  });
+
   test("a 5xx on every syntax is not a template signal", async () => {
     const f = await ssti(fixture("crash-all", { default: "raw" }, (v) => (/[{<@[]/.test(v) ? 500 : 200)));
     expect(f).toBeUndefined();
