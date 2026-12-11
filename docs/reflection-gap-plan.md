@@ -306,7 +306,7 @@ decoding server) is in [encoding-matrix.md](encoding-matrix.md).
   Chars that arrived raw are skipped.
 - **Decoded baseline (E6).** When the literal and the two URL-decoded searches miss, the value
   is searched again as the server would decode it: `+` as a space (also tried after a partial
-  match), a third URL decode, HTML entities, JS escapes, NFKC, CSS escapes. Only forms that
+  match), a third URL decode, HTML entities, JS escapes, NFKC, CSS escapes, `%uXXXX`. Only forms that
   differ from the raw value are tried, with the literal-match guards. A match only admits the
   param to probing; the decoder that matched is reported.
 - **Browser-decoded contexts (E7).** Exploit when the encoded form arrives as-is in: an event

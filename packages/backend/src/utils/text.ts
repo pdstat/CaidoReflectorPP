@@ -1,7 +1,7 @@
 // Text & encoding related helpers
 import type { LogSdk, ParamSource, ServerDecoder } from "../core/types.js";
 import {
-  decodeCssEscapes, decodeHtmlEntitiesOnce, decodeJsEscapes, safeDecodeURIComponent,
+  decodeCssEscapes, decodeHtmlEntitiesOnce, decodeJsEscapes, decodePercentU, safeDecodeURIComponent,
 } from "./decode.js";
 
 // Starts with a letter: a marker that lands in a tag-name position ("<VAL") must still
@@ -146,6 +146,7 @@ function serverDecodedForms(value: string, wire: boolean): DecodedForm[] {
     forms.push({ needle: decodeCssEscapes(base), decodedBy: "css" });
   }
   if (/[^\x00-\x7f]/.test(base)) forms.push({ needle: base.normalize("NFKC"), decodedBy: "nfkc" });
+  if (/%u[0-9a-f]{4}/i.test(base)) forms.push({ needle: decodePercentU(base), decodedBy: "percentU" });
   const seen = new Set([value, wire ? safeDecodeURIComponent(value) : value]);
   return forms.filter((f) => {
     if (f.needle.length < MIN_DECODED_LEN || seen.has(f.needle)) return false;
@@ -157,7 +158,7 @@ function serverDecodedForms(value: string, wire: boolean): DecodedForm[] {
 /**
  * Where a param value reflects in a response body: literally or URL-decoded (findMatches),
  * else as the server would reflect it after decoding one more layer (gap plan E6): "+" as a
- * space, a third URL decode, HTML entities, JS escapes, CSS escapes or NFKC.
+ * space, a third URL decode, HTML entities, JS escapes, CSS escapes, NFKC or %u escapes.
  *
  * Args:
  *   text: the response body.

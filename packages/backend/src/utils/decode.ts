@@ -57,3 +57,8 @@ export function decodeJsEscapes(value: string): string {
 export function decodeCssEscapes(value: string): string {
   return value.replace(/\\([0-9a-f]{1,6})[ \t\n]?/gi, decodeCodePointEscape);
 }
+
+// The non-standard %uXXXX escapes (JS escape(), IIS and some WAF decoders).
+export function decodePercentU(value: string): string {
+  return value.replace(/%u([0-9a-f]{4})/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+}

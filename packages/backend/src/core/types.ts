@@ -1,5 +1,5 @@
 // A decoding the server applied to a param value before reflecting it (gap plan E6).
-export type ServerDecoder = "plus" | "url3" | "entity" | "js" | "nfkc" | "css";
+export type ServerDecoder = "plus" | "url3" | "entity" | "js" | "nfkc" | "css" | "percentU";
 
 export type ParamSource = "URL" | "UrlJson" | "Cookie" | "Body" | "BodyJson" | "BodyJsonRaw" | "Header" | "Path"
   | "ParamName" | "RawUrl" | "UrlB64" | "BodyB64";

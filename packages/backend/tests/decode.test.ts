@@ -4,6 +4,7 @@ import {
   decodeHtmlEntities,
   decodeJsEscapes,
   decodeJsHexUnicodeEscapes,
+  decodePercentU,
   safeDecodeURIComponent,
 } from "../src/utils/decode.js";
 
@@ -86,5 +87,14 @@ describe("decodeCssEscapes", () => {
   });
   test("leaves non-hex escapes alone", () => {
     expect(decodeCssEscapes("\\g")).toBe("\\g");
+  });
+});
+
+describe("decodePercentU", () => {
+  test("decodes %uXXXX in either case", () => {
+    expect(decodePercentU("a%u003Cb%U003ec")).toBe("a<b>c");
+  });
+  test("leaves short or non-hex escapes alone", () => {
+    expect(decodePercentU("%u3C %u00zz %3C")).toBe("%u3C %u00zz %3C");
   });
 });
