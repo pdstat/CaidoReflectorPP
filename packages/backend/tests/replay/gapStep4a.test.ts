@@ -47,6 +47,29 @@ describe("scheme ladder", () => {
     expect(f!.aggressive).toEqual(["java\tscript:"]);
   });
 
+  test("every variant that runs is listed; the browser turns each back into javascript:", async () => {
+    const f = await finding(fixture("href-forms", `<html><body><a href="__REFLECT__">go</a></body></html>`, FILTERED));
+    expect(f!.variants?.["javascript:"]).toEqual([
+      { form: "java\tscript:", via: "scheme-tab", layer: "browser" },
+      { form: "java&#x09;script:", via: "scheme-entity-tab", layer: "browser" },
+      { form: "&#x6a;avascript:", via: "scheme-entity-letter", layer: "browser" },
+      { form: "javascript&colon;", via: "scheme-entity-colon", layer: "browser" },
+      { form: "java\nscript:", via: "scheme-newline", layer: "browser" },
+    ]);
+  });
+
+  test("a server that rewrites a variant into javascript: is the server layer", async () => {
+    const f = await finding(fixture("href-server", `<html><body><a href="__REFLECT__">go</a></body></html>`,
+      { ...ENCODED, custom: (v) => (/^javascript:/i.test(v) ? v.slice(11) : v.replace(/^java\tscript:/, "javascript:")) }));
+    expect(f!.variants?.["javascript:"]?.[0]).toEqual({ form: "java\tscript:", via: "scheme-tab", layer: "server" });
+  });
+
+  test("when plain javascript: runs, no other variant is sent or listed", async () => {
+    const f = await finding(fixture("href-plain", `<html><body><a href="__REFLECT__">go</a></body></html>`, ENCODED));
+    expect(f!.aggressive).toEqual(["javascript:"]);
+    expect(f!.variants).toBeUndefined();
+  });
+
   test("an iframe src runs javascript: on load (critical)", async () => {
     const f = await finding(fixture("iframe", `<html><body><iframe src="__REFLECT__"></iframe></body></html>`, ENCODED));
     expect(f!.context).toBe("JavaScript URI");

@@ -16,6 +16,9 @@ export interface Alternate {
   unterminated?: true;
 }
 
+// The variant name of "</SCRIPT>", the only close tag a case-sensitive escaper lets through.
+export const SCRIPT_CLOSE_UPPER_VIA = "script-close-uppercase";
+
 // Forms a strict decoder rejects, failing the whole value: each is sent in a request of its own.
 export const PARSER_UNSAFE_FORMS = ["percent-u", "overlong-utf8"] as const;
 

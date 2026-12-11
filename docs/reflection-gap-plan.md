@@ -324,7 +324,8 @@ decoding server) is in [encoding-matrix.md](encoding-matrix.md).
   `server` (the response holds the raw char) or `browser` (the response holds the form and the
   context decodes it). `chars` keeps every live char. The description gains an "Encodings that
   got through" table and one line counting refused forms. The test payload uses the first live
-  form in catalogue order, a `browser`-layer form first in a browser-decoded context.
+  form in catalogue order, a `browser`-layer form first in a browser-decoded context. The scheme
+  ladder lists every variant that runs under `javascript:` (none when the plain scheme runs).
 - **Severity (E9).** A char live through any form scores as if it arrived raw. The `style` and
   `srcdoc` attribute breakout (`scoring.ts`) also accepts a browser-layer entity quote.
 - **Sources (E10).** The sweep and the decoded baseline cover URL, Body, ParamName, the JSON
@@ -352,7 +353,7 @@ critical for `'`, which cannot end that string, and does not list `"`, which doe
   event handlers (E7)
 - [x] 4. SVG `animate`/`set`/`xlink:href` schemes and `data:` URLs (E7)
 - [x] 5. `srcdoc` nested quote and `style` attribute entity quote (E7, E9)
-- [ ] 6. Catalogue, layout, bisection, full sweep and `variants` (E2–E5, E8, E9)
+- [x] 6. Catalogue, layout, bisection, full sweep and `variants` (E2–E5, E8, E9)
 - [ ] 7. Cookie and Path sources (E10)
 
 Steps 3 and 4 change context decisions mirrored by param-repeater; each PR notes that its

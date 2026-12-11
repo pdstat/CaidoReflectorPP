@@ -1,5 +1,6 @@
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 import { generateReport } from "../src/analysis/reporting.js";
+const firstVia = (f: any, ch: string): string | undefined => f?.variants?.[ch]?.[0]?.via;
 
 // The HTML parser ends a script on "</SCRIPT>" as well as "</script>": an escaper that only
 // matches the lowercase sequence still lets the value out of the script.
@@ -24,9 +25,9 @@ describe("script-close probe", () => {
     const out = await found("lower", { custom: (v) => json(v).replace(/<\/script/g, "<\\/script") });
     const f = confirmed(out);
     expect(f?.aggressive).toContain("<");
-    expect(f?.via?.["<"]).toBe("</SCRIPT>");
+    expect(f.variants["<"]).toEqual([{ form: "</SCRIPT>", via: "script-close-uppercase", layer: "server" }]);
     const report = generateReport(f);
-    expect(report).toContain("(as </SCRIPT>)");
+    expect(report).toContain("| `<` | `</SCRIPT>` | script-close-uppercase | server |");
     expect(report).toContain("</SCRIPT><svg onload=alert(1)>");
   });
 
@@ -39,6 +40,6 @@ describe("script-close probe", () => {
     const out = await found("raw", { custom: json });
     const f = confirmed(out);
     expect(f?.aggressive).toContain("<");
-    expect(f?.via?.["<"]).toBeUndefined();
+    expect(firstVia(f, "<")).toBeUndefined();
   });
 });

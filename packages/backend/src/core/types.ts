@@ -7,6 +7,15 @@ export type ParamSource = "URL" | "UrlJson" | "Cookie" | "Body" | "BodyJson" | "
 // How a wrapped value is carried: re-applied to every probe (utils/wrapped.ts).
 export type Wrapping = "base64" | "base64url" | "jwt";
 
+// A form a char got through in: the text sent, its catalogue name (analysis/transforms.ts), and
+// the layer that turned it back into the char. "server": the response holds the raw char.
+// "browser": the response holds the form, which the context decodes where it lands.
+export interface EncodingVariant {
+  form: string;
+  via: string;
+  layer: "server" | "browser";
+}
+
 export type SeverityTier = 'critical' | 'high' | 'medium' | 'low' | 'info';
 
 // Gadget catalogue (docs/reflection-gap-plan.md). Add a type only when a rule produces it.
@@ -73,8 +82,11 @@ export interface ReflectedParameter {
   // An excerpt of a probe response showing the proof, for a finding whose proof is not in
   // the baseline body (a server-side template product or engine error).
   evidence?: string;
-  // Chars that got through only in another form, and the form (analysis/transforms.ts).
-  via?: Record<string, string>;
+  // Per char that got through only in another form, every such form (docs/reflection-gap-plan.md,
+  // E8), in catalogue order.
+  variants?: Record<string, EncodingVariant[]>;
+  // How many encoded forms made the server refuse the value outright.
+  refusedForms?: number;
   // The severity before a request-header value was capped to low (analysis/delivery.ts).
   uncapped?: SeverityTier;
   // Origins whose CSP script-src allows this JSONP endpoint (analysis/jsonp.ts).

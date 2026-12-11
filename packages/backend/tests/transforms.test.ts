@@ -3,6 +3,7 @@ import { generateReport, buildStructuredDataBlock } from "../src/analysis/report
 import { ConfigStore } from "../src/stores/configStore.js";
 import { runFixture, type ReplayFixture } from "./replay/replayHarness.js";
 import { unescape as lenientUnescape } from "node:querystring";
+const firstVia = (f: any, ch: string): string | undefined => f?.variants?.[ch]?.[0]?.via;
 
 describe("alternatesFor", () => {
   test("< in every form, in catalogue order, as the application sees it", () => {
@@ -138,21 +139,21 @@ describe("second pass through the body scan", () => {
     expect(f?.confirmed).toBe(true);
     expect(f!.aggressive).toContain("<");
     expect(f!.severity).toBe("high");
-    expect(f!.via?.["<"]).toBe(via);
+    expect(firstVia(f, "<")).toBe(via);
   });
 
   // "{{" still arrives raw (a template-delimiter gadget); "<" must not.
   test("a server that turns nothing back gets no <", async () => {
     const f = await finding(fixture("none", (v) => v));
     expect(f?.aggressive ?? []).not.toContain("<");
-    expect(f?.via).toBeUndefined();
+    expect(f?.variants).toBeUndefined();
   });
 
   test("with Extended probes off no alternate is tried", async () => {
     ConfigStore.setExtendedProbes(false);
     const f = await finding(fixture("off", (v) => v.normalize("NFKC")));
     expect(f?.aggressive ?? []).not.toContain("<");
-    expect(f?.via).toBeUndefined();
+    expect(f?.variants).toBeUndefined();
   });
 
   test("a request-header value takes no alternates", async () => {
@@ -160,7 +161,7 @@ describe("second pass through the body scan", () => {
     const sent: string[] = [];
     const f = fixture("hdr", (v) => { sent.push(v); return v.normalize("NFKC"); }, "Header");
     const { body } = await runFixture(f);
-    expect(body.find((p) => p.source === "Header")?.via).toBeUndefined();
+    expect(body.find((p) => p.source === "Header")?.variants).toBeUndefined();
     expect(sent.some((v) => v.includes("%EF%BC%9C"))).toBe(false);
   });
 
@@ -190,7 +191,7 @@ describe("second pass through the body scan", () => {
     expect(f?.confirmed).toBe(true);
     expect(f!.aggressive).toContain("<");
     expect(f!.severity).toBe("high");
-    expect(f!.via?.["<"]).toMatch(/^html-entity/);
+    expect(firstVia(f, "<")).toMatch(/^html-entity/);
   });
 
   // KDP report shape over a query param: "<" then a letter gets {"exception":true} for the
@@ -207,7 +208,7 @@ describe("second pass through the body scan", () => {
     expect(f?.confirmed).toBe(true);
     expect(f!.aggressive).toEqual(expect.arrayContaining(["<", "'", '"']));
     expect(f!.severity).toBe("high");
-    expect(f!.via?.["<"]).toMatch(/^html-entity/);
+    expect(firstVia(f, "<")).toMatch(/^html-entity/);
   });
 
   test("a value no probe reflects gets one plain check, not a probe per char", async () => {
@@ -231,7 +232,11 @@ describe("second pass through the body scan", () => {
 
   test("the report and REFLECTOR_DATA say which form got through", async () => {
     const f = (await finding(fixture("report", (v) => v.normalize("NFKC"))))!;
-    expect(generateReport(f)).toContain("`<` (as fullwidth-nfkc)");
-    expect(buildStructuredDataBlock([f])).toContain('"via":{"<":"fullwidth-nfkc",">":"fullwidth-nfkc"}');
+    const report = generateReport(f);
+    expect(report).toContain("**Encodings that got through:**");
+    expect(report).toContain("| `<` | `\uFF1C` | fullwidth-nfkc | server |");
+    expect(buildStructuredDataBlock([f])).toContain(
+      '"variants":{"<":[{"form":"\uFF1C","via":"fullwidth-nfkc","layer":"server"}],'
+      + '">":[{"form":"\uFF1E","via":"fullwidth-nfkc","layer":"server"}]}');
   });
 });
