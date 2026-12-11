@@ -1,8 +1,53 @@
 import { TagPositions, isJsSpace } from "../src/payload/tagPositions.js";
 
+const RAW_TEXT = ["script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes"];
+
+// Tag starts as a character loop: a "<" opens a start tag before a letter, an end tag before
+// "/" and a letter; comments, other markup, quoted values and raw text open none.
+function referenceTagStarts(body: string): number[] {
+  const out: number[] = [];
+  let i = 0;
+  while (i < body.length) {
+    if (body[i] !== "<") { i++; continue; }
+    const rest = body.slice(i + 1);
+    if (/^[a-z]/i.test(rest)) {
+      out.push(i);
+      let j = i + 1;
+      let quote = "";
+      let afterEq = false;
+      for (; j < body.length; j++) {
+        const ch = body[j] as string;
+        if (quote) { if (ch === quote) quote = ""; continue; }
+        if (afterEq && /\s/.test(ch)) continue;
+        if (afterEq && (ch === '"' || ch === "'")) { quote = ch; afterEq = false; continue; }
+        afterEq = ch === "=";
+        if (ch === ">") break;
+      }
+      if (j >= body.length) return out;
+      const name = (/^[a-z][^\s/>]*/i.exec(rest)?.[0] ?? "").toLowerCase();
+      if (!RAW_TEXT.includes(name)) { i = j + 1; continue; }
+      const close = body.toLowerCase().indexOf(`</${name}`, j + 1);
+      if (close === -1) return out;
+      i = close;
+      continue;
+    }
+    if (/^\/[a-z]/i.test(rest)) out.push(i);
+    const end = rest.startsWith("!--") ? "-->" : /^[/!?]/.test(rest) ? ">" : "";
+    if (!end) { i++; continue; }
+    const close = body.indexOf(end, end === "-->" ? i + 2 : i + 1);
+    if (close === -1) return out;
+    i = close + end.length;
+  }
+  return out;
+}
+
+function referenceTagStart(body: string, pos: number): number {
+  return referenceTagStarts(body).filter((s) => s <= pos).pop() ?? -1;
+}
+
 // The per-offset rescans TagPositions replaces, kept as the reference its answers must match.
 function referencePositionAt(body: string, pos: number): string {
-  const tagStart = body.lastIndexOf("<", pos);
+  const tagStart = referenceTagStart(body, pos);
   if (tagStart === -1 || !/[a-z]/i.test(body[tagStart + 1] ?? "")) return "text";
   let quote: '"' | "'" | "" | null = null;
   for (let i = tagStart + 1; i < pos; i++) {
@@ -26,7 +71,7 @@ function referencePositionAt(body: string, pos: number): string {
 }
 
 function referenceNamePositionAt(body: string, pos: number): string | undefined {
-  const tagStart = body.lastIndexOf("<", pos);
+  const tagStart = referenceTagStart(body, pos);
   if (tagStart !== -1 && body[tagStart + 1] === "/"
     && /^[a-z][^\s/>]*$/i.test(body.slice(tagStart + 2, pos) || "a")) {
     return "tagName";
@@ -46,7 +91,8 @@ function rng(seed: number): () => number {
   };
 }
 
-const ALPHABET = ["<", ">", "=", '"', "'", " ", "\t", "\n", "/", "a", "b", "-", "1", " ", "x"];
+const ALPHABET = ["<", ">", "=", '"', "'", " ", "\t", "\n", "/", "a", "b", "-", "1", "\u00a0", "x", "!", "?",
+  "<!--", "-->", "<script>", "</script>", "<title>"];
 
 function randomBody(next: () => number, length: number): string {
   let out = "";
@@ -71,6 +117,11 @@ describe("TagPositions", () => {
     ["</ab cd>", "an end tag"],
     ["x < y <3 <z", "a < that opens no tag"],
     ["", "an empty body"],
+    ['<i title="<b c" d=e>', "a < in a quoted value"],
+    ["<!-- <b c --><i d=e>", "a < in a comment"],
+    ["<!--><i d=e>", "an empty comment <!-->"],
+    ["<script>if(a<b c){}</script><i d>", "a < in raw text"],
+    ["<!doctype html><?x <b c?><i d>", "a < in a doctype or processing instruction"],
   ])("matches the per-offset rescan on %j (%s)", (body) => {
     const all = Array.from({ length: body.length + 1 }, (_, i) => i);
     expectMatchesReference(body, all);
@@ -106,5 +157,21 @@ describe("TagPositions", () => {
     for (let c = 0; c <= 0xffff; c++) {
       expect([c, isJsSpace(c)]).toEqual([c, /\s/.test(String.fromCharCode(c))]);
     }
+  });
+});
+
+describe("TagPositions: a < that starts no tag", () => {
+  const at = (body: string, mark: string) => new TagPositions(body).namePositionAt(body.indexOf(mark));
+  test.each([
+    ['<input title="<b VAL">', "a quoted attribute value"],
+    ["<!-- <b VAL -->", "a comment"],
+    ['<script>var s = "<b VAL";</script>', "a script"],
+    ["<textarea><b VAL</textarea>", "a textarea"],
+  ])("%j: the value is no attribute name (%s)", (body) => {
+    expect(at(body, "VAL")).toBeUndefined();
+  });
+
+  test("a real tag after them still is", () => {
+    expect(at('<i title="<b"><a VAL>', "VAL")).toBe("attrNameStart");
   });
 });
