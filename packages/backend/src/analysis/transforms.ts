@@ -16,8 +16,16 @@ export interface Alternate {
   unterminated?: true;
 }
 
-// The variant name of "</SCRIPT>", the only close tag a case-sensitive escaper lets through.
-export const SCRIPT_CLOSE_UPPER_VIA = "script-close-uppercase";
+// Close tags the HTML parser also reads as the end of a script, for an escaper that matches
+// only "</script>" itself: another case, or a space or "/" before the ">". Tried in this order;
+// each is reported as a variant of "<" standing for the whole tag.
+export const SCRIPT_CLOSE_FORMS = [
+  { form: "</SCRIPT>", via: "script-close-uppercase" },
+  { form: "</script >", via: "script-close-space" },
+  { form: "</script/>", via: "script-close-slash" },
+] as const;
+
+export const SCRIPT_CLOSE_VIAS: ReadonlySet<string> = new Set(SCRIPT_CLOSE_FORMS.map((f) => f.via));
 
 // Forms a strict decoder rejects, failing the whole value: each is sent in a request of its own.
 export const PARSER_UNSAFE_FORMS = ["percent-u", "overlong-utf8"] as const;

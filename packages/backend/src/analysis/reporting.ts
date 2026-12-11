@@ -10,7 +10,7 @@ import { SCHEME_VARIANTS } from "../utils/scheme.js";
 
 import { prettyPrintContext, toCanonical, CONTEXT } from "./contextMap.js";
 import { arrivesAs, jsSinkSeverity } from "./jsSink.js";
-import { SCRIPT_CLOSE_UPPER_VIA } from "./transforms.js";
+import { SCRIPT_CLOSE_VIAS } from "./transforms.js";
 import { mergeEncodedSignals, EncodedSignalEntry } from "./mergeEncodedSignals.js";
 import { getSubdomainBreakoutChars } from "./redirectAnalysis.js";
 import { syntaxOfLabel } from "./ssti.js";
@@ -287,9 +287,9 @@ const SERVER_DECODING: Record<ServerDecoder, string> = {
 type Variants = Record<string, EncodingVariant[]>;
 
 // The form a test payload uses for a char: the first in catalogue order, a browser-layer one
-// first (gap plan E8). Never the "</SCRIPT>" close tag, which stands for a whole tag.
+// first (gap plan E8). Never a script close tag ("</SCRIPT>"), which stands for a whole tag.
 function payloadForm(variants: EncodingVariant[] | undefined): string | undefined {
-  const forms = (variants ?? []).filter((v) => v.via !== SCRIPT_CLOSE_UPPER_VIA);
+  const forms = (variants ?? []).filter((v) => !SCRIPT_CLOSE_VIAS.has(v.via));
   return (forms.find((v) => v.layer === "browser") ?? forms[0])?.form;
 }
 
@@ -748,8 +748,8 @@ export function generateReport(
     param.context, param.aggressive ?? [], param.headers,
     param.redirectPosition, param.isJsResponse
   );
-  // A case-sensitive escaper lets only "</SCRIPT>" through: the payload uses that form.
-  const closeTag = param.variants?.['<']?.find((v) => v.via === SCRIPT_CLOSE_UPPER_VIA)?.form;
+  // An escaper that matches only "</script>" lets another close tag through: the payload uses it.
+  const closeTag = param.variants?.['<']?.find((v) => SCRIPT_CLOSE_VIAS.has(v.via))?.form;
   const payload = generateTestPayload(
     param.context, param.aggressive ?? [], param.headers,
     param.redirectPosition, param.isJsResponse

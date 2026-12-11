@@ -28,7 +28,7 @@ import {
 import { cstiFinding, cstiSeverity } from "../csti.js";
 import { isRefererParam, refererDrops } from "../delivery.js";
 import {
-    alternateInjection, alternatesFor, alternateText, PARSER_UNSAFE_FORMS, SCRIPT_CLOSE_UPPER_VIA,
+    alternateInjection, alternatesFor, alternateText, PARSER_UNSAFE_FORMS, SCRIPT_CLOSE_FORMS,
     takesAlternates,
 } from "../transforms.js";
 import { CHARSET_ESCAPES } from "../charsetMeta.js";
@@ -131,8 +131,6 @@ const SCRIPT_TAG_ESCAPE_CONTEXTS = new Set<string>([
     CONTEXT.IMPORT_MAP, CONTEXT.IMPORT_MAP_STRING,
 ]);
 
-const SCRIPT_CLOSE_UPPER = '</SCRIPT>';
-
 function needsScriptCloseProbe(bestContext: string, chars: Set<string>): boolean {
     if (!chars.has('<')) return false;
     const canonical = toCanonical(bestContext) ?? bestContext;
@@ -169,25 +167,28 @@ async function backslashQuoteCombo(
     }
 }
 
-type ScriptCloseOutcome = 'live' | 'uppercase' | 'escaped' | 'inconclusive';
+type ScriptCloseForm = typeof SCRIPT_CLOSE_FORMS[number];
+type ScriptCloseOutcome = 'live' | 'escaped' | 'inconclusive' | ScriptCloseForm;
 
-// Sends "pre</script>mid</SCRIPT>suf": the HTML parser ends a script on either case, and a
-// case-sensitive escaper misses the uppercase one. "inconclusive" when the probe fails or the
+// Sends "m0</script>m1</SCRIPT>m2</script >m3</script/>m4": the HTML parser ends a script on
+// each, and an escaper that matches only "</script>" misses the others. Returns 'live', the
+// first other form that got through, 'escaped', or 'inconclusive' when the probe fails or the
 // markers do not reflect at all (e.g. a WAF block), so it never downgrades a finding.
 async function scriptCloseOutcome(sdk: SDK, request: any, param: any): Promise<ScriptCloseOutcome> {
-    const pre = randomValue(5);
-    const mid = randomValue(5);
-    const suf = randomValue(5);
+    const forms = ['</script>', ...SCRIPT_CLOSE_FORMS.map((f) => f.form)];
+    const markers = [randomValue(5), ...forms.map(() => randomValue(5))];
     const probeSpec: any = request.toSpec();
-    const value = pre + encodeForSource(param, '</script>') + mid + encodeForSource(param, SCRIPT_CLOSE_UPPER) + suf;
+    const value = markers[0] + forms.map((f, i) => encodeForSource(param, f) + markers[i + 1]).join('');
     mutateParamValue(probeSpec, param, value, sdk);
     sdk.console.log(`[Reflector++] Script-close combo probe for ${param.key}`);
     try {
         const probe = await sdk.requests.send(probeSpec);
         const body: string = probe.response.getBody()?.toText() || '';
-        if (body.includes(pre + '</script>' + mid)) return 'live';
-        if (body.includes(mid + SCRIPT_CLOSE_UPPER + suf)) return 'uppercase';
-        return [pre, mid, suf].every((m) => body.includes(m)) ? 'escaped' : 'inconclusive';
+        const survived = (i: number) => body.includes(markers[i] + forms[i] + markers[i + 1]);
+        if (survived(0)) return 'live';
+        const other = SCRIPT_CLOSE_FORMS.find((_, i) => survived(i + 1));
+        if (other) return other;
+        return markers.every((m) => body.includes(m)) ? 'escaped' : 'inconclusive';
     } catch (e) {
         sdk.console.log(`[Reflector++] Script-close combo probe error for ${param.key}: ${e}`);
         return 'inconclusive';
@@ -1009,12 +1010,10 @@ export async function runProbes(
         sdk.console.log(`[Reflector++] "</script>" escaped for ${param.key}; dropping "${dropped}"`);
         successfulChars.delete(dropped);
     }
-    if (scriptClose === 'uppercase') {
-        sdk.console.log(`[Reflector++] Only "${SCRIPT_CLOSE_UPPER}" breaks out for ${param.key}`);
-        const upper: EncodingVariant = {
-            form: SCRIPT_CLOSE_UPPER, via: SCRIPT_CLOSE_UPPER_VIA, layer: "server",
-        };
-        variants['<'] = [...(variants['<'] ?? []), upper];
+    if (typeof scriptClose === 'object') {
+        sdk.console.log(`[Reflector++] Only "${scriptClose.form}" breaks out for ${param.key}`);
+        const close: EncodingVariant = { form: scriptClose.form, via: scriptClose.via, layer: "server" };
+        variants['<'] = [...(variants['<'] ?? []), close];
     }
     // Post-processing: In JSON string contexts where quote breakout
     // is impossible (" and \ both escaped), structural chars (, } ] :)
