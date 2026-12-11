@@ -757,23 +757,41 @@ const markersIn = (probe: any, markers: Marker[]): boolean => {
     return markers.some((m) => body.includes(m.pre));
 };
 
-// A batch none of whose markers came back, while a plain marker does: one of its chars makes
-// the server refuse the value (a filter's error page), hiding the rest. Each is sent alone.
-async function isolateBlocked(
+const BISECT_SINGLES = 3;
+
+// A group of a refused request re-sent: halves, or one form at a time once three or fewer.
+const bisected = (group: Marker[]): Marker[][] => {
+    if (group.length <= BISECT_SINGLES) return group.map((m) => [m]);
+    const half = Math.ceil(group.length / 2);
+    return [group.slice(0, half), group.slice(half)];
+};
+
+// A request none of whose markers came back, while a plain marker does: one of its chars or
+// forms makes the server refuse the value (a filter's error page), hiding the rest. It is split
+// in half and re-sent until groups of three or fewer go one at a time (gap plan E4). Returns
+// the markers that came back live.
+async function bisectBlocked(
     sdk: SDK, request: any, param: any, contextInfo: any, state: ProbeState, blocked: Marker[][]
-): Promise<void> {
+): Promise<Marker[]> {
     const plain: Marker = { ch: '', pre: randomValue(8), suf: '' };
     const [check] = sendMarkerBatches(sdk, request, param, [plain]);
     const settled = await check!.outcome;
-    if ('error' in settled || !markersIn(settled.probe, [plain])) return;
-    sdk.console.log(`[Reflector++] ${param.key}: a batch was refused; probing its chars one at a time`);
-    const singles = blocked.flat().map((m) => sendMarkerBatches(sdk, request, param, [m])[0]!);
-    for (const { markers, outcome } of singles) {
-        const one = await outcome;
-        if ('error' in one) continue;
-        await readyToAnalyse(one.probe, markers);
-        analyseProbe(sdk, param, contextInfo, state, markers, one.probe);
+    if ('error' in settled || !markersIn(settled.probe, [plain])) return [];
+    sdk.console.log(`[Reflector++] ${param.key}: a request was refused; splitting it to find what passes`);
+    const live: Marker[] = [];
+    let pending = blocked;
+    while (pending.length) {
+        const sent = pending.flatMap(bisected).map((g) => sendMarkerBatches(sdk, request, param, g, g.length)[0]!);
+        pending = [];
+        for (const { markers, outcome } of sent) {
+            const one = await outcome;
+            if ('error' in one) continue;
+            await readyToAnalyse(one.probe, markers);
+            live.push(...analyseProbe(sdk, param, contextInfo, state, markers, one.probe));
+            if (markers.length > 1 && !markersIn(one.probe, markers)) pending.push(markers);
+        }
     }
+    return live;
 }
 
 // The chars that free a value the generator flagged as trapped: a JS string's delimiter, a
@@ -833,6 +851,7 @@ async function runAlternates(
     }
     const markers = alternateMarkers(param, state, chars);
     const live = new Set<Marker>();
+    const blocked: Marker[][] = [];
     const sent = alternateRequests(markers).map((g) => sendMarkerBatches(sdk, request, param, g, g.length)[0]!);
     for (const { markers: batch, outcome } of sent) {
         const settled = await outcome;
@@ -842,6 +861,10 @@ async function runAlternates(
         }
         await readyToAnalyse(settled.probe, batch);
         for (const m of analyseProbe(sdk, param, contextInfo, state, batch, settled.probe)) live.add(m);
+        if (batch.length > 1 && !markersIn(settled.probe, batch)) blocked.push(batch);
+    }
+    if (blocked.length) {
+        for (const m of await bisectBlocked(sdk, request, param, contextInfo, state, blocked)) live.add(m);
     }
     const via: Record<string, string> = {};
     for (const m of markers) if (live.has(m)) via[m.ch] ??= m.via!;
@@ -911,7 +934,7 @@ export async function runProbes(
             (sdk as any).console.log(`[Reflector++] Probe error for ${param.key}: ${e}`);
         }
     }
-    if (blocked.length) await isolateBlocked(sdk, request, param, contextInfo, state, blocked);
+    if (blocked.length) await bisectBlocked(sdk, request, param, contextInfo, state, blocked);
     const charsetEscapes = takeCharsetEscapes(state, orderedPayload);
     const breakoutPayload = orderedPayload.filter((c) => !CHARSET_ESCAPES.includes(c));
     let via = batchFailed ? undefined : await runAlternates(sdk, request, param, contextInfo, state, breakoutPayload);

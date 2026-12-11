@@ -106,3 +106,33 @@ describe("on a backlogged domain", () => {
     expect(f.via?.["'"]).toBe("double-url");
   });
 });
+
+describe("a request refused whole is split until what passes is found", () => {
+  // vuln-reflector's waf-canonical filter: the raw chars and their common encodings refuse the
+  // value; the server then decodes every entity spelling.
+  const CANONICAL = /[<>"']|%(3c|3e|22|27)|%u00|&(lt|gt|quot|apos);|&#(60|62|34|39);|\\x(3c|3e|22|27)|\\u00(3c|3e|22|27)/i;
+  const refuse = (v: string) => (CANONICAL.test(v) ? "<html><body>Forbidden</body></html>" : undefined);
+  const decodeAll = (v: string) => v
+    .replace(/&#x([0-9a-f]+);?/gi, (_m, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#([0-9]+);?/g, (_m, d) => String.fromCodePoint(+d))
+    .replace(/&(lt|gt|quot|apos)(;?)/g, (m, n, semi) => (n === "apos" && !semi ? m : ({ lt: "<", gt: ">", quot: '"', apos: "'" } as any)[n]));
+
+  test("an uncommon entity spelling the filter misses gets < through", async () => {
+    const f = await found("waf-entity", page(`<p>__REFLECT__</p>`), { custom: decodeAll }, refuse);
+    expect(f?.aggressive).toContain("<");
+    expect(f.via?.["<"]).toBe("html-entity-named-nosemi");
+  });
+
+  test("one refused form among many costs a few requests, not one per form", async () => {
+    const run = async (name: string, refused?: (v: string) => string | undefined) => {
+      const sent: string[] = [];
+      const f = await found(name, page(`<p>__REFLECT__</p>`), { map: { "<": "drop", ">": "drop" }, custom: (v) => { sent.push(v); return decodeEntities(v); } }, refused);
+      return { f, sent: sent.length };
+    };
+    const open = await run("waf-none");
+    const one = await run("waf-one", (v) => (v.includes("&#60;") ? "<html><body>Forbidden</body></html>" : undefined));
+    expect(one.f.via?.["<"]).toBe("html-entity-padded");
+    expect(one.sent - open.sent).toBeGreaterThan(3);
+    expect(one.sent - open.sent).toBeLessThan(20);
+  });
+});
