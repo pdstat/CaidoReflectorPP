@@ -1,5 +1,6 @@
 import {
-  RequestParameter, AnalyzedReflectedParameter, RedirectPosition, SEVERITY_ORDER, SeverityTier,
+  CorsExposure, RequestParameter, AnalyzedReflectedParameter, RedirectPosition, SEVERITY_ORDER,
+  SeverityTier,
 } from "../core/types.js";
 import { classifySeverity } from "./scoring.js";
 import { enumerateRequestParameters } from "../utils/params.js";
@@ -62,20 +63,46 @@ export function probedSpan(header: string, canary: string, valueEnd: string): st
 // The status and body size of the response to a header probe.
 export interface ProbeServed { code: number; bodyLength: number }
 
-// Whether a reflected Origin with credentials would let that origin read anything: the
-// request carried the browser's credentials and the response holds data. A preflight, an
-// empty, redirect or image response, or a request without cookies exposes nothing.
-function credentialedData(request: any, response: any): boolean {
+// Whether the response holds data a cross-origin reader could use: not a preflight, a 2xx
+// other than 204, and a body that is not an image.
+function readableData(spec: any, response: any): boolean {
+  const code = response.getCode?.() ?? 0;
+  const type = String([response.getHeader?.("Content-Type") ?? ""].flat()[0] ?? "").toLowerCase();
+  return (spec.getMethod?.() ?? "GET") !== "OPTIONS" && code >= 200 && code < 300 && code !== 204
+    && (response.getBody?.()?.toText?.()?.length ?? 0) > 0 && !type.startsWith("image/");
+}
+
+const PRIVATE_NAME = /(^|\.)(localhost|local|internal|intranet|corp|lan|home\.arpa)$/i;
+const PRIVATE_IPV4 = /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/;
+
+// A host only a browser inside the network reaches: a private or loopback address, or an
+// internal name. Names that resolve to private addresses are not seen (no DNS here).
+export function isPrivateHost(host: string): boolean {
+  const bracketed = /^\[([^\]]+)\]/.exec(host);
+  const h = (bracketed ? bracketed[1]! : host.split(":").length === 2 ? host.split(":")[0]! : host)
+    .toLowerCase();
+  return PRIVATE_NAME.test(h) || PRIVATE_IPV4.test(h) || h === "::1" || /^f[cd][0-9a-f]{2}:/.test(h);
+}
+
+// What a reflected Access-Control-Allow-Origin lets the echoed origin read, if anything.
+// Nothing when the server refused the probe or the response holds no data; otherwise data
+// behind the browser's credentials, possibly so when they are allowed but none were sent
+// here (a request made with credentials omitted), or what a private-network host serves.
+function corsExposureOf(
+  request: any, response: any, hdrs: Map<string, string[]>, served: ProbeServed | undefined
+): CorsExposure | undefined {
   const spec = request.toSpec?.() ?? request;
+  if (!servedLikeBaseline(response, served) || !readableData(spec, response)) return undefined;
   const sent = (name: string) => {
     const v = spec.getHeader?.(name);
     return (Array.isArray(v) ? v.join("") : v ?? "").trim() !== "";
   };
-  const code = response.getCode?.() ?? 0;
-  const type = String([response.getHeader?.("Content-Type") ?? ""].flat()[0] ?? "").toLowerCase();
-  return (spec.getMethod?.() ?? "GET") !== "OPTIONS" && (sent("Cookie") || sent("Authorization"))
-    && code >= 200 && code < 300 && code !== 204
-    && (response.getBody?.()?.toText?.()?.length ?? 0) > 0 && !type.startsWith("image/");
+  const allowsCredentials = baselineHeader(hdrs, 'access-control-allow-credentials')
+    .toLowerCase().includes('true');
+  if (allowsCredentials && (sent("Cookie") || sent("Authorization"))) return 'credentialed';
+  if (allowsCredentials) return 'credentials-unseen';
+  if (isPrivateHost(String(spec.getHost?.() ?? ""))) return 'private-network';
+  return undefined;
 }
 
 // Whether the probe got the response the original request did: a server that checks the
@@ -269,24 +296,22 @@ export async function checkHeaderReflections(
         name: param.key, matches: syntheticMatches, source: param.source, headers: confirmedHeaders,
         value: param.value, confirmed: true as const,
       };
-      // Credentials count only when there is data to read and the server answered the probe
-      // as it did the original request: a refused one exposes nothing to the echoed origin.
-      const allowCredentials = baselineHeader(hdrs, 'access-control-allow-credentials')
-        .toLowerCase().includes('true') && servedLikeBaseline(response, probeServed)
-        && credentialedData(request, response);
+      const reflectsAcao = confirmedHeaders.some((h) => h.toLowerCase() === 'access-control-allow-origin');
+      const corsExposure = reflectsAcao
+        ? corsExposureOf(request, response, hdrs, probeServed) : undefined;
       const redirectPosition = redirectPositionOf(
         confirmedHeaders, { canary, valueEnd, headers: probeHeaders }, hdrs, needles);
       let label = "Response Header";
       let severity = classifySeverity({
         confirmed: true, allowedChars: headerChars, context: label, header: true,
-        headerNames: confirmedHeaders, redirectPosition, allowCredentials,
+        headerNames: confirmedHeaders, redirectPosition, corsExposure,
       });
       const control = await headerControlOverride(
         sdk, request, param, hdrs, confirmedHeaders, headerChars, severity);
       if (control) ({ label, severity } = control);
       const headerFinding: ReflectedParameter = {
         ...base, context: label, aggressive: headerChars.length ? headerChars : undefined, severity,
-        redirectPosition,
+        redirectPosition, ...(corsExposure ? { corsExposure } : {}),
       };
       // A line break that injects a header of its own (Extended probes, Q12).
       const split = ConfigStore.getExtendedProbes()
@@ -300,7 +325,7 @@ export async function checkHeaderReflections(
         ...base, context: crlfContext, aggressive: [split.variant.label],
         severity: classifySeverity({
           confirmed: true, allowedChars: [split.variant.label], context: crlfContext, header: false,
-          headerNames: confirmedHeaders, allowCredentials,
+          headerNames: confirmedHeaders, corsExposure,
         }),
       });
       // The splitting finding says all a plain header reflection would; an open redirect or a

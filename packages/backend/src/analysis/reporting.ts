@@ -767,6 +767,17 @@ export function generateReport(
       + `if the cache key ignores it, one request serves the reflection to every visitor`
       + `${uncappedNote(param)}.\n`;
   }
+  if (param.corsExposure === "credentialed") {
+    out += `> The browser sent credentials and the server allows them: the echoed origin reads `
+      + `this response as the victim.\n`;
+  } else if (param.corsExposure === "credentials-unseen") {
+    out += `> The server allows credentials but this request sent none: the page may omit them `
+      + `where the endpoint still reads cookies. Check whether a request with cookies returns `
+      + `the victim's data.\n`;
+  } else if (param.corsExposure === "private-network") {
+    out += `> The host is on a private network: any page a victim inside it opens can read `
+      + `what it serves, which an attacker outside cannot fetch directly.\n`;
+  }
   if (param.gadget === "unverified-jwt") {
     out += `> A claim changed without re-signing the token was reflected: the server does not `
       + `verify the JWT's signature.\n`;

@@ -185,6 +185,24 @@ describe("buildRequestContextLine", () => {
   });
 });
 
+describe("generateReport CORS exposure", () => {
+  const cors = (corsExposure?: string) => generateReport({
+    name: "header:Origin", source: "Header", context: "Response Header", severity: "medium",
+    confirmed: true, matches: [[0, 0]], headers: ["Access-Control-Allow-Origin"],
+    ...(corsExposure ? { corsExposure } : {}),
+  } as any);
+
+  test("says why each exposure matters", () => {
+    expect(cors("credentialed")).toContain("reads this response as the victim");
+    expect(cors("credentials-unseen")).toContain("this request sent none");
+    expect(cors("private-network")).toContain("on a private network");
+  });
+
+  test("adds nothing without an exposure", () => {
+    expect(cors()).not.toMatch(/victim|private network/);
+  });
+});
+
 describe("generateReport encoded-only echo", () => {
   test("has no snippet, since its match has no position", () => {
     const out = generateReport({

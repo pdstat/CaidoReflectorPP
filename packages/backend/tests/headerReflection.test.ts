@@ -1,5 +1,5 @@
 import { headerParamsStore } from "../src/stores/paramStore.js";
-import { checkHeaderReflections, confirmHeaderReflection } from "../src/analysis/headerReflection.js";
+import { checkHeaderReflections, confirmHeaderReflection, isPrivateHost } from "../src/analysis/headerReflection.js";
 import { ResponseHeaderPayloadGenerator } from "../src/payload/responseHeaderPayloadGenerator.js";
 
 // Build a mutable spec used by confirmHeaderReflection
@@ -138,7 +138,6 @@ describe("checkHeaderReflections", () => {
   });
 
   test.each([
-    ["no cookie was sent", { method: "GET" }, 200, '{"user":"v"}', "application/json"],
     ["a preflight", { method: "OPTIONS", cookies: "sid=1" }, 200, "", undefined],
     ["a 204", { method: "GET", cookies: "sid=1" }, 204, "", undefined],
     ["a redirect", { method: "GET", cookies: "sid=1" }, 302, "", undefined],
@@ -170,6 +169,53 @@ describe("checkHeaderReflections", () => {
     } as any;
     const out = await checkHeaderReflections(req as any, response as any, sdk);
     expect(out.map((f) => f.severity)).toEqual(["low"]);
+  });
+
+  // A reflected Origin on a request that returns JSON; `host` and `cookies` vary per case.
+  const corsCase = async (opts: { host?: string; cookies?: string; credentials: boolean }) => {
+    const req = makeRequest({ query: "o=https://val.example", ...(opts.cookies ? { cookies: opts.cookies } : {}) });
+    const spec = req.toSpec();
+    const request = { toSpec: () => ({ ...spec, getHost: () => opts.host ?? "example.com" }) };
+    const headers: Record<string, string> = { "Access-Control-Allow-Origin": "https://val.example" };
+    if (opts.credentials) headers["Access-Control-Allow-Credentials"] = "true";
+    const body = '{"user":"v"}';
+    const response = {
+      getCode: () => 200, getBody: () => ({ toText: () => body }),
+      getHeader: (n: string) => (n === "Content-Type" ? "application/json" : undefined),
+      getHeaders: () => headers,
+    };
+    const sdk = {
+      console: { log: jest.fn() },
+      requests: { send: async (s: any) => ({ response: {
+        getCode: () => 200, getBody: () => ({ toText: () => body }),
+        getHeaders: () => ({ ...headers, "Access-Control-Allow-Origin": decodeURIComponent(s.getQuery()).slice(2) }),
+      } }) },
+    } as any;
+    const out = await checkHeaderReflections(request as any, response as any, sdk);
+    return out.map((f) => [f.severity, f.corsExposure]);
+  };
+
+  test("credentials allowed but none sent is medium, not confirmed", async () => {
+    expect(await corsCase({ credentials: true })).toEqual([["medium", "credentials-unseen"]]);
+  });
+
+  test("a private-network host is medium even without credentials", async () => {
+    expect(await corsCase({ host: "10.1.2.3", credentials: false })).toEqual([["medium", "private-network"]]);
+    expect(await corsCase({ host: "wiki.corp", credentials: false })).toEqual([["medium", "private-network"]]);
+  });
+
+  test("a public host without credentials is low", async () => {
+    expect(await corsCase({ credentials: false })).toEqual([["low", undefined]]);
+  });
+
+  test.each([
+    ["localhost", true], ["127.0.0.1", true], ["10.0.0.5", true], ["172.20.1.1", true],
+    ["192.168.1.10:8080", true], ["169.254.169.254", true], ["[::1]", true], ["fd12:3456::1", true],
+    ["intranet", true], ["jira.internal", true], ["printer.local", true], ["router.home.arpa", true],
+    ["172.32.0.1", false], ["11.0.0.1", false], ["example.com", false], ["localhost.example.com", false],
+    ["internal.example.com", false],
+  ])("isPrivateHost(%s) is %s", (host, expected) => {
+    expect(isPrivateHost(host)).toBe(expected);
   });
 
   test("a reflected Origin without Allow-Credentials is low", async () => {
