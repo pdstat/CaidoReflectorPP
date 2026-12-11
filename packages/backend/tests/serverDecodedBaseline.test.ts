@@ -73,6 +73,16 @@ describe("a value the server decodes before reflecting (gap plan E6)", () => {
       .toMatchObject({ severity: "high", serverDecodes: "entity" });
   });
 
+  test("a value the server %u-decodes is found and probed", async () => {
+    const percentU = (v: string) => v.replace(/%u([0-9a-f]{4})/gi, (_m, h: string) => String.fromCharCode(parseInt(h, 16)));
+    const { input, sdk } = makeServer("percentu.test", "q=ab%25u003Ccd", percentU);
+    await run(input, sdk);
+    expect(reported(sdk).find((e) => e["param"] === "q"))
+      .toMatchObject({ severity: "high", serverDecodes: "percentU" });
+    const description = (sdk.findings.create.mock.calls[0]![0] as { description: string }).description;
+    expect(description).toContain("decodes %u escapes in the value");
+  });
+
   test("a plain value reports no server decoding", async () => {
     const { input, sdk } = makeServer("plain.test", "q=hello", (v) => v);
     await run(input, sdk);

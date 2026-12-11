@@ -154,6 +154,18 @@ describe('findBaselineMatches (server-decoded values, gap plan E6)', () => {
       .toMatchObject({ needle: 'ab<cd', decodedBy: 'nfkc' });
   });
 
+  test.each([
+    ['ab%25u003Ccd', 'sent as %25u'],
+    ['ab%u003ccd', 'sent raw, lower case'],
+  ])('%%u escape %s (%s)', (value) => {
+    expect(findBaselineMatches(page('ab<cd'), value, 'URL'))
+      .toMatchObject({ needle: 'ab<cd', decodedBy: 'percentU' });
+  });
+
+  test('a %u with fewer than four hex digits is not decoded', () => {
+    expect(findBaselineMatches(page('ab<cd'), 'ab%25u3Ccd', 'URL').matches).toHaveLength(0);
+  });
+
   test('a JSON leaf value is not URL-decoded and "+" stays a plus', () => {
     expect(findBaselineMatches(page('a b c'), 'a+b+c', 'UrlJson').matches).toHaveLength(0);
     expect(findBaselineMatches(page('ab<cd'), 'ab&lt;cd', 'BodyJson'))

@@ -280,6 +280,7 @@ function urlControlAssessment(context: string): string {
 const SERVER_DECODING: Record<ServerDecoder, string> = {
   plus: "\"+\" as a space", url3: "a third layer of URL encoding", entity: "HTML entities",
   js: "JS escapes", nfkc: "Unicode compatibility forms (NFKC)", css: "CSS escapes",
+  percentU: "%u escapes",
 };
 
 // A payload with each char that got through only in a transformation form written in it.
