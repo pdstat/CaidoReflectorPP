@@ -96,6 +96,39 @@ describe("checkHeaderReflections", () => {
     expect(out.map((f) => [f.headers, f.severity])).toEqual([[["Access-Control-Allow-Origin"], "critical"]]);
   });
 
+  test.each([
+    ["an error status", 403, "", "low"],
+    ["an empty body", 200, "", "low"],
+    ["the original status and a body", 200, '{"user":"v"}', "critical"],
+  ])("an Origin echoed with credentials on %s (status %s)", async (_why, code, body, severity) => {
+    const req = makeRequest({ query: "o=https://val.example" });
+    const response = {
+      getCode: () => 200,
+      getBody: () => ({ toText: () => '{"user":"v"}' }),
+      getHeaders: () => ({
+        "Access-Control-Allow-Origin": "https://val.example",
+        "Access-Control-Allow-Credentials": "true",
+      }),
+    };
+    const sdk = {
+      console: { log: jest.fn() },
+      requests: {
+        send: async (spec: any) => ({
+          response: {
+            getCode: () => code,
+            getBody: () => ({ toText: () => body }),
+            getHeaders: () => ({
+              "Access-Control-Allow-Origin": decodeURIComponent(spec.getQuery()).slice(2),
+              "Access-Control-Allow-Credentials": "true",
+            }),
+          },
+        }),
+      },
+    } as any;
+    const out = await checkHeaderReflections(req as any, response as any, sdk);
+    expect(out.map((f) => f.severity)).toEqual([severity]);
+  });
+
   test("a reflected Origin without Allow-Credentials is low", async () => {
     const req = makeRequest({ query: "o=https://val.example" });
     const response = makeResponse({ "Access-Control-Allow-Origin": "https://val.example" });
