@@ -1,4 +1,6 @@
-import { RequestParameter, AnalyzedReflectedParameter, SEVERITY_ORDER, SeverityTier } from "../core/types.js";
+import {
+  RequestParameter, AnalyzedReflectedParameter, RedirectPosition, SEVERITY_ORDER, SeverityTier,
+} from "../core/types.js";
 import { classifySeverity } from "./scoring.js";
 import { enumerateRequestParameters } from "../utils/params.js";
 import { sendProbe } from "./bodyReflection/probes.js";
@@ -169,6 +171,30 @@ function headerNeedles(param: RequestParameter): string[] {
   return decoded === raw ? [raw] : [raw, decoded];
 }
 
+// Where in a Location or Refresh header the value lands. Classified from where the unique canary
+// reflected in the probe response, not from a re-search of the original value: a short or
+// common value ("1") can collide with incidental content earlier in the redirect URL (the "1"
+// in host "1rx.io"), which would mis-read a trailing-query reflection as a host breakout.
+function redirectPositionOf(
+  confirmedHeaders: string[],
+  probe: { canary: string; valueEnd: string; headers: Record<string, string | string[]> },
+  hdrs: Map<string, string[]>, needles: string[]
+): RedirectPosition | undefined {
+  const h = confirmedHeaders.find((name) => /^(location|refresh)$/i.test(name));
+  if (!h) return undefined;
+  const probeVals = probe.headers[h];
+  const probeValue = Array.isArray(probeVals) ? probeVals[0] : probeVals;
+  const { canary, valueEnd } = probe;
+  if (typeof probeValue === "string" && probeValue.toLowerCase().includes(canary.toLowerCase())) {
+    return detectRedirectPosition(probeValue, probedSpan(probeValue, canary, valueEnd), h);
+  }
+  const value = hdrs.get(h)?.[0];
+  if (value === undefined) return undefined;
+  const lower = value.toLowerCase();
+  const needle = needles.find((n) => lower.includes(n.toLowerCase())) ?? needles[0]!;
+  return detectRedirectPosition(value, needle, h);
+}
+
 export async function checkHeaderReflections(
   request: any, response: any, sdk: any, reflectedOut: RequestParameter[] = [],
   params: RequestParameter[] = enumerateRequestParameters(request, sdk, response.getCode?.() ?? 0, false)
@@ -207,66 +233,43 @@ export async function checkHeaderReflections(
     if (confirmedHeaders.length > 0) {
       reflectedOut.push(param);
       const syntheticMatches: Array<[number, number]> = confirmedHeaders.map((_, i) => [i, i]);
-      // A line break that injects a header of its own (Extended probes, Q12).
-      const split = ConfigStore.getExtendedProbes() ? await runCrlfLadder(sdk, request, param) : undefined;
-      const crlf = split !== undefined;
-      let contextLabel = split ? crlfLabel(split) : "Response Header";
-      const allowedChars = split ? [split.variant.label] : headerChars;
-
-      let redirectPosition;
-      if (!crlf && param.value) {
-        for (const h of confirmedHeaders) {
-          const hLower = h.toLowerCase();
-          if (hLower === 'location' || hLower === 'refresh') {
-            // Classify position from where the unique canary actually reflected in the
-            // probe response, not from a re-search of the original value. A short/common
-            // value (e.g. "1") can collide with incidental content earlier in the redirect
-            // URL (e.g. the "1" in host "1rx.io"), which would mis-read a trailing-query
-            // reflection as a host/subdomain breakout and over-rate the severity.
-            const probeVals = probeHeaders[h];
-            const probeValue = Array.isArray(probeVals) ? probeVals[0] : probeVals;
-            if (typeof probeValue === "string" && probeValue.toLowerCase().includes(canary.toLowerCase())) {
-              redirectPosition = detectRedirectPosition(probeValue, probedSpan(probeValue, canary, valueEnd), h);
-            } else {
-              const value = hdrs.get(h)?.[0];
-              if (value !== undefined) {
-                const lower = value.toLowerCase();
-                const needle = needles.find((n) => lower.includes(n.toLowerCase())) ?? param.value;
-                redirectPosition = detectRedirectPosition(value, needle, h);
-              }
-            }
-            break;
-          }
-        }
-      }
-
+      const base = {
+        name: param.key, matches: syntheticMatches, source: param.source, headers: confirmedHeaders,
+        value: param.value, confirmed: true as const,
+      };
       const allowCredentials = (hdrsJoinedLower.get('access-control-allow-credentials') ?? '').includes('true');
+      const redirectPosition = redirectPositionOf(
+        confirmedHeaders, { canary, valueEnd, headers: probeHeaders }, hdrs, needles);
+      let label = "Response Header";
       let severity = classifySeverity({
-        confirmed: true,
-        allowedChars,
-        context: contextLabel,
-        header: !crlf,
-        headerNames: confirmedHeaders,
+        confirmed: true, allowedChars: headerChars, context: label, header: true,
+        headerNames: confirmedHeaders, redirectPosition, allowCredentials,
+      });
+      const control = await headerControlOverride(
+        sdk, request, param, hdrs, confirmedHeaders, headerChars, severity);
+      if (control) ({ label, severity } = control);
+      const headerFinding: ReflectedParameter = {
+        ...base, context: label, aggressive: headerChars.length ? headerChars : undefined, severity,
         redirectPosition,
-        allowCredentials
-      });
-      if (!crlf) {
-        const control = await headerControlOverride(
-          sdk, request, param, hdrs, confirmedHeaders, headerChars, severity);
-        if (control) ({ label: contextLabel, severity } = control);
+      };
+      // A line break that injects a header of its own (Extended probes, Q12).
+      const split = ConfigStore.getExtendedProbes()
+        ? await runCrlfLadder(sdk, request, param) : undefined;
+      if (!split) {
+        confirmed.push(headerFinding);
+        continue;
       }
+      const crlfContext = crlfLabel(split);
       confirmed.push({
-        name: param.key,
-        matches: syntheticMatches,
-        context: contextLabel,
-        source: param.source,
-        headers: confirmedHeaders,
-        aggressive: allowedChars.length ? allowedChars : undefined,
-        value: param.value,
-        severity,
-        confirmed: true,
-        redirectPosition
+        ...base, context: crlfContext, aggressive: [split.variant.label],
+        severity: classifySeverity({
+          confirmed: true, allowedChars: [split.variant.label], context: crlfContext, header: false,
+          headerNames: confirmedHeaders, allowCredentials,
+        }),
       });
+      // The splitting finding says all a plain header reflection would; an open redirect or a
+      // header the value controls (Content-Type, Content-Disposition) is a finding of its own.
+      if (redirectPosition || label !== "Response Header") confirmed.push(headerFinding);
     }
   }
   return confirmed;
