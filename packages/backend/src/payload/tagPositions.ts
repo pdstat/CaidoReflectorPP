@@ -22,6 +22,13 @@ const EQ = 61; // "="
 const DQ = 34; // '"'
 const SQ = 39; // "'"
 const SLASH = 47; // "/"
+const EXCL = 33; // "!"
+const QUESTION = 63; // "?"
+
+// Elements whose content is text up to their end tag: a "<" inside opens no tag.
+const RAW_TEXT = new Set([
+	"script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes",
+]);
 
 /** True for the characters a JS regex `\s` matches. */
 export function isJsSpace(c: number): boolean {
@@ -37,16 +44,22 @@ function isAsciiLetter(c: number): boolean {
 
 export class TagPositions {
 	private readonly body: string;
-	private ltOffsets?: number[];
+	private tagStartOffsets?: number[];
 	private readonly scans = new Map<number, TagScan>();
+	private lower?: string;
+	private nextGt = -2;
+	private nextEq = -2;
 
 	constructor(body: string) {
 		this.body = body;
 	}
 
-	/** Offset of the last "<" at or before `pos`, or -1. */
-	lastLt(pos: number): number {
-		const lts = this.lts();
+	/**
+	 * Offset of the last tag start ("<name" or "</name") at or before `pos`, or -1. A "<" in a
+	 * quoted attribute value, a comment or raw text (script, style, ...) starts no tag.
+	 */
+	lastTagStart(pos: number): number {
+		const lts = this.tagStarts();
 		let lo = 0;
 		let hi = lts.length - 1;
 		let found = -1;
@@ -67,7 +80,7 @@ export class TagPositions {
 	 * attribute value, elsewhere in the tag (names/whitespace), or outside any tag (text).
 	 */
 	positionAt(pos: number): TagPosition {
-		const tagStart = this.lastLt(pos);
+		const tagStart = this.lastTagStart(pos);
 		if (tagStart === -1 || !isAsciiLetter(this.body.charCodeAt(tagStart + 1))) return "text";
 		let scan = this.scans.get(tagStart);
 		if (!scan) {
@@ -85,7 +98,7 @@ export class TagPositions {
 	 */
 	namePositionAt(pos: number): "tagName" | "attrNameStart" | "attrNamePartial" | undefined {
 		const body = this.body;
-		const tagStart = this.lastLt(pos);
+		const tagStart = this.lastTagStart(pos);
 		// An end tag name ("</VAL>") is a tag name too: "x><svg onload=...>" breaks out of it.
 		if (tagStart !== -1 && body.charCodeAt(tagStart + 1) === SLASH && this.endTagNameUpTo(tagStart + 2, pos)) {
 			return "tagName";
@@ -113,16 +126,87 @@ export class TagPositions {
 		return true;
 	}
 
-	private lts(): number[] {
-		if (this.ltOffsets) return this.ltOffsets;
+	// Every tag start in document order, read the way the HTML tokenizer reads them.
+	private tagStarts(): number[] {
+		if (this.tagStartOffsets) return this.tagStartOffsets;
 		const out: number[] = [];
 		let i = this.body.indexOf("<");
 		while (i !== -1) {
-			out.push(i);
-			i = this.body.indexOf("<", i + 1);
+			const next = this.afterLt(i, out);
+			i = next === -1 ? -1 : this.body.indexOf("<", next);
 		}
-		this.ltOffsets = out;
+		this.tagStartOffsets = out;
 		return out;
+	}
+
+	// Reads what the "<" at `i` opens, recording a tag start in `out`. Returns where to look
+	// for the next "<", or -1 when the rest of the body is inside it.
+	private afterLt(i: number, out: number[]): number {
+		const body = this.body;
+		const c = body.charCodeAt(i + 1);
+		if (isAsciiLetter(c)) {
+			out.push(i);
+			const end = this.startTagEnd(i);
+			if (end === -1) return -1;
+			const name = this.rawTextName(i + 1);
+			return name ? this.lowerBody().indexOf(`</${name}`, end + 1) : end + 1;
+		}
+		if (c === SLASH && isAsciiLetter(body.charCodeAt(i + 2))) out.push(i);
+		return this.afterMarkup(i, c);
+	}
+
+	// After a "<" that opens no start tag: past a comment, an end tag or other "<!" / "<?" /
+	// "</" markup, or just past the "<" when it is text.
+	private afterMarkup(i: number, c: number): number {
+		const body = this.body;
+		const comment = c === EXCL && body.startsWith("!--", i + 1);
+		if (!comment && c !== SLASH && c !== EXCL && c !== QUESTION) return i + 1;
+		const close = comment ? body.indexOf("-->", i + 2) : body.indexOf(">", i + 1);
+		if (close === -1) return -1;
+		return close + (comment ? 3 : 1);
+	}
+
+	// The raw text element whose name starts at `at`, if it is one.
+	private rawTextName(at: number): string | undefined {
+		const lower = this.lowerBody();
+		for (const name of RAW_TEXT) {
+			if (!lower.startsWith(name, at)) continue;
+			const after = lower.charCodeAt(at + name.length);
+			if (Number.isNaN(after) || after === GT || after === SLASH || isJsSpace(after)) return name;
+		}
+		return undefined;
+	}
+
+	// Offset of the ">" ending the start tag at `start`, skipping quoted attribute values, or
+	// -1 when it runs to the end of the body. The next ">" and "=" are found natively and
+	// reused while still ahead: tags are read in body order.
+	private startTagEnd(start: number): number {
+		const body = this.body;
+		let j = start + 1;
+		for (;;) {
+			this.nextGt = TagPositions.ahead(body, ">", this.nextGt, j);
+			this.nextEq = TagPositions.ahead(body, "=", this.nextEq, j);
+			if (this.nextGt === -1) return -1;
+			if (this.nextEq === -1 || this.nextEq > this.nextGt) return this.nextGt;
+			j = this.nextEq + 1;
+			while (j < body.length && isJsSpace(body.charCodeAt(j))) j++;
+			const q = body.charCodeAt(j);
+			if (q !== DQ && q !== SQ) continue;
+			const close = body.indexOf(q === DQ ? '"' : "'", j + 1);
+			if (close === -1) return -1;
+			j = close + 1;
+		}
+	}
+
+	// The first `ch` at or after `from`: `cached` while it is still ahead, else searched.
+	private static ahead(body: string, ch: string, cached: number, from: number): number {
+		if (cached >= from || cached === -1) return cached;
+		return body.indexOf(ch, from);
+	}
+
+	private lowerBody(): string {
+		this.lower ??= this.body.toLowerCase();
+		return this.lower;
 	}
 
 	private static stateAt(scan: TagScan, pos: number): TagPosition {
