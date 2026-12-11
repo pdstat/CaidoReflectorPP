@@ -24,6 +24,7 @@ import { CONTEXT } from "./analysis/contextMap.js";
 import { getEncodedSignals } from "./analysis/encodedSignalsStore.js";
 import { ConfigStore } from "./stores/configStore.js";
 import { probeLimiter, scanSdk, isScanAborted, type Scan } from "./net/probeLimiter.js";
+import { scanRetries } from "./stores/scanRetryStore.js";
 
 type ReflectedParameter = AnalyzedReflectedParameter;
 
@@ -36,15 +37,43 @@ const analyticsEndpointsSet = COMMON_ANALYTICS_ENDPOINTS_SET;
  * @param {SDK} sdk
  * @returns {MaybePromise<Data | undefined>}
  */
-function dropAbortedScan(scan: Scan, sdk: SDK): void {
+// An aborted scan's partial results are discarded; it runs once more when its domain is idle.
+function dropAbortedScan(scan: Scan, sdk: SDK, input: HttpInput, attempt: number): void {
     for (const release of scan.onAbort) release();
+    const outcome = scanRetries.dropped(input, attempt);
     sdk.console.log(`[Reflector++] Scan ${scan.id} dropped (${scan.abortReason}); `
-        + `its params will be retested on the next request`);
+        + (outcome === "pending" ? "it runs again when the domain is idle" : "missed, not retried again"));
+}
+
+/**
+ * Runs again, one per idle domain at a time, the scans the probe limiter dropped, until
+ * none is ready. Called from the response handler: Caido only runs plugin work while an
+ * event handler is pending, so a timer could not drive these.
+ */
+let retrying = false;
+export async function retryDroppedScans(sdk: SDK): Promise<void> {
+    if (retrying) return;
+    retrying = true;
+    try {
+        for (;;) {
+            const ready = scanRetries.takeReady((host) => probeLimiter.isIdle(host));
+            if (ready.length === 0) return;
+            await Promise.all(ready.map((d) => {
+                sdk.console.log(`[Reflector++] Retrying dropped scan of ${d.label}`);
+                return run(d.input, sdk, 1).catch((e) => {
+                    sdk.console.error(`[Reflector++] Retry failed for ${d.label}: ${e}`);
+                });
+            }));
+        }
+    } finally {
+        retrying = false;
+    }
 }
 
 export async function run(
     input: HttpInput,
-    sdk: SDK
+    sdk: SDK,
+    attempt = 0
 ): Promise<Data | undefined> {
     const { request, response } = input;
 
@@ -137,7 +166,7 @@ export async function run(
     // A probe failure can be swallowed inside the checks, so the scan's own flag is the
     // authority: an aborted scan's results are partial and must not become a finding.
     if (!results || scan.abortReason) {
-        dropAbortedScan(scan, sdk);
+        dropAbortedScan(scan, sdk, input, attempt);
         return;
     }
     const allReflections = applyCacheability(applyRequestHeaderDelivery(results.flat()), request, response)

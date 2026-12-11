@@ -309,6 +309,65 @@ describe("ProbeLimiter deadlines", () => {
   });
 });
 
+describe("ProbeLimiter backlog and idleness", () => {
+  test("a domain is backlogged once a queued probe has waited longer than backlogMs", async () => {
+    const { clock, limiter, log } = setup({ concurrency: 1, rps: 0 });
+    const { send } = controllableSend();
+    void limiter.send(send, spec("api.x.com"), limiter.beginScan(log)).catch(() => {});
+    void limiter.send(send, spec("www.x.com"), limiter.beginScan(log)).catch(() => {});
+    await flush();
+    expect(limiter.isBacklogged("x.com")).toBe(false);
+    await clock.advance(LIMITS.backlogMs);
+    expect(limiter.isBacklogged("x.com")).toBe(false);
+    await clock.advance(1);
+    expect(limiter.isBacklogged("api.x.com")).toBe(true);
+    expect(limiter.isBacklogged("other.com")).toBe(false);
+  });
+
+  test("a probe long in flight, with none queued, is not a backlog", async () => {
+    const { clock, limiter, log } = setup({ concurrency: 1, rps: 0 });
+    const { send } = controllableSend();
+    void limiter.send(send, spec("x.com"), limiter.beginScan(log)).catch(() => {});
+    await clock.advance(LIMITS.backlogMs + 1);
+    expect(limiter.isBacklogged("x.com")).toBe(false);
+  });
+
+  test("a domain is idle with nothing queued or in flight and no cooldown", async () => {
+    const { clock, limiter, log } = setup({ concurrency: 1, rps: 0 });
+    const { send, calls } = controllableSend();
+    expect(limiter.isIdle("x.com")).toBe(true);
+    const first = limiter.send(send, spec("x.com"), limiter.beginScan(log));
+    const second = limiter.send(send, spec("x.com"), limiter.beginScan(log));
+    await flush();
+    expect(limiter.isIdle("x.com")).toBe(false);
+    calls[0]!.settle(response(200));
+    await first;
+    expect(limiter.isIdle("x.com")).toBe(false);
+    calls[1]!.settle(response(429, { "Retry-After": "5" }));
+    await expect(second).rejects.toBeInstanceOf(ScanAbortedError);
+    expect(limiter.isIdle("x.com")).toBe(false);
+    await clock.advance(5_000);
+    expect(limiter.isIdle("x.com")).toBe(true);
+    expect(limiter.isIdle("other.com")).toBe(true);
+  });
+
+  test("a domain with its circuit breaker open is not idle", async () => {
+    const { clock, limiter, log } = setup({ concurrency: 1, rps: 0 });
+    const { send, calls } = controllableSend();
+    for (let i = 0; i < LIMITS.breakerThreshold; i++) {
+      const p = limiter.send(send, spec("x.com"), limiter.beginScan(log)).catch(() => {});
+      await clock.advance(0);
+      calls[i]!.settle(response(429, { "Retry-After": "0" }));
+      await p;
+    }
+    expect(limiter.throttledHosts()[0]?.state).toBe("circuit-open");
+    await clock.advance(LIMITS.breakerMs - 1);
+    expect(limiter.isIdle("x.com")).toBe(false);
+    await clock.advance(1);
+    expect(limiter.isIdle("x.com")).toBe(true);
+  });
+});
+
 describe("parseRetryAfter", () => {
   const now = Date.parse("2026-11-24T12:00:00Z");
   test.each([

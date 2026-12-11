@@ -17,6 +17,9 @@ export const LIMITS = {
   breakerWindowMs: 2 * 60_000,
   breakerThreshold: 3,
   breakerMs: 15 * 60_000,
+  // A domain whose oldest queued probe has waited this long is backlogged: scans there skip
+  // probes that only add detail.
+  backlogMs: 60_000,
 };
 
 // Per-probe timeouts passed to sdk.requests.send. A timed-out probe rejects like any
@@ -71,6 +74,7 @@ export interface ThrottledHost {
 interface Pending {
   scan: Scan;
   seq: number;
+  queuedAt: number;
   spec: any;
   rawSend: RawSend;
   timer?: unknown;
@@ -159,7 +163,9 @@ export class ProbeLimiter {
       return Promise.reject(this.abort(state, scan, `circuit breaker open for ${state.key}`));
     }
     return new Promise((resolve, reject) => {
-      const entry: Pending = { scan, seq: this.nextSeq++, spec, rawSend, resolve, reject };
+      const entry: Pending = {
+        scan, seq: this.nextSeq++, queuedAt: this.clock.now(), spec, rawSend, resolve, reject,
+      };
       this.enqueue(state, entry);
       this.pump(state);
     });
@@ -182,6 +188,23 @@ export class ProbeLimiter {
       });
     }
     return out;
+  }
+
+  /** Whether a probe queued for `host`'s domain has waited longer than LIMITS.backlogMs. */
+  isBacklogged(host: string): boolean {
+    const state = this.hosts.get(hostKey(host));
+    if (!state) return false;
+    const now = this.clock.now();
+    return state.queue.some((q) => now - q.queuedAt > LIMITS.backlogMs);
+  }
+
+  /** Whether `host`'s domain has no probe queued or in flight and is not throttled. */
+  isIdle(host: string): boolean {
+    const state = this.hosts.get(hostKey(host));
+    if (!state) return true;
+    const now = this.clock.now();
+    return state.queue.length === 0 && state.inFlight === 0
+      && state.cooldownUntil <= now && state.breakerUntil <= now;
   }
 
   /** Clears a domain's cooldown, circuit breaker and block history. */
