@@ -2,7 +2,8 @@ import {
   AnalyzedReflectedParameter,
   SeverityTier,
   RedirectPosition,
-  SEVERITY_ORDER
+  SEVERITY_ORDER,
+  type ServerDecoder
 } from "../core/types.js";
 import { SCHEME_VARIANTS } from "../utils/scheme.js";
 
@@ -275,6 +276,11 @@ function urlControlAssessment(context: string): string {
   }
   return `Path control in the ${what} URL on a fixed host (path traversal / CSPT gadget)`;
 }
+
+const SERVER_DECODING: Record<ServerDecoder, string> = {
+  plus: "\"+\" as a space", url3: "a third layer of URL encoding", entity: "HTML entities",
+  js: "JS escapes", nfkc: "Unicode compatibility forms (NFKC)", css: "CSS escapes",
+};
 
 // A payload with each char that got through only in a transformation form written in it.
 function inAlternateForms(payload: string, via: Record<string, string> | undefined): string {
@@ -690,6 +696,11 @@ export function generateReport(
     out += `**Headers:** ${param.headers.join(", ")}\n`;
   }
 
+  if (param.serverDecodes) {
+    out += `**Server decoding:** reflects only after the server decodes `
+      + `${SERVER_DECODING[param.serverDecodes]} in the value\n`;
+  }
+
   if (param.aggressive?.length) {
     const via = param.via ?? {};
     const chars = param.aggressive.map((c) => (via[c] ? `${formatChar(c)} (as ${via[c]})` : formatChar(c)));
@@ -812,7 +823,8 @@ export function buildStructuredDataBlock(
     gadget: !!p.gadget,
     ...(p.gadget ? { gadgetType: p.gadget } : {}),
     ...(p.via ? { via: p.via } : {}),
-    ...(p.cspBypassFor ? { cspBypassFor: p.cspBypassFor } : {})
+    ...(p.cspBypassFor ? { cspBypassFor: p.cspBypassFor } : {}),
+    ...(p.serverDecodes ? { serverDecodes: p.serverDecodes } : {})
   }));
   return `<!-- REFLECTOR_DATA\n${JSON.stringify(data)}\n-->`;
 }

@@ -52,3 +52,8 @@ export function decodeJsEscapes(value: string): string {
   return decodeJsHexUnicodeEscapes(value)
     .replace(/\\([0-3]?[0-7]{1,2})/g, (_m, oct: string) => String.fromCharCode(parseInt(oct, 8)));
 }
+
+// CSS escapes: one to six hex digits and the single whitespace char that may end them.
+export function decodeCssEscapes(value: string): string {
+  return value.replace(/\\([0-9a-f]{1,6})[ \t\n]?/gi, decodeCodePointEscape);
+}

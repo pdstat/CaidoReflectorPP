@@ -1,3 +1,6 @@
+// A decoding the server applied to a param value before reflecting it (gap plan E6).
+export type ServerDecoder = "plus" | "url3" | "entity" | "js" | "nfkc" | "css";
+
 export type ParamSource = "URL" | "UrlJson" | "Cookie" | "Body" | "BodyJson" | "BodyJsonRaw" | "Header" | "Path"
   | "ParamName" | "RawUrl" | "UrlB64" | "BodyB64";
 
@@ -76,6 +79,8 @@ export interface ReflectedParameter {
   uncapped?: SeverityTier;
   // Origins whose CSP script-src allows this JSONP endpoint (analysis/jsonp.ts).
   cspBypassFor?: string[];
+  // The value reflected only after the server decoded it this way (utils/text.ts).
+  serverDecodes?: ServerDecoder;
 }
 
 export interface AnalyzedReflectedParameter extends ReflectedParameter {

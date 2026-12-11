@@ -1,5 +1,6 @@
 import {
   decodeBasicHtmlEntities,
+  decodeCssEscapes,
   decodeHtmlEntities,
   decodeJsEscapes,
   decodeJsHexUnicodeEscapes,
@@ -70,5 +71,20 @@ describe("decodeJsEscapes", () => {
   });
   test("leaves a short \\x escape alone", () => {
     expect(decodeJsEscapes("\\xg1")).toBe("\\xg1");
+  });
+});
+
+describe("decodeCssEscapes", () => {
+  test("decodes hex escapes and eats one terminating whitespace", () => {
+    expect(decodeCssEscapes("a\\3c b\\22\tc")).toBe("a<b\"c");
+  });
+  test("decodes up to six hex digits", () => {
+    expect(decodeCssEscapes("\\00003c")).toBe("<");
+  });
+  test("keeps an escape above U+10FFFF as text", () => {
+    expect(decodeCssEscapes("\\ffffff")).toBe("\\ffffff");
+  });
+  test("leaves non-hex escapes alone", () => {
+    expect(decodeCssEscapes("\\g")).toBe("\\g");
   });
 });

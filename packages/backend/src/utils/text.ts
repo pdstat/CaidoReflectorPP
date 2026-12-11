@@ -1,5 +1,8 @@
 // Text & encoding related helpers
-import type { LogSdk } from "../core/types.js";
+import type { LogSdk, ParamSource, ServerDecoder } from "../core/types.js";
+import {
+  decodeCssEscapes, decodeHtmlEntitiesOnce, decodeJsEscapes, safeDecodeURIComponent,
+} from "./decode.js";
 
 // Starts with a letter: a marker that lands in a tag-name position ("<VAL") must still
 // open a tag, and "<" followed by a digit is parsed as text.
@@ -110,6 +113,74 @@ export const findMatches = (text: string | undefined, substring: string, fromPro
   return [];
 };
 
+
+export interface BaselineMatch {
+  matches: Array<[number, number]>;
+  // The text that was found: the value itself, or the value as the server decoded it.
+  needle: string;
+  decodedBy?: ServerDecoder;
+}
+
+// Sources whose value is the wire text: the server URL-decodes it, "+" being a space.
+const WIRE_SOURCES = new Set<ParamSource>(["URL", "Body", "ParamName"]);
+const DECODED_SOURCES = new Set<ParamSource>([
+  ...WIRE_SOURCES, "UrlJson", "BodyJson", "BodyJsonRaw",
+]);
+// As short a decoded text as a JSON leaf may be: shorter ones match by chance.
+const MIN_DECODED_LEN = 4;
+
+// The value as a server that decodes one more layer would reflect it. Only forms whose
+// escape syntax the value contains, so a plain value costs nothing.
+type DecodedForm = { needle: string; decodedBy: ServerDecoder };
+
+function serverDecodedForms(value: string, wire: boolean): DecodedForm[] {
+  const base = wire ? safeDecodeURIComponent(value.replace(/\+/g, " ")) : value;
+  const forms: DecodedForm[] = [];
+  if (wire && value.includes("+")) forms.push({ needle: base, decodedBy: "plus" });
+  if (wire && /%25/i.test(value)) {
+    forms.push({ needle: safeDecodeURIComponent(safeDecodeURIComponent(base)), decodedBy: "url3" });
+  }
+  if (base.includes("&")) forms.push({ needle: decodeHtmlEntitiesOnce(base), decodedBy: "entity" });
+  if (base.includes("\\")) {
+    forms.push({ needle: decodeJsEscapes(base), decodedBy: "js" });
+    forms.push({ needle: decodeCssEscapes(base), decodedBy: "css" });
+  }
+  if (/[^\x00-\x7f]/.test(base)) forms.push({ needle: base.normalize("NFKC"), decodedBy: "nfkc" });
+  const seen = new Set([value, wire ? safeDecodeURIComponent(value) : value]);
+  return forms.filter((f) => {
+    if (f.needle.length < MIN_DECODED_LEN || seen.has(f.needle)) return false;
+    seen.add(f.needle);
+    return true;
+  });
+}
+
+/**
+ * Where a param value reflects in a response body: literally or URL-decoded (findMatches),
+ * else as the server would reflect it after decoding one more layer (gap plan E6): "+" as a
+ * space, a third URL decode, HTML entities, JS escapes, CSS escapes or NFKC.
+ *
+ * Args:
+ *   text: the response body.
+ *   value: the param value as the request carries it.
+ *   source: the param's source; Header, Cookie, Path, RawUrl and base64 values are matched
+ *     literally and URL-decoded only.
+ *   sdk: for logging.
+ */
+export function findBaselineMatches(
+  text: string | undefined, value: string, source: ParamSource | undefined, sdk?: LogSdk
+): BaselineMatch {
+  const matches = findMatches(text, value, false, sdk);
+  if (matches.length > 0 || !text || !source || !DECODED_SOURCES.has(source)) {
+    return { matches, needle: value };
+  }
+  for (const form of serverDecodedForms(value, WIRE_SOURCES.has(source))) {
+    const found = findAll(text, form.needle);
+    if (found.length === 0) continue;
+    sdk?.console.log(`[Reflector++] "${value}" reflects after server ${form.decodedBy} decoding`);
+    return { matches: found, ...form };
+  }
+  return { matches: [], needle: value };
+}
 
 export function encVariants(raw: string): { url: string; html: string } {
   const url = encodeURIComponent(raw);

@@ -1893,11 +1893,12 @@ const ResponseBodyPayloadGenerator = class {
 		reflectedValue: string
 	): { payload: string[]; context: string[] } {
 		// Two-step decode (intentional) mirrors original logic: handle double-encoded inputs.
-		reflectedValue = decodeURIComponent(reflectedValue);
+		// A step that is not valid percent-encoding (a literal "%") keeps its input.
+		reflectedValue = safeDecodeURIComponent(reflectedValue);
 		sdk.console.log(
 			`[Reflector++] Generating payloads for reflected value: ${reflectedValue}`
 		);
-		reflectedValue = decodeURIComponent(reflectedValue);
+		reflectedValue = safeDecodeURIComponent(reflectedValue);
 		const payloadSet = new Set<string>();
 		const contextSet = new Set<string>();
 		for (const node of this._nodes()) {
