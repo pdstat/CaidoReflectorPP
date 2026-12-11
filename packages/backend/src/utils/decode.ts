@@ -16,6 +16,19 @@ export function decodeBasicHtmlEntities(value: string): string {
     .replace(/&amp;/gi, "&");
 }
 
+const ONCE_NAMED: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
+
+// Entities decoded the way the HTML parser does it, in one pass: "&amp;#39;" is "&#39;",
+// not a quote. Numeric references and the legacy names (all but apos) need no ";".
+export function decodeHtmlEntitiesOnce(value: string): string {
+  return value.replace(/&(?:#(\d+);?|#x([0-9a-f]+);?|(lt|gt|amp|quot);?|(apos);)/gi,
+    (m: string, dec?: string, hex?: string, legacy?: string, apos?: string) => {
+      if (dec) return String.fromCharCode(parseInt(dec, 10));
+      if (hex) return String.fromCharCode(parseInt(hex, 16));
+      return ONCE_NAMED[(legacy ?? apos ?? "").toLowerCase()] ?? m;
+    });
+}
+
 export function decodeHtmlEntities(value: string): string {
   return decodeBasicHtmlEntities(value)
     .replace(/&#(\d+);/g, (_m, digits: string) => String.fromCharCode(parseInt(digits, 10)))
