@@ -345,8 +345,8 @@ critical for `'`, which cannot end that string, and does not list `"`, which doe
 
 ### Delivery order (E14)
 
-- [ ] 0. Evidence and harness (E12, E13); before-baseline of the new endpoints
-- [ ] 1. `+` as a space and the decoded baseline (E6)
+- [x] 0. Evidence and harness (E12, E13); before-baseline of the new endpoints
+- [x] 1. `+` as a space and the decoded baseline (E6)
 - [ ] 2. `&quot;`-delimited handler string
 - [ ] 3. `javascript:` URL body: entity and `%xx` breakouts, `//` comment newline (E7)
 - [ ] 4. SVG `animate`/`set`/`xlink:href` schemes and `data:` URLs (E7)

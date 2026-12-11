@@ -1,7 +1,7 @@
 // Avoid direct typed import (Caido SDK d.ts is not a module under NodeNext); use loose any typing.
 type SDK = any; type HttpInput = any;
 import { AnalyzedReflectedParameter, RequestParameter, type UrlSink } from "../../core/types.js";
-import { findMatches } from "../../utils/text.js";
+import { findBaselineMatches, type BaselineMatch } from "../../utils/text.js";
 import { buildEndpoint, isEventStream, isJsContentType, isXmlContentType } from "../../utils/http.js";
 import { enumerateRequestParameters } from "../../utils/params.js";
 import { classifySeverity } from "../scoring.js";
@@ -154,7 +154,7 @@ function withMetaBody(r: ReflectedParameter, reflectedOut: RequestParameter[]): 
 }
 
 async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedParameter | undefined> {
-  const { sdk, request, bodyText, baselineCode, endpoint } = scan;
+  const { sdk, bodyText, endpoint } = scan;
   if (!param.value) return undefined;
   if (errorParamsStore.get().paramErrored(endpoint, param)) {
     sdk.console.log(`[Reflector++] Skipping parameter "${param.key}" due to previous error tracking`);
@@ -165,18 +165,28 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
   // Params start together: without a turn each, every param's baseline search (several
   // scans of the body when there is no literal echo) runs in one block.
   await yieldToHost();
-  const baselineMatches = findMatches(bodyText, param.value, false, sdk);
-  if (baselineMatches.length === 0) {
+  const baseline = findBaselineMatches(bodyText, param.value, param.source, sdk);
+  if (baseline.matches.length === 0) {
     detectEncodedOnly(sdk, scan.input, param.key, param.source, param.value, bodyText);
     return undefined; // strict: no literal echo
   }
+  const found = await probeReflection(scan, param, baseline);
+  return found && baseline.decodedBy ? { ...found, serverDecodes: baseline.decodedBy } : found;
+}
 
+// Probes a param whose value reflects in the baseline body. `baseline.needle` is the text that
+// reflects: the value itself, or the value as the server decoded it.
+async function probeReflection(
+  scan: BodyScan, param: any, baseline: BaselineMatch
+): Promise<ReflectedParameter | undefined> {
+  const { sdk, request, bodyText, baselineCode, endpoint } = scan;
+  const { matches: baselineMatches, needle } = baseline;
   sdk.console.log(`[Reflector++] Found ${baselineMatches.length} baseline reflection(s) for "${param.key}"`);
   // A turn of its own for the baseline analysis that follows (payload generation).
   await yieldToHost();
   await scan.payloadGenerator.prepare?.();
-  const generated = scan.payloadGenerator.generate(sdk as any, param.value);
-  const metaAt = metaTagAt(bodyText, param.value, baselineMatches);
+  const generated = scan.payloadGenerator.generate(sdk as any, needle);
+  const metaAt = metaTagAt(bodyText, needle, baselineMatches);
   const withExtra = withExtraPayload(generated, [
     // A header value cannot carry ESC (a control char), so only other sources take the escapes.
     ...(scan.noCharset && param.source !== 'Header' ? CHARSET_ESCAPES : []),
@@ -184,7 +194,7 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
     ...(metaAt?.kind === 'csp' ? [';'] : []),
   ]);
   // URL attributes that hold the value, for passive host control in the probe runner.
-  const hostSinks = scan.payloadGenerator.urlSinksWith?.(param.value) ?? [];
+  const hostSinks = scan.payloadGenerator.urlSinksWith?.(needle) ?? [];
   const contextInfo = hostSinks.length && withExtra ? { ...withExtra, hostSinks } : withExtra;
   const bestContext = scan.structured === 'xml' ? xmlLabel(contextInfo.context)
     : scan.structured === 'sse' ? EVENT_STREAM
@@ -215,7 +225,7 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
   const allowedChars = confirmed ? Array.from(probeChars) : [];
   // A value that sets an <?xml-stylesheet?> host outranks its processing-instruction position.
   const resolvedCtx = (scan.structured === 'xml' && confirmed
-    && stylesheetControl(bodyText, param.value, baselineMatches, allowedChars)) || probedCtx;
+    && stylesheetControl(bodyText, needle, baselineMatches, allowedChars)) || probedCtx;
   const grade = confirmed
     ? gradeConfirmed(scan, resolvedCtx, allowedChars)
     : { isConfirmed: false, severity: 'info' as const };

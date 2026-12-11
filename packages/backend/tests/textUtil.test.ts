@@ -1,5 +1,5 @@
 import {
-  randomValue, findMatches, encVariants, computeKeywordCounts, matchTags,
+  randomValue, findMatches, encVariants, computeKeywordCounts, matchTags, findBaselineMatches,
 } from '../src/utils/text.js';
 
 describe('text utilities', () => {
@@ -100,5 +100,82 @@ describe("matchTags", () => {
       expect([b, shape(matchTags(b, name, sticky(re)))])
         .toEqual([b, shape([...b.matchAll(re)])]);
     }
+  });
+});
+
+describe('findBaselineMatches (server-decoded values, gap plan E6)', () => {
+  const page = (inner: string) => `<html><body><p>${inner}</p></body></html>`;
+
+  test('a literal reflection keeps the value as the needle, with no decoder', () => {
+    const r = findBaselineMatches(page('hello'), 'hello', 'URL');
+    expect(r.matches).toHaveLength(1);
+    expect(r.needle).toBe('hello');
+    expect(r.decodedBy).toBeUndefined();
+  });
+
+  test('"+" reflected as a space', () => {
+    const r = findBaselineMatches(page('two words'), 'two+words', 'URL');
+    expect(r).toMatchObject({ needle: 'two words', decodedBy: 'plus' });
+    expect(r.matches).toHaveLength(1);
+  });
+
+  test('a third URL decode', () => {
+    expect(findBaselineMatches(page('ab<cd'), 'ab%25253Ccd', 'URL'))
+      .toMatchObject({ needle: 'ab<cd', decodedBy: 'url3' });
+  });
+
+  test.each([
+    ['ab%26lt%3Bcd', 'named'],
+    ['ab%26%2360cd', 'decimal without ";"'],
+    ['ab%26%23x3C%3Bcd', 'hex'],
+    ['ab%26%23x0003c%3Bcd', 'padded hex'],
+  ])('HTML entity %s (%s)', (value) => {
+    expect(findBaselineMatches(page('ab<cd'), value, 'URL'))
+      .toMatchObject({ needle: 'ab<cd', decodedBy: 'entity' });
+  });
+
+  test.each([
+    ['ab%5Cx3ccd', 'hex'],
+    ['ab%5Cu%7B3c%7Dcd', 'braced unicode'],
+    ['ab%5C74cd', 'octal'],
+    ['ab%5C074cd', 'three-digit octal'],
+  ])('JS escape %s (%s)', (value) => {
+    expect(findBaselineMatches(page('ab<cd'), value, 'URL'))
+      .toMatchObject({ needle: 'ab<cd', decodedBy: 'js' });
+  });
+
+  test('CSS escape, tried after JS escapes', () => {
+    expect(findBaselineMatches(page('ab<cd'), 'ab%5C3c%20cd', 'URL'))
+      .toMatchObject({ needle: 'ab<cd', decodedBy: 'css' });
+  });
+
+  test('NFKC: a fullwidth "<" reflected as "<"', () => {
+    expect(findBaselineMatches(page('ab<cd'), 'ab%EF%BC%9Ccd', 'URL'))
+      .toMatchObject({ needle: 'ab<cd', decodedBy: 'nfkc' });
+  });
+
+  test('a JSON leaf value is not URL-decoded and "+" stays a plus', () => {
+    expect(findBaselineMatches(page('a b c'), 'a+b+c', 'UrlJson').matches).toHaveLength(0);
+    expect(findBaselineMatches(page('ab<cd'), 'ab&lt;cd', 'BodyJson'))
+      .toMatchObject({ needle: 'ab<cd', decodedBy: 'entity' });
+  });
+
+  test.each(['Header', 'Cookie', 'Path', 'RawUrl', 'UrlB64'] as const)(
+    'a %s value is only matched literally and URL-decoded', (source) => {
+      expect(findBaselineMatches(page('two words'), 'two+words', source).matches).toHaveLength(0);
+      expect(findBaselineMatches(page('ab<cd'), 'ab&lt;cd', source).matches).toHaveLength(0);
+    });
+
+  test('a decoded text shorter than 4 chars is not matched (chance)', () => {
+    expect(findBaselineMatches(page('a<b'), 'a%26lt%3Bb', 'URL').matches).toHaveLength(0);
+  });
+
+  test('a value with no escape syntax finds nothing when absent', () => {
+    expect(findBaselineMatches(page('other'), 'hello', 'URL'))
+      .toEqual({ matches: [], needle: 'hello' });
+  });
+
+  test('a malformed escape does not throw', () => {
+    expect(findBaselineMatches(page('x'), '100%+%E2%82', 'URL').matches).toHaveLength(0);
   });
 });
