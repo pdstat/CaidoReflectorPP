@@ -31,6 +31,30 @@ describe("script-close probe", () => {
     expect(report).toContain("</SCRIPT><svg onload=alert(1)>");
   });
 
+  // Audit 2026-12-11 (barker-social userLang): only the exact "</script>" tag is encoded, in
+  // any case; "</script >" still ends the script.
+  test("an exact-tag escape of </script> in any case leaves < live, as </script >", async () => {
+    const out = await found("exacttag", {
+      custom: (v) => v.replace(/"/g, "&quot;").replace(/<\/script>/gi, "&lt;/script&gt;"),
+    });
+    const f = confirmed(out);
+    expect(f?.aggressive).toContain("<");
+    expect(f.variants["<"]).toEqual([{ form: "</script >", via: "script-close-space", layer: "server" }]);
+    expect(f.severity).toBe("critical");
+    const report = generateReport(f);
+    expect(report).toContain("| `<` | `</script >` | script-close-space | server |");
+    expect(report).toContain("</script ><svg onload=alert(1)>");
+  });
+
+  test('an escape of </script> and "</script " still leaves </script/>', async () => {
+    const out = await found("slashonly", {
+      custom: (v) => json(v).replace(/<\/script([> ])/gi, "<\\/script$1"),
+    });
+    const f = confirmed(out);
+    expect(f?.aggressive).toContain("<");
+    expect(firstVia(f, "<")).toBe("script-close-slash");
+  });
+
   test("a case-insensitive </script escape drops <", async () => {
     const out = await found("anycase", { custom: (v) => json(v).replace(/<\/(script)/gi, "<\\/$1") });
     expect(confirmed(out)?.aggressive ?? []).not.toContain("<");
