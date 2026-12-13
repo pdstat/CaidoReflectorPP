@@ -226,6 +226,26 @@ describe("generateReport redirect test", () => {
   });
 });
 
+describe("generateReport probes kept after the value", () => {
+  const report = (probedAfterValue?: string) => generateReport({
+    name: "email", source: "URL", context: "Tag Attribute (\") Value", severity: "high",
+    confirmed: true, matches: [[0, 0]], aggressive: ['"', "<"], value: "a%40b.com",
+    ...(probedAfterValue !== undefined ? { probedAfterValue } : {}),
+  } as any);
+
+  test("the test starts with the value's text, and the report says why", () => {
+    const out = report("a@b.com");
+    expect(out).toMatch(/Test: `a@b\.com"/);
+    expect(out).toContain("kept `a@b.com` in front");
+  });
+
+  test("probes that replaced the value add nothing", () => {
+    const out = report();
+    expect(out).not.toContain("in front");
+    expect(out).not.toMatch(/Test: `a@b/);
+  });
+});
+
 describe("generateReport encoded-only echo", () => {
   test("has no snippet, since its match has no position", () => {
     const out = generateReport({

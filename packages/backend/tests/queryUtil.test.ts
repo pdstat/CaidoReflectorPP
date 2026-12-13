@@ -33,6 +33,32 @@ describe('query utilities', () => {
       expect(spec._query).toBe(expected);
     });
 
+    test.each([
+      ['a query value, encoded once', 'URL', 'a@b.com x', 'a%40b.com%20xzzz'],
+      ['a form value, encoded once', 'Body', 'a@b.com', 'a%40b.com' + 'zzz'],
+    ])('a prefix goes in front of the probe: %s', (_why, source, prefix, expected) => {
+      const spec = {
+        _query: 'q=a%40b.com', _body: 'q=a%40b.com',
+        getQuery() { return this._query; }, setQuery(q: string) { this._query = q; },
+        getBody() { return { toText: () => this._body }; }, setBody(b: string) { this._body = b; },
+      } as any;
+      const param = {
+        key: 'q', value: 'a%40b.com', source, method: 'GET', code: 200, valuePrefix: prefix,
+      } as RequestParameter;
+      mutateParamValue(spec, param, 'zzz', sdk());
+      expect(source === 'URL' ? spec._query : spec._body).toBe(`q=${expected}`);
+    });
+
+    test('a prefix goes in front of a JSON leaf as text', () => {
+      const spec = {
+        _body: '{"email":"a@b.com"}', getBody() { return { toText: () => this._body }; },
+        setBody(b: string) { this._body = b; } } as any;
+      const param = { key: 'email', value: 'a@b.com', source: 'BodyJsonRaw', jsonPath: ['email'],
+        method: 'POST', code: 200, valuePrefix: 'a@b.com' } as RequestParameter;
+      mutateParamValue(spec, param, '"zzz', sdk());
+      expect(JSON.parse(spec._body).email).toBe('a@b.com"zzz');
+    });
+
     test('a URL probe matches an encoded key as sent', () => {
       const spec = { _query: 'redirect%5Burl%5D=%2Fhome&x=1', getQuery() { return this._query; },
         setQuery(q: string) { this._query = q; } } as any;

@@ -128,6 +128,8 @@ export const mutateParamValue = (
   newValue: string,
   sdk: { console: { log: (msg: string) => void } }
 ) => {
+  // A server that takes only values of its own shape gets the probe after that value.
+  if (param.valuePrefix) newValue = encodeForSource(param, param.valuePrefix) + newValue;
   try {
     if (param.source === 'ParamName' && param.parentKey) {
       rewritePair(requestSpec, param.parentKey,
@@ -247,7 +249,7 @@ export const mutateParamValue = (
     }
     if (param.source === 'Header') {
       const headerName = param.key.replace(/^header:/, '');
-      requestSpec.setHeader?.(headerName, (param.valuePrefix ?? '') + newValue);
+      requestSpec.setHeader?.(headerName, newValue);
       const buster = param.cacheBuster;
       if (buster) rewritePair(requestSpec, buster, () => `${buster}=${randomValue()}`);
       return;

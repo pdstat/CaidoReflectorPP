@@ -18,7 +18,8 @@ import { modifyAmbiguousParameters } from "./probes.js";
 import { errorParamsStore } from "../../stores/errorStore.js";
 import { reqParamsStore } from "../../stores/paramStore.js";
 import { UNCONFIRMED_VALUE_CAP } from "../../core/constants.js";
-import { runProbes, runCountProbe } from "./probeRunner.js";
+import { runProbes, runCountProbe, type ProbeResult } from "./probeRunner.js";
+import { safeDecodeURIComponent } from "../../utils/decode.js";
 import { resolveBestContext } from "./contextResolution.js";
 import { detectEncodedOnly } from "./encodedSignalDetection.js";
 import {
@@ -210,7 +211,10 @@ async function probeReflection(
   // a rotating value (token, nonce) that is safely encoded. Not worth re-probing.
   if (reqParamsStore.get().capped(endpoint, param, reflectedIn)) return undefined;
 
-  const { confirmed, reflected, successfulChars: probeChars, bestContext: probedCtx, firstBatchCount, batchFailed, variants, refusedForms, charsetEscapes, literalChars, jsTrap } = await runProbes(sdk, request, param, contextInfo, bestContext);
+  const { probes, param: probed, after } =
+    await probeOrRetry(scan, param, contextInfo, bestContext, baselineMatches.length);
+  param = probed;
+  const { confirmed, reflected, successfulChars: probeChars, bestContext: probedCtx, firstBatchCount, batchFailed, variants, refusedForms, charsetEscapes, literalChars, jsTrap } = probes;
   const unconfirmed = (): undefined => noteUnconfirmed(scan, param, reflectedIn, batchFailed);
 
   let pathCountResult: Awaited<ReturnType<typeof runCountProbe>>;
@@ -276,7 +280,7 @@ async function probeReflection(
     // Reflection confirmed here: dedupe this param by name from now on, so
     // later values are not re-probed now that a finding exists for it.
     reqParamsStore.get().markConfirmed(endpoint, param as any);
-    return { name: param.key, matches: baselineMatches, ...(reflectionCount !== undefined ? { reflectionCount } : {}), context: resolvedCtx, aggressive: allowedChars.length ? allowedChars : undefined, source: param.source, value: param.value, confirmed: true, severity: grade.severity, otherContexts, isJsResponse: scan.isJsResponse, ...unverifiedJwt(param), ...(variants ? { variants } : {}), ...(refusedForms ? { refusedForms } : {}), ...(jsTrap ? { jsTrap } : {}) };
+    return { name: param.key, matches: baselineMatches, ...(reflectionCount !== undefined ? { reflectionCount } : {}), context: resolvedCtx, aggressive: allowedChars.length ? allowedChars : undefined, source: param.source, value: param.value, confirmed: true, severity: grade.severity, otherContexts, isJsResponse: scan.isJsResponse, ...unverifiedJwt(param), ...(variants ? { variants } : {}), ...(refusedForms ? { refusedForms } : {}), ...(jsTrap ? { jsTrap } : {}), ...(after !== undefined ? { probedAfterValue: after } : {}) };
   }
   // A claim changed without re-signing came back: the token's signature is not verified.
   if (reflected && param.wrapping === 'jwt' && !sdk.scan?.abortReason) {
@@ -297,6 +301,52 @@ async function probeReflection(
     return { name: param.key, matches: baselineMatches, context: resolvedCtx, aggressive: undefined, source: param.source, value: param.value, confirmed: false, severity: 'info' };
   }
   return undefined;
+}
+
+// Sources where a value can be kept in front of the probe: the added name or raw query has no
+// value of its own, and a request header already carries its prefix when it needs one.
+const PREFIXABLE = new Set(["URL", "Body", "Cookie", "Path", "UrlJson", "BodyJson", "BodyJsonRaw",
+  "UrlB64", "BodyB64"]);
+
+// The value as text: a query, form, cookie or path value is held as sent, percent-encoded, and
+// a probe's prefix is encoded again as its source needs.
+function valueText(param: any): string {
+  const value = String(param.value ?? "");
+  if (param.source === "URL" || param.source === "Body") {
+    return safeDecodeURIComponent(value.replace(/\+/g, " "));
+  }
+  const encoded = param.source === "Cookie" || param.source === "Path";
+  return encoded ? safeDecodeURIComponent(value) : value;
+}
+
+// A server that takes only values of its own shape (an email, a GUID, a search that must still
+// find something) answers probes that replace the value with a fallback page: no marker comes
+// back, or fewer copies than the value had. A param whose probes found nothing high is probed
+// once more with its value in front of every probe, and the stronger round is kept.
+async function probeOrRetry(
+  scan: BodyScan, param: any, contextInfo: any, bestContext: string, baselineCount: number,
+): Promise<{ probes: ProbeResult; param: any; after?: string }> {
+  const { sdk, request } = scan;
+  const probes = await runProbes(sdk, request, param, contextInfo, bestContext);
+  const lostCopies = (probes.firstBatchCount?.matches.length ?? 0) < baselineCount;
+  const retry = rankOf(scan, probes) > SEVERITY_ORDER.high && !probes.batchFailed
+    && (!probes.reflected || lostCopies)
+    && PREFIXABLE.has(param.source) && !param.valuePrefix && !sdk.scan?.abortReason;
+  if (!retry) return { probes, param };
+  sdk.console.log(`[Reflector++] Probing "${param.key}" again after its value `
+    + `(${probes.reflected ? "fewer copies came back" : "no marker came back"})`);
+  const after = valueText(param);
+  const prefixed = { ...param, valuePrefix: after };
+  const again = await runProbes(sdk, request, prefixed, contextInfo, bestContext);
+  return rankOf(scan, again) < rankOf(scan, probes)
+    ? { probes: again, param: prefixed, after } : { probes, param };
+}
+
+// How strong a probe round is, as the finding it would make is graded (lower is stronger).
+function rankOf(scan: BodyScan, probes: ProbeResult): number {
+  if (!probes.confirmed) return Infinity;
+  const grade = gradeConfirmed(scan, probes.bestContext, [...probes.successfulChars]);
+  return grade.isConfirmed ? SEVERITY_ORDER[grade.severity] : Infinity;
 }
 
 // The chars a meta finding reports: a raw ";" counts in a CSP even where the attribute
