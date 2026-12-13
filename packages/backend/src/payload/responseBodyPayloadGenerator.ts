@@ -18,6 +18,13 @@ const _TEMPLATING_SCRIPT_TYPES = new Set([
 type RawAttrDetail = { value: string; quote: '"' | "'" | "" };
 type Spans = { starts: number[]; ends: number[] };
 
+// The HTML void elements. node-html-parser's own list leaves out the legacy ones, so an
+// unclosed <frame> swallows the rest of its <frameset> and the frames drop out of the parse.
+const VOID_TAGS = [
+	"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source",
+	"track", "wbr", "basefont", "bgsound", "frame", "keygen",
+];
+
 // Moved from src/payloadGenerator.ts (original location) for modularization.
 // NOTE: Keep default export name stable for existing imports via shim.
 const ResponseBodyPayloadGenerator = class {
@@ -31,6 +38,7 @@ const ResponseBodyPayloadGenerator = class {
 		this.body = html;
 		this.root = parse(html, {
 			comment: true,
+			voidTag: { tags: VOID_TAGS },
 			blockTextElements: {
 				script: true,
 				style: true,
