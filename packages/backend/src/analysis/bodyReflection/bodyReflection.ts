@@ -91,7 +91,11 @@ export async function checkBodyReflections(
   const enumerated = requestParameters.map((p) => ({ ...p }));
   sdk.scan?.onAbort.push(() => reqParamsStore.get().release(endpoint, enumerated as any));
   [input, requestParameters] = await modifyAmbiguousParameters(sdk as any, input, requestParameters);
-  return checkBodyParams(input, sdk, requestParameters, logUnconfirmed, reflectedOut, { request, response });
+  // A short value was swapped for a random one: the response to that swap is the body that
+  // carries it. Probes still go out from the original request, which they rewrite anyway.
+  return checkBodyParams(
+    input, sdk, requestParameters, logUnconfirmed, reflectedOut,
+    { request, response: input.response });
 }
 
 // Probes `params` against the body of `baseline.response`, which carries their values, sending
