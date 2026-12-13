@@ -127,6 +127,8 @@ function servedLikeBaseline(response: any, served: ProbeServed | undefined): boo
 export type HeaderProbe = {
   confirmed: string[]; allowedChars: string[]; canary: string; valueEnd: string;
   probeHeaders: Record<string, string | string[]>; failed: boolean; probeServed?: ProbeServed;
+  // The test value of the redirect shape this probe sent (analysis/redirectShapes.ts).
+  redirectTest?: string;
 };
 
 // `prefix` goes before the canary: the original value, for a server that checks how it starts.
@@ -309,7 +311,7 @@ async function sendRedirectShape(
     };
     return {
       confirmed, allowedChars: [], canary, valueEnd: shape.end, probeHeaders: headers,
-      failed: false, probeServed,
+      failed: false, probeServed, redirectTest: shape.test,
     };
   } catch (e) {
     if (isScanAborted(e)) throw e;
@@ -437,7 +439,7 @@ export async function checkHeaderReflections(
       || tested.capped(track.endpoint, param, headerContexts)) continue;
     const {
       confirmed: confirmedHeaders, allowedChars: headerChars, canary, valueEnd, probeHeaders,
-      failed, probeServed,
+      failed, probeServed, redirectTest,
     } = await probeHeaderValue(request, param, potential, sdk, { needles, hdrs });
     if (failed || sdk.scan?.abortReason) continue;
     if (confirmedHeaders.length === 0) recordHeaderOutcome(track, param, headerContexts);
@@ -467,6 +469,7 @@ export async function checkHeaderReflections(
       const headerFinding: ReflectedParameter = {
         ...base, context: label, aggressive: headerChars.length ? headerChars : undefined, severity,
         redirectPosition, ...(corsExposure ? { corsExposure } : {}),
+        ...(redirectPosition && redirectTest ? { redirectTest } : {}),
       };
       // A line break that injects a header of its own (Extended probes, Q12).
       const split = ConfigStore.getExtendedProbes()

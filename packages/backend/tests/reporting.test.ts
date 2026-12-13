@@ -203,6 +203,29 @@ describe("generateReport CORS exposure", () => {
   });
 });
 
+describe("generateReport redirect test", () => {
+  const redirect = (source: string, redirectTest?: string) => generateReport({
+    name: source === "Path" ? "path:0:about" : "next", source, context: "Response Header",
+    severity: "high", confirmed: true, matches: [[0, 0]], headers: ["Location"],
+    redirectPosition: "host", ...(redirectTest ? { redirectTest } : {}),
+  } as any);
+
+  test("the target a probe proved is the test", () => {
+    expect(redirect("URL", "/\\evil.com/")).toContain("Test: `/\\evil.com/`");
+  });
+
+  test("a path redirect explains the leading / and the encoded dot", () => {
+    const out = redirect("Path", "/evil%2ecom");
+    expect(out).toContain("makes the path start `//`");
+    expect(out).toContain("Test: `/evil%2ecom`");
+  });
+
+  test("without a proved target the position's test stays", () => {
+    expect(redirect("URL")).toContain("Test: `evil.com`");
+    expect(redirect("URL")).not.toContain("makes the path start");
+  });
+});
+
 describe("generateReport encoded-only echo", () => {
   test("has no snippet, since its match has no position", () => {
     const out = generateReport({

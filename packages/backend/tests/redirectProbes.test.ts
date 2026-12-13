@@ -51,12 +51,14 @@ describe("a redirect that refuses the plain probe", () => {
   test("a server that takes only a URL: host control, high", async () => {
     const f = await scan("https://shop.example/cart", (v) => ({ Location: isUrl(v) ? v : "/" }));
     expect(f).toMatchObject({ headers: ["Location"], redirectPosition: "host", severity: "high" });
+    expect(f?.redirectTest).toBe("https://evil.com/");
   });
 
   test("a server that takes only a relative path takes /\\host: high", async () => {
     const relative = (v: string) => v.startsWith("/") && !v.startsWith("//") && !/[\s<>"']/.test(v);
     const f = await scan("/account", (v) => ({ Location: relative(v) ? v : "/" }));
     expect(f).toMatchObject({ redirectPosition: "host", severity: "high" });
+    expect(f?.redirectTest).toBe("/\\evil.com/");
   });
 
   test("an allowlist that checks how the value starts: host-suffix, high", async () => {
@@ -64,6 +66,7 @@ describe("a redirect that refuses the plain probe", () => {
     const f = await scan("https://shop.example/cart",
       (v) => ({ Location: allowed(v) ? v : "https://shop.example/" }));
     expect(f).toMatchObject({ redirectPosition: "host-suffix", severity: "high" });
+    expect(f?.redirectTest).toBe("https://shop.example.evil.com/");
   });
 
   test("an allowlist on the exact host stays in the path: low", async () => {
@@ -74,6 +77,7 @@ describe("a redirect that refuses the plain probe", () => {
     const f = await scan("https://shop.example/cart",
       (v) => ({ Location: allowed(v) ? v : "https://shop.example/" }), sent);
     expect(f).toMatchObject({ redirectPosition: "path", severity: "low" });
+    expect(f?.redirectTest).toBeUndefined();
     expect(sent.some((v) => v.startsWith("https://shop.example/cart") && v.includes("hdrcanary")))
       .toBe(true);
   });
@@ -122,7 +126,7 @@ describe("a redirect that copies the path and adds a trailing /", () => {
     const out = await checkHeaderReflections(
       onScheme(true), response(trailingSlash("/about")), pathServer(sent));
     expect(out.find((f) => f.source === "Path")).toMatchObject({
-      redirectPosition: "host", severity: "high",
+      redirectPosition: "host", severity: "high", redirectTest: "/evil%2ecom",
     });
     expect(sent.some((p) => /^\/\/hdrcanary[a-z0-9]+$/.test(p))).toBe(true);
   });
@@ -183,7 +187,7 @@ describe("redirectShapes", () => {
 
   test("a path segment gets one raw // probe with no dot, over HTTPS only", () => {
     expect(redirectShapes(param("Path") as any, "about", "C", true))
-      .toEqual([{ value: "/C", end: "C", raw: true }]);
+      .toEqual([{ value: "/C", end: "C", test: "/evil%2ecom", raw: true }]);
     expect(redirectShapes(param("Path") as any, "about", "C", false)).toEqual([]);
   });
 });
