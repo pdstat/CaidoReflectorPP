@@ -65,6 +65,8 @@ export function detectRedirectPosition(
 
 // `afterAuth` is the text between "//" and the value. A browser ends the authority at the
 // first "/", "\", "?" or "#"; only before that is an "@" a user name and the value a host.
+// An "@" after the value, still in the authority, makes the value the user name instead
+// ("https://VAL%5C@site.com/": an encoded backslash ends nothing).
 function classifyAuthorityOrPath(
   afterAuth: string,
   suffix: string
@@ -74,6 +76,7 @@ function classifyAuthorityOrPath(
     if (afterAuth.includes('?')) return 'query';
     return 'path';
   }
+  if (/^[^/\\?#]*@/.test(suffix)) return 'userinfo';
 
   if (!afterAuth || afterAuth.endsWith('@')) {
     if (/^\.[a-z0-9]/i.test(suffix)) return 'subdomain';
@@ -100,6 +103,9 @@ export function classifyRedirectSeverity(
     case 'subdomain':
       if (getSubdomainBreakoutChars(allowedChars).length > 0) return 'high';
       return 'medium';
+    // A user name before a fixed host: only a char that ends the authority first leaves it.
+    case 'userinfo':
+      return getSubdomainBreakoutChars(allowedChars).length > 0 ? 'high' : 'low';
     // A path on a fixed host redirects within that site only: a canonical-host, HTTPS or
     // trailing-slash redirect keeps the request's path. Only a leading "/" or "\\" leaves it.
     case 'path-root':

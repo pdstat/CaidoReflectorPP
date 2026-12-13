@@ -31,6 +31,10 @@ describe("detectRedirectPosition", () => {
       ["https://target.com?q=C.invalid", "query"],
       ["https://target.com#C.invalid", "fragment"],
       ["https://target.com\\C.invalid", "path"],
+      ["https://C.invalid%5C@target.com/", "userinfo"],
+      ["https://C.invalid%2F@target.com/", "userinfo"],
+      ["https://C.invalid:x@target.com/", "userinfo"],
+      ["https://user:C.invalid@target.com/", "userinfo"],
     ])("%s is %s", (location, position) => {
       const leaves = new URL(location, "https://target.com/x").host === "c.invalid";
       expect(position === "host").toBe(leaves);
