@@ -63,31 +63,28 @@ export function detectRedirectPosition(
   return 'unknown';
 }
 
+// `afterAuth` is the text between "//" and the value. A browser ends the authority at the
+// first "/", "\", "?" or "#"; only before that is an "@" a user name and the value a host.
 function classifyAuthorityOrPath(
   afterAuth: string,
   suffix: string
 ): RedirectPosition {
-  if (!afterAuth) {
+  if (/[/\\?#]/.test(afterAuth)) {
+    if (afterAuth.includes('#')) return 'fragment';
+    if (afterAuth.includes('?')) return 'query';
+    return 'path';
+  }
+
+  if (!afterAuth || afterAuth.endsWith('@')) {
     if (/^\.[a-z0-9]/i.test(suffix)) return 'subdomain';
     return 'host';
   }
 
-  if (afterAuth.endsWith('@')) {
-    if (/^\.[a-z0-9]/i.test(suffix)) return 'subdomain';
-    return 'host';
-  }
-
-  if (!afterAuth.includes('/')) {
-    if (afterAuth.endsWith(':')) return 'unknown';
-    // The value ends the host ("https://site.comVAL/"): ".attacker.example" makes the host
-    // site.com.attacker.example with no breakout char at all.
-    if (/^(?:[/?#:\\]|$)/.test(suffix)) return 'host-suffix';
-    return 'subdomain';
-  }
-
-  if (afterAuth.includes('#')) return 'fragment';
-  if (afterAuth.includes('?')) return 'query';
-  return 'path';
+  if (afterAuth.endsWith(':')) return 'unknown';
+  // The value ends the host ("https://site.comVAL/"): ".attacker.example" makes the host
+  // site.com.attacker.example with no breakout char at all.
+  if (/^(?:[/?#:\\]|$)/.test(suffix)) return 'host-suffix';
+  return 'subdomain';
 }
 
 export function classifyRedirectSeverity(
