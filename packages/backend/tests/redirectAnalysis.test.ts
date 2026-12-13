@@ -17,6 +17,27 @@ describe("detectRedirectPosition", () => {
     expect(detectRedirectPosition("https://C.invalid\\@shop.example/", "C.invalid", "Location"))
       .toBe("host");
   });
+  // Each case is checked against how a browser (the WHATWG URL parser) reads the Location:
+  // the value is a host only where the browser's host is the canary's.
+  describe("an @ is a user name only before the authority ends", () => {
+    test.each([
+      ["https://C.invalid\\@target.com/", "host"],
+      ["https://user@C.invalid/", "host"],
+      ["https://user:pw@C.invalid/", "host"],
+      ["https://target.com\\@C.invalid/", "path"],
+      ["https://target.com/@C.invalid/", "path"],
+      ["https://target.com?@C.invalid/", "query"],
+      ["https://target.com#@C.invalid/", "fragment"],
+      ["https://target.com?q=C.invalid", "query"],
+      ["https://target.com#C.invalid", "fragment"],
+      ["https://target.com\\C.invalid", "path"],
+    ])("%s is %s", (location, position) => {
+      const leaves = new URL(location, "https://target.com/x").host === "c.invalid";
+      expect(position === "host").toBe(leaves);
+      expect(detectRedirectPosition(location, "C.invalid", "Location")).toBe(position);
+    });
+  });
+
   describe("full-url control", () => {
     test("entire header value is the param", () => {
       expect(detectRedirectPosition("test123", "test123", "Location"))
