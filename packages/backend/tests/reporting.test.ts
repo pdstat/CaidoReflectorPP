@@ -246,6 +246,29 @@ describe("generateReport probes kept after the value", () => {
   });
 });
 
+describe("generateReport for a value the server upper-cases", () => {
+  const report = (context: string, aggressive: string[]) => generateReport({
+    name: "q", source: "URL", context, severity: "critical", confirmed: true,
+    matches: [[0, 0]], aggressive, value: "x", serverDecodes: "upper",
+  } as any);
+
+  test("a javascript: URL test writes alert as character references", () => {
+    const out = report("JavaScript URI", ["javascript:"]);
+    expect(out).toContain("javascript:&#97;&#108;&#101;&#114;&#116;(1)");
+    expect(out).not.toMatch(/javascript:alert/);
+  });
+
+  test("a value already in a javascript: URL has its alert written so", () => {
+    expect(report("JavaScript URI", [])).toContain("Test: `&#97;&#108;&#101;&#114;&#116;(1)//`");
+  });
+
+  test("a script string test is left as it is: references do not decode there", () => {
+    const out = report("Script String (')", ["'"]);
+    expect(out).toContain("'-alert(1)-'");
+    expect(out).toContain("script must do without lowercase letters");
+  });
+});
+
 describe("generateReport encoded-only echo", () => {
   test("has no snippet, since its match has no position", () => {
     const out = generateReport({
