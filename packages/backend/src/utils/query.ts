@@ -49,15 +49,16 @@ export function addPair(spec: any, name: string, value: string): void {
   spec.setQuery(query ? `${query}&${pair}` : pair);
 }
 
+// `rewrite` gets undefined for a pair with no "=" (`?https://site.example/`).
 function rewriteIn(
-  raw: string, name: string, rewrite: (value: string) => string
+  raw: string, name: string, rewrite: (value: string | undefined) => string
 ): string | undefined {
   let done = false;
   const pairs = raw.split('&').map((pair) => {
     const eq = pair.indexOf('=');
-    if (done || eq === -1 || pair.slice(0, eq) !== name) return pair;
+    if (done || (eq === -1 ? pair : pair.slice(0, eq)) !== name) return pair;
     done = true;
-    return rewrite(pair.slice(eq + 1));
+    return rewrite(eq === -1 ? undefined : pair.slice(eq + 1));
   });
   return done ? pairs.join('&') : undefined;
 }
@@ -65,7 +66,7 @@ function rewriteIn(
 // Rewrites the first pair named `name` (raw, not decoded) in the query, else the body,
 // leaving every other pair byte for byte. `bodyOnly` skips the query.
 export function rewritePair(
-  spec: any, name: string, rewrite: (value: string) => string, bodyOnly = false
+  spec: any, name: string, rewrite: (value: string | undefined) => string, bodyOnly = false
 ): void {
   const query = bodyOnly ? undefined : rewriteIn(spec.getQuery?.() ?? '', name, rewrite);
   if (query !== undefined) {
@@ -125,7 +126,8 @@ export const mutateParamValue = (
 ) => {
   try {
     if (param.source === 'ParamName' && param.parentKey) {
-      rewritePair(requestSpec, param.parentKey, (value) => `${newValue}=${value}`);
+      rewritePair(requestSpec, param.parentKey,
+        (value) => (value === undefined ? newValue : `${newValue}=${value}`));
       return;
     }
     if (param.source === 'RawUrl' && param.parentKey) {
@@ -135,7 +137,8 @@ export const mutateParamValue = (
     }
     if ((param.source === 'UrlB64' || param.source === 'BodyB64') && param.parentKey) {
       const key = param.parentKey;
-      rewritePair(requestSpec, key, (raw) => `${key}=${rewrappedValue(raw, param, newValue) ?? raw}`,
+      rewritePair(requestSpec, key,
+        (raw = '') => `${key}=${rewrappedValue(raw, param, newValue) ?? raw}`,
         param.source === 'BodyB64');
       return;
     }
