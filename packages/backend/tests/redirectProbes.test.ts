@@ -137,6 +137,19 @@ describe("a filter on the host a URL names", () => {
     });
   });
 
+  test("the same check on a server that encodes the backslash: a user name, low", async () => {
+    // As above, but the target is re-serialised: a backslash in the user name comes back as %5C,
+    // which ends nothing, so the browser still goes to the site.
+    const own = (v: string) => /^https?:\/\/([^/?#]*)/i.exec(v)?.[1]?.split("@").pop()
+      === "shop.example";
+    const f = await scan("https://shop.example/cart", (v) => ({
+      Location: own(v) ? v.replace(/\\/g, "%5C") : "https://shop.example/",
+    }));
+    // The probe appended to the original value (in its path) is as low, with more chars.
+    expect(f).toMatchObject({ redirectPosition: "path", severity: "low" });
+    expect(f?.redirectTest).toBeUndefined();
+  });
+
   test("a check that the value contains the site's host, on a relative value: high", async () => {
     const f = await scan("/home?from=shop.example",
       (v) => ({ Location: v.includes("shop.example") ? v : "/" }));

@@ -269,6 +269,25 @@ describe("generateReport for a value the server upper-cases", () => {
   });
 });
 
+describe("generateReport for a redirect value in the user name", () => {
+  const report = (aggressive: string[], severity: string) => generateReport({
+    name: "next", source: "URL", context: "Response Header", severity, confirmed: true,
+    matches: [[0, 0]], headers: ["Location"], redirectPosition: "userinfo", aggressive,
+  } as any);
+
+  test("with a char that ends the authority it is an open redirect", () => {
+    const out = report(["/"], "high");
+    expect(out).toContain("Open redirect — `/` ends the host before the site's `@`");
+    expect(out).toContain("Test: `evil.com/`");
+  });
+
+  test("without one the browser stays on the site, and there is no test", () => {
+    const out = report([], "low");
+    expect(out).toContain("User name in the redirect URL");
+    expect(out).not.toContain("Test:");
+  });
+});
+
 describe("generateReport encoded-only echo", () => {
   test("has no snippet, since its match has no position", () => {
     const out = generateReport({

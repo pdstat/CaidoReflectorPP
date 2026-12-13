@@ -540,6 +540,13 @@ function redirectAssessment(
       }
       return "Subdomain injection";
     }
+    case 'userinfo': {
+      const breakout = getSubdomainBreakoutChars(chars)[0];
+      if (breakout) {
+        return `Open redirect — ${inCode(breakout)} ends the host before the site's \`@\``;
+      }
+      return "User name in the redirect URL: the browser still goes to the site's host";
+    }
     case 'path-root':
       return chars.includes('/') || chars.includes('\\')
         ? "Open redirect — a leading `/` or `\\` makes a protocol-relative `//host`"
@@ -698,7 +705,7 @@ function pathRedirectNote(param: AnalyzedReflectedParameter): string {
 function redirectTestPayload(
   position: RedirectPosition | undefined,
   chars: string[]
-): string {
+): string | undefined {
   switch (position) {
     case 'full-url':
       return 'https://evil.com/';
@@ -712,6 +719,10 @@ function redirectTestPayload(
       const breakouts = getSubdomainBreakoutChars(chars);
       if (breakouts.length > 0) return `evil.com${breakouts[0]}`;
       return 'evil';
+    }
+    case 'userinfo': {
+      const breakout = getSubdomainBreakoutChars(chars)[0];
+      return breakout ? `evil.com${breakout}` : undefined;
     }
     case 'path-root':
       return '/evil.com';

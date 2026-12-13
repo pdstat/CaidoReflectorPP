@@ -496,7 +496,8 @@ export async function checkHeaderReflections(
       const headerFinding: ReflectedParameter = {
         ...base, context: label, aggressive: headerChars.length ? headerChars : undefined, severity,
         redirectPosition, ...(corsExposure ? { corsExposure } : {}),
-        ...(redirectPosition && redirectTest ? { redirectTest } : {}),
+        // A shaped target is the test only where it proved the redirect leaves the site.
+        ...(redirectPosition && redirectTest && !lowRedirect ? { redirectTest } : {}),
       };
       // A line break that injects a header of its own (Extended probes, Q12).
       const split = ConfigStore.getExtendedProbes()

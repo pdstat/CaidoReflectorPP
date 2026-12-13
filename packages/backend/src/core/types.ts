@@ -73,7 +73,7 @@ export type UrlSink =
 export type CorsExposure = 'credentialed' | 'credentials-unseen' | 'private-network';
 
 export type RedirectPosition =
-  | 'full-url' | 'scheme' | 'host' | 'host-suffix' | 'subdomain'
+  | 'full-url' | 'scheme' | 'host' | 'host-suffix' | 'subdomain' | 'userinfo'
   | 'path-root' | 'path' | 'query' | 'fragment' | 'unknown';
 
 export const SEVERITY_ORDER: Record<SeverityTier, number> = {
