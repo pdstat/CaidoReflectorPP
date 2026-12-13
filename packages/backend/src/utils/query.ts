@@ -2,20 +2,6 @@ import { RequestParameter } from '../core/types.js';
 import { rewrap, unwrap } from './wrapped.js';
 import { randomValue } from './text.js';
 
-export const queryToString = (query: { [key: string]: string }) =>
-  Object.entries(query).map(([k, v]) => `${k}=${v}`).join('&');
-
-export const parseQueryString = (query: string): { [key: string]: string } => {
-  const params: Record<string, string> = {};
-  if (!query) return params;
-  for (const param of query.split('&')) {
-    if (!param) continue;
-    const [name, value = ''] = param.split('=');
-    if (name) params[decodeURIComponent(name)] = decodeURIComponent(value);
-  }
-  return params;
-};
-
 // What a browser leaves raw in a query string. A reflection of the raw query carries only
 // these, or a char the server decoded (docs/reflection-gap-plan.md, Q18). "'" is not one: it is
 // in the WHATWG special-query percent-encode set, and Caido's proxy encodes it too.
@@ -49,14 +35,15 @@ export function addPair(spec: any, name: string, value: string): void {
   spec.setQuery(query ? `${query}&${pair}` : pair);
 }
 
-// `rewrite` gets undefined for a pair with no "=" (`?https://site.example/`).
+// `rewrite` gets undefined for a pair with no "=" (`?https://site.example/`). `every` rewrites
+// each pair of that name, not just the first.
 function rewriteIn(
-  raw: string, name: string, rewrite: (value: string | undefined) => string
+  raw: string, name: string, rewrite: (value: string | undefined) => string, every = false
 ): string | undefined {
   let done = false;
   const pairs = raw.split('&').map((pair) => {
     const eq = pair.indexOf('=');
-    if (done || (eq === -1 ? pair : pair.slice(0, eq)) !== name) return pair;
+    if ((done && !every) || (eq === -1 ? pair : pair.slice(0, eq)) !== name) return pair;
     done = true;
     return rewrite(eq === -1 ? undefined : pair.slice(eq + 1));
   });
@@ -156,12 +143,13 @@ export const mutateParamValue = (
       if (mutated) requestSpec.setHeader?.('Cookie', updated.join('; '));
       return;
     }
+    // Only the probed pair changes: every other byte of the query or form is sent as it was
+    // (a decoded %26 or %20 elsewhere splits a pair or breaks the request). Each pair of a
+    // repeated name gets the probe, as a server may read the first or the last.
     if (param.source === 'URL') {
-      const query = parseQueryString(requestSpec.getQuery());
-      if (param.key in query) {
-        query[param.key] = newValue;
-        requestSpec.setQuery(queryToString(query));
-      }
+      const query = rewriteIn(requestSpec.getQuery?.() ?? '', param.key,
+        () => `${param.key}=${newValue}`, true);
+      if (query !== undefined) requestSpec.setQuery(query);
       return;
     }
     if (param.source === 'UrlJson' && param.parentKey && param.jsonPath?.length) {
@@ -236,11 +224,8 @@ export const mutateParamValue = (
     if (param.source === 'Body' && requestSpec.getBody()) {
       const bodyText = requestSpec.getBody()?.toText();
       if (!bodyText) return;
-      const form = parseQueryString(bodyText);
-      if (param.key in form) {
-        form[param.key] = newValue;
-        requestSpec.setBody(queryToString(form));
-      }
+      const form = rewriteIn(bodyText, param.key, () => `${param.key}=${newValue}`, true);
+      if (form !== undefined) requestSpec.setBody(form);
       return;
     }
     if (param.source === 'Header') {
