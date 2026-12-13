@@ -55,6 +55,7 @@ const ResponseBodyPayloadGenerator = class {
 	private _textNodeList?: Array<{ raw: string | undefined; tag: string }>;
 	private _selectorCache = new Map<string, any[]>();
 	private _execScriptList?: any[];
+	private _commentTexts?: string[];
 	private _attrCache = new WeakMap<object, Record<string, string>>();
 	private _rawAttrCache = new WeakMap<object, Map<string, RawAttrDetail | null>>();
 	private _rawAttrRegexes = new Map<string, RegExp>();
@@ -307,9 +308,9 @@ const ResponseBodyPayloadGenerator = class {
 	}
 
 	// True when no occurrence of the marker is page text: each one sits inside an excluded
-	// element (script/style/...) or -- for a "<" marker -- inside a start tag's attribute
-	// value, where a raw "<" cannot open a tag. Other chars (notably quotes) inside a value
-	// can still end it, so they keep counting.
+	// element (script/style/...), in a comment, or -- for a "<" marker -- inside a start
+	// tag's attribute value, where a raw "<" cannot open a tag. Other chars (notably quotes)
+	// inside a value can still end it, so they keep counting.
 	private _noTextOccurrence(marker: string, exclude: string[]): boolean {
 		const bodyLC = this._bodyLower();
 		const markerLC = marker.toLowerCase();
@@ -320,7 +321,9 @@ const ResponseBodyPayloadGenerator = class {
 		while (pos !== -1) {
 			const where = checkAttrValue ? this._tagPositionAt(pos) : "text";
 			const inAttrValue = where === "quoted" || where === "unquoted";
-			if (!inAttrValue && !this._insideElement(bodyLC, pos, exclude)) return false;
+			const inComment = bodyLC.lastIndexOf("<!--", pos) > bodyLC.lastIndexOf("-->", pos);
+			const elsewhere = inAttrValue || inComment || this._insideElement(bodyLC, pos, exclude);
+			if (!elsewhere) return false;
 			pos = bodyLC.indexOf(markerLC, pos + 1);
 		}
 		return true;
@@ -1014,10 +1017,13 @@ const ResponseBodyPayloadGenerator = class {
 		}
 	}
 
-	// Whether some raw copy of `marker` stands between a tag's "<" and its ">".
+	// Whether some raw copy of `marker` stands between a tag's "<" and its ">". A "<" that
+	// opens no tag ("<!--", "< ") leaves the copy in a comment or in text.
 	private _inTagMarkup(marker: string): boolean {
 		for (let at = this.body.indexOf(marker); at !== -1; at = this.body.indexOf(marker, at + 1)) {
-			if (this.body.lastIndexOf("<", at) > this.body.lastIndexOf(">", at)) return true;
+			const lt = this.body.lastIndexOf("<", at);
+			const opensTag = /[a-z/]/i.test(this.body[lt + 1] ?? "");
+			if (lt > this.body.lastIndexOf(">", at) && opensTag) return true;
 		}
 		return false;
 	}
@@ -1273,7 +1279,7 @@ const ResponseBodyPayloadGenerator = class {
 			}
 		}
 		if (ctx.context.includes("htmlComment")) {
-			if (markers.some((m) => this.body.includes(m))) {
+			if (markers.some((m) => this._markerInComment(m))) {
 				out.push({ char: payload, context: "htmlComment" });
 			}
 		}
@@ -1465,7 +1471,7 @@ const ResponseBodyPayloadGenerator = class {
 			}
 		}
 		if (!matched && ctx.context.includes("htmlComment")) {
-			if (this.body.includes(marker)) {
+			if (this._markerInComment(marker)) {
 				out.push({ char: payload, context: "htmlComment" });
 				matched = true;
 			}
@@ -1582,7 +1588,7 @@ const ResponseBodyPayloadGenerator = class {
 		}
 		if (ctx.context.includes("htmlComment") && _htmlChars.has(payload)
 			|| (ctx.context.includes("htmlComment") && payload === "-")) {
-			if (this.body.includes(marker)) {
+			if (this._markerInComment(marker)) {
 				out.push({ char: payload, context: "htmlComment" });
 			}
 		}
@@ -2466,6 +2472,22 @@ const ResponseBodyPayloadGenerator = class {
 			contextSet.add("html");
 			return true;
 		}
+	}
+
+	// Whether a comment holds `marker`. The value may reflect in a comment and elsewhere (a
+	// script string), or the comment may hold the baseline value only by chance: a copy
+	// outside every comment breaks out of none.
+	private _markerInComment(marker: string): boolean {
+		if (!this.body.includes(marker)) return false;
+		if (!this._commentTexts) {
+			this._commentTexts = [];
+			for (const node of this._nodes()) {
+				if (node?.nodeType !== 8 && node?.constructor?.name !== "CommentNode") continue;
+				const text = this._textOf(node);
+				if (typeof text === "string") this._commentTexts.push(text);
+			}
+		}
+		return this._commentTexts.some((text) => text.includes(marker));
 	}
 
 	private _handleCommentNode(
