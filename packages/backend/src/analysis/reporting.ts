@@ -9,7 +9,7 @@ import {
 import { SCHEME_VARIANTS } from "../utils/scheme.js";
 
 import { prettyPrintContext, toCanonical, CONTEXT } from "./contextMap.js";
-import { arrivesAs, jsSinkSeverity } from "./jsSink.js";
+import { arrivesAs, isAngularSink, jsSinkSeverity } from "./jsSink.js";
 import { SCRIPT_CLOSE_VIAS } from "./transforms.js";
 import { mergeEncodedSignals, EncodedSignalEntry } from "./mergeEncodedSignals.js";
 import { getSubdomainBreakoutChars } from "./redirectAnalysis.js";
@@ -322,6 +322,30 @@ function variantsTable(variants: Variants): string {
     + `|---|---|---|---|\n${rows.join("\n")}\n`;
 }
 
+// Builds alert(1) from char codes: needs no quote, and runs on AngularJS 1.6+ (no sandbox).
+const ANGULAR_ALERT =
+  "constructor.constructor(toString().constructor.fromCharCode(97,108,101,114,116,40,49,41))()";
+
+function angularSinkAssessment(sink: string, context: string, chars: string[]): string {
+  const evaluated = `Script string is evaluated as an AngularJS expression by ${sink}`;
+  const tier = jsSinkSeverity(context, chars);
+  if (tier === "high") {
+    return `${evaluated}: a call and a property access arrive (${chars.map(inCode).join(", ")}). `
+      + `AngularJS before 1.6 needs a sandbox escape for its version`;
+  }
+  if (tier === "medium") return `${evaluated}, but only part of a call chain arrives`;
+  if (sink.endsWith("$interpolate")) return `${evaluated}, but no \`{{\` arrives (gadget)`;
+  return `${evaluated}, but no call or property access char arrives (gadget)`;
+}
+
+function angularSinkPayload(context: string, chars: string[]): string | undefined {
+  if (jsSinkSeverity(context, chars) !== "high") return undefined;
+  const expression = /\(\$interpolate/.test(context) ? `{{${ANGULAR_ALERT}}}` : ANGULAR_ALERT;
+  if (!/, quoted\)$/i.test(context)) return expression;
+  const quote = arrivesAs(chars, '"') ? '"' : "'";
+  return `${quote}-${expression}-${quote}`;
+}
+
 function jsSinkAssessment(context: string, chars: string[]): string {
   const sink = /\(([^,)]+)/.exec(context)?.[1] ?? "a sink";
   const shown = chars.map(inCode).join(", ");
@@ -334,6 +358,9 @@ function jsSinkAssessment(context: string, chars: string[]): string {
       return `${where}; its quote arrives (as ${shown}): attribute breakout`;
     }
     return `Script string reaches ${sink}, but no \`<\` arrives at runtime (gadget)`;
+  }
+  if (/code sink/i.test(context) && isAngularSink(sink)) {
+    return angularSinkAssessment(sink, context, chars);
   }
   if (/code sink/i.test(context)) {
     if (jsSinkSeverity(context, chars) !== "critical") {
@@ -355,6 +382,8 @@ function jsSinkPayload(context: string, chars: string[]): string | undefined {
     const quote = arrivesAs(chars, '"') ? '"' : "'";
     return `${quote} tabindex=1 autofocus onfocus=alert(1) x=${quote}`;
   }
+  const sink = /\(([^,)]+)/.exec(context)?.[1] ?? "";
+  if (/code sink/i.test(context) && isAngularSink(sink)) return angularSinkPayload(context, chars);
   if (/code sink/i.test(context)) {
     if (jsSinkSeverity(context, chars) !== "critical") return undefined;
     if (!/, quoted\)$/i.test(context)) return `alert(1)`;

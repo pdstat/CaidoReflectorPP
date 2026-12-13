@@ -23,7 +23,8 @@ import {
     urlControlPosition, urlControlSeverity
 } from "../urlControl.js";
 import {
-    arrivesAs, CALL_CHARS, decodeJsString, type JsSink, jsSinkAt, jsSinkLabel, jsSinkSeverity, literalAround
+    ANGULAR_EXPRESSION_CHARS, arrivesAs, CALL_CHARS, decodeJsString, isAngularSink, type JsSink,
+    jsSinkAt, jsSinkLabel, jsSinkSeverity, literalAround
 } from "../jsSink.js";
 import { cstiFinding, cstiSeverity } from "../csti.js";
 import { isRefererParam, refererDrops } from "../delivery.js";
@@ -423,6 +424,30 @@ async function runJsUrlProbes(sdk: SDK, request: any, param: any): Promise<strin
     return host ? "host" : undefined;
 }
 
+// Sends pre.mid[mid2]suf once: which of ".", "[" and "]" arrive in the script, literal or as a
+// JS escape. The character probes do not try them; an AngularJS expression needs them.
+async function runAccessProbe(sdk: SDK, request: any, param: any): Promise<string[]> {
+    const [pre, mid, mid2, suf] = [randomValue(6), randomValue(6), randomValue(6), randomValue(6)];
+    sdk.console.log(`[Reflector++] AngularJS expression probe for ${param.key}`);
+    const found = await scriptsWith(sdk, request, param, `${pre}.${mid}[${mid2}]${suf}`, pre);
+    const first = found?.[0];
+    if (!first) return [];
+    const rest = first.script.slice(first.index);
+    const returned = [between(rest, pre, mid), between(rest, mid, mid2), between(rest, mid2, suf)];
+    return returned.filter((r): r is string => r !== undefined && r !== "");
+}
+
+// The chars an AngularJS expression sink is scored on: call parens and braces from the
+// character probes, property-access chars from their own probe.
+async function angularSinkChars(
+    sdk: SDK, request: any, param: any, literal: Set<string>
+): Promise<string[]> {
+    const access = await runAccessProbe(sdk, request, param);
+    const wanted = ["(", ")", "{", "}"].filter((c) => literal.has(c));
+    const arrived = access.filter((r) => ANGULAR_EXPRESSION_CHARS.some((c) => arrivesAs([r], c)));
+    return [...wanted, ...arrived];
+}
+
 // The finding label and evidence for a script string that reaches a sink (Q17).
 async function jsSinkFinding(
     sdk: SDK, request: any, param: any, sink: JsSink, returned: string[], literal: Set<string>
@@ -431,6 +456,10 @@ async function jsSinkFinding(
     const quotes = quote ? returned.filter((r) => arrivesAs([r], quote)) : [];
     if (sink.kind === "html") {
         return { label: jsSinkLabel(sink), chars: [...returned.filter((r) => arrivesAs([r], "<")), ...quotes] };
+    }
+    if (sink.kind === "code" && isAngularSink(sink.name)) {
+        const chars = await angularSinkChars(sdk, request, param, literal);
+        return { label: jsSinkLabel(sink), chars: [...quotes, ...chars] };
     }
     if (sink.kind === "code") {
         return { label: jsSinkLabel(sink), chars: [...quotes, ...CALL_CHARS.filter((c) => literal.has(c))] };

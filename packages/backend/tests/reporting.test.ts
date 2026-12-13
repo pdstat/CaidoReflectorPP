@@ -355,6 +355,33 @@ describe("generateReport script string sinks", () => {
     expect(out).toContain("Test: `'-alert(1)-'`");
   });
 
+  const angularAlert =
+    "constructor.constructor(toString().constructor.fromCharCode(97,108,101,114,116,40,49,41))()";
+
+  test("an AngularJS expression sink with a call and property access is high", () => {
+    const out = report("Script String into Code Sink ($parse)", ["(", ")", "."]);
+    expect(out).toContain("Script string is evaluated as an AngularJS expression by $parse");
+    expect(out).toContain("AngularJS before 1.6 needs a sandbox escape for its version");
+    expect(out).toContain("Test: `" + angularAlert + "`");
+  });
+
+  test("$interpolate wraps the expression in braces", () => {
+    const out = report("Script String into Code Sink ($interpolate)", ["{", "}", "(", ")", "."]);
+    expect(out).toContain("Test: `{{" + angularAlert + "}}`");
+  });
+
+  test("a quoted AngularJS expression sink breaks its quote", () => {
+    const chars = ["'", "(", ")", "[", "]"];
+    const out = report("Script String into Code Sink ($scope.$eval, quoted)", chars);
+    expect(out).toContain("Test: `'-" + angularAlert + "-'`");
+  });
+
+  test("an AngularJS expression sink without call chars is a gadget with no payload", () => {
+    const out = report("Script String into Code Sink ($parse)", []);
+    expect(out).toContain("no call or property access char arrives (gadget)");
+    expect(out).not.toContain("Test:");
+  });
+
   test("a URL sink names the working scheme variant", () => {
     const out = report("Script String into URL Sink (location.href)", ["java\tscript:"]);
     expect(out).toContain("Script string starts the location.href URL: `java\\tscript:` runs as javascript:");
