@@ -848,3 +848,59 @@ describe("generateReport encodings that got through", () => {
     expect(block).not.toContain('"via":{');
   });
 });
+
+describe("trapped handler and javascript: URL values", () => {
+  const report = (context: string, aggressive: string[], jsTrap?: string) => generateReport({
+    name: "(param name)", matches: [[0, 1]], context, severity: "critical", confirmed: true,
+    source: "ParamName", aggressive, ...(jsTrap ? { jsTrap } : {}),
+  } as any, "");
+  const PAREN_FREE = ["'", "=", ">", "{", "}", ",", "+", "/", "*"];
+
+  test("a quoted string whose quote and parens arrive breaks out with a call", () => {
+    const out = report("JavaScript URI", ["'", "(", ")", ";"], "'");
+    expect(out).toContain("Value sits in a '-quoted string of the JS the javascript: URL runs");
+    expect(out).toContain("Test: `'-alert(1)-'`");
+    expect(out).not.toContain("direct XSS");
+  });
+
+  test("blocked parens describe a paren-free call when its chars arrive", () => {
+    const out = report("JavaScript URI", PAREN_FREE, "'");
+    expect(out).toContain("`(` `)` are blocked, but a call without them works");
+    expect(out).toContain("`x=x=>{throw/**/onerror=alert,1}`");
+    expect(out).toContain("`window+''`");
+    expect(out).not.toContain("Test:");
+  });
+
+  test("without a comment, the paren-free call uses a space", () => {
+    const out = report("JavaScript URI", PAREN_FREE.filter((c) => c !== "*"), "'");
+    expect(out).toContain("`x=x=>{throw onerror=alert,1}`");
+  });
+
+  test("blocked parens without the paren-free chars say so and give no payload", () => {
+    const out = report("JavaScript URI", ["'", "//", ";"], "'");
+    expect(out).toContain("the chars for a call without them did not all arrive");
+    expect(out).not.toContain("Test:");
+  });
+
+  test("a // comment in a javascript: URL ends with an encoded line break", () => {
+    const out = report("JavaScript URI", ["\n", "("], "comment");
+    expect(out).toContain("Value sits in a // comment of the JS the javascript: URL runs");
+    expect(out).toContain("Test: `%0Aalert(1)//`");
+  });
+
+  test("an event handler string uses its own quote and an entity line break", () => {
+    expect(report("Event Handler Attribute", ['"', "("], '"')).toContain('Test: `"-alert(1)-"`');
+    expect(report("Event Handler Attribute", ["\n", "("], "comment"))
+      .toContain("Test: `&#10;alert(1)//`");
+  });
+
+  test("a trap whose delimiter did not arrive keeps the context's own report", () => {
+    const out = report("Event Handler Attribute", ['"'], "'");
+    expect(out).toContain("Event handler injection");
+    expect(out).not.toContain("Value sits in");
+  });
+
+  test("no trap keeps the javascript: URL report", () => {
+    expect(report("JavaScript URI", ["("])).toContain("JavaScript URI injection (direct XSS)");
+  });
+});

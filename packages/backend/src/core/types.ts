@@ -18,6 +18,10 @@ export interface EncodingVariant {
 
 export type SeverityTier = 'critical' | 'high' | 'medium' | 'low' | 'info';
 
+// What traps a value in the JS an event handler or javascript: URL runs: the delimiter of the
+// string around it, or a // comment (only a line break ends it).
+export type JsTrap = "'" | '"' | "`" | "comment";
+
 // Gadget catalogue (docs/reflection-gap-plan.md). Add a type only when a rule produces it.
 export type GadgetType =
   | 'name-control' | 'inert-script-block' | 'external-resource-host' | 'sink-fed-string'
@@ -104,6 +108,8 @@ export interface ReflectedParameter {
   cspBypassFor?: string[];
   // The value reflected only after the server decoded it this way (utils/text.ts).
   serverDecodes?: ServerDecoder;
+  // The string or comment trapping the value in a handler or javascript: URL.
+  jsTrap?: JsTrap;
 }
 
 export interface AnalyzedReflectedParameter extends ReflectedParameter {

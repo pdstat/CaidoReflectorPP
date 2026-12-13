@@ -53,3 +53,6 @@ export const COMMON_ANALYTICS_ENDPOINTS_SET = new Set(COMMON_ANALYTICS_ENDPOINTS
 export const UNCONFIRMED_VALUE_CAP = 3;
 // Most recent values remembered per param for value-level dedupe.
 export const TESTED_VALUE_WINDOW = 50;
+// What a JS call without parens needs: an arrow function (= > { }), a sequence (,), a string
+// conversion (+) that runs it as toString, and a comment (/ *) where a space is blocked.
+export const PAREN_FREE_CHARS = ["=", ">", "{", "}", ",", "+", "/", "*"];

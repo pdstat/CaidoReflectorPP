@@ -1720,6 +1720,22 @@ const ResponseBodyPayloadGenerator = class {
 			this._decodedJsCharLive(ResponseBodyPayloadGenerator._jsUriSource(attr), marker, quote));
 	}
 
+	// The JS each event handler and javascript: URL holding `marker` runs: the entity-decoded
+	// handler value, or the URL's code once percent-decoded.
+	public attributeJsSources(marker: string): string[] {
+		const out: string[] = [];
+		for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
+			for (const [name, value] of Object.entries(this._attrsOf(el))) {
+				if (/^on/i.test(name)) out.push(value);
+				else if (this._urlAttrs.has(name.toLowerCase())
+					&& /^\s*javascript\s*:/i.test(value.replace(/[\t\n\r]/g, ""))) {
+					out.push(ResponseBodyPayloadGenerator._jsUriSource(value));
+				}
+			}
+		}
+		return out.filter((src) => src.includes(marker));
+	}
+
 	// Whether a marker acts in a data: URL: written raw in a URL attribute, or in the document
 	// the URL holds once the browser entity- and percent-decodes it.
 	private _markerInDataUri(marker: string): boolean {
