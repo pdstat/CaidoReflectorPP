@@ -23,6 +23,13 @@ describe("jsSinkAt: direct sinks", () => {
     [`location.assign("/next?u=${V}");`, "url", "location.assign", false],
     [`window.open("${V}");`, "url", "window.open", true],
     [`img.src = "${V}";`, "url", "img.src", true],
+    [`$parse("${V}")($scope);`, "code", "$parse", true],
+    [`$scope.$eval("${V}");`, "code", "$scope.$eval", true],
+    [`$scope.$evalAsync("${V}");`, "code", "$scope.$evalAsync", true],
+    [`$rootScope.$apply("${V}");`, "code", "$rootScope.$apply", true],
+    [`$scope.$watch("${V}", function () {});`, "code", "$scope.$watch", true],
+    [`$interpolate("Hi ${V}")($scope);`, "code", "$interpolate", false],
+    [`$compile("<p>${V}</p>")($scope);`, "html", "$compile", false],
   ])("%s", (script, kind, name, atStart) => {
     expect(at(script)).toEqual({ kind, name, atStart });
   });
@@ -60,6 +67,21 @@ describe("jsSinkAt: one hop", () => {
       .toEqual({ kind: "url", name: "location.href", atStart: true });
   });
 
+  test("a param name fed to $parse through a variable (AngularJS sandbox lab shape)", () => {
+    const script = [
+      "angular.module('labApp', []).controller('vulnCtrl',function($scope, $parse) {",
+      "  $scope.query = {};",
+      `  var key = '${V}';`,
+      "  $scope.query[key] = 'val';",
+      "  $scope.value = $parse(key)($scope.query);",
+      "  var key = 'search';",
+      "  $scope.query[key] = 'hello';",
+      "  $scope.value = $parse(key)($scope.query);",
+      "});",
+    ].join("\n");
+    expect(at(script)).toEqual({ kind: "code", name: "$parse", atStart: true });
+  });
+
   test("a const passed to jQuery append", () => {
     expect(at(`const msg = 'Hi ${V}'; $(".box").append(msg);`))
       .toMatchObject({ kind: "html", name: "$.append" });
@@ -74,6 +96,8 @@ describe("jsSinkAt: no sink", () => {
     [`if (x === "${V}") go();`],
     [`// el.innerHTML = "${V}"`],
     [`params.append("${V}", 1);`],
+    [`var key = 'k'; $scope.query[key] = '${V}'; $scope.value = $parse(key)($scope.query);`],
+    [`$scope.$watch(expr, "${V}");`],
   ])("%s", (script) => {
     expect(at(script)).toBeUndefined();
   });
@@ -154,6 +178,18 @@ describe("labels and severity", () => {
     [url, ["java\tscript:"], "critical"],
     [url, [], "low"],
     [host, ["//"], "medium"],
+    ["Script String into Code Sink ($parse)", ["(", ")", "."], "high"],
+    ["Script String into Code Sink ($parse)", ["(", ")", "[", "]"], "high"],
+    ["Script String into Code Sink ($parse)", ["\\x28", "\\x29", "\\x2e"], "high"],
+    ["Script String into Code Sink ($scope.$eval)", ["(", ")"], "medium"],
+    ["Script String into Code Sink ($parse)", ["."], "medium"],
+    ["Script String into Code Sink ($parse)", ["(", "["], "low"],
+    ["Script String into Code Sink ($parse)", [], "low"],
+    ["Script String into Code Sink ($parse, quoted)", ["(", ")", "."], "low"],
+    ["Script String into Code Sink ($parse, quoted)", ["'", "(", ")", "."], "high"],
+    ["Script String into Code Sink ($interpolate)", ["(", ")", "."], "low"],
+    ["Script String into Code Sink ($interpolate)", ["{", "}", "(", ")", "."], "high"],
+    ["Script String into HTML Sink ($compile)", ["<"], "critical"],
   ])("%s with %j is %s", (label, chars, severity) => {
     expect(jsSinkSeverity(label, chars)).toBe(severity);
   });

@@ -153,7 +153,22 @@ const CODE_CALLS = new Set([
   "setInterval",
   "execScript",
 ]);
+// AngularJS calls that evaluate a string as an Angular expression. $interpolate evaluates
+// only what sits inside {{ }}.
+const ANGULAR_EXPRESSION_CALLS = new Set([
+  "$parse",
+  "$eval",
+  "$evalAsync",
+  "$apply",
+  "$watch",
+  "$interpolate",
+]);
 const URL_PROPS = new Set(["location", "href", "src", "action", "formAction"]);
+
+// The sink, as named in a label, evaluates an AngularJS expression.
+export function isAngularSink(name: string): boolean {
+  return ANGULAR_EXPRESSION_CALLS.has(name.split(".").pop() ?? "");
+}
 
 type Target =
   | { sink: { kind: JsSinkKind; name: string } }
@@ -186,11 +201,12 @@ function callTarget(callee: string[], argIndex: number): Target {
   const jquery = callee[0] === "jQuery" || (callee[0] ?? "").startsWith("$");
   if (JQUERY_HTML_CALLS.has(last) && callee.length > 1 && jquery)
     return { sink: { kind: "html", name } };
-  if (last === "createContextualFragment")
+  if (last === "createContextualFragment" || last === "$compile")
     return { sink: { kind: "html", name: last } };
   if (callee.length === 1 && (last === "$" || last === "jQuery"))
     return { sink: { kind: "html", name } };
-  if (CODE_CALLS.has(last)) return { sink: { kind: "code", name } };
+  if (CODE_CALLS.has(last) || ANGULAR_EXPRESSION_CALLS.has(last))
+    return { sink: { kind: "code", name } };
   const navigation =
     (last === "assign" || last === "replace") && callee.includes("location");
   if (
@@ -393,11 +409,26 @@ export const arrivesAs = (chars: string[], ch: string): boolean =>
 // Code sinks need a call: "(" or a template-tag backtick.
 export const CALL_CHARS = ["(", "`"];
 
+// The chars an AngularJS expression needs: a call and a property access. Quotes are not
+// needed, since String.fromCharCode builds any string.
+export const ANGULAR_EXPRESSION_CHARS = ["(", ")", ".", "[", "]"];
+
+// An AngularJS expression sink: high when a call and a property access arrive, medium when
+// one of them does. $interpolate also needs the braces of {{ }}.
+function angularSeverity(name: string, chars: string[]): SeverityTier {
+  const call = arrivesAs(chars, "(") && arrivesAs(chars, ")");
+  const access = arrivesAs(chars, ".") || (arrivesAs(chars, "[") && arrivesAs(chars, "]"));
+  const braces = arrivesAs(chars, "{") && arrivesAs(chars, "}");
+  if (name.endsWith("$interpolate") && !braces) return "low";
+  if (call && access) return "high";
+  return call || access ? "medium" : "low";
+}
+
 // HTML sink: critical when "<" reaches it at runtime, high when the value sits in a quoted
 // attribute of that markup and the quote arrives. Code sink: critical when a call char
 // survives and, if the value sits in a quoted string of the code, a quote arrives too. URL
-// sink: critical with a working javascript: variant, medium with host control. Anything
-// else is a low sink-fed-string gadget.
+// sink: critical with a working javascript: variant, medium with host control. An AngularJS
+// code sink is scored by angularSeverity. Anything else is a low sink-fed-string gadget.
 export function jsSinkSeverity(label: string, chars: string[]): SeverityTier {
   const m = LABEL_RE.exec(label.trim());
   const kind = m?.[1]?.toLowerCase();
@@ -409,7 +440,10 @@ export function jsSinkSeverity(label: string, chars: string[]): SeverityTier {
   }
   if (kind === "code") {
     const quoteOk = !quoted || quoteArrives;
-    return quoteOk && chars.some((c) => CALL_CHARS.includes(c))
+    if (!quoteOk) return "low";
+    const name = (m?.[3] ?? "").replace(/, quoted$/i, "");
+    if (isAngularSink(name)) return angularSeverity(name, chars);
+    return chars.some((c) => CALL_CHARS.includes(c))
       ? "critical"
       : "low";
   }
