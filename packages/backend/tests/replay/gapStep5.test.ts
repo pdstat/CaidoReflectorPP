@@ -109,10 +109,10 @@ describe("URL sinks", () => {
     expect(f!.aggressive).toEqual(["java\tscript:"]);
   });
 
-  test("with every scheme blocked, host control is medium", async () => {
+  test("with every scheme blocked, host control of a navigation is high", async () => {
     const f = await finding(fixture("loc-host", nav, NO_SCHEME));
     expect(f!.context).toBe("Script String into URL Sink, host (location.href)");
-    expect(f!.severity).toBe("medium");
+    expect(f!.severity).toBe("high");
   });
 
   test("a value after a fixed prefix is a low gadget", async () => {
