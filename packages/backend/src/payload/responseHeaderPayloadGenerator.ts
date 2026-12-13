@@ -34,8 +34,8 @@ export class ResponseHeaderPayloadGenerator {
     const markers: HeaderProbeMarker[] = chars.map(ch => {
       const pre = randomValue();
       const suf = randomValue();
-      // For readability; we inject the raw character including potential control chars.
-      const needle = pre + encodeURIComponent(ch) + suf; // encode in request value to survive transport
+      // Raw: the caller encodes the whole probe once, as its source needs (encodeForSource).
+      const needle = pre + ch + suf;
       return { ch, pre, suf, needle };
     });
     const injectedValue = markers.map(m => m.needle).join('');
@@ -52,10 +52,7 @@ export class ResponseHeaderPayloadGenerator {
     const joined = norm.join('\n');
     const lowerJoined = joined.toLowerCase();
     for (const m of markers) {
-      // We encoded character part with encodeURIComponent(ch); reconstruct the literal pattern:
-      // For detection we look for pre + decoded(ch) + suf literally; also fallback to encoded for defensive cases.
-      const literalNeedle = m.pre + m.ch + m.suf;
-      if (joined.includes(literalNeedle)) {
+      if (joined.includes(m.needle)) {
         allowed.add(m.ch);
         continue;
       }
