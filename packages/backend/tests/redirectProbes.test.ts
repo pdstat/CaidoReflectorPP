@@ -1,0 +1,166 @@
+import { checkHeaderReflections } from "../src/analysis/headerReflection.js";
+import { headerParamsStore } from "../src/stores/paramStore.js";
+import { redirectShapes } from "../src/analysis/redirectShapes.js";
+
+// Servers that check a redirect target before they redirect, and one that copies its path.
+// The plain probe (a canary and test chars) is no URL, so each refuses it.
+
+type Server = (value: string) => Record<string, string>;
+
+const request = (query: string, path = "/go") => ({ toSpec: () => {
+  let q = query;
+  let p = path;
+  return {
+    getQuery: () => q, setQuery: (v: string) => { q = v; }, getMethod: () => "GET",
+    getPath: () => p, setPath: (v: string) => { p = v; },
+    getHeader: (): string[] | undefined => undefined,
+    getBody: (): { toText: () => string } | undefined => undefined,
+    getTls: () => true, getHost: () => "shop.example",
+  };
+} });
+
+const response = (headers: Record<string, string>) => ({
+  getCode: () => 302, getHeaders: () => headers, getBody: () => ({ toText: () => "" }),
+});
+
+const queryValue = (spec: any): string => {
+  const pair = String(spec.getQuery()).split("&").find((p) => p.startsWith("next="));
+  return decodeURIComponent((pair ?? "next=").slice(5).replace(/\+/g, " "));
+};
+
+const serving = (server: Server, sent: string[] = []) => ({
+  console: { log: jest.fn() },
+  requests: { send: async (spec: any) => {
+    sent.push(queryValue(spec));
+    return { response: response(server(queryValue(spec))) };
+  } },
+}) as any;
+
+async function scan(original: string, server: Server, sent: string[] = []) {
+  const query = `next=${encodeURIComponent(original)}`;
+  const out = await checkHeaderReflections(
+    request(query), response(server(original)), serving(server, sent));
+  return out.find((f) => f.name === "next");
+}
+
+const isUrl = (v: string) => /^https?:\/\/[^\s<>"'\\]+$/.test(v);
+
+beforeEach(() => { (headerParamsStore as any)._store = undefined; });
+
+describe("a redirect that refuses the plain probe", () => {
+  test("a server that takes only a URL: host control, high", async () => {
+    const f = await scan("https://shop.example/cart", (v) => ({ Location: isUrl(v) ? v : "/" }));
+    expect(f).toMatchObject({ headers: ["Location"], redirectPosition: "host", severity: "high" });
+  });
+
+  test("a server that takes only a relative path takes /\\host: high", async () => {
+    const relative = (v: string) => v.startsWith("/") && !v.startsWith("//") && !/[\s<>"']/.test(v);
+    const f = await scan("/account", (v) => ({ Location: relative(v) ? v : "/" }));
+    expect(f).toMatchObject({ redirectPosition: "host", severity: "high" });
+  });
+
+  test("an allowlist that checks how the value starts: host-suffix, high", async () => {
+    const allowed = (v: string) => v.startsWith("https://shop.example") && !/[\s<>"']/.test(v);
+    const f = await scan("https://shop.example/cart",
+      (v) => ({ Location: allowed(v) ? v : "https://shop.example/" }));
+    expect(f).toMatchObject({ redirectPosition: "host-suffix", severity: "high" });
+  });
+
+  test("an allowlist on the exact host stays in the path: low", async () => {
+    const allowed = (v: string) => {
+      try { return new URL(v).host === "shop.example"; } catch { return false; }
+    };
+    const sent: string[] = [];
+    const f = await scan("https://shop.example/cart",
+      (v) => ({ Location: allowed(v) ? v : "https://shop.example/" }), sent);
+    expect(f).toMatchObject({ redirectPosition: "path", severity: "low" });
+    expect(sent.some((v) => v.startsWith("https://shop.example/cart") && v.includes("hdrcanary")))
+      .toBe(true);
+  });
+
+  test("the value also set in a cookie keeps the redirect", async () => {
+    const f = await scan("https://shop.example/cart", (v) => ({
+      "Set-Cookie": `next=${encodeURIComponent(v)}; Path=/`, Location: isUrl(v) ? v : "/",
+    }));
+    expect(f?.headers).toEqual(expect.arrayContaining(["Location", "Set-Cookie"]));
+    expect(f).toMatchObject({ redirectPosition: "host", severity: "high" });
+  });
+
+  test("stops at the first target that leaves the site", async () => {
+    const sent: string[] = [];
+    await scan("https://shop.example/cart", (v) => ({ Location: isUrl(v) ? v : "/" }), sent);
+    expect(sent.filter((v) => v.includes("hdrcanary"))).toHaveLength(2);
+  });
+});
+
+test("a value already in a fixed site's query is not probed further", async () => {
+  const sent: string[] = [];
+  const f = await scan("1", (v) => ({ Location: `https://shop.example/p?page=${v}` }), sent);
+  expect(f).toMatchObject({ redirectPosition: "query", severity: "low" });
+  expect(sent.filter((v) => v.includes("hdrcanary"))).toHaveLength(1);
+});
+
+describe("a redirect that copies the path and adds a trailing /", () => {
+  // A static-site function: no extension in the last segment, so redirect to path + "/".
+  const trailingSlash = (path: string): Record<string, string> =>
+    (/\.[a-z0-9]+$/i.test(path) ? {} : { Location: `${path}/` });
+  const pathServer = (sent: string[]) => ({
+    console: { log: jest.fn() },
+    requests: {
+      send: async (spec: any) => {
+        sent.push(spec.getPath());
+        return { response: response(trailingSlash(spec.getPath())) };
+      },
+    },
+  }) as any;
+  const onScheme = (https: boolean) => ({ toSpec: () => ({
+    ...request("", "/about").toSpec(), getTls: () => https,
+  }) });
+
+  test("over HTTPS a path starting // leaves the site: host, high", async () => {
+    const sent: string[] = [];
+    const out = await checkHeaderReflections(
+      onScheme(true), response(trailingSlash("/about")), pathServer(sent));
+    expect(out.find((f) => f.source === "Path")).toMatchObject({
+      redirectPosition: "host", severity: "high",
+    });
+    expect(sent.some((p) => /^\/\/hdrcanary[a-z0-9]+$/.test(p))).toBe(true);
+  });
+
+  test("over plain HTTP no // path is sent", async () => {
+    const sent: string[] = [];
+    const out = await checkHeaderReflections(
+      onScheme(false), response(trailingSlash("/about")), pathServer(sent));
+    expect(out.find((f) => f.source === "Path")).toMatchObject({ severity: "low" });
+    expect(sent.some((p) => p.startsWith("//"))).toBe(false);
+  });
+});
+
+describe("redirectShapes", () => {
+  const param = (source: string) => ({ key: "next", value: "x", source, method: "GET", code: 302 });
+
+  test("a relative value tries // and /\\ first", () => {
+    const values = redirectShapes(param("URL") as any, "/account", "C", true).map((s) => s.value);
+    expect(values).toEqual(["//C.invalid/", "/\\C.invalid/", "https://C.invalid/"]);
+  });
+
+  test("an absolute value adds its origin with . and @", () => {
+    const values = redirectShapes(param("URL") as any, "https://shop.example/cart", "C", true)
+      .map((s) => s.value);
+    expect(values).toEqual([
+      "https://C.invalid/", "//C.invalid/",
+      "https://shop.example.C.invalid/", "https://shop.example@C.invalid/",
+    ]);
+  });
+
+  test("a short value with no / or : gets none; / alone still does", () => {
+    expect(redirectShapes(param("URL") as any, "1", "C", true)).toEqual([]);
+    expect(redirectShapes(param("URL") as any, "/", "C", true)).not.toEqual([]);
+  });
+
+  test("a path segment gets one raw // probe with no dot, over HTTPS only", () => {
+    expect(redirectShapes(param("Path") as any, "about", "C", true))
+      .toEqual([{ value: "/C", end: "C", raw: true }]);
+    expect(redirectShapes(param("Path") as any, "about", "C", false)).toEqual([]);
+  });
+});

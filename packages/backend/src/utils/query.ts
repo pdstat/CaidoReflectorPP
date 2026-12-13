@@ -104,6 +104,23 @@ function rewrappedValue(raw: string, param: RequestParameter, newValue: string):
   return encodeURIComponent(rewrap(found.wrapping, original, text));
 }
 
+// Puts `text` as it is in place of a Path param's segment (key `path:<index>:...`, counting
+// non-empty segments). Raw, so a "/" in it adds a segment: "/" + marker makes "//marker".
+export function setPathSegment(requestSpec: any, param: RequestParameter, text: string): void {
+  const segIdx = parseInt(param.key.split(':')[1] ?? '', 10);
+  const segments = String(requestSpec.getPath?.() || '').split('/');
+  let realIdx = 0;
+  for (let j = 0; j < segments.length; j++) {
+    if (segments[j] === '') continue;
+    if (realIdx === segIdx) {
+      segments[j] = text;
+      break;
+    }
+    realIdx++;
+  }
+  requestSpec.setPath?.(segments.join('/'));
+}
+
 // Mutate a specific parameter value in a RequestSpec (URL query, JSON body, or form body)
 export const mutateParamValue = (
   requestSpec: any,
@@ -235,22 +252,7 @@ export const mutateParamValue = (
       if (buster) rewritePair(requestSpec, buster, () => `${buster}=${randomValue()}`);
       return;
     }
-    if (param.source === 'Path') {
-      const parts = param.key.split(':');
-      const segIdx = parseInt(parts[1] ?? '', 10);
-      const path = requestSpec.getPath?.() || '';
-      const segments = path.split('/');
-      let realIdx = 0;
-      for (let j = 0; j < segments.length; j++) {
-        if (segments[j] === '') continue;
-        if (realIdx === segIdx) {
-          segments[j] = encodeURIComponent(newValue);
-          break;
-        }
-        realIdx++;
-      }
-      requestSpec.setPath?.(segments.join('/'));
-    }
+    if (param.source === 'Path') setPathSegment(requestSpec, param, encodeURIComponent(newValue));
   } catch (e) {
     sdk.console.log(`[Reflector++] mutateParamValue error: ${e}`);
   }

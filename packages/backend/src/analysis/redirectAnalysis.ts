@@ -40,7 +40,9 @@ export function detectRedirectPosition(
     return 'full-url';
   }
 
-  const schemeMatch = prefix.match(/^(https?:)?\/\//i);
+  // A browser reads a backslash as "/" in an http(s) URL, so "/" + backslash + host is as
+  // protocol-relative as "//host".
+  const schemeMatch = prefix.match(/^(https?:)?[/\\]{2}/i);
   if (schemeMatch) {
     return classifyAuthorityOrPath(
       prefix.substring(schemeMatch[0].length), suffix

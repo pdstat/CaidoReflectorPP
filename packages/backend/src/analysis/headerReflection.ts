@@ -6,7 +6,9 @@ import { classifySeverity } from "./scoring.js";
 import { enumerateRequestParameters } from "../utils/params.js";
 import { sendProbe } from "./bodyReflection/probes.js";
 import { ResponseHeaderPayloadGenerator } from "../payload/responseHeaderPayloadGenerator.js";
-import { detectRedirectPosition } from "./redirectAnalysis.js";
+import { classifyRedirectSeverity, detectRedirectPosition } from "./redirectAnalysis.js";
+import { type RedirectShape, redirectShapes } from "./redirectShapes.js";
+import { isScanAborted } from "../net/probeLimiter.js";
 import { buildEndpoint } from "../utils/http.js";
 import { headerParamsStore } from "../stores/paramStore.js";
 import { UNCONFIRMED_VALUE_CAP } from "../core/constants.js";
@@ -16,7 +18,7 @@ import { dispositionLabel, dispositionPosition } from "./responseHeaders.js";
 import { crlfLabel, runCrlfLadder } from "./crlf.js";
 import { randomValue } from "../utils/text.js";
 import { safeDecodeURIComponent } from "../utils/decode.js";
-import { encodeForSource } from "../utils/query.js";
+import { encodeForSource, mutateParamValue, setPathSegment } from "../utils/query.js";
 import { redirectNameParams } from "./redirectNames.js";
 
 type ReflectedParameter = AnalyzedReflectedParameter;
@@ -274,20 +276,113 @@ function redirectPositionOf(
   return detectRedirectPosition(value, needle, h);
 }
 
-// A redirect allowlist that checks only how the value starts refuses a probe that replaces
-// the value but takes one appended to it: "https://site.com" + ".attacker.example" leaves the
-// site. Tried once, when the value sits in a Location or Refresh header and the replacing
-// probe did not come back.
+// One probe of a redirect with a shaped target (analysis/redirectShapes.ts) in place of the
+// value. It carries no test chars: the position of its canary is what it measures.
+async function sendRedirectShape(
+  request: any, param: RequestParameter, redirects: string[], sdk: any,
+  probe: { shape: RedirectShape; canary: string },
+): Promise<HeaderProbe> {
+  const { shape, canary } = probe;
+  const spec = request.toSpec();
+  if (shape.raw) setPathSegment(spec, param, shape.value);
+  else mutateParamValue(spec, param, encodeForSource(param, shape.value), sdk);
+  try {
+    const response = (await sdk.requests.send(spec)).response;
+    const headers: Record<string, string | string[]> = response.getHeaders?.() ?? {};
+    const confirmed = redirects.filter((h) => [headers[h]].flat().some(
+      (v) => typeof v === "string" && v.toLowerCase().includes(canary.toLowerCase())));
+    const probeServed = {
+      code: response.getCode?.() ?? 0, bodyLength: response.getBody?.()?.toText?.()?.length ?? 0,
+    };
+    return {
+      confirmed, allowedChars: [], canary, valueEnd: shape.end, probeHeaders: headers,
+      failed: false, probeServed,
+    };
+  } catch (e) {
+    if (isScanAborted(e)) throw e;
+    sdk.console.log(`[Reflector++] Redirect probe for "${param.key}" failed: ${e}`);
+    return {
+      confirmed: [], allowedChars: [], canary, valueEnd: canary, probeHeaders: {}, failed: true,
+    };
+  }
+}
+
+type RedirectContext = { needles: string[]; hdrs: Map<string, string[]> };
+
+// How far a probe's canary took the redirect: its severity rank (lower is stronger) and
+// position. Undefined when no redirect header carried it.
+function redirectReach(
+  p: HeaderProbe, ctx: RedirectContext,
+): { rank: number; position: RedirectPosition | undefined } | undefined {
+  if (!p.confirmed.some((h) => REDIRECT_HEADER.test(h))) return undefined;
+  const headers = { canary: p.canary, valueEnd: p.valueEnd, headers: p.probeHeaders };
+  const position = redirectPositionOf(p.confirmed, headers, ctx.hdrs, ctx.needles);
+  return { rank: SEVERITY_ORDER[classifyRedirectSeverity(position, p.allowedChars)], position };
+}
+
+// Positions a shaped target can take further than the plain probe went: right after a leading
+// "/", inside the host, or unclassified. A value in a fixed site's path, query or fragment
+// stays there whatever it holds.
+const IMPROVABLE = new Set<RedirectPosition | undefined>(["path-root", "subdomain", "unknown"]);
+
+// The shaped targets in turn, stopping at the first that leaves the site; then, if the plain
+// probe never came back in the redirect, the probe appended to the original value (an
+// allowlist that checks how the value starts takes "https://site.com" + the probe).
+// The strongest probe, the plain one included.
+async function probeRedirectTarget(
+  request: any, param: RequestParameter, potential: string[], sdk: any,
+  ctx: RedirectContext & { plain: HeaderProbe },
+): Promise<HeaderProbe> {
+  const redirects = potential.filter((h) => REDIRECT_HEADER.test(h));
+  const original = ctx.needles[ctx.needles.length - 1]!;
+  let best = ctx.plain;
+  let bestRank = redirectReach(ctx.plain, ctx)?.rank ?? Infinity;
+  const consider = (p: HeaderProbe): boolean => {
+    const rank = redirectReach(p, ctx)?.rank ?? Infinity;
+    const moreChars = p.allowedChars.length > best.allowedChars.length;
+    const firstConfirmed = best.confirmed.length === 0 && p.confirmed.length > 0;
+    if (rank < bestRank || (rank === bestRank && (moreChars || firstConfirmed))) {
+      [best, bestRank] = [p, rank];
+    }
+    return bestRank === SEVERITY_ORDER.high;
+  };
+  const canary = `hdrcanary${randomValue(8)}`;
+  const https = Boolean(request.toSpec().getTls?.());
+  for (const shape of redirectShapes(param, original, canary, https)) {
+    if (sdk.scan?.abortReason) return best;
+    if (consider(await sendRedirectShape(request, param, redirects, sdk, { shape, canary }))) {
+      return best;
+    }
+  }
+  if (sdk.scan?.abortReason || redirectReach(ctx.plain, ctx)) return best;
+  consider(await confirmHeaderReflection(request, param, potential, sdk, original));
+  return best;
+}
+
+// A server that checks a redirect target refuses the plain probe (a canary and test chars is
+// no URL), and one that copies the path along puts it after the leading "/". Either way the
+// redirect is probed with the targets it may take. Other headers the plain probe confirmed
+// (the same value in Set-Cookie) are kept beside it.
 async function probeHeaderValue(
-  request: any, param: RequestParameter, potential: string[], sdk: any, needles: string[]
+  request: any, param: RequestParameter, potential: string[], sdk: any, ctx: RedirectContext,
 ): Promise<HeaderProbe> {
   const probe = await confirmHeaderReflection(request, param, potential, sdk);
-  if (probe.failed || probe.confirmed.length > 0 || Boolean(sdk.scan?.abortReason)) return probe;
+  if (probe.failed || Boolean(sdk.scan?.abortReason)) return probe;
   if (!potential.some((h) => REDIRECT_HEADER.test(h))) return probe;
-  const decoded = needles[needles.length - 1];
-  sdk.console.log(`[Reflector++] "${param.key}" refused a replaced value in a redirect; `
-    + `probing with the probe appended to the original value`);
-  return confirmHeaderReflection(request, param, potential, sdk, decoded);
+  const reach = redirectReach(probe, ctx);
+  if (reach && (reach.rank === SEVERITY_ORDER.high || !IMPROVABLE.has(reach.position))) {
+    return probe;
+  }
+  sdk.console.log(`[Reflector++] "${param.key}" probing redirect targets `
+    + `(plain probe ${reach ? `at ${reach.position}` : "refused"})`);
+  const best = await probeRedirectTarget(request, param, potential, sdk, { ...ctx, plain: probe });
+  if (best === probe) return probe;
+  return {
+    ...best,
+    confirmed: [...new Set([...probe.confirmed, ...best.confirmed])],
+    allowedChars: [...new Set([...probe.allowedChars, ...best.allowedChars])],
+    probeServed: probe.confirmed.length ? probe.probeServed : best.probeServed,
+  };
 }
 
 export async function checkHeaderReflections(
@@ -325,7 +420,10 @@ export async function checkHeaderReflections(
     const headerContexts = potential.map((h) => h.toLowerCase());
     const tested = headerParamsStore.get();
     if (tested.paramTested(track.endpoint, param) || tested.capped(track.endpoint, param, headerContexts)) continue;
-    const { confirmed: confirmedHeaders, allowedChars: headerChars, canary, valueEnd, probeHeaders, failed, probeServed } = await probeHeaderValue(request, param, potential, sdk, needles);
+    const {
+      confirmed: confirmedHeaders, allowedChars: headerChars, canary, valueEnd, probeHeaders,
+      failed, probeServed,
+    } = await probeHeaderValue(request, param, potential, sdk, { needles, hdrs });
     if (failed || sdk.scan?.abortReason) continue;
     recordHeaderOutcome(track, param, headerContexts, confirmedHeaders.length > 0);
     if (confirmedHeaders.length > 0) {

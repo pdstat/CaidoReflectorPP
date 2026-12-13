@@ -1,0 +1,38 @@
+import type { RequestParameter } from "../core/types.js";
+
+// Values a redirect may accept when it refused the plain probe: a server that checks the
+// target before it redirects (is it a URL, is it relative, does it start with our origin)
+// refuses a canary followed by test chars, but can take one of these. Each carries the bare
+// canary as a host, so where it lands in Location says how far the target leaves the site.
+//
+// `end` closes the probed span: the host's own ".invalid", so the canary reads as a host and
+// not a subdomain of what follows it. `raw` puts the value in a path as it is, so its "/"
+// makes the path start "//".
+
+export interface RedirectShape { value: string; end: string; raw?: boolean }
+
+const ORIGIN = /^(https?:\/\/[^/?#\\@]+)/i;
+// A value this short with no "/" or ":" is not a target: it matched part of the redirect
+// URL by chance (the "1" in "/page1/").
+const MIN_TARGET_LEN = 4;
+
+export function redirectShapes(
+  param: RequestParameter, original: string, canary: string, https: boolean,
+): RedirectShape[] {
+  // A redirect that copies the path along (an added trailing "/") leaves the site when the
+  // path starts "//". The canary has no dot: a server that skips paths with an extension
+  // ("/style.css") still redirects it. Caido sends such a path over HTTPS only (502 on
+  // plain HTTP), so it is not tried there.
+  if (param.source === "Path") {
+    return https ? [{ value: `/${canary}`, end: canary, raw: true }] : [];
+  }
+  if (original.length < MIN_TARGET_LEN && !/[/:]/.test(original)) return [];
+  const host = `${canary}.invalid/`;
+  const relative = original.startsWith("/") && !original.startsWith("//");
+  const values = relative
+    ? [`//${host}`, `/\\${host}`, `https://${host}`]
+    : [`https://${host}`, `//${host}`];
+  const origin = ORIGIN.exec(original)?.[1];
+  if (origin) values.push(`${origin}.${host}`, `${origin}@${host}`);
+  return values.map((value) => ({ value, end: ".invalid" }));
+}
