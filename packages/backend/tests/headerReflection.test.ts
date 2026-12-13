@@ -466,7 +466,7 @@ describe("confirmHeaderReflection (direct)", () => {
   });
 
   test("case-insensitive CANARY confirmation (uppercase reflection)", async () => {
-    const mockPlan = { markers: [], injectedValue: '' };
+    const mockPlan = { markers: [] as string[], injectedValue: '' };
     jest.spyOn(ResponseHeaderPayloadGenerator, 'buildPlan').mockReturnValue(mockPlan as any);
     jest.spyOn(ResponseHeaderPayloadGenerator, 'detect').mockReturnValue({ allowedChars: [] });
     let capturedCanary = '';
@@ -483,7 +483,7 @@ describe("confirmHeaderReflection (direct)", () => {
   });
 
   test("no confirmation when header lacks CANARY", async () => {
-    const mockPlan = { markers: [], injectedValue: '' };
+    const mockPlan = { markers: [] as string[], injectedValue: '' };
     jest.spyOn(ResponseHeaderPayloadGenerator, 'buildPlan').mockReturnValue(mockPlan as any);
     jest.spyOn(ResponseHeaderPayloadGenerator, 'detect').mockReturnValue({ allowedChars: ['x'] });
     const sdk = {

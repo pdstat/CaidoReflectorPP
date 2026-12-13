@@ -33,7 +33,7 @@ export function contentTypePosition(
 }
 
 function mimeOf(contentType: string): string {
-  return contentType.split(";")[0].trim().toLowerCase();
+  return contentType.split(";")[0]!.trim().toLowerCase();
 }
 
 function charsetOf(contentType: string): string | undefined {

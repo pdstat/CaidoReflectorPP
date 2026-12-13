@@ -672,7 +672,7 @@ function buildSnippets(
   const snippets: string[] = [];
   const limit = Math.min(matches.length, maxSnippets);
   for (let i = 0; i < limit; i++) {
-    const [start, end] = matches[i];
+    const [start, end] = matches[i]!;
     // An empty match stands for a reflection with no position (an encoded-only echo).
     if (start === end) continue;
     const lo = Math.max(0, start - 40);
@@ -813,7 +813,7 @@ export function buildRequestContextLine(ctx: RequestContext): string {
     `\`${ctx.statusCode}\``
   ];
   if (ctx.contentType) {
-    const ct = ctx.contentType.split(";")[0].trim();
+    const ct = ctx.contentType.split(";")[0]!.trim();
     parts.push(`\`${ct}\``);
   }
   if (!ctx.csp) parts.push("No CSP");
@@ -822,13 +822,13 @@ export function buildRequestContextLine(ctx: RequestContext): string {
 }
 
 function decodeEvidence(enc: string): string | undefined {
-  const urlMatch = enc.match(/^%([0-9a-f]{2})$/i);
-  if (urlMatch) {
-    return String.fromCharCode(parseInt(urlMatch[1], 16));
+  const urlHex = enc.match(/^%([0-9a-f]{2})$/i)?.[1];
+  if (urlHex) {
+    return String.fromCharCode(parseInt(urlHex, 16));
   }
-  const uniMatch = enc.match(/^\\u([0-9a-f]{4})$/i);
-  if (uniMatch) {
-    return String.fromCharCode(parseInt(uniMatch[1], 16));
+  const uniHex = enc.match(/^\\u([0-9a-f]{4})$/i)?.[1];
+  if (uniHex) {
+    return String.fromCharCode(parseInt(uniHex, 16));
   }
   const entityMap: Record<string, string> = {
     "&lt;": "<", "&gt;": ">", "&amp;": "&",
@@ -925,7 +925,7 @@ export function buildFindingTitle(
   const sorted = [...params].sort(
     (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]
   );
-  const topTier = sorted[0].severity;
+  const topTier = sorted[0]!.severity;
 
   const confirmed = sorted.filter(p => p.confirmed);
   const display = confirmed.length ? confirmed : sorted;

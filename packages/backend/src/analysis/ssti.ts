@@ -37,6 +37,12 @@ export interface SstiProbe {
   products: Map<number, string>;
 }
 
+function syntaxAt(index: number): TemplateSyntax {
+  const syntax = TEMPLATE_SYNTAXES[index];
+  if (!syntax) throw new Error(`No template syntax at index ${index}`);
+  return syntax;
+}
+
 function factor(rand: () => number): number {
   return 1000 + Math.floor(rand() * 9000);
 }
@@ -57,8 +63,9 @@ export function buildSstiProbe(indices: number[], rand: () => number = Math.rand
     const b = factor(rand);
     while ([...products.values()].includes(String(a * b))) a += 1;
     products.set(i, String(a * b));
-    const part = expression(TEMPLATE_SYNTAXES[i], a, b);
-    if (TEMPLATE_SYNTAXES[i].open === "@(") parts.unshift(part);
+    const syntax = syntaxAt(i);
+    const part = expression(syntax, a, b);
+    if (syntax.open === "@(") parts.unshift(part);
     else parts.push(part);
   }
   return { value: parts.join("z"), products };
@@ -84,9 +91,7 @@ function containsNumber(text: string, n: string): boolean {
 export function evaluatedSyntax(
   probe: SstiProbe, text: string, baseline: string,
 ): number | undefined {
-  const indices = [...probe.products.keys()].sort((x, y) => x - y);
-  for (const i of indices) {
-    const product = probe.products.get(i);
+  for (const [i, product] of [...probe.products].sort(([x], [y]) => x - y)) {
     if (containsNumber(text, product) && !containsNumber(baseline, product)) return i;
   }
   return undefined;
@@ -132,7 +137,7 @@ export function templateErrorEngine(text: string, baseline: string): string | un
 export const SSTI_LABEL = /^server-side template injection \(.+\)$|^template error \(.+\)$/;
 
 export function sstiLabel(index: number): string {
-  const s = TEMPLATE_SYNTAXES[index];
+  const s = syntaxAt(index);
   return `Server-Side Template Injection (${s.open} ${s.close}, ${s.engines})`;
 }
 
@@ -221,7 +226,7 @@ function finding(
 const ALL_SYNTAXES = TEMPLATE_SYNTAXES.map((_, i) => i);
 
 function delimsOf(indices: number[]): string[] {
-  return indices.flatMap((i) => [TEMPLATE_SYNTAXES[i].open, TEMPLATE_SYNTAXES[i].close]);
+  return indices.flatMap((i) => [syntaxAt(i).open, syntaxAt(i).close]);
 }
 
 // Polyglot first; on an error, one probe per syntax. A product wins; otherwise an engine
@@ -256,7 +261,7 @@ async function probeParam(
   }
   if (engine) return finding(param, `Template Error (${engine})`, delimsOf(failing), evidence);
   if (failing.length > 0 && failing.length < ALL_SYNTAXES.length) {
-    const syntaxes = failing.map((i) => `${TEMPLATE_SYNTAXES[i].open} ${TEMPLATE_SYNTAXES[i].close}`);
+    const syntaxes = failing.map((i) => `${syntaxAt(i).open} ${syntaxAt(i).close}`);
     return finding(param, `Template Error (HTTP 5xx on ${syntaxes.join(", ")})`, delimsOf(failing), "");
   }
   return undefined;

@@ -233,18 +233,10 @@ s.prop1   = "saveandretrieve:hello:quote";
         });
 
         test("HTML: marker outside <script>/<style> → html", () => {
-            // Use '<=' so the parser keeps it as a text node (not a start tag).
-            const html = `<div>PRE<=SUF</div>`;
-            const res = det(html, [], "PRE", "=", "SUF".slice(1)); // suffix effectively "=" then "UF", but we only pass one suffix; keep simple:
-        });
-
-        test("HTML: marker outside <script>/<style> → html (clean)", () => {
-            const html = `<div>PRE<=SUF</div>`;
-            const res = det(html, [], "PRE", "<", "SUF".slice(0, 1)); // not ideal, re-run cleanly with suffix '=':
-            // Final clean call:
-            const res2 = det(`<div>PRE<=SUF</div>`, [], "PRE", "<", "=");
-            expect(res2.map(r => r.context)).toContain("html");
-            expect(res2.map(r => r.char)).toContain("<");
+            // '<=' keeps the marker a text node rather than a start tag.
+            const res = det(`<div>PRE<=SUF</div>`, [], "PRE", "<", "=");
+            expect(res.map(r => r.context)).toContain("html");
+            expect(res.map(r => r.char)).toContain("<");
         });
 
         test("Ordering: if found in JS and CSS, 'html' is not added", () => {
