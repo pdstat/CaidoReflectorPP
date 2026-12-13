@@ -16,6 +16,7 @@ import { dispositionLabel, dispositionPosition } from "./responseHeaders.js";
 import { crlfLabel, runCrlfLadder } from "./crlf.js";
 import { randomValue } from "../utils/text.js";
 import { safeDecodeURIComponent } from "../utils/decode.js";
+import { encodeForSource } from "../utils/query.js";
 import { redirectNameParams } from "./redirectNames.js";
 
 type ReflectedParameter = AnalyzedReflectedParameter;
@@ -127,6 +128,9 @@ export type HeaderProbe = {
 };
 
 // `prefix` goes before the canary: the original value, for a server that checks how it starts.
+// The probe is encoded once, as the source needs: a query, form or cookie value is
+// percent-encoded, while a request header, path segment, JSON leaf or wrapped value carries
+// the chars raw (encoding those leaves %3A in the reflection, so no char is ever seen).
 export async function confirmHeaderReflection(
   originalRequest: any,
   param: RequestParameter,
@@ -139,7 +143,7 @@ export async function confirmHeaderReflection(
     const requestSpec = originalRequest.toSpec();
     // Build header probing plan (context-aware chars)
     const plan = ResponseHeaderPayloadGenerator.buildPlan(headerNames);
-    const combinedValue = prefix + CANARY + plan.injectedValue;
+    const combinedValue = encodeForSource(param, prefix + CANARY + plan.injectedValue);
     const valueEnd = plan.markers[plan.markers.length - 1]?.suf ?? CANARY;
     const probeParams: RequestParameter[] = [
       { ...param, value: combinedValue }
