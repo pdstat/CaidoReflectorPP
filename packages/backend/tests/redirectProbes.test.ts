@@ -97,6 +97,56 @@ describe("a redirect that refuses the plain probe", () => {
   });
 });
 
+describe("a probe that starts the redirect URL", () => {
+  test("an unchecked redirect stays full-url, with a target that leaves as its test", async () => {
+    const f = await scan("https://shop.example/cart", (v) => ({ Location: v }));
+    expect(f).toMatchObject({
+      redirectPosition: "full-url", severity: "high", redirectTest: "https://evil.com/",
+    });
+  });
+
+  test("a filter on schemes lets // through: that is the test", async () => {
+    const blocked = (v: string) => /^(https:\/|http:\/\/)/i.test(v);
+    const f = await scan("/account", (v) => ({ Location: blocked(v) ? "/" : v }));
+    expect(f).toMatchObject({ severity: "high", redirectTest: "//evil.com/" });
+  });
+
+  test("a filter on schemes and // lets the other scheme with one / through", async () => {
+    const blocked = (v: string) => /^(https:\/|http:\/\/|[/\\]{2})/i.test(v);
+    const f = await scan("/account", (v) => ({ Location: blocked(v) ? "/" : v }));
+    expect(f).toMatchObject({ severity: "high", redirectTest: "http:/evil.com/" });
+  });
+
+  test("nothing else leaves the site: the generic test stays", async () => {
+    const f = await scan("/account", (v) => ({ Location: /[/\\]{2}|:\//.test(v) ? "/" : v }));
+    expect(f).toMatchObject({ redirectPosition: "full-url", severity: "high" });
+    expect(f?.redirectTest).toBeUndefined();
+  });
+});
+
+describe("a filter on the host a URL names", () => {
+  test("a check on the host after the last @ takes host\\@own: high", async () => {
+    // Reads the authority up to the first "/" and the host after its last "@".
+    const own = (v: string) => /^https?:\/\/([^/?#]*)/i.exec(v)?.[1]?.split("@").pop()
+      === "shop.example";
+    const f = await scan("https://shop.example/cart",
+      (v) => ({ Location: own(v) ? v : "https://shop.example/" }));
+    expect(f).toMatchObject({
+      redirectPosition: "host", severity: "high",
+      redirectTest: "https://evil.com\\@shop.example/",
+    });
+  });
+
+  test("a check that the value contains the site's host, on a relative value: high", async () => {
+    const f = await scan("/home?from=shop.example",
+      (v) => ({ Location: v.includes("shop.example") ? v : "/" }));
+    expect(f).toMatchObject({
+      redirectPosition: "host", severity: "high",
+      redirectTest: "https://evil.com/?shop.example",
+    });
+  });
+});
+
 test("a value already in a fixed site's query is not probed further", async () => {
   const sent: string[] = [];
   const f = await scan("1", (v) => ({ Location: `https://shop.example/p?page=${v}` }), sent);
@@ -163,31 +213,51 @@ describe("a redirect confirmed below high", () => {
   });
 });
 
+const SITE = { https: true, host: "shop.example" };
+
 describe("redirectShapes", () => {
   const param = (source: string) => ({ key: "next", value: "x", source, method: "GET", code: 302 });
 
-  test("a relative value tries // and /\\ first", () => {
-    const values = redirectShapes(param("URL") as any, "/account", "C", true).map((s) => s.value);
-    expect(values).toEqual(["//C.invalid/", "/\\C.invalid/", "https://C.invalid/"]);
-  });
-
-  test("an absolute value adds its origin with . and @", () => {
-    const values = redirectShapes(param("URL") as any, "https://shop.example/cart", "C", true)
-      .map((s) => s.value);
+  test("a relative value tries // and /\\ first, then forms a filter on // lets through", () => {
+    const values = redirectShapes(param("URL") as any, "/account", "C", SITE).map((s) => s.value);
     expect(values).toEqual([
-      "https://C.invalid/", "//C.invalid/",
-      "https://shop.example.C.invalid/", "https://shop.example@C.invalid/",
+      "//C.invalid/", "/\\C.invalid/", "https://C.invalid/", "http:/C.invalid/",
+      "https://C.invalid/?shop.example",
     ]);
   });
 
+  test("the single-slash form takes the scheme the page does not use", () => {
+    const values = redirectShapes(param("URL") as any, "/account", "C", { ...SITE, https: false })
+      .map((s) => s.value);
+    expect(values).toContain("https:/C.invalid/");
+    expect(values).not.toContain("http:/C.invalid/");
+  });
+
+  test("an absolute value adds its origin with . and @", () => {
+    const values = redirectShapes(param("URL") as any, "https://shop.example/cart", "C", SITE)
+      .map((s) => s.value);
+    expect(values).toEqual([
+      "https://C.invalid/", "//C.invalid/", "http:/C.invalid/",
+      "https://shop.example.C.invalid/", "https://shop.example@C.invalid/",
+      "https://C.invalid\\@shop.example/",
+    ]);
+  });
+
+  test("each test puts an attacker's host where the canary's was", () => {
+    const tests = redirectShapes(param("URL") as any, "https://shop.example/cart", "C", SITE)
+      .map((s) => s.test);
+    expect(tests).toContain("https://evil.com\\@shop.example/");
+    expect(tests).toContain("http:/evil.com/");
+  });
+
   test("a short value with no / or : gets none; / alone still does", () => {
-    expect(redirectShapes(param("URL") as any, "1", "C", true)).toEqual([]);
-    expect(redirectShapes(param("URL") as any, "/", "C", true)).not.toEqual([]);
+    expect(redirectShapes(param("URL") as any, "1", "C", SITE)).toEqual([]);
+    expect(redirectShapes(param("URL") as any, "/", "C", SITE)).not.toEqual([]);
   });
 
   test("a path segment gets one raw // probe with no dot, over HTTPS only", () => {
-    expect(redirectShapes(param("Path") as any, "about", "C", true))
+    expect(redirectShapes(param("Path") as any, "about", "C", SITE))
       .toEqual([{ value: "/C", end: "C", test: "/evil%2ecom", raw: true }]);
-    expect(redirectShapes(param("Path") as any, "about", "C", false)).toEqual([]);
+    expect(redirectShapes(param("Path") as any, "about", "C", { ...SITE, https: false })).toEqual([]);
   });
 });
