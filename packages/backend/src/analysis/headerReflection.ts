@@ -16,6 +16,7 @@ import { dispositionLabel, dispositionPosition } from "./responseHeaders.js";
 import { crlfLabel, runCrlfLadder } from "./crlf.js";
 import { randomValue } from "../utils/text.js";
 import { safeDecodeURIComponent } from "../utils/decode.js";
+import { redirectNameParams } from "./redirectNames.js";
 
 type ReflectedParameter = AnalyzedReflectedParameter;
 
@@ -227,7 +228,7 @@ function recordHeaderOutcome(
 
 // `reflectedOut` collects each param confirmed in a header, for the server-side template
 // probe (analysis/ssti.ts).
-// `params` defaults to the request's own.
+// `params` defaults to the request's own, with any pair name that starts a redirect target.
 // The server URL-decodes a query, form or cookie value ("+" a space in a query or form pair),
 // so a header may hold the value as sent or its decoded text: a redirect URL sent as
 // https%3A%2F%2F... comes back in Location as https://...
@@ -287,7 +288,10 @@ async function probeHeaderValue(
 
 export async function checkHeaderReflections(
   request: any, response: any, sdk: any, reflectedOut: RequestParameter[] = [],
-  params: RequestParameter[] = enumerateRequestParameters(request, sdk, response.getCode?.() ?? 0, false)
+  params: RequestParameter[] = [
+    ...enumerateRequestParameters(request, sdk, response.getCode?.() ?? 0, false),
+    ...redirectNameParams(request, response),
+  ]
 ): Promise<ReflectedParameter[]> {
   const confirmed: ReflectedParameter[] = [];
   if (params.length === 0) return confirmed;
