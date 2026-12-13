@@ -28,16 +28,31 @@ export const sendProbe = async (
 };
 
 
+// A param whose random value got a response unlike the baseline but echoing it, e.g. the
+// verbose error page a non-numeric page number gets: that response is the param's baseline.
+export interface OwnBaseline {
+  param: RequestParameter;
+  response: any;
+}
+
+const echoes = (probe: any, value: string): boolean => {
+  const response = probe.response;
+  const type = response.getHeader("Content-Type");
+  if (!bodyScannable(type, response.getHeader("X-Content-Type-Options"))) return false;
+  return (response.getBody()?.toText() || "").includes(value);
+};
+
 export const modifyAmbiguousParameters = async (
   sdk: SDKLike,
   input: any,
   params: RequestParameter[]
-): Promise<[any, RequestParameter[]]> => {
+): Promise<[any, RequestParameter[], OwnBaseline[]]> => {
+  const own: OwnBaseline[] = [];
   const ambIdx: number[] = [];
   params.forEach((p, i) => {
     if ((p.value || "").length <= 2) ambIdx.push(i);
   });
-  if (ambIdx.length === 0) return [input, params];
+  if (ambIdx.length === 0) return [input, params, own];
 
   const baselineBody = input.response.getBody()?.toText() || "";
   const baselineCode = input.response.getCode?.() ?? input.response.getCode?.() ?? 0;
@@ -64,7 +79,7 @@ export const modifyAmbiguousParameters = async (
       for (const i of ambIdx) params[i]!.value = bulkParams[i]!.value!;
       input = bulkProbe;
       sdk.console.log("[Reflector++] Bulk stabilisation successful; adopted randomised values for all ambiguous params.");
-      return [input, params];
+      return [input, params, own];
     }
     sdk.console.log("[Reflector++] Bulk stabilisation not stable; falling back to per-parameter refinement.");
   } catch (e) {
@@ -85,6 +100,9 @@ export const modifyAmbiguousParameters = async (
         param.value = mutated[i]!.value!;
         input = probe;
         sdk.console.log(`[Reflector++] Stabilised ambiguous param "${param.key}" with randomised value.`);
+      } else if (echoes(probe, mutated[i]!.value!)) {
+        own.push({ param: { ...param, value: mutated[i]!.value! }, response: probe.response });
+        sdk.console.log(`[Reflector++] "${param.key}" echoes a random value in another response`);
       } else {
         errStore.addParam(endpoint, param);
       }
@@ -94,5 +112,5 @@ export const modifyAmbiguousParameters = async (
       errStore.addParam(endpoint, param);
     }
   }
-  return [input, params];
+  return [input, params, own];
 };
