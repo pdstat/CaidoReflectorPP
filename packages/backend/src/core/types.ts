@@ -1,5 +1,9 @@
-// A decoding the server applied to a param value before reflecting it (gap plan E6).
-export type ServerDecoder = "plus" | "url3" | "entity" | "js" | "nfkc" | "css" | "percentU";
+// The case a server forced a param value into before reflecting it.
+export type CaseFold = "upper" | "lower";
+// A decoding the server applied to a param value before reflecting it (gap plan E6), or the
+// case it forced the value into.
+export type ServerDecoder =
+  | "plus" | "url3" | "entity" | "js" | "nfkc" | "css" | "percentU" | CaseFold;
 
 export type ParamSource = "URL" | "UrlJson" | "Cookie" | "Body" | "BodyJson" | "BodyJsonRaw" | "Header" | "Path"
   | "ParamName" | "RawUrl" | "UrlB64" | "BodyB64";

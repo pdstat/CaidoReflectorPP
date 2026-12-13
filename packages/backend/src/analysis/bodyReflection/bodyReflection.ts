@@ -22,6 +22,7 @@ import { runProbes, runCountProbe, type ProbeResult } from "./probeRunner.js";
 import { safeDecodeURIComponent } from "../../utils/decode.js";
 import { resolveBestContext } from "./contextResolution.js";
 import { detectEncodedOnly } from "./encodedSignalDetection.js";
+import { withLowerCasedProbes } from "./caseFold.js";
 import {
   CHARSET_ESCAPES, charsetLabel, lacksCharset, metaLabel, metaTagAt, metaWithBody
 } from "../charsetMeta.js";
@@ -177,7 +178,10 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
     if (!scan.scriptLike) detectEncodedOnly(sdk, scan.input, param.key, param.source, param.value, bodyText);
     return undefined; // strict: no literal echo
   }
-  const found = await probeReflection(scan, param, baseline);
+  // Probe markers are lowercase: where the server upper-cases the value, read probes folded.
+  const probing = baseline.decodedBy === "upper"
+    ? { ...scan, sdk: withLowerCasedProbes(scan.sdk) } : scan;
+  const found = await probeReflection(probing, param, baseline);
   return found && baseline.decodedBy ? { ...found, serverDecodes: baseline.decodedBy } : found;
 }
 

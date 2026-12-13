@@ -132,8 +132,9 @@ const DECODED_SOURCES = new Set<ParamSource>([
 // As short a decoded text as a JSON leaf may be: shorter ones match by chance.
 const MIN_DECODED_LEN = 4;
 
-// The value as a server that decodes one more layer would reflect it. Only forms whose
-// escape syntax the value contains, so a plain value costs nothing.
+// The value as a server that decodes one more layer would reflect it: only forms whose escape
+// syntax the value contains, so a plain value costs little. Last, the value upper- or
+// lower-cased, as a server that shouts or normalises it would reflect it.
 type DecodedForm = { needle: string; decodedBy: ServerDecoder };
 
 function serverDecodedForms(value: string, source: ParamSource): DecodedForm[] {
@@ -153,6 +154,8 @@ function serverDecodedForms(value: string, source: ParamSource): DecodedForm[] {
   }
   if (/[^\x00-\x7f]/.test(base)) forms.push({ needle: base.normalize("NFKC"), decodedBy: "nfkc" });
   if (/%u[0-9a-f]{4}/i.test(base)) forms.push({ needle: decodePercentU(base), decodedBy: "percentU" });
+  forms.push({ needle: base.toUpperCase(), decodedBy: "upper" });
+  forms.push({ needle: base.toLowerCase(), decodedBy: "lower" });
   const seen = new Set([value, wire ? safeDecodeURIComponent(value) : value]);
   return forms.filter((f) => {
     if (f.needle.length < MIN_DECODED_LEN || seen.has(f.needle)) return false;
@@ -164,7 +167,8 @@ function serverDecodedForms(value: string, source: ParamSource): DecodedForm[] {
 /**
  * Where a param value reflects in a response body: literally or URL-decoded (findMatches),
  * else as the server would reflect it after decoding one more layer (gap plan E6): "+" as a
- * space, a third URL decode, HTML entities, JS escapes, CSS escapes, NFKC or %u escapes.
+ * space, a third URL decode, HTML entities, JS escapes, CSS escapes, NFKC or %u escapes; else
+ * upper- or lower-cased.
  *
  * Args:
  *   text: the response body.

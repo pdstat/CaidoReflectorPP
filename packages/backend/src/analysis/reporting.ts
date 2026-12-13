@@ -4,7 +4,8 @@ import {
   RedirectPosition,
   SEVERITY_ORDER,
   type EncodingVariant,
-  type ServerDecoder
+  type ServerDecoder,
+  type CaseFold
 } from "../core/types.js";
 import { SCHEME_VARIANTS } from "../utils/scheme.js";
 
@@ -279,11 +280,35 @@ function urlControlAssessment(context: string): string {
   return `Path control in the ${what} URL on a fixed host (path traversal / CSPT gadget)`;
 }
 
-const SERVER_DECODING: Record<ServerDecoder, string> = {
+const SERVER_DECODING: Record<Exclude<ServerDecoder, CaseFold>, string> = {
   plus: "\"+\" as a space", url3: "a third layer of URL encoding", entity: "HTML entities",
   js: "JS escapes", nfkc: "Unicode compatibility forms (NFKC)", css: "CSS escapes",
   percentU: "%u escapes",
 };
+
+function serverDecodingLine(decoder: ServerDecoder): string {
+  if (decoder === "lower") return "**Server case:** the value reflects lower-cased\n";
+  if (decoder === "upper") {
+    return "**Server case:** the value reflects upper-cased: script must do without lowercase "
+      + "letters, which an HTML attribute can carry as numeric character references "
+      + "(`&#97;` for `a`)\n";
+  }
+  return `**Server decoding:** reflects only after the server decodes `
+    + `${SERVER_DECODING[decoder]} in the value\n`;
+}
+
+const ALERT_AS_REFERENCES = "&#97;&#108;&#101;&#114;&#116;";
+
+// A test payload for a server that upper-cases the value: an `alert` an HTML attribute runs
+// (an event handler or a javascript: URL) written as numeric character references. A value
+// that already sits in such an attribute has every `alert` written so.
+function caseSafe(payload: string, decoder: ServerDecoder | undefined, context: string): string {
+  if (decoder !== "upper") return payload;
+  const canonical = toCanonical(context);
+  const inAttribute = canonical === CONTEXT.JS_URI || canonical === CONTEXT.EVENT_HANDLER;
+  const alert = inAttribute ? /()alert\(/g : /(\bon[a-z]+=|javascript:)alert\(/gi;
+  return payload.replace(alert, `$1${ALERT_AS_REFERENCES}(`);
+}
 
 type Variants = Record<string, EncodingVariant[]>;
 
@@ -808,10 +833,7 @@ export function generateReport(
     out += `**Headers:** ${param.headers.join(", ")}\n`;
   }
 
-  if (param.serverDecodes) {
-    out += `**Server decoding:** reflects only after the server decodes `
-      + `${SERVER_DECODING[param.serverDecodes]} in the value\n`;
-  }
+  if (param.serverDecodes) out += serverDecodingLine(param.serverDecodes);
 
   const shownChars = reportedChars(param);
   if (shownChars.length) {
@@ -834,7 +856,8 @@ export function generateReport(
     param.context, param.aggressive ?? [], param.headers,
     param.redirectPosition, param.isJsResponse
   )?.replace('</script>', closeTag?.startsWith('</') ? closeTag : '</script>');
-  const shownPayload = payload && inAlternateForms(payload, param.variants);
+  const shownPayload = payload
+    && caseSafe(inAlternateForms(payload, param.variants), param.serverDecodes, param.context);
   const quoteParts = [assessment];
   const lead = param.probedAfterValue ?? "";
   if (shownPayload) quoteParts.push(`Test: \`${lead}${shownPayload}\``);

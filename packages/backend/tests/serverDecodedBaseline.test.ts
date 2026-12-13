@@ -97,3 +97,33 @@ describe("a value the server decodes before reflecting (gap plan E6)", () => {
     expect(reported(sdk).find((e) => e["context"] === "html")).toMatchObject({ severity: "high" });
   });
 });
+
+describe("a value the server reflects in another case", () => {
+  const description = (sdk: ReturnType<typeof makeServer>["sdk"]) =>
+    (sdk.findings.create.mock.calls[0]![0] as { description: string }).description;
+
+  test("an upper-cased value is probed and its payload written without lowercase", async () => {
+    const { input, sdk } = makeServer("upper.test", "q=hello", (v) => v.toUpperCase());
+    await run(input, sdk);
+    const entry = reported(sdk).find((e) => e["param"] === "q");
+    expect(entry).toMatchObject({ context: "html", severity: "high", confirmed: true, serverDecodes: "upper" });
+    expect(entry?.["chars"]).toEqual(expect.arrayContaining(["<", ">"]));
+    expect(description(sdk)).toContain("**Server case:** the value reflects upper-cased");
+    expect(description(sdk)).toContain("onerror=&#97;&#108;&#101;&#114;&#116;(1)");
+  });
+
+  test("a lower-cased value is probed", async () => {
+    const { input, sdk } = makeServer("lower.test", "q=HelloWorld", (v) => v.toLowerCase());
+    await run(input, sdk);
+    expect(reported(sdk).find((e) => e["param"] === "q"))
+      .toMatchObject({ severity: "high", confirmed: true, serverDecodes: "lower" });
+    expect(description(sdk)).toContain("**Server case:** the value reflects lower-cased");
+    expect(description(sdk)).toContain("onerror=alert(1)");
+  });
+
+  test("a value that shows in another case only by chance is not confirmed", async () => {
+    const { input, sdk } = makeServer("chance.test", "q=hello", () => "HELLO");
+    await run(input, sdk);
+    expect(reported(sdk).filter((e) => e["confirmed"])).toEqual([]);
+  });
+});
