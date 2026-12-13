@@ -122,4 +122,23 @@ describe("modifyAmbiguousParameters", () => {
     // Updated input should be the stable probe response for first param (not original)
     expect(updatedInput).not.toBe(input);
   });
+
+  test("a swap that gets another page echoing the random value gives the param that page", async () => {
+    const echo = (spec: any) => {
+      const value = /page=([^&]*)/.exec(spec.getQuery())![1]!;
+      return { response: makeResponse(`<p>Invalid page: ${value}</p>`, 500) };
+    };
+    const sdk = { console: { log: () => {} }, requests: { send: jest.fn(async (spec: any) => echo(spec)) } } as any;
+    const input = {
+      request: { toSpec: () => makeRequestSpec({ query: "page=1" }) },
+      response: makeResponse(KEYWORDS_BODY, 200),
+    } as any;
+    const params: RequestParameter[] = [{ key: "page", value: "1", source: "URL", method: "GET", code: 200 }];
+    const [updatedInput, newParams, own] = await modifyAmbiguousParameters(sdk, input, params);
+    expect(updatedInput).toBe(input);
+    expect(newParams[0]!.value).toBe("1");
+    expect(own).toHaveLength(1);
+    expect(own[0]!.param).toMatchObject({ key: "page", value: expect.stringMatching(/^[a-z0-9]{8}$/) });
+    expect(own[0]!.response.getBody().toText()).toContain(own[0]!.param.value);
+  });
 });

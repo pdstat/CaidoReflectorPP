@@ -14,7 +14,7 @@ import { EVENT_STREAM, stylesheetControl, xmlLabel } from "../xmlSse.js";
 import { inCallbackPosition, jsonpFinding, probeCallback } from "../jsonp.js";
 import { attributeControlAt, attributeControlLabel } from "../attributeControl.js";
 import { getTags } from "./context.js";
-import { modifyAmbiguousParameters } from "./probes.js";
+import { modifyAmbiguousParameters, type OwnBaseline } from "./probes.js";
 import { errorParamsStore } from "../../stores/errorStore.js";
 import { reqParamsStore } from "../../stores/paramStore.js";
 import { UNCONFIRMED_VALUE_CAP } from "../../core/constants.js";
@@ -92,12 +92,39 @@ export async function checkBodyReflections(
   // first -- modifyAmbiguousParameters rewrites short values in place.
   const enumerated = requestParameters.map((p) => ({ ...p }));
   sdk.scan?.onAbort.push(() => reqParamsStore.get().release(endpoint, enumerated as any));
-  [input, requestParameters] = await modifyAmbiguousParameters(sdk as any, input, requestParameters);
+  let own: OwnBaseline[];
+  [input, requestParameters, own] =
+    await modifyAmbiguousParameters(sdk as any, input, requestParameters);
+  const ownKeys = new Set(own.map(({ param }) => paramId(param)));
   // A short value was swapped for a random one: the response to that swap is the body that
   // carries it. Probes still go out from the original request, which they rewrite anyway.
-  return checkBodyParams(
-    input, sdk, requestParameters, logUnconfirmed, reflectedOut,
-    { request, response: input.response });
+  const [shared, ...apart] = await Promise.all([
+    checkBodyParams(
+      input, sdk, requestParameters.filter((p) => !ownKeys.has(paramId(p))), logUnconfirmed,
+      reflectedOut, { request, response: input.response }),
+    ...own.map((o) =>
+      checkOwnBaseline(input, sdk, { ...o, request }, logUnconfirmed, reflectedOut)),
+  ]);
+  return [...shared!, ...apart.flat()];
+}
+
+const paramId = (p: RequestParameter): string => `${p.source}:${p.key}`;
+
+// A param probed against the response its random value got, with probes sent from `request`:
+// the finding says which response, since its matches index that one, not the one reported.
+async function checkOwnBaseline(
+  input: HttpInput, sdk: SDK, own: OwnBaseline & { request: any }, logUnconfirmed: boolean,
+  reflectedOut: RequestParameter[]
+): Promise<ReflectedParameter[]> {
+  const { param, response, request } = own;
+  const found = await checkBodyParams(
+    input, sdk, [param], logUnconfirmed, reflectedOut, { request, response });
+  const body: string = response.getBody()?.toText() || "";
+  const at = body.indexOf(param.value ?? "");
+  const around = body.slice(Math.max(0, at - 40), at + (param.value ?? "").length + 40)
+    .replace(/\s+/g, " ");
+  const evidence = `${param.key}=${param.value} got a ${response.getCode()}: ...${around}...`;
+  return found.map((p) => ({ ...p, evidence }));
 }
 
 // Probes `params` against the body of `baseline.response`, which carries their values, sending
