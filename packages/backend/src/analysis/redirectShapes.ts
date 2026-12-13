@@ -7,9 +7,10 @@ import type { RequestParameter } from "../core/types.js";
 //
 // `end` closes the probed span: the host's own ".invalid", so the canary reads as a host and
 // not a subdomain of what follows it. `raw` puts the value in a path as it is, so its "/"
-// makes the path start "//".
+// makes the path start "//". `test` is the value to report as the test: the shape with an
+// attacker's host in place of the canary's.
 
-export interface RedirectShape { value: string; end: string; raw?: boolean }
+export interface RedirectShape { value: string; end: string; test: string; raw?: boolean }
 
 const ORIGIN = /^(https?:\/\/[^/?#\\@]+)/i;
 // A value this short with no "/" or ":" is not a target: it matched part of the redirect
@@ -21,10 +22,11 @@ export function redirectShapes(
 ): RedirectShape[] {
   // A redirect that copies the path along (an added trailing "/") leaves the site when the
   // path starts "//". The canary has no dot: a server that skips paths with an extension
-  // ("/style.css") still redirects it. Caido sends such a path over HTTPS only (502 on
-  // plain HTTP), so it is not tried there.
+  // ("/style.css") still redirects it, so the test's dot is percent-encoded: the browser
+  // decodes it in the host. Caido sends such a path over HTTPS only (502 on plain HTTP), so
+  // it is not tried there.
   if (param.source === "Path") {
-    return https ? [{ value: `/${canary}`, end: canary, raw: true }] : [];
+    return https ? [{ value: `/${canary}`, end: canary, test: "/evil%2ecom", raw: true }] : [];
   }
   if (original.length < MIN_TARGET_LEN && !/[/:]/.test(original)) return [];
   const host = `${canary}.invalid/`;
@@ -34,5 +36,7 @@ export function redirectShapes(
     : [`https://${host}`, `//${host}`];
   const origin = ORIGIN.exec(original)?.[1];
   if (origin) values.push(`${origin}.${host}`, `${origin}@${host}`);
-  return values.map((value) => ({ value, end: ".invalid" }));
+  return values.map((value) => ({
+    value, end: ".invalid", test: value.replace(host, "evil.com/"),
+  }));
 }

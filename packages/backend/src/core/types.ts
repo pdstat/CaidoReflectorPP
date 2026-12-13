@@ -90,6 +90,9 @@ export interface ReflectedParameter {
   severity: SeverityTier;
   confirmed: boolean;
   redirectPosition?: RedirectPosition;
+  // The redirect target a probe proved, with an attacker's host: reported as the test in place
+  // of the generic one for the position ("//evil.com/" for a server that takes a relative path).
+  redirectTest?: string;
   gadget?: GadgetType;
   // An excerpt of a probe response showing the proof, for a finding whose proof is not in
   // the baseline body (a server-side template product or engine error).

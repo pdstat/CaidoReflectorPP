@@ -662,6 +662,14 @@ function generateTestPayload(
   return undefined;
 }
 
+// A path redirect is proved by a segment that starts "/": the path then starts "//", and a
+// redirect that copies it along (an added trailing "/") is protocol-relative.
+function pathRedirectNote(param: AnalyzedReflectedParameter): string {
+  if (param.source !== "Path" || !param.redirectTest?.startsWith("/")) return "";
+  return ": a segment starting `/` makes the path start `//`, and the redirect copies it as a"
+    + " protocol-relative URL (the dot percent-encoded: the browser decodes it in the host)";
+}
+
 function redirectTestPayload(
   position: RedirectPosition | undefined,
   chars: string[]
@@ -816,13 +824,13 @@ export function generateReport(
   }
 
   const trapped = jsTrapReport(param);
-  const assessment = trapped?.assessment ?? generateAssessment(
+  const assessment = trapped?.assessment ?? (generateAssessment(
     param.context, param.aggressive ?? [], param.headers,
     param.redirectPosition, param.isJsResponse
-  );
+  ) + pathRedirectNote(param));
   // An escaper that matches only "</script>" lets another close tag through: the payload uses it.
   const closeTag = param.variants?.['<']?.find((v) => SCRIPT_CLOSE_VIAS.has(v.via))?.form;
-  const payload = trapped ? trapped.payload : generateTestPayload(
+  const payload = trapped ? trapped.payload : param.redirectTest ?? generateTestPayload(
     param.context, param.aggressive ?? [], param.headers,
     param.redirectPosition, param.isJsResponse
   )?.replace('</script>', closeTag?.startsWith('</') ? closeTag : '</script>');
