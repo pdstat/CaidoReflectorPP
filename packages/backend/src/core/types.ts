@@ -90,6 +90,9 @@ export interface ReflectedParameter {
   severity: SeverityTier;
   confirmed: boolean;
   redirectPosition?: RedirectPosition;
+  // The value's text, when only probes sent after it confirmed: the server takes only values
+  // that start with it, so a payload must too.
+  probedAfterValue?: string;
   // The redirect target a probe proved, with an attacker's host: reported as the test in place
   // of the generic one for the position ("//evil.com/" for a server that takes a relative path).
   redirectTest?: string;
@@ -132,8 +135,9 @@ export interface RequestParameter {
   parentKey?: string;
   jsonPath?: string[];
   wrapping?: Wrapping;
-  // A request header the request did not carry (analysis/cache.ts): sent as `valuePrefix`
-  // followed by the probe, with a fresh value for the `cacheBuster` pair on every probe.
+  // Sent in front of every probe, encoded as the source needs: a request header the request
+  // did not carry (analysis/cache.ts), or the param's own value for a server that takes only
+  // values that start with it. A `cacheBuster` pair gets a fresh value on every probe.
   valuePrefix?: string;
   cacheBuster?: string;
 }

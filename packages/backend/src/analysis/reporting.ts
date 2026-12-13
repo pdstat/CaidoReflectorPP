@@ -836,8 +836,13 @@ export function generateReport(
   )?.replace('</script>', closeTag?.startsWith('</') ? closeTag : '</script>');
   const shownPayload = payload && inAlternateForms(payload, param.variants);
   const quoteParts = [assessment];
-  if (shownPayload) quoteParts.push(`Test: \`${shownPayload}\``);
+  const lead = param.probedAfterValue ?? "";
+  if (shownPayload) quoteParts.push(`Test: \`${lead}${shownPayload}\``);
   out += `\n> ${quoteParts.join(". ")}\n`;
+  if (param.probedAfterValue !== undefined) {
+    out += `> The server reflects the value only when it starts as the original does: the probes `
+      + `that confirmed it kept \`${param.probedAfterValue}\` in front, and so must a payload.\n`;
+  }
   if (param.gadget === "header-source") {
     out += `> A victim's browser does not send a chosen value in this request header: `
       + `exploiting it needs a cache or another way to set the header${uncappedNote(param)}.\n`;
