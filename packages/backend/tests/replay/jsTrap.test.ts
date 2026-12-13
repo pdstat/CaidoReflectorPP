@@ -64,3 +64,18 @@ describe("trapped javascript: URL values", () => {
     expect(f!.aggressive).not.toContain("{");
   });
 });
+
+describe("the layer of an encoded form", () => {
+  // The server drops a literal ";", decodes %u escapes, then percent-encodes the URL: %u003B
+  // comes back as %3b, which the browser decodes in the javascript: URL.
+  const DECODES_PERCENT_U: EscapeSpec = {
+    custom: (v) => LAB_ENCODE.custom!(v.replace(/;/g, "")
+      .replace(/%u([0-9a-f]{4})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)))),
+  };
+
+  test("a form the server decoded is not reported as decoded by the browser", async () => {
+    const f = await finding(fixture("percent-u", DECODES_PERCENT_U));
+    const percentU = f?.variants?.[";"]?.find((v: { via: string }) => v.via === "percent-u");
+    expect(percentU).toEqual({ form: "%u003B", via: "percent-u", layer: "server" });
+  });
+});

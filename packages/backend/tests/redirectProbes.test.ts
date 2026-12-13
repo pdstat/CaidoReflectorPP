@@ -136,6 +136,29 @@ describe("a redirect that copies the path and adds a trailing /", () => {
   });
 });
 
+describe("a redirect confirmed below high", () => {
+  // Relative paths go through as they are; an absolute URL only on the site's own origin.
+  const allowed = (v: string) => (v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\"))
+    || (v.startsWith("https://shop.example") && !/[\s<>"']/.test(v));
+  const server: Server = (v) => ({ Location: allowed(v) ? v : "/" });
+
+  test("is probed again for another kind of value, not for the same kind", async () => {
+    expect(await scan("/account", server)).toMatchObject({ severity: "low" });
+    const absolute = await scan("https://shop.example/cart", server);
+    expect(absolute).toMatchObject({ redirectPosition: "host-suffix", severity: "high" });
+    const sent: string[] = [];
+    expect(await scan("/orders", server, sent)).toBeUndefined();
+    expect(sent).toHaveLength(0);
+  });
+
+  test("a high redirect is deduped by name", async () => {
+    await scan("https://shop.example/cart", server);
+    const sent: string[] = [];
+    expect(await scan("/orders", server, sent)).toBeUndefined();
+    expect(sent).toHaveLength(0);
+  });
+});
+
 describe("redirectShapes", () => {
   const param = (source: string) => ({ key: "next", value: "x", source, method: "GET", code: 302 });
 

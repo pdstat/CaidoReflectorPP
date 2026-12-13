@@ -675,6 +675,16 @@ function liveEncodedDetections(sdk: SDK, detectPg: any, contextInfo: any, m: Mar
 // form as sent, decoded where it landed ("browser").
 interface Hit { marker: Marker; layer: EncodingVariant["layer"] }
 
+// The browser decoded a form only when the response holds it as it was sent. A server that
+// decoded the form and wrote its own encoding back (%u003B in, %3b out) did the decoding,
+// though the browser then decodes that encoding.
+function hitLayer(body: string, m: Marker, foundDecoded: boolean): EncodingVariant["layer"] {
+    if (foundDecoded) return "server";
+    if (!m.via) return "browser";
+    const form = alternateText(m.ch, m.via);
+    return form !== undefined && body.includes(m.pre + form) ? "browser" : "server";
+}
+
 function analyseProbe(
     sdk: SDK, param: any, contextInfo: any, state: ProbeState, markers: Marker[], probe: any
 ): Hit[] {
@@ -741,7 +751,7 @@ function analyseProbe(
             addLive(state, attrLabel, m.ch);
             hit = true;
         }
-        if (hit) hits.push({ marker: m, layer: foundDecoded ? "server" : "browser" });
+        if (hit) hits.push({ marker: m, layer: hitLayer(probeBody, m, foundDecoded) });
         if (/^html$/i.test(state.bestContext) || /^body$/i.test(state.bestContext)) {
             const preferred = detections.find((d: any) => isLiteralContext(d.context));
             if (preferred) state.bestContext = preferred.context;

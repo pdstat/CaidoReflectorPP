@@ -406,6 +406,9 @@ const LABEL_RE = /^script string into (html|code|url) sink(, host)? \((.+)\)$/i;
 export const arrivesAs = (chars: string[], ch: string): boolean =>
   chars.some((c) => decodeJsString(c) === ch);
 
+// A sink that navigates the page: location, location.href, location.assign/replace.
+const NAVIGATION_SINK = /(^|\.)location(\.(href|assign|replace))?$/i;
+
 // Code sinks need a call: "(" or a template-tag backtick.
 export const CALL_CHARS = ["(", "`"];
 
@@ -427,8 +430,10 @@ function angularSeverity(name: string, chars: string[]): SeverityTier {
 // HTML sink: critical when "<" reaches it at runtime, high when the value sits in a quoted
 // attribute of that markup and the quote arrives. Code sink: critical when a call char
 // survives and, if the value sits in a quoted string of the code, a quote arrives too. URL
-// sink: critical with a working javascript: variant, medium with host control. An AngularJS
-// code sink is scored by angularSeverity. Anything else is a low sink-fed-string gadget.
+// sink: critical with a working javascript: variant; with host control, high for a page
+// navigation (an open redirect, as a Location header is) and medium for any other URL
+// (window.open, a link's href, a src). An AngularJS code sink is scored by angularSeverity.
+// Anything else is a low sink-fed-string gadget.
 export function jsSinkSeverity(label: string, chars: string[]): SeverityTier {
   const m = LABEL_RE.exec(label.trim());
   const kind = m?.[1]?.toLowerCase();
@@ -448,7 +453,8 @@ export function jsSinkSeverity(label: string, chars: string[]): SeverityTier {
       : "low";
   }
   if (kind === "url") {
-    if (m?.[2]) return "medium";
+    const name = (m?.[3] ?? "").replace(/, quoted$/i, "");
+    if (m?.[2]) return NAVIGATION_SINK.test(name) ? "high" : "medium";
     return chars.some((c) => SCHEME_VARIANTS.includes(c)) ? "critical" : "low";
   }
   return "low";

@@ -219,3 +219,44 @@ describe("run() gadget findings toggle", () => {
     expect(sdk.findings.create).not.toHaveBeenCalled();
   });
 });
+
+describe("run() finding dedupe key", () => {
+  // Takes a relative path, or an absolute URL starting with its own origin; anything else is reset.
+  const allowed = (v: string) => (v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\"))
+    || (v.startsWith("https://shop.example") && !/[\s<>"'\\]/.test(v));
+  const redirectTo = (value: string) => ({
+    getCode: () => 302,
+    getBody: () => ({ toText: () => "" }),
+    getHeader: (name: string) => (name === "Location" ? [allowed(value) ? value : "/"] : undefined),
+    getHeaders: () => ({ Location: [allowed(value) ? value : "/"] }),
+  });
+
+  function redirectSdk() {
+    const sdk = makeSdk();
+    sdk.requests.send.mockImplementation(async (spec: any) => {
+      const m = String(spec.getQuery()).match(/q=([^&]*)/);
+      let value = "";
+      try { value = decodeURIComponent(m?.[1] ?? ""); } catch { value = m?.[1] ?? ""; }
+      return { response: redirectTo(value) };
+    });
+    return sdk;
+  }
+
+  afterEach(() => ConfigStore.setLogLowFindings(false));
+
+  test("a later value that reaches further gets a key of its own", async () => {
+    ConfigStore.setLogLowFindings(true);
+    const sdk = redirectSdk();
+    const first = "/account";
+    await run({ request: request("dedupe.test", `q=${encodeURIComponent(first)}`),
+      response: redirectTo(first) }, sdk);
+    const later = "https://shop.example/cart";
+    await run({ request: request("dedupe.test", `q=${encodeURIComponent(later)}`),
+      response: redirectTo(later) }, sdk);
+    const calls = sdk.findings.create.mock.calls as unknown as [{ dedupeKey: string }][];
+    const keys = calls.map(c => c[0].dedupeKey);
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(2);
+    expect(keys[1]).toMatch(/#host/);
+  });
+});

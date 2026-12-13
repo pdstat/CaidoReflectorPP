@@ -253,8 +253,12 @@ async function createFinding(
 
         const title = buildFindingTitle(reflectedParameters, hasLiteral);
 
+        // A redirect's position is part of the key: a later value of the param that reaches
+        // further (a relative path, then an absolute URL on the site's origin) is a finding
+        // of its own, where the same position again is a duplicate.
         const keyParts = reflectedParameters
-            .map(r => `${r.name}@${(r.context || "").toLowerCase()}`)
+            .map(r => `${r.name}@${(r.context || "").toLowerCase()}`
+                + (r.redirectPosition ? `#${r.redirectPosition}` : ""))
             .sort();
         const dedupeKey = `${method}:${endpoint}|${keyParts.join(",")}`;
 

@@ -215,21 +215,34 @@ async function headerControlOverride(
 
 type HeaderTracking = { sdk: any; endpoint: string; probed: RequestParameter[] };
 
-// Marks a completed header probe: the value is tested, and the param is either confirmed
-// (deduped by name) or counted towards its unconfirmed-value cap for these headers.
+// Marks a completed header probe: the value is tested, and either `confirmedAs` is confirmed
+// (the param, deduped by name, or its redirectKindKey) or the param is counted towards its
+// unconfirmed-value cap for these headers.
 function recordHeaderOutcome(
-  track: HeaderTracking, param: RequestParameter, headerContexts: string[], isConfirmed: boolean
+  track: HeaderTracking, param: RequestParameter, headerContexts: string[],
+  confirmedAs?: RequestParameter,
 ): void {
   const tested = headerParamsStore.get();
   track.probed.push(param);
   tested.addParam(track.endpoint, param);
-  if (isConfirmed) {
-    tested.markConfirmed(track.endpoint, param);
+  if (confirmedAs) {
+    if (confirmedAs !== param) track.probed.push(confirmedAs);
+    tested.markConfirmed(track.endpoint, confirmedAs);
   } else if (tested.recordUnconfirmed(track.endpoint, param, headerContexts)) {
     track.sdk.console.log(`[Reflector++] "${param.key}" on ${track.endpoint} capped after `
       + `${UNCONFIRMED_VALUE_CAP} unconfirmed values in headers {${headerContexts.join(', ')}}; `
       + `not probing new values there until reload`);
   }
+}
+
+// A redirect confirmed below high is deduped by the kind of value, not by name: a relative
+// value ("/account") can stay on the site where a later absolute one ("https://site.com/x")
+// is probed with the site's own origin. Absolute, relative or anything else.
+function redirectKindKey(param: RequestParameter, needles: string[]): RequestParameter {
+  const value = needles[needles.length - 1]!;
+  const kind = /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(value) ? "absolute"
+    : value.startsWith("/") ? "relative" : "other";
+  return { ...param, key: `${param.key}\u0000redirect:${kind}` };
 }
 
 // `reflectedOut` collects each param confirmed in a header, for the server-side template
@@ -419,13 +432,15 @@ export async function checkHeaderReflections(
     if (potential.length === 0) continue;
     const headerContexts = potential.map((h) => h.toLowerCase());
     const tested = headerParamsStore.get();
-    if (tested.paramTested(track.endpoint, param) || tested.capped(track.endpoint, param, headerContexts)) continue;
+    const kindKey = redirectKindKey(param, needles);
+    if (tested.paramTested(track.endpoint, param) || tested.paramTested(track.endpoint, kindKey)
+      || tested.capped(track.endpoint, param, headerContexts)) continue;
     const {
       confirmed: confirmedHeaders, allowedChars: headerChars, canary, valueEnd, probeHeaders,
       failed, probeServed,
     } = await probeHeaderValue(request, param, potential, sdk, { needles, hdrs });
     if (failed || sdk.scan?.abortReason) continue;
-    recordHeaderOutcome(track, param, headerContexts, confirmedHeaders.length > 0);
+    if (confirmedHeaders.length === 0) recordHeaderOutcome(track, param, headerContexts);
     if (confirmedHeaders.length > 0) {
       reflectedOut.push(param);
       const syntheticMatches: Array<[number, number]> = confirmedHeaders.map((_, i) => [i, i]);
@@ -446,6 +461,9 @@ export async function checkHeaderReflections(
       const control = await headerControlOverride(
         sdk, request, param, hdrs, confirmedHeaders, headerChars, severity);
       if (control) ({ label, severity } = control);
+      const lowRedirect = redirectPosition !== undefined
+        && SEVERITY_ORDER[severity] > SEVERITY_ORDER.high;
+      recordHeaderOutcome(track, param, headerContexts, lowRedirect ? kindKey : param);
       const headerFinding: ReflectedParameter = {
         ...base, context: label, aggressive: headerChars.length ? headerChars : undefined, severity,
         redirectPosition, ...(corsExposure ? { corsExposure } : {}),
