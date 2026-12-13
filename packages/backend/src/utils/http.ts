@@ -27,7 +27,7 @@ export const isJsContentType = (
   let ct: string | undefined;
   if (Array.isArray(rawContentType)) ct = rawContentType.find(v => v && v.trim() !== '');
   else if (typeof rawContentType === 'string' && rawContentType.trim() !== '') ct = rawContentType;
-  const base = ct?.split(';')[0].trim().toLowerCase();
+  const base = ct?.split(';')[0]!.trim().toLowerCase();
   return !!base && JS_CONTENT_TYPES.has(base);
 };
 
@@ -37,7 +37,7 @@ const XML_CONTENT_TYPES = new Set<string>([
 
 const baseContentType = (raw: string | string[] | undefined): string => {
   const ct = Array.isArray(raw) ? raw.find(v => v && v.trim() !== '') : raw;
-  return (ct ?? '').split(';')[0].trim().toLowerCase();
+  return (ct ?? '').split(';')[0]!.trim().toLowerCase();
 };
 
 // An XML document, read by its own generator (analysis/xmlSse.ts). Whether it is scanned at
@@ -67,7 +67,7 @@ export const passesContentTypeGating = (
   if (Array.isArray(rawContentType)) normalizedCT = rawContentType.find(v => v && v.trim() !== '');
   else if (typeof rawContentType === 'string' && rawContentType.trim() !== '') normalizedCT = rawContentType;
   const noSniffContentTypes = ConfigStore.getNoSniffContentTypes();
-  const ctValue = normalizedCT?.split(';')[0].toLowerCase();
+  const ctValue = normalizedCT?.split(';')[0]!.toLowerCase();
   const htmlLike = !!ctValue && noSniffContentTypes.has(ctValue);
 
   let nosniffLower: string | undefined;

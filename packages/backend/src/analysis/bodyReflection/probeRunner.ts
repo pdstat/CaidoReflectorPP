@@ -184,7 +184,7 @@ async function scriptCloseOutcome(sdk: SDK, request: any, param: any): Promise<S
     try {
         const probe = await sdk.requests.send(probeSpec);
         const body: string = probe.response.getBody()?.toText() || '';
-        const survived = (i: number) => body.includes(markers[i] + forms[i] + markers[i + 1]);
+        const survived = (i: number) => body.includes(markers[i]! + forms[i]! + markers[i + 1]!);
         if (survived(0)) return 'live';
         const other = SCRIPT_CLOSE_FORMS.find((_, i) => survived(i + 1));
         if (other) return other;

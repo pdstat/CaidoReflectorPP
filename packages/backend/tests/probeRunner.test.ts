@@ -11,8 +11,9 @@ jest.mock("../src/utils/text.js", () => {
 });
 
 // Provide a programmable mock for each payload generator
-let mockDetectImpl = jest.fn((pre: string, ch: string, suf: string, body: string) => []);
-let jsonDetectImpl = jest.fn((pre: string, ch: string, suf: string, body: string) => []);
+type Detection = { context: string; char: string };
+let mockDetectImpl = jest.fn((pre: string, ch: string, suf: string, body: string): Detection[] => []);
+let jsonDetectImpl = jest.fn((pre: string, ch: string, suf: string, body: string): Detection[] => []);
 jest.mock("../src/payload/responseBodyPayloadGenerator.js", () => {
   return {
     __esModule: true,

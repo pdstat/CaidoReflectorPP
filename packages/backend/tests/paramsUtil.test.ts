@@ -103,7 +103,7 @@ describe('enumerateRequestParameters', () => {
 
   test('empty spec yields log and empty array', () => {
     const sdk = makeSdk();
-    const spec: any = { getQuery: () => '', getMethod: () => 'GET', getHeader: () => undefined, getBody: () => undefined, getTls: () => false, getHost: () => 'example.com', getPath: () => '/a' };
+    const spec: any = { getQuery: () => '', getMethod: () => 'GET', getHeader: (): undefined => undefined, getBody: (): undefined => undefined, getTls: () => false, getHost: () => 'example.com', getPath: () => '/a' };
     const out = enumerateRequestParameters(spec, sdk, 200, true);
     expect(out).toHaveLength(0);
     expect(sdk.console.log).toHaveBeenCalledWith('[Reflector++] No (new) parameters found');

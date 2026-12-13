@@ -34,10 +34,9 @@ export const modifyAmbiguousParameters = async (
   params: RequestParameter[]
 ): Promise<[any, RequestParameter[]]> => {
   const ambIdx: number[] = [];
-  for (let i = 0; i < params.length; i++) {
-    const v = params[i].value || "";
-    if (v.length <= 2) ambIdx.push(i);
-  }
+  params.forEach((p, i) => {
+    if ((p.value || "").length <= 2) ambIdx.push(i);
+  });
   if (ambIdx.length === 0) return [input, params];
 
   const baselineBody = input.response.getBody()?.toText() || "";
@@ -62,7 +61,7 @@ export const modifyAmbiguousParameters = async (
     sdk.console.log(`[Reflector++] Ambiguous params detected (${ambIdx.length}). Sending bulk stabilisation probe...`);
     const bulkProbe = await sendProbe(sdk, input.request.toSpec(), bulkParams);
     if (isStableLikeBaseline(bulkProbe)) {
-      for (const i of ambIdx) params[i].value = bulkParams[i].value!;
+      for (const i of ambIdx) params[i]!.value = bulkParams[i]!.value!;
       input = bulkProbe;
       sdk.console.log("[Reflector++] Bulk stabilisation successful; adopted randomised values for all ambiguous params.");
       return [input, params];
@@ -77,21 +76,22 @@ export const modifyAmbiguousParameters = async (
   const endpoint = buildEndpoint(input.request);
 
   for (const i of ambIdx) {
-    if (errStore.paramErrored(endpoint, params[i])) continue;
+    const param = params[i]!;
+    if (errStore.paramErrored(endpoint, param)) continue;
     const mutated = params.map((p, idx) => (idx === i ? { ...p, value: randomValue() } : p));
     try {
       const probe = await sendProbe(sdk, input.request.toSpec(), mutated);
       if (isStableLikeBaseline(probe)) {
-        params[i].value = mutated[i].value!;
+        param.value = mutated[i]!.value!;
         input = probe;
-        sdk.console.log(`[Reflector++] Stabilised ambiguous param "${params[i].key}" with randomised value.`);
+        sdk.console.log(`[Reflector++] Stabilised ambiguous param "${param.key}" with randomised value.`);
       } else {
-        errStore.addParam(endpoint, params[i]);
+        errStore.addParam(endpoint, param);
       }
     } catch (e) {
       // An aborted scan says nothing about the param itself; don't blocklist it.
       if (isScanAborted(e)) throw e;
-      errStore.addParam(endpoint, params[i]);
+      errStore.addParam(endpoint, param);
     }
   }
   return [input, params];

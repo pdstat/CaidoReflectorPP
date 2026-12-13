@@ -317,7 +317,7 @@ describe('value-sensitive dedup for URL params (error-gated reflections)', () =>
                 let decoded = '';
                 try { decoded = decodeURIComponent(m?.[1] ?? ''); } catch { decoded = m?.[1] ?? ''; }
                 const body = `<html><body>${decoded}</body></html>`;
-                return { response: { getCode: () => 200, getBody: () => ({ toText: () => body }), getHeader: () => undefined } };
+                return { response: { getCode: () => 200, getBody: () => ({ toText: () => body }), getHeader: (): undefined => undefined } };
             },
         },
     }) as any;

@@ -192,9 +192,9 @@ const ResponseBodyPayloadGenerator = class {
 			let lo = 0, hi = spans.starts.length - 1, last = -1;
 			while (lo <= hi) {
 				const mid = (lo + hi) >> 1;
-				if (spans.starts[mid] <= pos) { last = mid; lo = mid + 1; } else hi = mid - 1;
+				if (spans.starts[mid]! <= pos) { last = mid; lo = mid + 1; } else hi = mid - 1;
 			}
-			if (last !== -1 && (startOnly ? pos : pos + marker.length) <= spans.ends[last]) return true;
+			if (last !== -1 && (startOnly ? pos : pos + marker.length) <= spans.ends[last]!) return true;
 			pos = body.indexOf(marker, pos + 1);
 		}
 		return false;
@@ -387,7 +387,8 @@ const ResponseBodyPayloadGenerator = class {
 			const attrs: Record<string, string> = this._attrsOf(el);
 			for (const name in attrs) {
 				const value = attrs[name];
-				const idx = typeof value === "string" ? value.indexOf(marker) : -1;
+				if (typeof value !== "string") continue;
+				const idx = value.indexOf(marker);
 				if (idx < 0 || !this._schemeExecClass(el, name.toLowerCase())) continue;
 				if (urlSchemeIsJavascript(value.substring(0, idx))) return true;
 			}
@@ -601,7 +602,7 @@ const ResponseBodyPayloadGenerator = class {
 		if (!m) return null;
 		if (m[1] !== undefined) return { value: m[1], quote: '"' };
 		if (m[2] !== undefined) return { value: m[2], quote: "'" };
-		return { value: m[3], quote: "" };
+		return { value: m[3] ?? "", quote: "" };
 	}
 
 	// Quote chars enclosing the (non-overlapping) occurrences of value in text.
@@ -612,7 +613,8 @@ const ResponseBodyPayloadGenerator = class {
 		while (startIndex < text.length) {
 			const index = text.indexOf(value, startIndex);
 			if (index === -1) break;
-			if (table[index] !== -1) res.add(text[table[index]]);
+			const open = table[index]!;
+			if (open !== -1) res.add(text[open]!);
 			startIndex = index + value.length;
 		}
 		return Array.from(res);
@@ -737,7 +739,7 @@ const ResponseBodyPayloadGenerator = class {
 	// Delimiter of the JS string enclosing src[idxStart] and the index of its opening quote
 	// (null / -1 in code position).
 	private _jsQuoteOpenAt(src: string, idxStart: number): { quote: '"' | "'" | "`" | null; open: number } {
-		const open = this._quoteOpenTable(src)[Math.max(0, Math.min(idxStart, src.length))];
+		const open = this._quoteOpenTable(src)[Math.max(0, Math.min(idxStart, src.length))]!;
 		return { quote: open === -1 ? null : (src[open] as '"' | "'" | "`"), open };
 	}
 	// For a value reflected in JS run from an attribute, what traps it: the delimiter of the
@@ -977,7 +979,7 @@ const ResponseBodyPayloadGenerator = class {
 		const allEls = this._elsMaybeHolding(marker) as HTMLElement[];
 		let found = false;
 		for (let i = 0; i < allEls.length && !found; i++) {
-			const el = allEls[i];
+			const el = allEls[i]!;
 			const attrs: Record<string, string> = this._attrsOf(el);
 			for (const name in attrs) {
 				const raw = this._getRawAttrDetail(el, name);
@@ -1681,7 +1683,7 @@ const ResponseBodyPayloadGenerator = class {
 	private _markerInEventHandler(marker: string, quoted: boolean, decoded = false): boolean {
 		for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
 			const attrs: Record<string, string> = this._attrsOf(el);
-			for (const name in attrs) {
+			for (const [name, value] of Object.entries(attrs)) {
 				if (!/^on/i.test(name)) continue;
 				const raw = this._getRawAttrDetail(el, name);
 				if (!raw || (raw.quote !== "") !== quoted) continue;
@@ -1690,7 +1692,7 @@ const ResponseBodyPayloadGenerator = class {
 				// encoded line break ends a // comment. An encoded char cannot end the attribute,
 				// and an encoded "&" starts no entity.
 				if (decoded && !/[<>&]|[^\S\n]/.test(marker)
-					&& this._decodedJsCharLive(attrs[name], marker, raw.quote)) return true;
+					&& this._decodedJsCharLive(value, marker, raw.quote)) return true;
 			}
 		}
 		return ResponseBodyPayloadGenerator._spansContain(this._handlerSpans(), this.body, marker, true);
@@ -1733,13 +1735,13 @@ const ResponseBodyPayloadGenerator = class {
 		const rawLive = !/[\t\n\r]/.test(marker);
 		for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
 			const attrs: Record<string, string> = this._attrsOf(el);
-			for (const name in attrs) {
+			for (const [name, value] of Object.entries(attrs)) {
 				if (!this._urlAttrs.has(name.toLowerCase())) continue;
 				const raw = this._getRawAttrDetail(el, name);
 				if (!raw) continue;
 				if (rawLive && raw.value.includes(marker)) return true;
-				if (!scheme.test(attrs[name].replace(/[\t\n\r]/g, ""))) continue;
-				if (liveIn(attrs[name], raw.quote)) return true;
+				if (!scheme.test(value.replace(/[\t\n\r]/g, ""))) continue;
+				if (liveIn(value, raw.quote)) return true;
 			}
 		}
 		return rawLive && this._markerInRawAttrFallback(marker);

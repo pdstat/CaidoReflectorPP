@@ -43,9 +43,9 @@ describe('query utilities', () => {
         _query: 'a=1&b=2',
         getQuery() { return this._query; },
         setQuery(q: string) { this._query = q; },
-        getBody: () => undefined,
+        getBody: (): undefined => undefined,
         setBody: (_: string) => {},
-        getHeader: (_: string) => undefined,
+        getHeader: (_: string): undefined => undefined,
       } as any;
       const param: RequestParameter = { key: 'b', value: '2', source: 'URL', method: 'GET', code: 200 };
       mutateParamValue(spec, param, 'zzz', sdk());
@@ -57,9 +57,9 @@ describe('query utilities', () => {
         _query: 'a=1&b=2',
         getQuery() { return this._query; },
         setQuery(q: string) { this._query = q; },
-        getBody: () => undefined,
+        getBody: (): undefined => undefined,
         setBody: (_: string) => {},
-        getHeader: (_: string) => undefined,
+        getHeader: (_: string): undefined => undefined,
       } as any;
       const param: RequestParameter = { key: 'c', value: undefined, source: 'URL', method: 'GET', code: 200 };
       mutateParamValue(spec, param, 'zzz', sdk());
@@ -86,7 +86,7 @@ describe('query utilities', () => {
         _body: 'a=1&b=2',
         getBody() { return { toText: () => this._body }; },
         setBody(v: string) { this._body = v; },
-        getHeader: (_: string) => undefined,
+        getHeader: (_: string): undefined => undefined,
         getQuery: () => '',
         setQuery: (_: string) => {},
       } as any;
@@ -102,7 +102,7 @@ describe('query utilities', () => {
         _body: body,
         getBody() { return { toText: () => this._body }; },
         setBody(v: string) { this._body = v; },
-        getHeader: (_: string) => undefined,
+        getHeader: (_: string): undefined => undefined,
         getQuery: () => '',
         setQuery: (_: string) => {},
       } as any;
@@ -127,7 +127,7 @@ describe('query utilities', () => {
         _body: body,
         getBody() { return { toText: () => this._body }; },
         setBody(v: string) { this._body = v; },
-        getHeader: (_: string) => undefined,
+        getHeader: (_: string): undefined => undefined,
         getQuery: () => '',
         setQuery: (_: string) => {},
       } as any;
@@ -147,7 +147,7 @@ describe('query utilities', () => {
         _body: JSON.stringify({ outer: { tag: 'orig' }, keep: 'untouched' }),
         getBody() { return { toText: () => this._body }; },
         setBody(v: string) { this._body = v; },
-        getHeader: (_: string) => undefined,
+        getHeader: (_: string): undefined => undefined,
         getQuery: () => '', setQuery: (_: string) => {},
       } as any;
       const param: RequestParameter = {
@@ -165,7 +165,7 @@ describe('query utilities', () => {
         _body: JSON.stringify({ items: ['a', 'origvalue'] }),
         getBody() { return { toText: () => this._body }; },
         setBody(v: string) { this._body = v; },
-        getHeader: (_: string) => undefined,
+        getHeader: (_: string): undefined => undefined,
         getQuery: () => '', setQuery: (_: string) => {},
       } as any;
       const param: RequestParameter = {
@@ -182,7 +182,7 @@ describe('query utilities', () => {
         _body: original,
         getBody() { return { toText: () => this._body }; },
         setBody(v: string) { this._body = v; },
-        getHeader: (_: string) => undefined,
+        getHeader: (_: string): undefined => undefined,
         getQuery: () => '', setQuery: (_: string) => {},
       } as any;
       const param: RequestParameter = {
@@ -200,9 +200,9 @@ describe('query utilities', () => {
         _query: query,
         getQuery() { return this._query; },
         setQuery(q: string) { this._query = q; },
-        getBody: () => undefined,
+        getBody: (): undefined => undefined,
         setBody: (_: string) => {},
-        getHeader: (_: string) => undefined,
+        getHeader: (_: string): undefined => undefined,
       } as any;
       const param: RequestParameter = {
         key: 'config.user.name', value: 'orig', source: 'UrlJson',
@@ -225,7 +225,7 @@ describe('query utilities', () => {
         _body: body,
         getBody() { return { toText: () => this._body }; },
         setBody(v: string) { this._body = v; },
-        getHeader: (_: string) => undefined,
+        getHeader: (_: string): undefined => undefined,
         getQuery: () => '',
         setQuery: (_: string) => {},
       } as any;
@@ -248,7 +248,7 @@ describe('query utilities', () => {
         setHeader: (name: string, v: string) => { if (name === 'Cookie') spec._cookie = v; },
         getQuery: () => '',
         setQuery: (_: string) => {},
-        getBody: () => undefined,
+        getBody: (): undefined => undefined,
         setBody: (_: string) => {}
       } as any;
       const param: RequestParameter = { key: 'sid', value: 'abc123', source: 'Cookie', method: 'GET', code: 200 };
@@ -260,10 +260,10 @@ describe('query utilities', () => {
       const spec = {
         _headers: { 'User-Agent': 'OriginalUA' } as Record<string, string>,
         setHeader(name: string, v: string) { this._headers[name] = v; },
-        getHeader: (_: string) => undefined,
+        getHeader: (_: string): undefined => undefined,
         getQuery: () => '',
         setQuery: (_: string) => {},
-        getBody: () => undefined,
+        getBody: (): undefined => undefined,
         setBody: (_: string) => {}
       } as any;
       const param: RequestParameter = { key: 'header:User-Agent', value: 'OriginalUA', source: 'Header', method: 'GET', code: 200 };
@@ -276,10 +276,10 @@ describe('query utilities', () => {
         _path: '/gym.php/originalvalue/detail',
         getPath() { return this._path; },
         setPath(p: string) { this._path = p; },
-        getHeader: (_: string) => undefined,
+        getHeader: (_: string): undefined => undefined,
         getQuery: () => '',
         setQuery: (_: string) => {},
-        getBody: () => undefined,
+        getBody: (): undefined => undefined,
         setBody: (_: string) => {}
       } as any;
       const param: RequestParameter = { key: 'path:1:originalvalue', value: 'originalvalue', source: 'Path', method: 'GET', code: 200 };
@@ -292,10 +292,10 @@ describe('query utilities', () => {
         _path: '/page/target',
         getPath() { return this._path; },
         setPath(p: string) { this._path = p; },
-        getHeader: (_: string) => undefined,
+        getHeader: (_: string): undefined => undefined,
         getQuery: () => '',
         setQuery: (_: string) => {},
-        getBody: () => undefined,
+        getBody: (): undefined => undefined,
         setBody: (_: string) => {}
       } as any;
       const param: RequestParameter = { key: 'path:1:target', value: 'target', source: 'Path', method: 'GET', code: 200 };

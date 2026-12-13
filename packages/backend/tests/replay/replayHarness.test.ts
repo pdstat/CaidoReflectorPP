@@ -167,7 +167,7 @@ describe("replay harness", () => {
     const sdk = buildReplaySdk(exampleFixture);
     const spec = {
       getQuery: () => "u=" + encodeURIComponent('A"B<C'),
-      getBody: () => undefined,
+      getBody: (): undefined => undefined,
     };
     const resp = await sdk.requests.send(spec);
     // raw escape -> the quote and tag chars survive verbatim in the reflected position.
