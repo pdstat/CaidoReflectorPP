@@ -7,7 +7,7 @@ import { enumerateRequestParameters } from "../utils/params.js";
 import { sendProbe } from "./bodyReflection/probes.js";
 import { ResponseHeaderPayloadGenerator } from "../payload/responseHeaderPayloadGenerator.js";
 import { classifyRedirectSeverity, detectRedirectPosition } from "./redirectAnalysis.js";
-import { type RedirectShape, redirectShapes } from "./redirectShapes.js";
+import { type RedirectShape, type RedirectSite, redirectShapes } from "./redirectShapes.js";
 import { isScanAborted } from "../net/probeLimiter.js";
 import { buildEndpoint } from "../utils/http.js";
 import { headerParamsStore } from "../stores/paramStore.js";
@@ -362,8 +362,7 @@ async function probeRedirectTarget(
     return bestRank === SEVERITY_ORDER.high;
   };
   const canary = `hdrcanary${randomValue(8)}`;
-  const https = Boolean(request.toSpec().getTls?.());
-  for (const shape of redirectShapes(param, original, canary, https)) {
+  for (const shape of redirectShapes(param, original, canary, siteOf(request))) {
     if (sdk.scan?.abortReason) return best;
     if (consider(await sendRedirectShape(request, param, redirects, sdk, { shape, canary }))) {
       return best;
@@ -372,6 +371,31 @@ async function probeRedirectTarget(
   if (sdk.scan?.abortReason || redirectReach(ctx.plain, ctx)) return best;
   consider(await confirmHeaderReflection(request, param, potential, sdk, original));
   return best;
+}
+
+function siteOf(request: any): RedirectSite {
+  const spec = request.toSpec();
+  return { https: Boolean(spec.getTls?.()), host: String(spec.getHost?.() ?? "") };
+}
+
+// The plain probe starts the redirect URL, but its canary carries no scheme and no "//": a
+// filter that refuses those lets it through. The first shaped target that leaves the site is
+// the test; the probe keeps its own reach.
+async function proveFullUrl(
+  request: any, param: RequestParameter, potential: string[], sdk: any,
+  ctx: RedirectContext & { plain: HeaderProbe },
+): Promise<HeaderProbe> {
+  const redirects = potential.filter((h) => REDIRECT_HEADER.test(h));
+  const original = ctx.needles[ctx.needles.length - 1]!;
+  const canary = `hdrcanary${randomValue(8)}`;
+  for (const shape of redirectShapes(param, original, canary, siteOf(request))) {
+    if (sdk.scan?.abortReason) break;
+    const p = await sendRedirectShape(request, param, redirects, sdk, { shape, canary });
+    if (redirectReach(p, ctx)?.rank === SEVERITY_ORDER.high) {
+      return { ...ctx.plain, redirectTest: p.redirectTest };
+    }
+  }
+  return ctx.plain;
 }
 
 // A server that checks a redirect target refuses the plain probe (a canary and test chars is
@@ -385,6 +409,9 @@ async function probeHeaderValue(
   if (probe.failed || Boolean(sdk.scan?.abortReason)) return probe;
   if (!potential.some((h) => REDIRECT_HEADER.test(h))) return probe;
   const reach = redirectReach(probe, ctx);
+  if (reach?.position === "full-url") {
+    return proveFullUrl(request, param, potential, sdk, { ...ctx, plain: probe });
+  }
   if (reach && (reach.rank === SEVERITY_ORDER.high || !IMPROVABLE.has(reach.position))) {
     return probe;
   }

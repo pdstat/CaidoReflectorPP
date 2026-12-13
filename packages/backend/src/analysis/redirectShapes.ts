@@ -12,14 +12,19 @@ import type { RequestParameter } from "../core/types.js";
 
 export interface RedirectShape { value: string; end: string; test: string; raw?: boolean }
 
-const ORIGIN = /^(https?:\/\/[^/?#\\@]+)/i;
+const ORIGIN = /^(https?:\/\/)([^/?#\\@]+)/i;
 // A value this short with no "/" or ":" is not a target: it matched part of the redirect
 // URL by chance (the "1" in "/page1/").
 const MIN_TARGET_LEN = 4;
 
+// The site the redirect is on: its scheme picks the single-slash form, and its host goes into
+// the values that must still name it.
+export interface RedirectSite { https: boolean; host: string }
+
 export function redirectShapes(
-  param: RequestParameter, original: string, canary: string, https: boolean,
+  param: RequestParameter, original: string, canary: string, site: RedirectSite,
 ): RedirectShape[] {
+  const { https } = site;
   // A redirect that copies the path along (an added trailing "/") leaves the site when the
   // path starts "//". The canary has no dot: a server that skips paths with an extension
   // ("/style.css") still redirects it, so the test's dot is percent-encoded: the browser
@@ -31,12 +36,21 @@ export function redirectShapes(
   if (original.length < MIN_TARGET_LEN && !/[/:]/.test(original)) return [];
   const host = `${canary}.invalid/`;
   const relative = original.startsWith("/") && !original.startsWith("//");
+  // A scheme and one "/" names a host when the scheme is not the page's own ("http:/host" on
+  // an https page): a filter that looks for "://" or "//" lets it through.
+  const otherScheme = https ? "http:" : "https:";
   const values = relative
-    ? [`//${host}`, `/\\${host}`, `https://${host}`]
-    : [`https://${host}`, `//${host}`];
-  const origin = ORIGIN.exec(original)?.[1];
-  if (origin) values.push(`${origin}.${host}`, `${origin}@${host}`);
+    ? [`//${host}`, `/\\${host}`, `https://${host}`, `${otherScheme}/${host}`,
+      `https://${host}?${site.host}`]
+    : [`https://${host}`, `//${host}`, `${otherScheme}/${host}`];
+  const origin = ORIGIN.exec(original);
+  if (origin) {
+    const [whole, scheme, own] = origin;
+    // A check on the host after the last "@" reads the site's own; a browser reads "\" as
+    // the end of the host, so it goes to the canary's.
+    values.push(`${whole}.${host}`, `${whole}@${host}`, `${scheme}${canary}.invalid\\@${own}/`);
+  }
   return values.map((value) => ({
-    value, end: ".invalid", test: value.replace(host, "evil.com/"),
+    value, end: ".invalid", test: value.replace(`${canary}.invalid`, "evil.com"),
   }));
 }

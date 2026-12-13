@@ -9,6 +9,14 @@ describe("detectRedirectPosition", () => {
     expect(detectRedirectPosition("/\\C.invalid/", "C.invalid", "Location")).toBe("host");
     expect(detectRedirectPosition("https:/\\C.invalid/", "C.invalid", "Location")).toBe("host");
   });
+  test("a scheme with one / names a host", () => {
+    expect(detectRedirectPosition("http:/C.invalid/", "C.invalid", "Location")).toBe("host");
+    expect(detectRedirectPosition("https:/C.invalid/", "C.invalid", "Location")).toBe("host");
+  });
+  test("a host before \\@ is the host, whatever follows the @", () => {
+    expect(detectRedirectPosition("https://C.invalid\\@shop.example/", "C.invalid", "Location"))
+      .toBe("host");
+  });
   describe("full-url control", () => {
     test("entire header value is the param", () => {
       expect(detectRedirectPosition("test123", "test123", "Location"))

@@ -41,8 +41,9 @@ export function detectRedirectPosition(
   }
 
   // A browser reads a backslash as "/" in an http(s) URL, so "/" + backslash + host is as
-  // protocol-relative as "//host".
-  const schemeMatch = prefix.match(/^(https?:)?[/\\]{2}/i);
+  // protocol-relative as "//host". An http(s) scheme with fewer slashes names a host too when
+  // it is not the page's own ("http:/host" on an https page): the only such form a probe sends.
+  const schemeMatch = prefix.match(/^(?:https?:[/\\]{0,2}|[/\\]{2})/i);
   if (schemeMatch) {
     return classifyAuthorityOrPath(
       prefix.substring(schemeMatch[0].length), suffix
