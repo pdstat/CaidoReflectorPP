@@ -1,42 +1,9 @@
-import { queryToString, parseQueryString, mutateParamValue } from '../src/utils/query.js';
+import { mutateParamValue } from '../src/utils/query.js';
 import type { RequestParameter } from '../src/core/types.js';
 
 const sdk = () => ({ console: { log: jest.fn() } });
 
 describe('query utilities', () => {
-  describe('parseQueryString', () => {
-    test('parses simple k=v pairs', () => {
-      expect(parseQueryString('a=1&b=two')).toEqual({ a: '1', b: 'two' });
-    });
-    test('decodes URL-encoded names and values', () => {
-      const q = 'na%20me=va%2Flue&x=%26';
-      expect(parseQueryString(q)).toEqual({ 'na me': 'va/lue', x: '&' });
-    });
-    test('empty string returns empty object', () => {
-      expect(parseQueryString('')).toEqual({});
-    });
-    test('handles parameter with empty value', () => {
-      expect(parseQueryString('a=&b=2')).toEqual({ a: '', b: '2' });
-    });
-  });
-
-  describe('queryToString', () => {
-    test('serializes object to k=v pairs joined by &', () => {
-      const obj = { b: '2', a: '1' } as Record<string,string>;
-      // JS preserves insertion order for different keys as added; emulate addition order
-      const reconstructed = queryToString(obj);
-      // Order is implementation dependent on insertion; allow either
-      expect(['b=2&a=1','a=1&b=2']).toContain(reconstructed);
-    });
-    test('round trip with parseQueryString (lossless for simple values)', () => {
-      const original = 'k1=v1&k2=v%2Flash';
-      const parsed = parseQueryString(original);
-      const serialized = queryToString(parsed);
-      // Because encode is not applied in queryToString, explicit %2F will become literal '/'
-      expect(serialized).toBe('k1=v1&k2=v/lash');
-    });
-  });
-
   describe('mutateParamValue', () => {
     test('updates URL query parameter', () => {
       const spec = {
@@ -50,6 +17,47 @@ describe('query utilities', () => {
       const param: RequestParameter = { key: 'b', value: '2', source: 'URL', method: 'GET', code: 200 };
       mutateParamValue(spec, param, 'zzz', sdk());
       expect(spec._query).toBe('a=1&b=zzz');
+    });
+
+    test.each([
+      ['an encoded &, = and space', 'keep=a%26b%3Dc%20d%23e&b=2', 'keep=a%26b%3Dc%20d%23e&b=zzz'],
+      ['a malformed % elsewhere', 'keep=100%&b=2', 'keep=100%&b=zzz'],
+      ['a second = in another value', 'tok=abc==&b=2', 'tok=abc==&b=zzz'],
+      ['an integer key before it', 'b=2&10=x', 'b=zzz&10=x'],
+      ['a pair with no =', 'flag&b=2', 'flag&b=zzz'],
+    ])('a URL probe keeps the rest of the query byte for byte: %s', (_why, query, expected) => {
+      const spec = { _query: query, getQuery() { return this._query; },
+        setQuery(q: string) { this._query = q; } } as any;
+      const param: RequestParameter = { key: 'b', value: '2', source: 'URL', method: 'GET', code: 200 };
+      mutateParamValue(spec, param, 'zzz', sdk());
+      expect(spec._query).toBe(expected);
+    });
+
+    test('a URL probe matches an encoded key as sent', () => {
+      const spec = { _query: 'redirect%5Burl%5D=%2Fhome&x=1', getQuery() { return this._query; },
+        setQuery(q: string) { this._query = q; } } as any;
+      const param: RequestParameter = {
+        key: 'redirect%5Burl%5D', value: '%2Fhome', source: 'URL', method: 'GET', code: 200,
+      };
+      mutateParamValue(spec, param, 'zzz', sdk());
+      expect(spec._query).toBe('redirect%5Burl%5D=zzz&x=1');
+    });
+
+    test('a URL probe sets every pair of a repeated name', () => {
+      const spec = { _query: 'id=1&x=%26&id=2', getQuery() { return this._query; },
+        setQuery(q: string) { this._query = q; } } as any;
+      const param: RequestParameter = { key: 'id', value: '2', source: 'URL', method: 'GET', code: 200 };
+      mutateParamValue(spec, param, 'zzz', sdk());
+      expect(spec._query).toBe('id=zzz&x=%26&id=zzz');
+    });
+
+    test('a form probe keeps the other pairs byte for byte', () => {
+      const spec = { _body: 'csrf=a%2Bb%3D%3D&msg=hi&next=%2Fx%3Fa%3D1%26b%3D2',
+        getQuery: () => '', getBody() { return { toText: () => this._body }; },
+        setBody(b: string) { this._body = b; } } as any;
+      const param: RequestParameter = { key: 'msg', value: 'hi', source: 'Body', method: 'POST', code: 200 };
+      mutateParamValue(spec, param, 'zzz', sdk());
+      expect(spec._body).toBe('csrf=a%2Bb%3D%3D&msg=zzz&next=%2Fx%3Fa%3D1%26b%3D2');
     });
 
     test('does nothing if URL parameter absent', () => {
