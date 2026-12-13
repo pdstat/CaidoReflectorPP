@@ -10,6 +10,7 @@ import { SCHEME_VARIANTS } from "../utils/scheme.js";
 
 import { prettyPrintContext, toCanonical, CONTEXT } from "./contextMap.js";
 import { arrivesAs, isAngularSink, jsSinkSeverity } from "./jsSink.js";
+import { PAREN_FREE_CHARS } from "../core/constants.js";
 import { SCRIPT_CLOSE_VIAS } from "./transforms.js";
 import { mergeEncodedSignals, EncodedSignalEntry } from "./mergeEncodedSignals.js";
 import { getSubdomainBreakoutChars } from "./redirectAnalysis.js";
@@ -717,6 +718,47 @@ function buildSnippets(
 }
 
 // The severity a request-header finding was capped from (analysis/delivery.ts).
+// A paren-free call: an arrow function run by a string conversion, as its toString.
+function parenFreeCall(chars: string[], conversion: string): string | undefined {
+  const needed = PAREN_FREE_CHARS.filter((c) => c !== "/" && c !== "*");
+  if (!needed.every((c) => chars.includes(c))) return undefined;
+  const gap = chars.includes("/") && chars.includes("*") ? "/**/" : " ";
+  return `define \`x=x=>{throw${gap}onerror=alert,1}\`, set \`toString=x\`, then run it with `
+    + `\`window+${conversion}\`, closing and reopening the code around the value`;
+}
+
+// The assessment and test payload for a value trapped in the JS of a handler or javascript:
+// URL whose trap breaks: in a string its delimiter, in a // comment a line break. The test
+// payload needs "(", else a paren-free call is described when its chars arrive.
+function jsTrapReport(
+  param: AnalyzedReflectedParameter
+): { assessment: string; payload?: string } | undefined {
+  const canonical = toCanonical(param.context);
+  const trap = param.jsTrap;
+  const chars = reportedChars(param);
+  const trappable = canonical === CONTEXT.JS_URI || canonical === CONTEXT.EVENT_HANDLER;
+  if (!trap || !trappable) return undefined;
+  const where = canonical === CONTEXT.JS_URI ? "javascript: URL" : "event handler";
+  const lineBreak = canonical === CONTEXT.JS_URI ? "%0A" : "&#10;";
+  const comment = trap === "comment";
+  if (!chars.includes(comment ? "\n" : trap)) return undefined;
+  const assessment = comment
+    ? `Value sits in a // comment of the JS the ${where} runs; a line break ends it`
+    : `Value sits in a ${trap}-quoted string of the JS the ${where} runs; `
+      + `${formatChar(trap)} ends it`;
+  const lead = comment ? lineBreak : trap;
+  if (chars.includes("(")) {
+    return { assessment, payload: comment ? `${lead}alert(1)//` : `${lead}-alert(1)-${lead}` };
+  }
+  const call = parenFreeCall(chars, comment ? "[]" : `${trap}${trap}`);
+  const blocked = "`(` `)` are blocked";
+  return {
+    assessment: call
+      ? `${assessment}. ${blocked}, but a call without them works: ${call}`
+      : `${assessment}. ${blocked}, and the chars for a call without them did not all arrive`,
+  };
+}
+
 function uncappedNote(param: AnalyzedReflectedParameter): string {
   return param.uncapped ? ` (${param.uncapped} if an attacker sets it)` : "";
 }
@@ -773,13 +815,14 @@ export function generateReport(
       + `${param.refusedForms === 1 ? "" : "s"} made the server refuse the value\n`;
   }
 
-  const assessment = generateAssessment(
+  const trapped = jsTrapReport(param);
+  const assessment = trapped?.assessment ?? generateAssessment(
     param.context, param.aggressive ?? [], param.headers,
     param.redirectPosition, param.isJsResponse
   );
   // An escaper that matches only "</script>" lets another close tag through: the payload uses it.
   const closeTag = param.variants?.['<']?.find((v) => SCRIPT_CLOSE_VIAS.has(v.via))?.form;
-  const payload = generateTestPayload(
+  const payload = trapped ? trapped.payload : generateTestPayload(
     param.context, param.aggressive ?? [], param.headers,
     param.redirectPosition, param.isJsResponse
   )?.replace('</script>', closeTag?.startsWith('</') ? closeTag : '</script>');

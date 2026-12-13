@@ -3,13 +3,14 @@
 
 type SDK = any;
 import { randomValue, findMatches } from "../../utils/text.js";
+import { PAREN_FREE_CHARS } from "../../core/constants.js";
 import { encodeForSource, mutateParamValue } from "../../utils/query.js";
 import { bodyScannable, isEventStream, isXmlContentType } from "../../utils/http.js";
 import { ConfigStore } from "../../stores/configStore.js";
 import { allowedDetectionContextsFor, isLiteralContext } from "../../utils/contexts.js";
 import { classifySeverity } from "../scoring.js";
 import { CONTEXT, prettyPrintContext, toCanonical } from "../contextMap.js";
-import type { EncodingVariant, SeverityTier, UrlSink } from "../../core/types.js";
+import type { EncodingVariant, JsTrap, SeverityTier, UrlSink } from "../../core/types.js";
 import JsonResponseBodyPayloadGenerator from "../../payload/jsonResponseBodyPayloadGenerator.js";
 import JsResponseBodyPayloadGenerator from "../../payload/jsResponseBodyPayloadGenerator.js";
 import ResponseBodyPayloadGenerator from "../../payload/responseBodyPayloadGenerator.js";
@@ -34,7 +35,7 @@ import {
 } from "../transforms.js";
 import { CHARSET_ESCAPES } from "../charsetMeta.js";
 import { yieldToHost } from "../../utils/schedule.js";
-import { probeLimiter } from "../../net/probeLimiter.js";
+import { isScanAborted, probeLimiter } from "../../net/probeLimiter.js";
 
 export interface ProbeResult {
     confirmed: boolean;
@@ -55,6 +56,8 @@ export interface ProbeResult {
     charsetEscapes?: boolean;
     // Every char that came back raw between its markers, in any context.
     literalChars?: Set<string>;
+    // The string or comment trapping the value in the chosen handler or javascript: URL.
+    jsTrap?: JsTrap;
 }
 
 // Long enough that the count marker cannot collide with existing page text.
@@ -775,6 +778,59 @@ function jsTrapLeavesExploitable(ctxArr: string[], successfulChars: Set<string>)
     return !gated || [...successfulChars].some(c => c !== "");
 }
 
+// The trap the generator flagged for the chosen context's kind (handler or javascript: URL).
+function jsTrapOf(ctxArr: string[], bestContext: string): JsTrap | undefined {
+    const canonical = toCanonical(bestContext);
+    const kind = canonical === CONTEXT.JS_URI ? "jsUri"
+        : canonical === CONTEXT.EVENT_HANDLER ? "eventHandler" : undefined;
+    if (!kind) return undefined;
+    for (const c of ctxArr) {
+        const trap = typeof c === "string" ? JS_TRAP.exec(c) : null;
+        if (!trap || !c.startsWith(kind)) continue;
+        if (trap[1] === "LineComment") return "comment";
+        const delim = trap[2]![0];
+        if (delim === "'" || delim === '"' || delim === "`") return delim;
+    }
+    return undefined;
+}
+
+// Sends one value with each PAREN_FREE_CHARS char between markers: the chars that arrive in
+// the JS of a handler or javascript: URL holding it, as the browser runs that JS.
+async function runParenFreeProbe(sdk: SDK, request: any, param: any): Promise<string[]> {
+    const marks = PAREN_FREE_CHARS.map(() => randomValue(6));
+    marks.push(randomValue(6));
+    const value = marks[0] + PAREN_FREE_CHARS.map((c, i) => c + marks[i + 1]).join("");
+    const probeSpec: any = request.toSpec();
+    mutateParamValue(probeSpec, param, encodeForSource(param, value), sdk);
+    sdk.console.log(`[Reflector++] Paren-free call probe for ${param.key}`);
+    try {
+        const probe = await sdk.requests.send(probeSpec);
+        const body: string = probe.response.getBody()?.toText() || '';
+        const src = new ResponseBodyPayloadGenerator(body).attributeJsSources(marks[0]!)[0];
+        if (!src) return [];
+        return PAREN_FREE_CHARS.filter((c, i) => between(src, marks[i]!, marks[i + 1]!) === c);
+    } catch (e) {
+        if (isScanAborted(e)) throw e;
+        sdk.console.log(`[Reflector++] Paren-free call probe error for ${param.key}: ${e}`);
+        return [];
+    }
+}
+
+// A value trapped in a handler or javascript: URL whose trap breaks but whose call parens
+// are blocked: probe what a call without parens needs, and record the trap for reporting.
+async function applyJsTrap(
+    sdk: SDK, request: any, param: any, ctxArr: string[],
+    state: { confirmed: boolean; bestContext: string; chars: Set<string> }
+): Promise<JsTrap | undefined> {
+    const trap = state.confirmed ? jsTrapOf(ctxArr, state.bestContext) : undefined;
+    if (!trap) return undefined;
+    const escape = trap === "comment" ? "\n" : trap;
+    if (state.chars.has(escape) && !state.chars.has("(")) {
+        for (const c of await runParenFreeProbe(sdk, request, param)) state.chars.add(c);
+    }
+    return trap;
+}
+
 // A srcdoc value in a quoted attribute of the frame's document (flagged by the generator as
 // srcdocNestedAttr:<quote>): when that quote got through, it ends the inner attribute, an
 // attribute breakout in the frame even where the srcdoc attribute itself holds.
@@ -1088,6 +1144,7 @@ export async function runProbes(
     await applyUrlControl(sdk, request, param, ctxArr, scheme);
     await applyJsSink(sdk, request, param, ctxArr, scheme);
     await applyCsti(sdk, request, param, ctxArr, scheme);
+    const jsTrap = await applyJsTrap(sdk, request, param, ctxArr, scheme);
     confirmed = scheme.confirmed;
     bestContext = scheme.bestContext;
     const kept = Object.entries(variants).filter(([c]) => successfulChars.has(c));
@@ -1098,6 +1155,7 @@ export async function runProbes(
         ...(kept.length ? { variants: Object.fromEntries(kept) } : {}),
         ...(alternates?.refused ? { refusedForms: alternates.refused } : {}),
         ...(charsetEscapes !== undefined ? { charsetEscapes } : {}),
+        ...(jsTrap ? { jsTrap } : {}),
     };
 }
 
