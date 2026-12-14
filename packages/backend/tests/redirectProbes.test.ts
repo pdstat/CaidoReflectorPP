@@ -7,7 +7,7 @@ import { redirectShapes } from "../src/analysis/redirectShapes.js";
 
 type Server = (value: string) => Record<string, string>;
 
-const request = (query: string, path = "/go") => ({ toSpec: () => {
+const request = (query: string, path = "/go", tls = true) => ({ toSpec: () => {
   let q = query;
   let p = path;
   return {
@@ -15,7 +15,7 @@ const request = (query: string, path = "/go") => ({ toSpec: () => {
     getPath: () => p, setPath: (v: string) => { p = v; },
     getHeader: (): string[] | undefined => undefined,
     getBody: (): { toText: () => string } | undefined => undefined,
-    getTls: () => true, getHost: () => "shop.example",
+    getTls: () => tls, getHost: () => "shop.example",
   };
 } });
 
@@ -36,10 +36,10 @@ const serving = (server: Server, sent: string[] = []) => ({
   } },
 }) as any;
 
-async function scan(original: string, server: Server, sent: string[] = []) {
+async function scan(original: string, server: Server, sent: string[] = [], tls = true) {
   const query = `next=${encodeURIComponent(original)}`;
   const out = await checkHeaderReflections(
-    request(query), response(server(original)), serving(server, sent));
+    request(query, "/go", tls), response(server(original)), serving(server, sent));
   return out.find((f) => f.name === "next");
 }
 
@@ -88,6 +88,25 @@ describe("a redirect that refuses the plain probe", () => {
     }));
     expect(f?.headers).toEqual(expect.arrayContaining(["Location", "Set-Cookie"]));
     expect(f).toMatchObject({ redirectPosition: "host", severity: "high" });
+  });
+
+  // "https://host" comes back as "https:/host": a browser on an https page reads that as the
+  // path "/host" on the same site, on an http page as the host.
+  const collapsing = (v: string) => ({
+    Location: /^(?:\/|https?:\/\/)[^\s<>"'\\]*$/.test(v) ? v.replace(/\/{2,}/g, "/") : "/",
+  });
+
+  test("a server that collapses // keeps an https page's own-scheme URL on the site", async () => {
+    const f = await scan("/account", collapsing);
+    expect(f).toMatchObject({ headers: ["Location"], redirectPosition: "path-root" });
+    expect(f?.severity).not.toBe("high");
+    expect(f?.redirectTest).toBeUndefined();
+  });
+
+  test("the same server on an http page lets https:/host leave: high", async () => {
+    const f = await scan("/account", collapsing, [], false);
+    expect(f).toMatchObject({ redirectPosition: "host", severity: "high" });
+    expect(f?.redirectTest).toBe("https://evil.com/");
   });
 
   test("stops at the first target that leaves the site", async () => {

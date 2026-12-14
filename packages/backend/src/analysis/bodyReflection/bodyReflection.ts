@@ -2,7 +2,7 @@
 type SDK = any; type HttpInput = any;
 import { AnalyzedReflectedParameter, RequestParameter, type UrlSink } from "../../core/types.js";
 import { findBaselineMatches, type BaselineMatch } from "../../utils/text.js";
-import { buildEndpoint, isEventStream, isJsContentType, isXmlContentType } from "../../utils/http.js";
+import { buildEndpoint, isEventStream, pageSchemeOf, isJsContentType, isXmlContentType } from "../../utils/http.js";
 import { enumerateRequestParameters } from "../../utils/params.js";
 import { classifySeverity } from "../scoring.js";
 import { toCanonical, CONTEXT } from "../contextMap.js";
@@ -266,7 +266,8 @@ async function probeReflection(
   const allowedChars = confirmed ? Array.from(probeChars) : [];
   // A value that sets an <?xml-stylesheet?> host outranks its processing-instruction position.
   const resolvedCtx = (scan.structured === 'xml' && confirmed
-    && stylesheetControl(bodyText, needle, baselineMatches, allowedChars)) || probedCtx;
+    && stylesheetControl(
+      bodyText, needle, baselineMatches, { chars: allowedChars, scheme: pageSchemeOf(request) })) || probedCtx;
   const grade = confirmed
     ? gradeConfirmed(scan, resolvedCtx, allowedChars)
     : { isConfirmed: false, severity: 'info' as const };

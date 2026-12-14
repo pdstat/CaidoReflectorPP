@@ -1,6 +1,7 @@
 import type { RedirectPosition, RequestParameter } from "../core/types.js";
 import { safeDecodeURIComponent } from "../utils/decode.js";
-import { detectRedirectPosition } from "./redirectAnalysis.js";
+import { pageSchemeOf } from "../utils/http.js";
+import { detectRedirectPosition, type PageScheme } from "./redirectAnalysis.js";
 
 // The name of a query pair the request already sends, as a header input: a redirector that
 // takes its target from the raw query (`/go?https://site.example/x?k=1`) reads the first
@@ -19,10 +20,12 @@ const MIN_NAME_LEN = 4;
 // rest of the URL. "http" ends inside "https://", so the name is not what the URL is made of.
 const NAME_END = /^(?:$|[&=?#/])/;
 
-function startsTarget(target: { header: string; value: string }, name: string): boolean {
+function startsTarget(
+  target: { header: string; value: string }, name: string, scheme: PageScheme,
+): boolean {
   const at = target.value.toLowerCase().indexOf(name.toLowerCase());
   if (at < 0 || !NAME_END.test(target.value.slice(at + name.length))) return false;
-  return LEAVES_SITE.has(detectRedirectPosition(target.value, name, target.header));
+  return LEAVES_SITE.has(detectRedirectPosition(target.value, name, target.header, scheme));
 }
 
 function redirectTargets(response: any): Array<{ header: string; value: string }> {
@@ -42,6 +45,7 @@ export function redirectNameParams(request: any, response: any): RequestParamete
   const query: string = spec?.getQuery?.() ?? "";
   const targets = redirectTargets(response);
   if (!query || targets.length === 0) return [];
+  const scheme = pageSchemeOf(spec);
   const base = { method: spec.getMethod?.() ?? "GET", code: response.getCode?.() ?? 0 };
   const params: RequestParameter[] = [];
   for (const pair of query.split("&")) {
@@ -49,7 +53,7 @@ export function redirectNameParams(request: any, response: any): RequestParamete
     const name = eq === -1 ? pair : pair.slice(0, eq);
     if (name.length < MIN_NAME_LEN || params.some((p) => p.parentKey === name)) continue;
     const decoded = safeDecodeURIComponent(name.replace(/\+/g, " "));
-    if (targets.some((t) => startsTarget(t, decoded))) {
+    if (targets.some((t) => startsTarget(t, decoded, scheme))) {
       params.push({ ...base, key: PARAM_NAME_KEY, value: name, source: "ParamName", parentKey: name });
     }
   }
