@@ -6,10 +6,12 @@ import { classifySeverity } from "./scoring.js";
 import { enumerateRequestParameters } from "../utils/params.js";
 import { sendProbe } from "./bodyReflection/probes.js";
 import { ResponseHeaderPayloadGenerator } from "../payload/responseHeaderPayloadGenerator.js";
-import { classifyRedirectSeverity, detectRedirectPosition } from "./redirectAnalysis.js";
+import {
+  classifyRedirectSeverity, detectRedirectPosition, type PageScheme,
+} from "./redirectAnalysis.js";
 import { type RedirectShape, type RedirectSite, redirectShapes } from "./redirectShapes.js";
 import { isScanAborted } from "../net/probeLimiter.js";
-import { buildEndpoint } from "../utils/http.js";
+import { buildEndpoint, pageSchemeOf } from "../utils/http.js";
 import { headerParamsStore } from "../stores/paramStore.js";
 import { UNCONFIRMED_VALUE_CAP } from "../core/constants.js";
 import { ConfigStore } from "../stores/configStore.js";
@@ -274,7 +276,7 @@ const REDIRECT_HEADER = /^(location|refresh)$/i;
 function redirectPositionOf(
   confirmedHeaders: string[],
   probe: { canary: string; valueEnd: string; headers: Record<string, string | string[]> },
-  hdrs: Map<string, string[]>, needles: string[]
+  hdrs: Map<string, string[]>, needles: string[], scheme: PageScheme,
 ): RedirectPosition | undefined {
   const h = confirmedHeaders.find((name) => REDIRECT_HEADER.test(name));
   if (!h) return undefined;
@@ -282,13 +284,13 @@ function redirectPositionOf(
   const probeValue = Array.isArray(probeVals) ? probeVals[0] : probeVals;
   const { canary, valueEnd } = probe;
   if (typeof probeValue === "string" && probeValue.toLowerCase().includes(canary.toLowerCase())) {
-    return detectRedirectPosition(probeValue, probedSpan(probeValue, canary, valueEnd), h);
+    return detectRedirectPosition(probeValue, probedSpan(probeValue, canary, valueEnd), h, scheme);
   }
   const value = hdrs.get(h)?.[0];
   if (value === undefined) return undefined;
   const lower = value.toLowerCase();
   const needle = needles.find((n) => lower.includes(n.toLowerCase())) ?? needles[0]!;
-  return detectRedirectPosition(value, needle, h);
+  return detectRedirectPosition(value, needle, h, scheme);
 }
 
 // One probe of a redirect with a shaped target (analysis/redirectShapes.ts) in place of the
@@ -322,7 +324,7 @@ async function sendRedirectShape(
   }
 }
 
-type RedirectContext = { needles: string[]; hdrs: Map<string, string[]> };
+type RedirectContext = { needles: string[]; hdrs: Map<string, string[]>; scheme: PageScheme };
 
 // How far a probe's canary took the redirect: its severity rank (lower is stronger) and
 // position. Undefined when no redirect header carried it.
@@ -331,7 +333,7 @@ function redirectReach(
 ): { rank: number; position: RedirectPosition | undefined } | undefined {
   if (!p.confirmed.some((h) => REDIRECT_HEADER.test(h))) return undefined;
   const headers = { canary: p.canary, valueEnd: p.valueEnd, headers: p.probeHeaders };
-  const position = redirectPositionOf(p.confirmed, headers, ctx.hdrs, ctx.needles);
+  const position = redirectPositionOf(p.confirmed, headers, ctx.hdrs, ctx.needles, ctx.scheme);
   return { rank: SEVERITY_ORDER[classifyRedirectSeverity(position, p.allowedChars)], position };
 }
 
@@ -440,6 +442,7 @@ export async function checkHeaderReflections(
   // are released so the next request retests them.
   const track: HeaderTracking = { sdk, endpoint: buildEndpoint(request), probed: [] };
   sdk.scan?.onAbort.push(() => headerParamsStore.get().release(track.endpoint, track.probed));
+  const scheme = pageSchemeOf(request);
 
   const hdrsRaw: Record<string, string | string[]> = (response as any).getHeaders ? (response as any).getHeaders() : {};
   const hdrs = new Map<string, string[]>();
@@ -467,7 +470,7 @@ export async function checkHeaderReflections(
     const {
       confirmed: confirmedHeaders, allowedChars: headerChars, canary, valueEnd, probeHeaders,
       failed, probeServed, redirectTest,
-    } = await probeHeaderValue(request, param, potential, sdk, { needles, hdrs });
+    } = await probeHeaderValue(request, param, potential, sdk, { needles, hdrs, scheme });
     if (failed || sdk.scan?.abortReason) continue;
     if (confirmedHeaders.length === 0) recordHeaderOutcome(track, param, headerContexts);
     if (confirmedHeaders.length > 0) {
@@ -481,7 +484,7 @@ export async function checkHeaderReflections(
       const corsExposure = reflectsAcao
         ? corsExposureOf(request, response, hdrs, probeServed) : undefined;
       const redirectPosition = redirectPositionOf(
-        confirmedHeaders, { canary, valueEnd, headers: probeHeaders }, hdrs, needles);
+        confirmedHeaders, { canary, valueEnd, headers: probeHeaders }, hdrs, needles, scheme);
       let label = "Response Header";
       let severity = classifySeverity({
         confirmed: true, allowedChars: headerChars, context: label, header: true,

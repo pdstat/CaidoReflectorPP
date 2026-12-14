@@ -1,6 +1,6 @@
 import type { SeverityTier } from "../core/types.js";
 import { XML_CLOSERS, type XmlContext } from "../payload/xmlResponseBodyPayloadGenerator.js";
-import { detectRedirectPosition } from "./redirectAnalysis.js";
+import { detectRedirectPosition, type PageScheme } from "./redirectAnalysis.js";
 
 // XML and server-sent event responses (docs/reflection-gap-plan.md, Q16).
 
@@ -41,14 +41,16 @@ export function xmlSeverity(label: string, chars: string[]): SeverityTier {
 // A value that sets where an <?xml-stylesheet?> loads from: its host, or the whole URL with
 // a raw "/" to start one.
 export function stylesheetControl(
-  body: string, value: string, matches: Array<[number, number]>, chars: string[],
+  body: string, value: string, matches: Array<[number, number]>,
+  page: { chars: string[]; scheme: PageScheme },
 ): string | undefined {
+  const { chars, scheme } = page;
   for (const m of body.matchAll(/<\?xml-stylesheet\b[^?]*\?>/gi)) {
     const start = m.index ?? 0;
     if (!matches.some(([s]) => s >= start && s < start + m[0].length)) continue;
     const href = /\bhref\s*=\s*(["'])(.*?)\1/i.exec(m[0])?.[2];
     if (!href?.includes(value)) continue;
-    const position = detectRedirectPosition(href, value, "location");
+    const position = detectRedirectPosition(href, value, "location", scheme);
     const host = position === "host" || position === "host-suffix";
     if (host || (position === "full-url" && chars.includes("/"))) return STYLESHEET;
   }

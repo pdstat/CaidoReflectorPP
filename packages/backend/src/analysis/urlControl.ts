@@ -72,7 +72,8 @@ export function hostPositionIn(url: string, value: string): "host" | "subdomain"
   return !before && /^(?::\d*)?$/.test(after) ? "host" : "subdomain";
 }
 
-// A base that keeps the probe URL apart from any real host the page could point at.
+// A base that keeps the probe URL apart from any real host the page could point at. Its
+// scheme is the one the text fallback below reads a URL against too.
 const RESOLVE_BASE = "https://base.reflector.invalid/dir/page";
 
 // Where the marker of a `//<marker>.invalid/?` probe ended up in `url`, as a browser
@@ -87,7 +88,7 @@ export function urlControlPosition(
   } catch {
     // Not a valid URL (e.g. an encoded "/" left in the authority): classify the text below.
   }
-  const position = detectRedirectPosition(url, marker, "");
+  const position = detectRedirectPosition(url, marker, "", "https");
   if (position === "subdomain") return "subdomain";
   // A value at the start that does not resolve to the marker host lost its "//": it is a
   // relative path on the page's own origin.

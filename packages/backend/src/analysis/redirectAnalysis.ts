@@ -18,10 +18,15 @@ function extractUrl(headerValue: string, headerName: string): string {
   return headerValue;
 }
 
+// The scheme of the page the redirect is served on: a URL that names a scheme resolves
+// against it.
+export type PageScheme = 'http' | 'https';
+
 export function detectRedirectPosition(
   headerValue: string,
   paramValue: string,
-  headerName: string
+  headerName: string,
+  pageScheme: PageScheme
 ): RedirectPosition {
   if (!paramValue || !headerValue) return 'unknown';
 
@@ -41,15 +46,29 @@ export function detectRedirectPosition(
   }
 
   // A browser reads a backslash as "/" in an http(s) URL, so "/" + backslash + host is as
-  // protocol-relative as "//host". An http(s) scheme with fewer slashes names a host too when
-  // it is not the page's own ("http:/host" on an https page): the only such form a probe sends.
-  const schemeMatch = prefix.match(/^(?:https?:[/\\]{0,2}|[/\\]{2})/i);
+  // protocol-relative as "//host". An http(s) scheme with fewer slashes names a host only when
+  // it is not the page's own: "http:/host" on an https page leaves it, "https:/host" is the
+  // path "/host" on the same site.
+  const schemeMatch = prefix.match(/^(?:(https?):([/\\]{0,2})|[/\\]{2})/i);
   if (schemeMatch) {
-    return classifyAuthorityOrPath(
-      prefix.substring(schemeMatch[0].length), suffix
-    );
+    const [whole, scheme, slashes = ''] = schemeMatch;
+    if (scheme?.toLowerCase() === pageScheme && slashes.length < 2) {
+      return classifySameSiteRelative(prefix.substring(scheme.length + 1));
+    }
+    return classifyAuthorityOrPath(prefix.substring(whole.length), suffix);
   }
+  return classifyRelative(prefix);
+}
 
+// `rest` follows a scheme the page already has ("https:" on an https page): the URL is
+// relative to the page, as if the scheme were not there.
+function classifySameSiteRelative(rest: string): RedirectPosition {
+  if (/^[/\\]?$/.test(rest)) return 'path-root';
+  const position = classifyRelative(rest.replace(/^\\/, '/'));
+  return position === 'unknown' ? 'path' : position;
+}
+
+function classifyRelative(prefix: string): RedirectPosition {
   // Right after the leading "/": a "/" or a backslash in the value makes a protocol-relative "//host".
   if (prefix === '/') return 'path-root';
   if (prefix.startsWith('/')) {

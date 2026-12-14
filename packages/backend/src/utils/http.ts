@@ -1,3 +1,4 @@
+import type { PageScheme } from "../analysis/redirectAnalysis.js";
 import { ConfigStore } from "../stores/configStore.js";
 
 // Build a canonical endpoint string. Some callers may pass a request wrapper that only exposes
@@ -12,6 +13,9 @@ export const buildEndpoint = (obj: any) => {
   const path = typeof target.getPath === 'function' ? target.getPath() : '';
   return (getTls ? 'https://' : 'http://') + host + path;
 };
+
+export const pageSchemeOf = (obj: any): PageScheme =>
+  buildEndpoint(obj).startsWith('https://') ? 'https' : 'http';
 
 // Standalone JavaScript responses. Not HTML-sniffable, so passesContentTypeGating
 // rejects them, but their body is a prime reflected-XSS context (JSONP callbacks,
