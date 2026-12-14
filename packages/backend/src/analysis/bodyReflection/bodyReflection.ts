@@ -24,7 +24,7 @@ import { resolveBestContext } from "./contextResolution.js";
 import { detectEncodedOnly } from "./encodedSignalDetection.js";
 import { withLowerCasedProbes } from "./caseFold.js";
 import {
-  CHARSET_ESCAPES, charsetLabel, lacksCharset, metaLabel, metaTagAt, metaWithBody
+  CHARSET_ESCAPES, charsetLabel, lacksCharset, loadableAsPage, metaLabel, metaTagAt, metaWithBody
 } from "../charsetMeta.js";
 import { SEVERITY_ORDER } from "../../core/types.js";
 import { yieldToHost } from "../../utils/schedule.js";
@@ -68,6 +68,9 @@ interface BodyScan {
   reflectedOut: RequestParameter[];
   // An HTML page with no declared charset: ISO-2022-JP escapes join each batch (Q13).
   noCharset: boolean;
+  // Whether a victim's browser can load the response as a page, the only place it guesses a
+  // charset: without that the escapes are not probed, and the page is a no-charset gadget.
+  loadableAsPage: boolean;
   // Findings beside a param's own: its no-charset finding.
   extra: ReflectedParameter[];
 }
@@ -169,6 +172,7 @@ export async function checkBodyParams(
     logUnconfirmed,
     reflectedOut,
     noCharset: lacksCharset(response, bodyText),
+    loadableAsPage: loadableAsPage(request),
     extra: [],
   };
   // Params probe concurrently; the probe limiter caps how many requests are in flight.
@@ -227,7 +231,7 @@ async function probeReflection(
   const metaAt = metaTagAt(bodyText, needle, baselineMatches);
   const withExtra = withExtraPayload(generated, [
     // A header value cannot carry ESC (a control char), so only other sources take the escapes.
-    ...(scan.noCharset && param.source !== 'Header' ? CHARSET_ESCAPES : []),
+    ...(scan.noCharset && scan.loadableAsPage && param.source !== 'Header' ? CHARSET_ESCAPES : []),
     // In a meta CSP, ";" decides whether the value can add its own report-uri.
     ...(metaAt?.kind === 'csp' ? [';'] : []),
   ]);
@@ -271,8 +275,9 @@ async function probeReflection(
   const grade = confirmed
     ? gradeConfirmed(scan, resolvedCtx, allowedChars)
     : { isConfirmed: false, severity: 'info' as const };
-  if (charsetEscapes !== undefined && (confirmed || reflected)) {
-    noteCharset(scan, param, baselineMatches, charsetEscapes, resolvedCtx);
+  const charsetNoted = charsetEscapes !== undefined || (scan.noCharset && !scan.loadableAsPage);
+  if (charsetNoted && (confirmed || reflected)) {
+    noteCharset(scan, param, baselineMatches, charsetEscapes ?? false, resolvedCtx);
   }
   const live = (confirmed || reflected) && !sdk.scan?.abortReason;
   const metaFound = metaAt ? metaChars(metaAt, allowedChars, literalChars) : [];
