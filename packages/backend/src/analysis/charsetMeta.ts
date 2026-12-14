@@ -30,6 +30,26 @@ export function lacksCharset(response: any, body: string): boolean {
   return !/<meta\b[^>]*charset\s*=/i.test(body);
 }
 
+// Request body types an HTML form can send: a cross-site page can make a victim's browser
+// load the response of such a POST as a page.
+const FORM_BODY_TYPES = new Set([
+  "application/x-www-form-urlencoded", "multipart/form-data", "text/plain",
+]);
+
+// Whether a victim's browser can load the response as a page, where it guesses a missing
+// charset: a GET, or a POST with a body a form can send. fetch and XHR read a page with no
+// charset as UTF-8 (checked in Chromium), so a JSON POST, a PUT or a DELETE never decodes as
+// ISO-2022-JP.
+export function loadableAsPage(request: any): boolean {
+  const spec = typeof request?.toSpec === "function" ? request.toSpec() : request;
+  const method = String(spec?.getMethod?.() ?? "GET").toUpperCase();
+  if (method === "GET" || method === "HEAD") return true;
+  if (method !== "POST") return false;
+  const ct = spec?.getHeader?.("Content-Type");
+  const base = String((Array.isArray(ct) ? ct[0] : ct) ?? "").split(";")[0]!.trim().toLowerCase();
+  return !base || FORM_BODY_TYPES.has(base);
+}
+
 // `escapes`: whether either escape came back raw. A quoted attribute or JS string is where a
 // swallowed quote or a dead backslash breaks out.
 export function charsetLabel(escapes: boolean, context: string): string {

@@ -1,4 +1,4 @@
-import { lacksCharset, metaLabel, metaTagAt } from "../src/analysis/charsetMeta.js";
+import { lacksCharset, loadableAsPage, metaLabel, metaTagAt } from "../src/analysis/charsetMeta.js";
 import { gadgetFor } from "../src/analysis/gadgets.js";
 import { generateReport } from "../src/analysis/reporting.js";
 import { runFixture, type ReplayFixture, type EscapeSpec } from "./replay/replayHarness.js";
@@ -84,6 +84,30 @@ describe("no declared charset (Q13)", () => {
     expect(sent.some((v) => v.includes("\u001b"))).toBe(false);
   });
 
+  // fetch and XHR read a page with no charset as UTF-8 (checked in Chromium): only a response
+  // a victim's browser loads as a page can be decoded as ISO-2022-JP.
+  const quotedPage = '<html><body><input value="__REFLECT__"></body></html>';
+  const posted = (name: string, contentType: string, sent: string[]): ReplayFixture => {
+    const recording = { ...htmlEscape, custom: (v: string) => { sent.push(v); return v; } };
+    const f = fixture(name, quotedPage, recording);
+    return { ...f, request: { ...f.request, method: "POST", contentType } };
+  };
+
+  test("a JSON POST never loads as a page: no escapes sent, a no-charset gadget", async () => {
+    const sent: string[] = [];
+    const found = await body(posted("jsonpost", "application/json", sent));
+    const charset = found.filter((p) => /charset/i.test(p.context));
+    expect(charset.map((p) => [p.context, p.severity])).toEqual([["No Charset Declared", "low"]]);
+    expect(sent.some((v) => v.includes("\u001b"))).toBe(false);
+  });
+
+  test("a POST a form can send loads as a page: the escapes are still a finding", async () => {
+    const sent: string[] = [];
+    const found = await body(posted("formpost", "text/plain", sent));
+    const f = found.find((p) => /charset/i.test(p.context));
+    expect([f?.context, f?.severity]).toEqual(["Charset Sniffing (ISO-2022-JP, quoted)", "high"]);
+  });
+
   test("the escapes are not reported as reflected chars", async () => {
     const found = await body(fixture("chars", "<html><body><p>__REFLECT__</p></body></html>", {}));
     for (const p of found) expect(p.aggressive ?? []).not.toContain("\u001b$B");
@@ -125,5 +149,28 @@ describe("meta tags (Q22)", () => {
     const [f] = await body(fixture("metaxss", head('<meta name="referrer" content="__REFLECT__">'), {}));
     expect(f?.context).not.toMatch(/^Meta/);
     expect(["high", "critical"]).toContain(f?.severity);
+  });
+});
+
+describe("loadableAsPage", () => {
+  const request = (method: string, contentType?: string) => ({ toSpec: () => ({
+    getMethod: () => method,
+    getHeader: (name: string) =>
+      (name === "Content-Type" && contentType ? [contentType] : undefined),
+  }) });
+
+  test.each([
+    ["GET", undefined, true],
+    ["HEAD", undefined, true],
+    ["POST", "application/x-www-form-urlencoded", true],
+    ["POST", "multipart/form-data; boundary=x", true],
+    ["POST", "text/plain;charset=UTF-8", true],
+    ["POST", undefined, true],
+    ["POST", "application/json", false],
+    ["POST", "application/json; charset=utf-8", false],
+    ["PUT", "application/x-www-form-urlencoded", false],
+    ["DELETE", undefined, false],
+  ])("%s with %s: %s", (method, contentType, loadable) => {
+    expect(loadableAsPage(request(method, contentType))).toBe(loadable);
   });
 });
