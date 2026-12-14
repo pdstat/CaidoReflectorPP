@@ -34,6 +34,8 @@ import {
     takesAlternates,
 } from "../transforms.js";
 import { CHARSET_ESCAPES } from "../charsetMeta.js";
+import { getTags } from "./context.js";
+import { resolveBestContext } from "./contextResolution.js";
 import { yieldToHost } from "../../utils/schedule.js";
 import { isScanAborted, probeLimiter } from "../../net/probeLimiter.js";
 
@@ -599,6 +601,12 @@ interface ProbeState {
     bestContext: string;
     // Every char whose markers came back around it raw, in any context.
     literalChars: Set<string>;
+    // Whether a marker came back in a context bestContext takes, and the chars of those that
+    // came back only elsewhere, keyed by detection context. A short value ("test") can match
+    // the page where the param never reaches; bestContext, chosen from those matches, is
+    // then unproven (see landedContext).
+    inChosen: boolean;
+    landed: Map<string, Set<string>>;
 }
 
 // The detector reading a probe response, built once per response.
@@ -737,6 +745,7 @@ function analyseProbe(
         if (detections.length === 0) continue;
         state.confirmed = true;
         const acceptedCtx = allowedDetectionContextsFor(state.bestContext);
+        noteLanding(state, detections, acceptedCtx, m.ch);
         const literalInContext = detections.some((d: any) => isLiteralContext(d.context) && (acceptedCtx.size === 0 || acceptedCtx.has(d.context)));
         let hit = literalInContext;
         if (literalInContext) state.successfulChars.add(m.ch);
@@ -853,9 +862,83 @@ function srcdocNestedLabel(ctxArr: string[], bestContext: string, successfulChar
 }
 
 function addLive(state: ProbeState, label: string, ch: string): void {
-    let chars = state.liveElsewhere.get(label);
-    if (!chars) { chars = new Set<string>(); state.liveElsewhere.set(label, chars); }
+    addTo(state.liveElsewhere, label, ch);
+}
+
+function addTo(byLabel: Map<string, Set<string>>, label: string, ch: string): void {
+    let chars = byLabel.get(label);
+    if (!chars) { chars = new Set<string>(); byLabel.set(label, chars); }
     chars.add(ch);
+}
+
+// Where a marker's literal detections came back: in a context bestContext takes, or only
+// elsewhere (recorded with the char).
+function noteLanding(
+    state: ProbeState, detections: any[], acceptedCtx: Set<string>, ch: string
+): void {
+    for (const d of detections) {
+        if (!isLiteralContext(d.context)) continue;
+        if (acceptedCtx.size === 0 || acceptedCtx.has(d.context)) state.inChosen = true;
+        else addTo(state.landed, d.context, ch);
+    }
+}
+
+// The context the markers came back in, when none came back in the one chosen from the
+// baseline: that choice matched the value where the param never reaches. Read as the
+// baseline's is, around a marker of letters alone (the batches' test chars mangle the
+// markup around theirs): its label, and the contexts the generator finds there.
+async function landedContext(
+    sdk: SDK, request: any, param: any, state: ProbeState
+): Promise<{ label: string; context: string[] } | undefined> {
+    if (!state.confirmed || state.inChosen || state.landed.size === 0) return undefined;
+    const marker = randomValue(COUNT_MARKER_LEN);
+    const spec: any = request.toSpec();
+    mutateParamValue(spec, param, marker, sdk as any);
+    let probe: any;
+    try {
+        probe = await (sdk as any).requests.send(spec);
+    } catch (e) {
+        if (isScanAborted(e)) throw e;
+        sdk.console.log(`[Reflector++] Context probe for ${param.key} failed: ${e}`);
+        return undefined;
+    }
+    const body = probe.response.getBody()?.toText() || '';
+    const matches = findMatches(body, marker, true, sdk);
+    if (matches.length === 0) return undefined;
+    const info = detectorFor(probe).generate?.(sdk, marker);
+    const label = resolveBestContext(matches, body, getTags(body), info);
+    return { label, context: info?.context ?? [] };
+}
+
+// The probe state before any batch was read, with `bestContext` chosen.
+function freshState(bestContext: string): ProbeState {
+    return {
+        successfulChars: new Set<string>(), liveElsewhere: new Map(),
+        confirmed: false, reflected: false, bestContext, literalChars: new Set(),
+        inChosen: false, landed: new Map(),
+    };
+}
+
+// When the markers came back only outside the context chosen from the baseline, reads the
+// batches again from a fresh state in the context they did come back in. The contextInfo
+// to probe on with: the one given, or with that context's contexts.
+async function relocate(
+    sdk: SDK, request: any, param: any, contextInfo: any,
+    probed: { state: ProbeState; batches: SentBatch[] },
+): Promise<any> {
+    const { state, batches } = probed;
+    const landed = await landedContext(sdk, request, param, state);
+    if (!landed) return contextInfo;
+    sdk.console.log(`[Reflector++] ${param.key} markers came back only in ${landed.label}, `
+        + `not in ${state.bestContext} (a baseline match where the param never reaches)`);
+    Object.assign(state, freshState(landed.label));
+    const relocated = { ...contextInfo, context: landed.context };
+    for (const { markers, outcome } of batches) {
+        const settled = await outcome;
+        if ('error' in settled) continue;
+        analyseProbe(sdk, param, relocated, state, markers, settled.probe);
+    }
+    return relocated;
 }
 
 // The label of an attribute breakout the chosen context does not take (a sealed script
@@ -1043,17 +1126,16 @@ export async function runProbes(
     contextInfo: any,
     initialBestContext: string
 ): Promise<ProbeResult> {
-    const state: ProbeState = {
-        successfulChars: new Set<string>(), liveElsewhere: new Map(),
-        confirmed: false, reflected: false, bestContext: initialBestContext, literalChars: new Set(),
-    };
-    const { successfulChars, liveElsewhere } = state;
+    const state = freshState(initialBestContext);
     let firstBatchCount: CountProbeResult | undefined;
     let firstProbe: any;
     let batchFailed = false;
     const blocked: Marker[][] = [];
     if (!contextInfo || !Array.isArray(contextInfo.payload) || contextInfo.payload.length === 0) {
-        return { confirmed: false, reflected: false, successfulChars, bestContext: initialBestContext, batchFailed: false };
+        return {
+            confirmed: false, reflected: false, successfulChars: state.successfulChars,
+            bestContext: initialBestContext, batchFailed: false,
+        };
     }
     const orderedPayload = orderPayloadBreakoutFirst(contextInfo.payload);
     // All batches are sent at once (the probe limiter caps how many are in flight), then
@@ -1076,6 +1158,8 @@ export async function runProbes(
             (sdk as any).console.log(`[Reflector++] Probe error for ${param.key}: ${e}`);
         }
     }
+    contextInfo = await relocate(sdk, request, param, contextInfo, { state, batches });
+    const { successfulChars, liveElsewhere } = state;
     if (blocked.length) await bisectBlocked(sdk, request, param, contextInfo, state, blocked);
     const charsetEscapes = takeCharsetEscapes(state, orderedPayload);
     const breakoutPayload = orderedPayload.filter((c) => !CHARSET_ESCAPES.includes(c));
