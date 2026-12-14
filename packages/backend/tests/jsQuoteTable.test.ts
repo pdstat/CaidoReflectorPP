@@ -1,6 +1,7 @@
 import { JsLexer, buildQuoteOpenTable, regexAllowedAt, regexEnd } from "../src/payload/jsQuoteTable.js";
 
-// The character loop buildQuoteOpenTable replaced.
+// The character loop buildQuoteOpenTable replaced. A "..." or '...' string also ends at a
+// line break, unless a backslash continues it (one before "\r\n" escapes both).
 function reference(src: string): Int32Array {
   const table = new Int32Array(src.length + 1);
   let open = -1;
@@ -8,10 +9,15 @@ function reference(src: string): Int32Array {
   for (let i = 0; i < src.length; i++) {
     table[i] = open;
     const ch = src[i];
-    if (escaped) { escaped = false; continue; }
+    if (escaped) {
+      escaped = false;
+      if (ch === "\r" && src[i + 1] === "\n") table[++i] = open;
+      continue;
+    }
     if (open !== -1) {
       if (ch === "\\") { escaped = true; continue; }
       if (ch === src[open]) open = -1;
+      else if (src[open] !== "`" && (ch === "\n" || ch === "\r")) open = -1;
     } else if (ch === '"' || ch === "'" || ch === "`") {
       open = i;
     }
@@ -35,13 +41,16 @@ describe("buildQuoteOpenTable", () => {
     ["s = 'ends with \\", "a backslash at the end"],
     ["t = `a${b}c` + \"d", "a template literal then an unterminated string"],
     ["x\\'y", "a backslash in code position"],
+    [")]}'\n[\"v\"]", "a quote that a line break ends"],
+    ["s = 'a\\\nb' + \"c\\\r\nd\"", "strings a backslash continues over a line break"],
+    ["t = `a\nb'c` + 'd\re'", "a line break in a template, then in a string"],
   ])("matches the character loop on %j (%s)", (src) => {
     expect(Array.from(buildQuoteOpenTable(src))).toEqual(Array.from(reference(src)));
   });
 
   test("matches the character loop on random scripts", () => {
     const next = rng(5);
-    const alphabet = ['"', "'", "`", "\\", "a", " ", ";"];
+    const alphabet = ['"', "'", "`", "\\", "\n", "\r", "a", " ", ";"];
     for (let n = 0; n < 3000; n++) {
       const src = randomScript(next, alphabet);
       expect([src, Array.from(buildQuoteOpenTable(src))]).toEqual([src, Array.from(reference(src))]);
@@ -76,7 +85,10 @@ function referenceLexStates(body: string): Uint8Array {
       i += 2;
       continue;
     } else if (state !== 0) {
-      if (ch === STATES[state] && !escaped) state = 0;
+      if (escaped && ch === "\r" && next === "\n") pair = true;
+      else if (ch === STATES[state] && !escaped) state = 0;
+      // A "..." or '...' string cannot hold a raw line break: it ends there.
+      else if (state < 3 && (ch === "\n" || ch === "\r") && !escaped) state = 0;
     } else if (escaped) {
       // An escaped char in code opens nothing.
     } else if (ch === '"' || ch === "'" || ch === "`") {
@@ -155,6 +167,12 @@ describe("JsLexer", () => {
     ["r = /[']/; s = 'VAL'", 2],
     ["x = 1 /* VAL */", 5],
     ["x = a / VAL / 2", 0],
+    [")]}'\n[\"VAL\",[]]", 1],
+    ["s = 'a\nVAL'", 0],
+    ["s = 'a\\\nVAL'", 2],
+    ["s = \"a\\\r\nVAL\"", 1],
+    ["s = 'a\u2028VAL'", 2],
+    ["t = `a\nVAL`", 3],
   ])("%j: the value is in state %i", (src, state) => {
     expect(stateAt(src, "VAL")).toBe(state);
   });

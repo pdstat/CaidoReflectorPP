@@ -7,7 +7,8 @@
 
 // buildQuoteOpenTable: for each offset i, the index of the JS string quote open before
 // src[i], or -1 in code position. Backslash escapes only inside a string; outside a string
-// any of " ' ` opens one, and only the same char closes it.
+// any of " ' ` opens one, and only the same char closes it. A "..." or '...' string also
+// ends at a line break: it cannot hold one, and a browser reads the script on from there.
 
 const QUOTES = ['"', "'", "`"] as const;
 
@@ -30,6 +31,8 @@ export function buildQuoteOpenTable(src: string): Int32Array {
   const quotes = QUOTES.map((q) => new NextOf(src, q));
   const closers: Record<string, NextOf> = { '"': quotes[0]!, "'": quotes[1]!, "`": quotes[2]! };
   const backslash = new NextOf(src, "\\");
+  const lf = new NextOf(src, "\n");
+  const cr = new NextOf(src, "\r");
   let open = -1;
   let i = 0;
   while (i < n) {
@@ -45,10 +48,12 @@ export function buildQuoteOpenTable(src: string): Int32Array {
       i = q + 1;
       continue;
     }
-    const close = closers[src[open] as string]!.from(i);
+    const quote = src[open] as string;
+    const lineBreak = quote === "`" ? Infinity : Math.min(lf.from(i), cr.from(i));
+    const close = Math.min(closers[quote]!.from(i), lineBreak);
     const esc = backslash.from(i);
     if (esc < close) {
-      const end = Math.min(esc + 2, n);
+      const end = Math.min(escapeEnd(src, esc), n);
       table.fill(open, i, end);
       i = end;
     } else if (close !== Infinity) {
@@ -64,11 +69,22 @@ export function buildQuoteOpenTable(src: string): Int32Array {
   return table;
 }
 
+// Offset just past the escape whose "\" is at `esc`: a "\r\n" after it is one line break.
+function escapeEnd(src: string, esc: number): number {
+  return src.startsWith("\r\n", esc + 1) ? esc + 3 : esc + 2;
+}
+
 // Whether an odd run of "\" ends just before src[at].
 function isEscaped(src: string, at: number): boolean {
   let i = at;
   while (i > 0 && src.charCodeAt(i - 1) === 92) i--;
   return (at - i) % 2 === 1;
+}
+
+// Whether a backslash escapes the line break at `at`, the "\n" of an escaped "\r\n" included.
+function continuesLine(src: string, at: number): boolean {
+  if (isEscaped(src, at)) return true;
+  return src[at] === "\n" && src[at - 1] === "\r" && isEscaped(src, at - 1);
 }
 
 // Next offset of `ch` at or after `from`, given the last answer `at` for it (-2 before the
@@ -131,8 +147,10 @@ export function regexEnd(src: string, q: number): number {
  * Lexical state before every offset of a standalone script, as codes in `table`: 0 code,
  * 1 inside "...", 2 inside '...', 3 inside `...`, 4 a // comment, 5 a /* *\/ comment, 6 a
  * regex literal. The table has src.length + 1 entries. A quote or comment start preceded by
- * an odd run of backslashes does not open. A template's ${...} is code up to its matching
- * "}"; a "/" starts a regex literal where regexAllowedAt says so and regexEnd finds its end.
+ * an odd run of backslashes does not open. A "..." or '...' string ends at its closing quote
+ * or at a line break ("\n" or "\r") no backslash escapes. A template's ${...} is code up to
+ * its matching "}"; a "/" starts a regex literal where regexAllowedAt says so and regexEnd
+ * finds its end.
  *
  * Built in steps (advance), so a caller can yield between them: a dense multi-megabyte
  * bundle has over a million transitions, seconds of work in QuickJS.
@@ -150,6 +168,10 @@ export class JsLexer {
   private cr = -2;
   private ls = -2;
   private ps = -2;
+  // Next "\n" and "\r" for a string's end: apart from lf and cr, which a skipped escaped
+  // line break would move past a comment's end.
+  private slf = -2;
+  private scr = -2;
   private ce = -2;
   private ob = -2;
   private cb = -2;
@@ -272,9 +294,22 @@ export class JsLexer {
     } else if (state === 3) {
       end = Math.min(this.closingQuote("`"), this.expressionStart() + 1);
     } else {
-      end = this.closingQuote(state === 1 ? '"' : "'");
+      end = Math.min(this.closingQuote(state === 1 ? '"' : "'"), this.stringLineBreak());
     }
     return end === Infinity ? -1 : end;
+  }
+
+  // Offset of the first line break at or after i that no backslash continues, or Infinity.
+  private stringLineBreak(): number {
+    const src = this.src;
+    let from = this.i;
+    for (;;) {
+      this.slf = nextOf(src, "\n", this.slf, from);
+      this.scr = nextOf(src, "\r", this.scr, from);
+      const at = Math.min(this.slf, this.scr);
+      if (at === Infinity || !continuesLine(src, at)) return at;
+      from = at + 1;
+    }
   }
 
   // Offset of the first unescaped "${" at or after i, or Infinity.

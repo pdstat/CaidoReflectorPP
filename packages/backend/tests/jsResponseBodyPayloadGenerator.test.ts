@@ -43,6 +43,13 @@ describe("JsResponseBodyPayloadGenerator.generate()", () => {
         const { context } = gen(`var s = "a\\"b"; REF`);
         expect(context).toContain("js");
     });
+
+    test("the quote of a )]}' guard line opens no string: the value is in its JSON string", () => {
+        const body = `)]}'\n["REF'\`/{}$();",[],[],[],{"google:suggesttype":[]}]`;
+        expect(gen(body).context).toEqual(["jsInQuote"]);
+        const survivor = det(body, "REF", "'", "`/{}$();");
+        expect(survivor.map((r) => r.context)).toEqual(["jsInQuote"]);
+    });
 });
 
 describe("JsResponseBodyPayloadGenerator.detect()", () => {
