@@ -29,7 +29,17 @@ cd packages/backend && pnpm test
 
 # Run a single test file
 cd packages/backend && npx jest tests/<filename>.test.ts
+
+# Install the git hooks, once per clone
+prek install
 ```
+
+## Decisions and CI
+
+Decisions about tooling, structure and conventions are Architecture Decision Records in
+`docs/adr/`; read the relevant one before changing what it covers, and add a new one to change
+a decision. `.github/workflows/ci.yml` runs type checks, the ADR check, the audit, tests, the
+build with its bundle size budget, and actionlint and zizmor.
 
 ## Architecture
 
