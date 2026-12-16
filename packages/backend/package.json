@@ -11,11 +11,11 @@
   "devDependencies": {
     "@caido/sdk-backend": "0.59.0",
     "node-html-parser": "9.0.7",
-    "@types/jest": "^30.0.0",
-    "@types/node": "^20.12.7",
-    "jest": "^30.2.0",
-    "ts-jest": "^29.4.4",
-    "typescript": "^5.9.2"
+    "@types/jest": "30.0.0",
+    "@types/node": "20.19.19",
+    "jest": "30.2.0",
+    "ts-jest": "29.4.4",
+    "typescript": "5.9.3"
   },
   "dependencies": {
     "tldts": "7.4.19"
