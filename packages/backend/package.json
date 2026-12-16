@@ -18,6 +18,6 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
-    "tldts": "7.4.19"
+    "tldts": "7.6.6"
   }
 }
