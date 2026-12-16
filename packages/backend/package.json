@@ -18,6 +18,6 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
-    "tldts": "7.4.19"
+    "tldts": "7.6.6"
   }
 }
