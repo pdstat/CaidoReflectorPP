@@ -29,7 +29,7 @@ const queryValue = (spec: any): string => {
 };
 
 const serving = (server: Server, sent: string[] = []) => ({
-  console: { log: jest.fn() },
+  console: { log: vi.fn() },
   requests: { send: async (spec: any) => {
     sent.push(queryValue(spec));
     return { response: response(server(queryValue(spec))) };
@@ -191,7 +191,7 @@ describe("a redirect that copies the path and adds a trailing /", () => {
   const trailingSlash = (path: string): Record<string, string> =>
     (/\.[a-z0-9]+$/i.test(path) ? {} : { Location: `${path}/` });
   const pathServer = (sent: string[]) => ({
-    console: { log: jest.fn() },
+    console: { log: vi.fn() },
     requests: {
       send: async (spec: any) => {
         sent.push(spec.getPath());

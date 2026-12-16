@@ -108,8 +108,8 @@ describe("request layout", () => {
 });
 
 describe("on a backlogged domain", () => {
-  afterEach(() => jest.restoreAllMocks());
-  const backlogged = () => jest.spyOn(probeLimiter, "isBacklogged").mockReturnValue(true);
+  afterEach(() => vi.restoreAllMocks());
+  const backlogged = () => vi.spyOn(probeLimiter, "isBacklogged").mockReturnValue(true);
 
   test("a char that raises the severity is still tried; one that raises nothing is not", async () => {
     backlogged();

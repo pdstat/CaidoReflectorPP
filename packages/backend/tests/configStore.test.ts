@@ -20,12 +20,12 @@ describe("ConfigStore probe limits", () => {
     expect(ConfigStore.getProbeRatePerSecond()).toBe(2.5);
   });
 
-  test.each([0, -1, 1.5, 51, Number.NaN])("rejects concurrency %p", (value) => {
+  test.each([0, -1, 1.5, 51, Number.NaN])("rejects concurrency %s", (value) => {
     expect(() => ConfigStore.setProbeConcurrency(value)).toThrow(/Probe concurrency/);
     expect(ConfigStore.getProbeConcurrency()).toBe(2);
   });
 
-  test.each([-1, 1001, Number.NaN, Number.POSITIVE_INFINITY])("rejects rate %p", (value) => {
+  test.each([-1, 1001, Number.NaN, Number.POSITIVE_INFINITY])("rejects rate %s", (value) => {
     expect(() => ConfigStore.setProbeRatePerSecond(value)).toThrow(/Probe rate/);
     expect(ConfigStore.getProbeRatePerSecond()).toBe(5);
   });

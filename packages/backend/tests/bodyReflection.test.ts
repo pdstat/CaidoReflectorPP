@@ -5,7 +5,7 @@ import { getEncodedSignals } from "../src/analysis/encodedSignalsStore.js";
 // Helper to build a minimal SDK with controllable probe responses
 const makeSdk = (probeResponder?: (spec: any) => { code?: number; body?: string; headers?: Record<string, string | string[]> }) => {
     return {
-        console: { log: jest.fn() },
+        console: { log: vi.fn() },
         requests: {
             send: async (spec: any) => {
                 const r = probeResponder ? probeResponder(spec) : undefined;
@@ -275,29 +275,30 @@ describe("checkBodyReflections (expanded)", () => {
     });
 
     test("JSON body reflections run through the JSON generator", async () => {
-        const generateMock = jest.fn((sdk: any, value: string) => ({ context: ["jsonString"], payload: ["\""] }));
-        await new Promise<void>((resolve, reject) => {
-            jest.isolateModules(() => {
-                jest.doMock("../src/payload/jsonResponseBodyPayloadGenerator.ts", () => {
-                    return {
-                        __esModule: true,
-                        default: class {
-                            constructor(_body: string) {}
-                            generate(sdk: any, value: string) {
-                                return generateMock(sdk, value);
-                            }
-                        }
-                    };
-                });
-                const { checkBodyReflections: checkJsonBodyReflections } = require("../src/analysis/bodyReflection/bodyReflection.js");
-                const value = "jsonVal";
-                const json = `{"key":"${value}"}`;
-                checkJsonBodyReflections(
-                    { request: baseRequest(`p=${value}`), response: makeResponse(json, { headers: { 'Content-Type': 'application/json' } }) },
-                    makeSdk()
-                ).then(resolve).catch(reject);
-            });
+        const generateMock = vi.fn((sdk: any, value: string) => ({ context: ["jsonString"], payload: ["\""] }));
+        vi.resetModules();
+        vi.doMock("../src/payload/jsonResponseBodyPayloadGenerator.js", () => {
+            return {
+                default: class {
+                    constructor(_body: string) {}
+                    generate(sdk: any, value: string) {
+                        return generateMock(sdk, value);
+                    }
+                }
+            };
         });
+        try {
+            const { checkBodyReflections: checkJsonBodyReflections } = await import("../src/analysis/bodyReflection/bodyReflection.js");
+            const value = "jsonVal";
+            const json = `{"key":"${value}"}`;
+            await checkJsonBodyReflections(
+                { request: baseRequest(`p=${value}`), response: makeResponse(json, { headers: { 'Content-Type': 'application/json' } }) },
+                makeSdk()
+            );
+        } finally {
+            vi.doUnmock("../src/payload/jsonResponseBodyPayloadGenerator.js");
+            vi.resetModules();
+        }
         expect(generateMock).toHaveBeenCalledWith(expect.anything(), "jsonVal");
     });
 });

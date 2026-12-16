@@ -108,7 +108,7 @@ describe("modifyAmbiguousParameters", () => {
     const sendSequence = [ unstableResp, stableResp, unstableResp ];
     const sdk = {
       console: { log: () => {} },
-      requests: { send: jest.fn(async () => sendSequence.shift()) }
+      requests: { send: vi.fn(async () => sendSequence.shift()) }
     } as any;
     const input = { request: { toSpec: () => makeRequestSpec({ query: "a=1&b=2" }) }, response: makeResponse(KEYWORDS_BODY, 200) } as any;
     const params: RequestParameter[] = [
@@ -128,7 +128,7 @@ describe("modifyAmbiguousParameters", () => {
       const value = /page=([^&]*)/.exec(spec.getQuery())![1]!;
       return { response: makeResponse(`<p>Invalid page: ${value}</p>`, 500) };
     };
-    const sdk = { console: { log: () => {} }, requests: { send: jest.fn(async (spec: any) => echo(spec)) } } as any;
+    const sdk = { console: { log: () => {} }, requests: { send: vi.fn(async (spec: any) => echo(spec)) } } as any;
     const input = {
       request: { toSpec: () => makeRequestSpec({ query: "page=1" }) },
       response: makeResponse(KEYWORDS_BODY, 200),

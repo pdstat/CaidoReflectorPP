@@ -2,19 +2,20 @@ import { runProbes, runCountProbe, orderPayloadBreakoutFirst } from "../src/anal
 import { ConfigStore } from "../src/stores/configStore.js";
 
 // Mock randomValue so we get deterministic pre/suf wrappers (length param respected)
-jest.mock("../src/utils/text.js", () => {
-  const actual = jest.requireActual("../src/utils/text.js");
+vi.mock("../src/utils/text.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/utils/text.js")>();
   return {
     ...actual,
-    randomValue: jest.fn((len: number = 8) => "R".repeat(len))
+    randomValue: vi.fn((len: number = 8) => "R".repeat(len))
   };
 });
 
 // Provide a programmable mock for each payload generator
 type Detection = { context: string; char: string };
-let mockDetectImpl = jest.fn((pre: string, ch: string, suf: string, body: string): Detection[] => []);
-let jsonDetectImpl = jest.fn((pre: string, ch: string, suf: string, body: string): Detection[] => []);
-jest.mock("../src/payload/responseBodyPayloadGenerator.js", () => {
+let mockDetectImpl = vi.fn((pre: string, ch: string, suf: string, body: string): Detection[] => []);
+let jsonDetectImpl = vi.fn((pre: string, ch: string, suf: string, body: string): Detection[] => []);
+vi.mock("../src/payload/responseBodyPayloadGenerator.js", async (importOriginal) => {
+  const { default: Real } = await importOriginal<typeof import("../src/payload/responseBodyPayloadGenerator.js")>();
   return {
     __esModule: true,
     default: class MockPayloadGenerator {
@@ -24,19 +25,17 @@ jest.mock("../src/payload/responseBodyPayloadGenerator.js", () => {
         return mockDetectImpl(pre, ch, suf, this.body);
       }
       isInScriptOutsideString(needle: string) {
-        const Real = jest.requireActual("../src/payload/responseBodyPayloadGenerator.js").default;
         return new Real(this.body).isInScriptOutsideString(needle);
       }
       templateProbeHits(): never[] { return []; }
       pageLibraries(): { vue: boolean; htmx: boolean; knockout: boolean } { return { vue: false, htmx: false, knockout: false }; }
       isQuoteInertInScript(start: string, pre: string, ch: string, suf: string) {
-        const Real = jest.requireActual("../src/payload/responseBodyPayloadGenerator.js").default;
         return new Real(this.body).isQuoteInertInScript(start, pre, ch, suf);
       }
     }
   };
 });
-jest.mock("../src/payload/jsonResponseBodyPayloadGenerator.js", () => {
+vi.mock("../src/payload/jsonResponseBodyPayloadGenerator.js", () => {
   return {
     __esModule: true,
     default: class MockJsonPayloadGenerator {
@@ -52,8 +51,8 @@ jest.mock("../src/payload/jsonResponseBodyPayloadGenerator.js", () => {
 // Helper to build a minimal SDK / request / response environment
 function buildSdk(sendImpl: (spec: any) => Promise<any>) {
   return {
-    console: { log: jest.fn() },
-    requests: { send: jest.fn(sendImpl) }
+    console: { log: vi.fn() },
+    requests: { send: vi.fn(sendImpl) }
   } as any;
 }
 

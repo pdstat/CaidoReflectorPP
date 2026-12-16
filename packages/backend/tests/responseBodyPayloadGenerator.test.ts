@@ -1,7 +1,7 @@
 // __tests__/payloadGenerator.spec.ts
 import ResponseBodyPayloadGenerator from "../src/payload/responseBodyPayloadGenerator.js";
 
-const sdk = () => ({ console: { log: jest.fn() } });
+const sdk = () => ({ console: { log: vi.fn() } });
 
 const html = `
 <script type="text/javascript">

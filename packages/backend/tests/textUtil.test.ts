@@ -157,7 +157,7 @@ describe('findBaselineMatches (server-decoded values, gap plan E6)', () => {
   test.each([
     ['ab%25u003Ccd', 'sent as %25u'],
     ['ab%u003ccd', 'sent raw, lower case'],
-  ])('%%u escape %s (%s)', (value) => {
+  ])('percent-u escape %s (%s)', (value) => {
     expect(findBaselineMatches(page('ab<cd'), value, 'URL'))
       .toMatchObject({ needle: 'ab<cd', decodedBy: 'percentU' });
   });
