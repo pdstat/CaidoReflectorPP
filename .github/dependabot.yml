@@ -1,10 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: npm
-    directories:
-      - /
-      - /packages/backend
-      - /packages/frontend
+    directory: /
     schedule:
       interval: weekly
     cooldown:
