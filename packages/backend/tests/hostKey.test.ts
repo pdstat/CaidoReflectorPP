@@ -10,7 +10,7 @@ describe("hostKey", () => {
     ["localhost", "localhost"],
     ["intranet", "intranet"],
     ["", ""],
-  ])("%p -> %p", (host, expected) => {
+  ])("%j -> %j", (host, expected) => {
     expect(hostKey(host)).toBe(expected);
   });
 });

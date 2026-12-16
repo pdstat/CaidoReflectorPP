@@ -24,11 +24,14 @@ pnpm typecheck
 # Lint with auto-fix
 pnpm lint
 
-# Run all backend tests
+# Run all backend tests (committed tests only)
 cd packages/backend && pnpm test
 
+# Run the gitignored real-traffic replay fixtures
+cd packages/backend && pnpm test:real
+
 # Run a single test file
-cd packages/backend && npx jest tests/<filename>.test.ts
+cd packages/backend && npx vitest run tests/<filename>.test.ts
 
 # Install the git hooks, once per clone
 prek install
@@ -72,7 +75,7 @@ Vue 3 app registered at `/reflector-config` in Caido's sidebar. Settings UI cont
 
 ## Module System
 
-TypeScript source uses ESM with `.js` extensions in imports (e.g., `import { foo } from "./bar.js"`). This is required for the Vite build. Tests use the same `.js` suffix; one generic `moduleNameMapper` rule in `jest.config.cjs` strips it, so new files need no jest config.
+TypeScript source uses ESM with `.js` extensions in imports (e.g., `import { foo } from "./bar.js"`). This is required for the Vite build. Tests use the same `.js` suffix; Vitest resolves it to the `.ts` file as the build does.
 
 ## Plugin Configuration
 
@@ -80,7 +83,7 @@ TypeScript source uses ESM with `.js` extensions in imports (e.g., `import { foo
 
 ## Testing
 
-Jest with ts-jest (ESM preset). All tests live in `packages/backend/tests/`. Tests cover analysis logic, stores, utilities, and payload generation — no integration tests against Caido SDK (SDK types are mocked or typed as `any`).
+Vitest, configured in `packages/backend/vitest.config.ts` with two projects: `unit` (every committed test) and `real` (the gitignored fixtures under `tests/replay/fixtures/real/`). `describe`/`it`/`expect`/`vi` are globals. All tests live in `packages/backend/tests/`. Tests cover analysis logic, stores, utilities, and payload generation — no integration tests against Caido SDK (SDK types are mocked or typed as `any`).
 
 ## Integration Testing with vuln-reflector
 

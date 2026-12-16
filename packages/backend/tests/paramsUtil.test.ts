@@ -33,7 +33,7 @@ const makeSpec = (opts: Partial<{
 });
 
 // Minimal SDK mock capturing console logs
-const makeSdk = () => ({ console: { log: jest.fn() } });
+const makeSdk = () => ({ console: { log: vi.fn() } });
 
 // Utility: create new endpoint variation to avoid store collision when desired
 let endpointCounter = 0;

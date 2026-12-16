@@ -26,7 +26,7 @@ const response = (headers: Record<string, string>, code = 302) => ({
 
 // A redirector that sends the browser to its raw query, as a cookie-sync endpoint does.
 const rawQueryRedirector = () => ({
-  console: { log: jest.fn() },
+  console: { log: vi.fn() },
   requests: {
     send: async (spec: any) => ({ response: response({ Location: spec.getQuery() }) }),
   },
@@ -91,7 +91,7 @@ describe("a redirect target taken from a pair name", () => {
 });
 
 describe("mutateParamValue on a pair name", () => {
-  const log = { console: { log: jest.fn() } };
+  const log = { console: { log: vi.fn() } };
   const param = (name: string) => ({
     key: "(param name)", value: name, source: "ParamName" as const, method: "GET", code: 302,
     parentKey: name,

@@ -1,7 +1,7 @@
 import { mutateParamValue } from '../src/utils/query.js';
 import type { RequestParameter } from '../src/core/types.js';
 
-const sdk = () => ({ console: { log: jest.fn() } });
+const sdk = () => ({ console: { log: vi.fn() } });
 
 describe('query utilities', () => {
   describe('mutateParamValue', () => {

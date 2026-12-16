@@ -31,7 +31,7 @@ const makeRequest = (opts: Partial<{ query: string; method: string; cookies: str
 // SDK mock with probe responder that reflects CANARY when present in query/body
 const makeSdk = (options?: { reflectQuery?: string[]; reflectBody?: string[] }) => {
   return {
-    console: { log: jest.fn() },
+    console: { log: vi.fn() },
     requests: {
       send: async (spec: any) => {
         const query = spec.getQuery?.() || "";
@@ -119,7 +119,7 @@ describe("checkHeaderReflections", () => {
       }),
     };
     const sdk = {
-      console: { log: jest.fn() },
+      console: { log: vi.fn() },
       requests: {
         send: async (spec: any) => ({
           response: {
@@ -155,7 +155,7 @@ describe("checkHeaderReflections", () => {
       getHeaders: () => headers,
     };
     const sdk = {
-      console: { log: jest.fn() },
+      console: { log: vi.fn() },
       requests: {
         send: async (spec: any) => ({
           response: {
@@ -187,7 +187,7 @@ describe("checkHeaderReflections", () => {
       getHeaders: () => headers,
     };
     const sdk = {
-      console: { log: jest.fn() },
+      console: { log: vi.fn() },
       requests: { send: async (s: any) => ({ response: {
         getCode: () => 200, getBody: () => ({ toText: () => body }),
         getHeaders: () => ({ ...headers, "Access-Control-Allow-Origin": decodeURIComponent(s.getQuery()).slice(2) }),
@@ -283,7 +283,7 @@ describe("checkHeaderReflections", () => {
     // We force the responder to uppercase the inserted canary when echoing.
     const req = makeRequest({ query: "q=ValueZZ" });
     const sdk = {
-      console: { log: jest.fn() },
+      console: { log: vi.fn() },
       requests: {
         send: async (spec: any) => {
           const query = spec.getQuery?.() || "";
@@ -336,7 +336,7 @@ describe("checkHeaderReflections", () => {
     const req = makeRequest({ query });
     const response = makeResponse({ Location: location(query) });
     const sdk = {
-      console: { log: jest.fn() },
+      console: { log: vi.fn() },
       requests: {
         send: async (spec: any) => ({
           response: { getCode: () => 302, getHeaders: () => ({ Location: location(spec.getQuery()) }) },
@@ -364,7 +364,7 @@ describe("checkHeaderReflections", () => {
   test("confirmation succeeds when server preserves exact CANARY casing", async () => {
     const req = makeRequest({ query: "p=KeepCase" });
     const sdk = {
-      console: { log: jest.fn() },
+      console: { log: vi.fn() },
       requests: {
         send: async (spec: any) => {
           const query = spec.getQuery?.() || "";
@@ -388,7 +388,7 @@ describe("checkHeaderReflections", () => {
     // Server reflects the controlled value as a trailing query parameter, while the value
     // also appears incidentally in the HOST ("abc123.cdn..."). The real position is query.
     const sdk = {
-      console: { log: jest.fn() },
+      console: { log: vi.fn() },
       requests: {
         send: async (spec: any) => {
           const query = spec.getQuery?.() || "";
@@ -424,7 +424,7 @@ describe("checkHeaderReflections", () => {
 // SDK maker for direct confirm tests allowing custom header list & transform
 function makeSdkConfirm(reflectHeaders: string[], transform?: (query: string) => string) {
   return {
-    console: { log: jest.fn() },
+    console: { log: vi.fn() },
     requests: {
       send: async (spec: any) => {
         const query = spec.getQuery?.() || "";
@@ -439,7 +439,7 @@ function makeSdkConfirm(reflectHeaders: string[], transform?: (query: string) =>
 
 describe("confirmHeaderReflection (direct)", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   test("confirms header, returns allowedChars from detect()", async () => {
@@ -450,8 +450,8 @@ describe("confirmHeaderReflection (direct)", () => {
       ],
       injectedValue: 'P1%3AS1P2%2FS2'
     };
-    const buildSpy = jest.spyOn(ResponseHeaderPayloadGenerator, 'buildPlan').mockReturnValue(mockPlan as any);
-    const detectSpy = jest.spyOn(ResponseHeaderPayloadGenerator, 'detect').mockImplementation((_headers, markers) => {
+    const buildSpy = vi.spyOn(ResponseHeaderPayloadGenerator, 'buildPlan').mockReturnValue(mockPlan as any);
+    const detectSpy = vi.spyOn(ResponseHeaderPayloadGenerator, 'detect').mockImplementation((_headers, markers) => {
       expect(markers).toBe(mockPlan.markers);
       return { allowedChars: [':', '/'] };
     });
@@ -467,8 +467,8 @@ describe("confirmHeaderReflection (direct)", () => {
 
   test("case-insensitive CANARY confirmation (uppercase reflection)", async () => {
     const mockPlan = { markers: [] as string[], injectedValue: '' };
-    jest.spyOn(ResponseHeaderPayloadGenerator, 'buildPlan').mockReturnValue(mockPlan as any);
-    jest.spyOn(ResponseHeaderPayloadGenerator, 'detect').mockReturnValue({ allowedChars: [] });
+    vi.spyOn(ResponseHeaderPayloadGenerator, 'buildPlan').mockReturnValue(mockPlan as any);
+    vi.spyOn(ResponseHeaderPayloadGenerator, 'detect').mockReturnValue({ allowedChars: [] });
     let capturedCanary = '';
     const sdk = makeSdkConfirm(['X-Reflect'], (query) => {
       const m = /redir=(hdrcanary[a-z0-9]+)/i.exec(query);
@@ -484,10 +484,10 @@ describe("confirmHeaderReflection (direct)", () => {
 
   test("no confirmation when header lacks CANARY", async () => {
     const mockPlan = { markers: [] as string[], injectedValue: '' };
-    jest.spyOn(ResponseHeaderPayloadGenerator, 'buildPlan').mockReturnValue(mockPlan as any);
-    jest.spyOn(ResponseHeaderPayloadGenerator, 'detect').mockReturnValue({ allowedChars: ['x'] });
+    vi.spyOn(ResponseHeaderPayloadGenerator, 'buildPlan').mockReturnValue(mockPlan as any);
+    vi.spyOn(ResponseHeaderPayloadGenerator, 'detect').mockReturnValue({ allowedChars: ['x'] });
     const sdk = {
-      console: { log: jest.fn() },
+      console: { log: vi.fn() },
       requests: { send: async () => ({ response: { getCode: () => 200, getHeaders: () => ({ 'Location': 'nope' }) } }) }
     } as any;
     const originalRequest = makeRequest({ query: "redir=zzz" });

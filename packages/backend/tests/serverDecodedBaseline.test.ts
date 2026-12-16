@@ -30,9 +30,9 @@ function makeServer(host: string, query: string, extra: (v: string) => string) {
     getQuery: () => query, getTls: () => false,
   };
   const sdk = {
-    console: { log: jest.fn(), error: jest.fn() },
-    requests: { send: jest.fn(async (s: any) => ({ response: reflect(String(s.getQuery())) })) },
-    findings: { create: jest.fn(async (_f: unknown): Promise<undefined> => undefined) },
+    console: { log: vi.fn(), error: vi.fn() },
+    requests: { send: vi.fn(async (s: any) => ({ response: reflect(String(s.getQuery())) })) },
+    findings: { create: vi.fn(async (_f: unknown): Promise<undefined> => undefined) },
   };
   return { input: { request, response: reflect(query) }, sdk };
 }

@@ -56,7 +56,7 @@ const response = (code: number, headers: Record<string, string> = {}) => ({
 // Raw send whose requests stay in flight until the test settles them.
 function controllableSend() {
   const calls: Array<{ spec: any; options: any; settle: (r: any) => void; fail: (e: unknown) => void }> = [];
-  const send = jest.fn((s: any, options: any) => new Promise((resolve, reject) => {
+  const send = vi.fn((s: any, options: any) => new Promise((resolve, reject) => {
     calls.push({ spec: s, options, settle: resolve, fail: reject });
   }));
   return { send, calls };
@@ -66,7 +66,7 @@ function setup(limits: LimitSettings = { concurrency: 2, rps: 0 }) {
   const clock = new FakeClock();
   const settings = { ...limits };
   const limiter = new ProbeLimiter(clock, () => settings);
-  const log = jest.fn();
+  const log = vi.fn();
   return { clock, limiter, settings, log };
 }
 
@@ -376,18 +376,18 @@ describe("parseRetryAfter", () => {
     ["99999", LIMITS.retryAfterCapMs],
     ["Tue, 24 Nov 2026 12:00:30 GMT", 30_000],
     ["Tue, 24 Nov 2026 11:00:00 GMT", 0],
-  ])("%p -> %p ms", (value, expected) => {
+  ])("%j -> %j ms", (value, expected) => {
     expect(parseRetryAfter(value, now)).toBe(expected);
   });
 
-  test.each([undefined, "", "soon", []])("%p is not a Retry-After", (value) => {
+  test.each([[undefined], [""], ["soon"], [[]]])("%o is not a Retry-After", (value) => {
     expect(parseRetryAfter(value, now)).toBeUndefined();
   });
 });
 
 describe("scanSdk", () => {
   test("routes requests.send through the limiter with timeouts; keeps console", async () => {
-    const raw = { console: { log: jest.fn() }, requests: { send: jest.fn(async () => response(200)) } };
+    const raw = { console: { log: vi.fn() }, requests: { send: vi.fn(async () => response(200)) } };
     const { limiter, log } = setup();
     const scan = limiter.beginScan(log);
     const sdk = scanSdk(raw, scan, limiter);

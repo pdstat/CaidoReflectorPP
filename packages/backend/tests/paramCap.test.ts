@@ -49,7 +49,7 @@ const makeRequest = (host: string, query: string): any => ({
 });
 
 function makeSdk(target: Target, failSends = false) {
-  const send = jest.fn(async (spec: any, _options?: unknown) => {
+  const send = vi.fn(async (spec: any, _options?: unknown) => {
     if (failSends) throw new Error("connection reset");
     const value = decodeQ(String(spec.getQuery()));
     const delayMs = target(value).delayMs ?? 0;
@@ -57,9 +57,9 @@ function makeSdk(target: Target, failSends = false) {
     return { response: makeResponse(target, value) };
   });
   return {
-    console: { log: jest.fn(), error: jest.fn() },
+    console: { log: vi.fn(), error: vi.fn() },
     requests: { send },
-    findings: { create: jest.fn(async (): Promise<undefined> => undefined) },
+    findings: { create: vi.fn(async (): Promise<undefined> => undefined) },
   };
 }
 

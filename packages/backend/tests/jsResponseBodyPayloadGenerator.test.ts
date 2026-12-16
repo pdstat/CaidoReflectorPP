@@ -1,6 +1,6 @@
 import JsResponseBodyPayloadGenerator from "../src/payload/jsResponseBodyPayloadGenerator.js";
 
-const sdk = () => ({ console: { log: jest.fn() } });
+const sdk = () => ({ console: { log: vi.fn() } });
 
 const det = (
     body: string,

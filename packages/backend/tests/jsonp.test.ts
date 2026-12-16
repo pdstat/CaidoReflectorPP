@@ -224,14 +224,14 @@ describe("run() reports a callback when a CSP allowing it turns up", () => {
     getTls: () => true, getPort: () => 443,
   });
   const sdk = () => ({
-    console: { log: jest.fn(), error: jest.fn() },
+    console: { log: vi.fn(), error: vi.fn() },
     requests: {
-      send: jest.fn(async (spec: any) => {
+      send: vi.fn(async (spec: any) => {
         const cb = identifier(decodeURIComponent(/callback=([^&]*)/.exec(spec.getQuery())?.[1] ?? ""));
         return { response: response(`${cb}({"a":1})`, { "Content-Type": "application/javascript" }) };
       }),
     },
-    findings: { create: jest.fn(async (): Promise<undefined> => undefined) },
+    findings: { create: vi.fn(async (): Promise<undefined> => undefined) },
   });
 
   test("the JSONP finding first, then a second one when another origin's CSP allows it", async () => {

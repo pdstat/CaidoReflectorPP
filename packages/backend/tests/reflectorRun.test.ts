@@ -39,16 +39,16 @@ const htmlResponse = (body: string, code = 200, headers: Record<string, string> 
 
 // Echoes the decoded `q` value into HTML; `status` picks the probe response code.
 function makeSdk(status: () => number = () => 200, headers: Record<string, string> = {}) {
-  const send = jest.fn(async (spec: any, _options?: unknown) => {
+  const send = vi.fn(async (spec: any, _options?: unknown) => {
     const m = String(spec.getQuery()).match(/q=([^&]*)/);
     let value = "";
     try { value = decodeURIComponent(m?.[1] ?? ""); } catch { value = m?.[1] ?? ""; }
     return { response: htmlResponse(`<p>${value}</p>`, status(), headers) };
   });
   return {
-    console: { log: jest.fn(), error: jest.fn() },
+    console: { log: vi.fn(), error: vi.fn() },
     requests: { send },
-    findings: { create: jest.fn(async (): Promise<undefined> => undefined) },
+    findings: { create: vi.fn(async (): Promise<undefined> => undefined) },
   };
 }
 
