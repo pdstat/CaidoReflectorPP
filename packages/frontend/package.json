@@ -6,8 +6,8 @@
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
-    "@caido/primevue": "0.1.2",
-    "primevue": "4.1.0",
+    "@caido/primevue": "0.5.1",
+    "primevue": "5.0.6",
     "vue": "3.5.47"
   },
   "devDependencies": {
