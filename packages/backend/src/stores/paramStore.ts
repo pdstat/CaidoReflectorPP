@@ -1,4 +1,4 @@
-import { TrackedParam } from './trackedParam.js';
+import type { TrackedParam } from './trackedParam.js';
 import { TESTED_VALUE_WINDOW, UNCONFIRMED_VALUE_CAP } from '../core/constants.js';
 
 /**

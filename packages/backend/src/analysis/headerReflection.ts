@@ -1,6 +1,6 @@
 import {
-  CorsExposure, RequestParameter, AnalyzedReflectedParameter, RedirectPosition, SEVERITY_ORDER,
-  SeverityTier,
+  type CorsExposure, type RequestParameter, type AnalyzedReflectedParameter, type RedirectPosition, SEVERITY_ORDER,
+  type SeverityTier,
 } from "../core/types.js";
 import { classifySeverity } from "./scoring.js";
 import { enumerateRequestParameters } from "../utils/params.js";
@@ -128,9 +128,9 @@ function servedLikeBaseline(response: any, served: ProbeServed | undefined): boo
 
 export type HeaderProbe = {
   confirmed: string[]; allowedChars: string[]; canary: string; valueEnd: string;
-  probeHeaders: Record<string, string | string[]>; failed: boolean; probeServed?: ProbeServed;
+  probeHeaders: Record<string, string | string[]>; failed: boolean; probeServed?: ProbeServed | undefined;
   // The test value of the redirect shape this probe sent (analysis/redirectShapes.ts).
-  redirectTest?: string;
+  redirectTest?: string | undefined;
 };
 
 // `prefix` goes before the canary: the original value, for a server that checks how it starts.

@@ -1,6 +1,6 @@
 // Avoid direct typed import (Caido SDK d.ts is not a module under NodeNext); use loose any typing.
 type SDK = any; type HttpInput = any;
-import { AnalyzedReflectedParameter, RequestParameter, type UrlSink } from "../../core/types.js";
+import type { AnalyzedReflectedParameter, RequestParameter, UrlSink } from "../../core/types.js";
 import { findBaselineMatches, type BaselineMatch } from "../../utils/text.js";
 import { buildEndpoint, isEventStream, pageSchemeOf, isJsContentType, isXmlContentType } from "../../utils/http.js";
 import { enumerateRequestParameters } from "../../utils/params.js";
@@ -61,7 +61,7 @@ interface BodyScan {
   isJsResponse: boolean;
   isNonRenderedBody: boolean;
   // An XML document or an event stream, read by its own generator (Q16).
-  structured?: 'xml' | 'sse';
+  structured?: 'xml' | 'sse' | undefined;
   // A script or JSON response, where a value can name a JSONP callback (Q20).
   scriptLike: boolean;
   logUnconfirmed: boolean;

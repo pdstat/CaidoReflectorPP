@@ -1,5 +1,5 @@
-import { type Caido } from "@caido/sdk-frontend";
-import { type API } from "backend";
+import type { Caido } from "@caido/sdk-frontend";
+import type { API } from "backend";
 import { PluginSettings } from "./settings";
 
 export type FrontendSDK = Caido<API, Record<string, never>>;

@@ -87,7 +87,7 @@ export function jsonpFinding(
   };
 }
 
-interface Source { scheme?: string; host: string; port?: string; path?: string }
+interface Source { scheme?: string | undefined; host: string; port?: string | undefined; path?: string | undefined }
 
 // The host sources a policy loads scripts from: script-src, else default-src. None when the
 // policy does not restrict scripts, or when 'strict-dynamic' makes browsers ignore hosts.

@@ -1903,7 +1903,7 @@ const ResponseBodyPayloadGenerator = class {
 			const isQuoted = raw.quote === '"' || raw.quote === "'";
 			if (quoted !== isQuoted) continue;
 			if (raw.value.includes(marker)) return true;
-			if (marker.includes("<") && this._attrsOf(el).srcdoc?.includes(marker)) return true;
+			if (marker.includes("<") && this._attrsOf(el)["srcdoc"]?.includes(marker)) return true;
 		}
 		return this._markerInRawAttrFallback(marker);
 	}
@@ -1916,7 +1916,7 @@ const ResponseBodyPayloadGenerator = class {
 		for (const el of this._select("iframe")) {
 			const raw = this._getRawAttrDetail(el as any, "srcdoc");
 			if (!raw || (raw.quote !== "") !== quoted) continue;
-			const doc = this._attrsOf(el).srcdoc;
+			const doc = this._attrsOf(el)["srcdoc"];
 			if (!doc?.includes(prefix + quote)) continue;
 			if (new ResponseBodyPayloadGenerator(doc).quoteEndingAttrAt(prefix) === quote) return true;
 		}

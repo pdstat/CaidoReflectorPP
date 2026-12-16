@@ -1,8 +1,7 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": {
-    "types": ["vitest/globals", "node", "@caido/sdk-backend"],
-    "strict": false
+    "types": ["vitest/globals", "node", "@caido/sdk-backend"]
   },
   "include": ["src/**/*", "tests/**/*", "vitest.config.ts"],
   "exclude": ["node_modules", "final", "dist"]

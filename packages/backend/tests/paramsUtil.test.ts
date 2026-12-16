@@ -71,7 +71,7 @@ describe('enumerateRequestParameters', () => {
     expect(out.map(p => p.key).sort()).toEqual(['a','b']);
     expect(out.every(p => p.source === 'Body')).toBe(true);
     // Response code captured
-    expect(out[0].code).toBe(201);
+    expect(out[0]?.code).toBe(201);
   });
 
   test('does not enumerate body when method not POST', () => {
@@ -141,7 +141,7 @@ describe('enumerateRequestParameters', () => {
     const out = enumerateRequestParameters(spec, sdk, 200, false);
     const jsonParams = out.filter(p => p.source === 'BodyJson');
     expect(jsonParams.length).toBe(1);
-    expect(jsonParams[0].key).toBe('d.b');
+    expect(jsonParams[0]?.key).toBe('d.b');
   });
 
   test('extracts JSON string values from URL query params', () => {
@@ -214,7 +214,7 @@ describe('enumerateRequestParameters', () => {
     const out = enumerateRequestParameters(spec, sdk, 200, false);
     const headerParams = out.filter(p => p.source === 'Header');
     expect(headerParams.length).toBe(1);
-    expect(headerParams[0].key).toBe('header:X-Good');
+    expect(headerParams[0]?.key).toBe('header:X-Good');
   });
 
   test('header length gate boundary: >=4 chars tracked, <=3 skipped', () => {
@@ -241,8 +241,8 @@ describe('enumerateRequestParameters', () => {
     const pathParams = out.filter(p => p.source === 'Path');
     // "api" is in COMMON_PATH_SEGMENTS, only "myvalue123" passes
     expect(pathParams.length).toBe(1);
-    expect(pathParams[0].key).toBe('path:1:myvalue123');
-    expect(pathParams[0].value).toBe('myvalue123');
+    expect(pathParams[0]?.key).toBe('path:1:myvalue123');
+    expect(pathParams[0]?.value).toBe('myvalue123');
   });
 
   test('skips structural, short and numeric path segments', () => {

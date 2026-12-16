@@ -1,7 +1,7 @@
 import {
-  AnalyzedReflectedParameter,
-  SeverityTier,
-  RedirectPosition,
+  type AnalyzedReflectedParameter,
+  type SeverityTier,
+  type RedirectPosition,
   SEVERITY_ORDER,
   type EncodingVariant,
   type ServerDecoder,
@@ -13,7 +13,7 @@ import { prettyPrintContext, toCanonical, CONTEXT } from "./contextMap.js";
 import { arrivesAs, isAngularSink, jsSinkSeverity } from "./jsSink.js";
 import { PAREN_FREE_CHARS } from "../core/constants.js";
 import { SCRIPT_CLOSE_VIAS } from "./transforms.js";
-import { mergeEncodedSignals, EncodedSignalEntry } from "./mergeEncodedSignals.js";
+import { mergeEncodedSignals, type EncodedSignalEntry } from "./mergeEncodedSignals.js";
 import { getSubdomainBreakoutChars } from "./redirectAnalysis.js";
 import { syntaxOfLabel } from "./ssti.js";
 import { charsetMetaAssessment, charsetMetaPayload } from "./charsetMeta.js";

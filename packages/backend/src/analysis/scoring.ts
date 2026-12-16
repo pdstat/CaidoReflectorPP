@@ -18,15 +18,15 @@ export interface SeverityInputs {
   context: string;
   allowedChars: string[];
   header?: boolean;
-  headerNames?: string[];
-  redirectPosition?: RedirectPosition;
-  corsExposure?: CorsExposure;
+  headerNames?: string[] | undefined;
+  redirectPosition?: RedirectPosition | undefined;
+  corsExposure?: CorsExposure | undefined;
   // The reflection is in a standalone JavaScript response (application/javascript,
   // text/javascript, ...), not inline in an HTML <script>. The browser parses it as
   // script, never as HTML, so a "</script>" tag-escape cannot break out -- those
   // critical paths are suppressed. A JS-string quote breakout is still live code
   // execution and stays critical.
-  isJsResponse?: boolean;
+  isJsResponse?: boolean | undefined;
 }
 
 const SCRIPT_CONTEXTS = new Set<string>([

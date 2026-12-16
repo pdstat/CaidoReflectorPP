@@ -67,7 +67,7 @@ export interface ReflectionSpec {
    * replaces multi-char sequences last (e.g. { "</": "\\u003C/" } for a
    * serializer that escapes "</" while a lone "<" survives).
    */
-  escape?: EscapeSpec;
+  escape?: EscapeSpec | undefined;
   /**
    * Extra sentinels for positions the server escapes differently from `escape`, e.g.
    * { __REFLECT_HTML__: { map: { "<": "htmlentity" } } } for an HTML-text copy of a value
@@ -97,7 +97,7 @@ export interface ReplayFixture {
     headers?: Record<string, string | string[]>;
   };
   /** Status of a probe response, from the injected value (e.g. a 500 on a template error). */
-  probeCode?: (injected: string) => number;
+  probeCode?: ((injected: string) => number) | undefined;
   /** A whole probe body that replaces the reflection, e.g. a filter's error page; undefined reflects. */
   probeBody?: (injected: string) => string | undefined;
   reflection: ReflectionSpec;

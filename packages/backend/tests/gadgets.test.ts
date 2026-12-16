@@ -40,7 +40,7 @@ describe("selectReportable", () => {
   test("hides low findings but keeps low gadgets by default settings", () => {
     const out = selectReportable([lowPlain, lowGadget, high], { logLow: false, logGadgets: true });
     expect(out.map((p) => p.context)).toEqual(["Tag Name", "Script"]);
-    expect(out[0].gadget).toBe("name-control");
+    expect(out[0]?.gadget).toBe("name-control");
   });
 
   test("hides low gadgets too when gadget logging is off", () => {
@@ -51,7 +51,7 @@ describe("selectReportable", () => {
   test("logging low findings keeps everything, still flagging the gadget", () => {
     const out = selectReportable([lowPlain, lowGadget], { logLow: true, logGadgets: false });
     expect(out).toHaveLength(2);
-    expect(out[1].gadget).toBe("name-control");
+    expect(out[1]?.gadget).toBe("name-control");
   });
 
   test("does not mutate the input reflections", () => {

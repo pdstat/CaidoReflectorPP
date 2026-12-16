@@ -1,7 +1,7 @@
-import { RequestParameter, type Wrapping } from "../core/types.js";
+import type { RequestParameter, Wrapping } from "../core/types.js";
 import { buildEndpoint } from "./http.js";
 import { reqParamsStore } from "../stores/paramStore.js";
-import { TrackedParam } from "../stores/trackedParam.js";
+import type { TrackedParam } from "../stores/trackedParam.js";
 import { ConfigStore } from "../stores/configStore.js";
 import { unwrap } from "./wrapped.js";
 

@@ -1,5 +1,5 @@
 import { NO_SNIFF_CONTENT_TYPES } from "./core/constants.js";
-import { FrontendSDK } from "@/types";
+import type { FrontendSDK } from "@/types";
 
 const ENABLED_STORAGE_KEY = "enabled"
 const PROBE_OOS_STORAGE_KEY = "probeOutOfScope"

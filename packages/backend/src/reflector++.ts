@@ -8,7 +8,7 @@ import { checkInputSources } from "./analysis/inputSources.js";
 import { applyCacheability, checkCacheHeaders } from "./analysis/cache.js";
 import { isJsonpCallback, observeCsp, originOf, registerJsonp, withCspBypass } from "./analysis/jsonp.js";
 import { buildEndpoint, bodyScannable } from "./utils/http.js";
-import { AnalyzedReflectedParameter, RequestParameter, SEVERITY_ORDER } from "./core/types.js";
+import { type AnalyzedReflectedParameter, type RequestParameter, SEVERITY_ORDER } from "./core/types.js";
 import {
   generateReport,
   buildEncodedSignalsSection,
