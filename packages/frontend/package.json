@@ -11,11 +11,11 @@
     "vue": "3.5.47"
   },
   "devDependencies": {
-    "@caido/sdk-backend": "0.59.0",
-    "@caido/sdk-frontend": "0.59.0",
+    "@caido/sdk-backend": "0.60.0",
+    "@caido/sdk-frontend": "0.60.0",
     "@ai-sdk/provider": "3.0.19",
     "@codemirror/state": "6.7.6",
-    "@codemirror/view": "6.28.1",
+    "@codemirror/view": "6.44.2",
     "backend": "workspace:*",
     "vue-tsc": "2.0.29"
   }

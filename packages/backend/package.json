@@ -10,9 +10,9 @@
     "build": "vite build"
   },
   "devDependencies": {
-    "@caido/sdk-backend": "0.59.0",
+    "@caido/sdk-backend": "0.60.0",
     "@types/node": "22.20.8",
-    "node-html-parser": "9.0.7",
+    "node-html-parser": "9.0.17",
     "typescript": "5.9.3",
     "vite": "7.3.8",
     "vitest": "5.1.2"
