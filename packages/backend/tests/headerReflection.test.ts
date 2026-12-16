@@ -82,7 +82,7 @@ describe("checkHeaderReflections", () => {
     const out = await checkHeaderReflections(req as any, response as any, sdk);
     expect(out.length).toBe(1);
     expectHeaderFinding(out[0], "q", ["X-Ref"]);
-    expect(out[0].source).toBe("URL");
+    expect(out[0]?.source).toBe("URL");
   });
 
   test("a reflected Origin with Allow-Credentials is critical, whatever the header case", async () => {
@@ -288,10 +288,10 @@ describe("checkHeaderReflections", () => {
         send: async (spec: any) => {
           const query = spec.getQuery?.() || "";
             // Extract CANARY value (after param rewrite) and uppercase it in header
-          const m = /q=(hdrcanary[a-z0-9]+)/i.exec(query);
+          const canary = /q=(hdrcanary[a-z0-9]+)/i.exec(query)?.[1];
           const headers: Record<string,string> = {};
-          if (m) {
-            headers["X-Ref-CS"] = `echo:${m[1].toUpperCase()}`; // different casing
+          if (canary) {
+            headers["X-Ref-CS"] = `echo:${canary.toUpperCase()}`; // different casing
           }
           return { response: { getCode: () => 200, getHeaders: () => headers } };
         }
@@ -323,7 +323,7 @@ describe("checkHeaderReflections", () => {
     const sdk = makeSdk({ reflectQuery: ["Location"] });
     const out = await checkHeaderReflections(req as any, response as any, sdk);
     expect(out.length).toBe(1);
-    expect(out[0].headers).toEqual(["Location"]);
+    expect(out[0]?.headers).toEqual(["Location"]);
   });
 
   test("a URL-encoded redirect target the server decodes into Location is probed (full control)", async () => {
@@ -358,7 +358,7 @@ describe("checkHeaderReflections", () => {
     const sdk = makeSdk({ reflectQuery: ["Location"] });
     const out = await checkHeaderReflections(req as any, response as any, sdk);
     expect(out.length).toBe(1);
-    expect(out[0].headers).toEqual(["Location"]);
+    expect(out[0]?.headers).toEqual(["Location"]);
   });
 
   test("confirmation succeeds when server preserves exact CANARY casing", async () => {
@@ -404,16 +404,16 @@ describe("checkHeaderReflections", () => {
     const out = await checkHeaderReflections(req as any, response as any, sdk);
     expect(out.length).toBe(1);
     const f = out[0];
-    expect(f.name).toBe("p");
-    expect(f.headers).toEqual(["Location"]);
+    expect(f?.name).toBe("p");
+    expect(f?.headers).toEqual(["Location"]);
     // Resolved from the canary's true position, not the incidental host match.
-    expect(f.redirectPosition).toBe("query");
+    expect(f?.redirectPosition).toBe("query");
     // Confirmed with surviving chars, yet still low: a query-position redirect reflection
     // is unconditionally low (see classifyRedirectSeverity in redirectAnalysis.test.ts),
     // so the rating is driven by position rather than the pre-fix host misclassification.
-    expect(f.confirmed).toBe(true);
-    expect(f.aggressive && f.aggressive.length).toBeTruthy();
-    expect(f.severity).toBe("low");
+    expect(f?.confirmed).toBe(true);
+    expect(f?.aggressive?.length).toBeTruthy();
+    expect(f?.severity).toBe("low");
   });
 });
 
@@ -471,8 +471,8 @@ describe("confirmHeaderReflection (direct)", () => {
     vi.spyOn(ResponseHeaderPayloadGenerator, 'detect').mockReturnValue({ allowedChars: [] });
     let capturedCanary = '';
     const sdk = makeSdkConfirm(['X-Reflect'], (query) => {
-      const m = /redir=(hdrcanary[a-z0-9]+)/i.exec(query);
-      if (m) { capturedCanary = m[1]; return query.replace(m[1], m[1].toUpperCase()); }
+      const canary = /redir=(hdrcanary[a-z0-9]+)/i.exec(query)?.[1];
+      if (canary) { capturedCanary = canary; return query.replace(canary, canary.toUpperCase()); }
       return query;
     });
     const originalRequest = makeRequest({ query: "redir=orig" });

@@ -101,7 +101,13 @@ export function contentTypeSeverity(label: string): SeverityTier {
   }
 }
 
-const same = (a: RequestParameter, b: { name?: string; key?: string; source?: string }) =>
+type ParamIdentity = {
+  name?: string | undefined;
+  key?: string | undefined;
+  source?: string | undefined;
+};
+
+const same = (a: RequestParameter, b: ParamIdentity) =>
   a.key === (b.name ?? b.key) && a.source === b.source;
 
 // One request with the Content-Type param set to text/html and every other body-echoed param

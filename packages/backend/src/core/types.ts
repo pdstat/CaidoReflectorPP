@@ -87,23 +87,23 @@ export interface ReflectedParameter {
   // baseline value can also occur where the param never reaches (a common word or origin).
   reflectionCount?: number;
   context: string;
-  aggressive?: string[];
-  source?: ParamSource;
+  aggressive?: string[] | undefined;
+  source?: ParamSource | undefined;
   headers?: string[];
-  value?: string;
+  value?: string | undefined;
   severity: SeverityTier;
   confirmed: boolean;
-  redirectPosition?: RedirectPosition;
+  redirectPosition?: RedirectPosition | undefined;
   // The value's text, when only probes sent after it confirmed: the server takes only values
   // that start with it, so a payload must too.
   probedAfterValue?: string;
   // The redirect target a probe proved, with an attacker's host: reported as the test in place
   // of the generic one for the position ("//evil.com/" for a server that takes a relative path).
-  redirectTest?: string;
+  redirectTest?: string | undefined;
   gadget?: GadgetType;
   // An excerpt of a probe response showing the proof, for a finding whose proof is not in
   // the baseline body (a server-side template product or engine error).
-  evidence?: string;
+  evidence?: string | undefined;
   // Per char that got through only in another form, every such form (docs/reflection-gap-plan.md,
   // E8), in catalogue order.
   variants?: Record<string, EncodingVariant[]>;
@@ -113,7 +113,7 @@ export interface ReflectedParameter {
   uncapped?: SeverityTier;
   // What a reflected Access-Control-Allow-Origin lets the echoed origin read
   // (analysis/headerReflection.ts).
-  corsExposure?: CorsExposure;
+  corsExposure?: CorsExposure | undefined;
   // Origins whose CSP script-src allows this JSONP endpoint (analysis/jsonp.ts).
   cspBypassFor?: string[];
   // The value reflected only after the server decoded it this way (utils/text.ts).
@@ -123,11 +123,11 @@ export interface ReflectedParameter {
 }
 
 export interface AnalyzedReflectedParameter extends ReflectedParameter {
-  otherContexts?: Record<string, number>;
+  otherContexts?: Record<string, number> | undefined;
   // The reflection is in a standalone JavaScript response, so the browser never parses it
   // as HTML. Reporting uses this to suggest a JS-only breakout rather than a "</script>"
   // HTML escape that cannot fire here (scoring already suppresses that critical path).
-  isJsResponse?: boolean;
+  isJsResponse?: boolean | undefined;
 }
 
 export interface RequestParameter {

@@ -19,8 +19,8 @@ describe('context utilities', () => {
     test('handles attributes and different spacing', () => {
       const body = '<img src="x" alt="y"/> <a  href="#">link</a>';
       const tags = getTags(body);
-      expect(tags[0].name).toBe('img');
-      expect(tags[1].name).toBe('a');
+      expect(tags[0]?.name).toBe('img');
+      expect(tags[1]?.name).toBe('a');
     });
   });
 
@@ -36,6 +36,9 @@ describe('context utilities', () => {
     test('returns false when outside quotes', () => {
       const body = '<div>HELLO</div>';
       const tag = getTags(body)[0];
+      if (!tag) {
+        throw new Error(`getTags found no tag in ${body}`);
+      }
       const match = locate(body, 'HELLO');
       expect(inQuotes(body, match[0], match[1], tag, '"')).toBe(false);
     });

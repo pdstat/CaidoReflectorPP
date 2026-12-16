@@ -151,8 +151,8 @@ export function syntaxOfLabel(label: string): TemplateSyntax | undefined {
 }
 
 interface ProbeOutcome {
-  syntax?: number;
-  engine?: string;
+  syntax?: number | undefined;
+  engine?: string | undefined;
   // The probe turned a non-5xx baseline into a 5xx.
   crashed: boolean;
   evidence: string;

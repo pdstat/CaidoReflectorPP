@@ -1,5 +1,5 @@
 import { sendProbe, modifyAmbiguousParameters } from "../src/analysis/bodyReflection/probes.js";
-import { RequestParameter } from "../src/core/types.js";
+import { type RequestParameter } from "../src/core/types.js";
 import { ConfigStore } from "../src/stores/configStore.js";
 
 // Helper to craft a minimal request spec with mutable query/cookie/body
@@ -77,7 +77,7 @@ describe("modifyAmbiguousParameters", () => {
     const sdk = { console: { log: () => {} }, requests: { send: async () => ({ response: makeResponse(KEYWORDS_BODY, 200) }) } } as any;
     const [updatedInput, newParams] = await modifyAmbiguousParameters(sdk, input, params);
     expect(updatedInput).toBe(input); // unchanged
-    expect(newParams[0].value).toBe("value");
+    expect(newParams[0]?.value).toBe("value");
   });
 
   test("bulk stabilization path updates all ambiguous params", async () => {
@@ -117,8 +117,9 @@ describe("modifyAmbiguousParameters", () => {
     ];
     const [updatedInput, newParams] = await modifyAmbiguousParameters(sdk, input, params);
     // First ambiguous param should be updated (randomized value) second remains original (since unstable)
-    expect(newParams[0].value).not.toBe("k");
-    expect(newParams[1].value).toBe("q");
+    expect(newParams).toHaveLength(2);
+    expect(newParams[0]?.value).not.toBe("k");
+    expect(newParams[1]?.value).toBe("q");
     // Updated input should be the stable probe response for first param (not original)
     expect(updatedInput).not.toBe(input);
   });

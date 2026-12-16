@@ -338,7 +338,7 @@ describe('value-sensitive dedup for URL params (error-gated reflections)', () =>
             sdk
         );
         expect(out2.length).toBeGreaterThan(0);
-        expect(out2[0].source).toBe('URL');
+        expect(out2[0]?.source).toBe('URL');
     });
 
     test('once confirmed, a further value of the same param is deduped by name', async () => {
@@ -392,9 +392,9 @@ describe('reflection count from the first probe batch', () => {
         );
         expect(out.length).toBeGreaterThan(0);
         expect(countProbeValues).toHaveLength(0);
-        expect(out[0].reflectionCount).toBe(2);
-        expect(out[0].matches).toHaveLength(1);
-        expect(out[0].value).toBe('reflectC');
+        expect(out[0]?.reflectionCount).toBe(2);
+        expect(out[0]?.matches).toHaveLength(1);
+        expect(out[0]?.value).toBe('reflectC');
     });
 
     test('falls back to a count probe when the first batch changed the status', async () => {
@@ -405,8 +405,8 @@ describe('reflection count from the first probe batch', () => {
         );
         expect(out.length).toBeGreaterThan(0);
         expect(countProbeValues).toHaveLength(1);
-        expect(out[0].reflectionCount).toBe(2);
-        expect(out[0].value).toBe('reflectD');
+        expect(out[0]?.reflectionCount).toBe(2);
+        expect(out[0]?.value).toBe('reflectD');
     });
 
     test('a value that also occurs where the param never reaches counts the marker once', async () => {
@@ -430,9 +430,9 @@ describe('reflection count from the first probe batch', () => {
         const out = await checkBodyReflections(
             { request: baseRequest('qs=reflectE'), response: makeResponse(baseline) }, sdk);
         expect(out.length).toBeGreaterThan(0);
-        expect(out[0].matches).toHaveLength(3);
-        expect(out[0].reflectionCount).toBe(1);
-        expect(out[0].value).toBe('reflectE');
+        expect(out[0]?.matches).toHaveLength(3);
+        expect(out[0]?.reflectionCount).toBe(1);
+        expect(out[0]?.value).toBe('reflectE');
     });
 });
 

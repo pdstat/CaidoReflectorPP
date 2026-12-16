@@ -37,14 +37,15 @@ describe("mergeEncodedSignals", () => {
   });
 
   test("does not mutate original input arrays", () => {
+    const first = { name: "p", source: "URL", contexts: ["a"], evidence: ["e1"], count: 1 };
     const original = [
-      { name: "p", source: "URL", contexts: ["a"], evidence: ["e1"], count: 1 },
+      first,
       { name: "p", source: "URL", contexts: ["b"], evidence: ["e2"], count: 2 }
     ];
-    const copyContexts = original[0].contexts.slice();
-    const copyEvidence = original[0].evidence.slice();
+    const copyContexts = first.contexts.slice();
+    const copyEvidence = first.evidence.slice();
     mergeEncodedSignals(original);
-    expect(original[0].contexts).toEqual(copyContexts);
-    expect(original[0].evidence).toEqual(copyEvidence);
+    expect(first.contexts).toEqual(copyContexts);
+    expect(first.evidence).toEqual(copyEvidence);
   });
 });

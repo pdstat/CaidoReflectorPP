@@ -1015,7 +1015,7 @@ describe("detect() — raw body fallback for DOM-breaking chars", () => {
         const h = `<div class="PRE"SUF">rest</div>`;
         const res = det(h, ["attributeInQuote"], "PRE", '"', "SUF");
         expect(res.length).toBeGreaterThan(0);
-        expect(res[0].context).toBe("attributeInQuote");
+        expect(res[0]?.context).toBe("attributeInQuote");
     });
 
     test("event handler quoted: ( breaks DOM but body fallback confirms", () => {
@@ -1048,7 +1048,7 @@ describe("detect() — raw body fallback for DOM-breaking chars", () => {
         // _detectAttributeQuotePayload correctly detects as escaped
         const h = `<div class="PRE&quot;SUF">rest</div>`;
         const res = det(h, ["attributeInQuote"], "PRE", '"', "SUF");
-        expect(res[0].context).toBe("attributeEscaped");
+        expect(res[0]?.context).toBe("attributeEscaped");
         expect(res.map(r => r.context)).not.toContain("attributeInQuote");
     });
 

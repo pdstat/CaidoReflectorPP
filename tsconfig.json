@@ -15,6 +15,11 @@
     "esModuleInterop": true,
     "sourceMap": true,
     "noUnusedLocals": true,
+    "exactOptionalPropertyTypes": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "verbatimModuleSyntax": true,
 
     "useDefineForClassFields": true,
     "isolatedModules": true,

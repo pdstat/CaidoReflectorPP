@@ -13,7 +13,9 @@ const decode = (s: string) => {
 };
 const names = (raw: string) => raw.split("&").filter(Boolean).map((p) => decode(p.split("=")[0]!));
 
-function specOf(state: { query: string; body: string; method: string; ct?: string }) {
+type RequestState = { query: string; body: string; method: string; ct?: string | undefined };
+
+function specOf(state: RequestState) {
   const s = { ...state };
   return {
     getQuery: () => s.query, setQuery: (q: string) => { s.query = q; },
@@ -35,7 +37,7 @@ function server(render: Render, path: string) {
       getHeaders: () => ({ "Content-Type": ["text/html"] }), getBody: () => ({ toText: () => html }),
     };
   };
-  const requestOf = (state: { query: string; body: string; method: string; ct?: string }) => ({
+  const requestOf = (state: RequestState) => ({
     toSpec: () => ({ ...specOf(state), getPath: () => path }),
     getMethod: () => state.method, getHost: () => "inputsources.test", getPath: () => path,
     getTls: () => false, getPort: () => 80, getQuery: () => state.query,

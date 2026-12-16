@@ -1,4 +1,4 @@
-import { TrackedParam } from './trackedParam.js';
+import { type TrackedParam } from './trackedParam.js';
 
 // A small reusable singleton-style store builder to track TrackedParam arrays per endpoint.
 // Each logical store supplies its semantic predicate name (e.g. errored) via wrapping

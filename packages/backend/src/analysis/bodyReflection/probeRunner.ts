@@ -46,7 +46,7 @@ export interface ProbeResult {
     bestContext: string;
     // Reflection count of the first batch's leading marker, so a confirmed param does
     // not need a separate count probe. Absent when the first batch got no response.
-    firstBatchCount?: CountProbeResult;
+    firstBatchCount?: CountProbeResult | undefined;
     // A batch got no usable response (send error, timeout, abort), so the result is
     // incomplete and must not count as a clean "tested, not confirmed".
     batchFailed: boolean;

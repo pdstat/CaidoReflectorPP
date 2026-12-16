@@ -1,4 +1,4 @@
-import { TrackedParam } from './trackedParam.js';
+import { type TrackedParam } from './trackedParam.js';
 import { BaseTrackedParamStore } from './baseTrackedParamStore.js';
 
 const errorParamsStore = class _errorParamsStore extends BaseTrackedParamStore {

@@ -1,5 +1,5 @@
 import { errorParamsStore } from "../src/stores/errorStore.js";
-import { TrackedParam } from "../src/stores/trackedParam.js";
+import { type TrackedParam } from "../src/stores/trackedParam.js";
 
 const makeParam = (over: Partial<TrackedParam> = {}): TrackedParam => ({
   key: over.key ?? 'k',

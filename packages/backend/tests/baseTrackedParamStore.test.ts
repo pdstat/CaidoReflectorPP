@@ -1,5 +1,5 @@
 import { BaseTrackedParamStore } from "../src/stores/baseTrackedParamStore.js";
-import { TrackedParam } from "../src/stores/trackedParam.js";
+import { type TrackedParam } from "../src/stores/trackedParam.js";
 
 // Test-visible subclass exposing protected internals through thin wrappers
 class TestStore extends BaseTrackedParamStore {
