@@ -1,5 +1,5 @@
 import { sendProbe, modifyAmbiguousParameters } from "../src/analysis/bodyReflection/probes.js";
-import { type RequestParameter } from "../src/core/types.js";
+import type { RequestParameter } from "../src/core/types.js";
 import { ConfigStore } from "../src/stores/configStore.js";
 
 // Helper to craft a minimal request spec with mutable query/cookie/body

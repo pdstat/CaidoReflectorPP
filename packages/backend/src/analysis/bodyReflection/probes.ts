@@ -1,4 +1,4 @@
-import { type RequestParameter } from "../../core/types.js";
+import type { RequestParameter } from "../../core/types.js";
 import { randomValue, computeKeywordCounts } from "../../utils/text.js";
 import { buildEndpoint, bodyScannable } from "../../utils/http.js";
 import { errorParamsStore } from "../../stores/errorStore.js";

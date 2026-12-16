@@ -1,4 +1,4 @@
-import { type RequestParameter } from '../core/types.js';
+import type { RequestParameter } from '../core/types.js';
 import { rewrap, unwrap } from './wrapped.js';
 import { randomValue } from './text.js';
 
