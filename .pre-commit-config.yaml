@@ -1,0 +1,18 @@
+# Install once per clone with `prek install`. CI runs the same hooks through prek-action.
+repos:
+  - repo: https://github.com/rhysd/actionlint
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12
+    hooks:
+      - id: actionlint
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8 # v1.33.1
+    hooks:
+      - id: zizmor
+  - repo: local
+    hooks:
+      - id: check-adrs
+        name: ADR format
+        entry: node scripts/check-adrs.ts
+        language: system
+        pass_filenames: false
+        files: ^(docs/adr/|scripts/check-adrs\.ts$)
