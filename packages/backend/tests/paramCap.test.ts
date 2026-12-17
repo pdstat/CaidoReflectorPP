@@ -1,5 +1,5 @@
 import { run } from "#reflector++";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import { reqParamsStore, headerParamsStore } from "#stores/paramStore";
 import { UNCONFIRMED_VALUE_CAP } from "#core/constants";
 
@@ -112,14 +112,14 @@ const capLogged = (sdk: ReturnType<typeof makeSdk>): boolean =>
 // Character probing only: the CRLF ladder, the template probe and the parameter-name
 // discovery request would add requests to the counts.
 beforeAll(() => {
-  ConfigStore.setExtendedProbes(false);
-  ConfigStore.setNoSniffContentTypes(new Set(["text/html"]));
-  ConfigStore.setCheckRequestHeaderReflections(false);
-  ConfigStore.setCheckPathSegmentReflections(false);
-  ConfigStore.setProbeRatePerSecond(0);
+  configStore.set("extendedProbes", false);
+  configStore.set("noSniffContentTypes", ["text/html"]);
+  configStore.setCheckRequestHeaderReflections(false);
+  configStore.setCheckPathSegmentReflections(false);
+  configStore.set("probeRatePerSecond", 0);
 });
 
-afterAll(() => ConfigStore.setExtendedProbes(true));
+afterAll(() => configStore.set("extendedProbes", true));
 
 beforeEach(() => {
   (reqParamsStore as any)._store = undefined;
@@ -194,9 +194,9 @@ describe("header check: dedupe and cap", () => {
 
   test("a confirmed header param is not re-probed for new values", async () => {
     // A generic header echo is low, so low findings are logged to see the finding.
-    ConfigStore.setLogLowFindings(true);
+    configStore.set("logLowFindings", true);
     const first = await scan("hdrok.test", echoHeader, "first1");
-    ConfigStore.setLogLowFindings(false);
+    configStore.set("logLowFindings", false);
     expect(first.probes).toBe(1);
     expect(first.sdk.findings.create).toHaveBeenCalledTimes(1);
     expect((await scan("hdrok.test", echoHeader, "second2")).probes).toBe(0);

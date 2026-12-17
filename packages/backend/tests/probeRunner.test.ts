@@ -3,7 +3,7 @@ import {
   runCountProbe,
   orderPayloadBreakoutFirst,
 } from "#analysis/bodyReflection/probeRunner";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 
 // Mock randomValue so we get deterministic pre/suf wrappers (length param respected)
 vi.mock("#utils/text", async (importOriginal) => {
@@ -123,17 +123,19 @@ function buildResponse(body: string, code = 200, ct = "text/html") {
   };
 }
 
-let originalNoSniff: Set<string>;
+let originalNoSniff: readonly string[];
 
 beforeAll(() => {
-  originalNoSniff = new Set(ConfigStore.getNoSniffContentTypes());
-  ConfigStore.setNoSniffContentTypes(
-    new Set(["text/html", "application/xhtml+xml", "application/json"]),
-  );
+  originalNoSniff = configStore.get("noSniffContentTypes");
+  configStore.set("noSniffContentTypes", [
+    "text/html",
+    "application/xhtml+xml",
+    "application/json",
+  ]);
 });
 
 afterAll(() => {
-  ConfigStore.setNoSniffContentTypes(new Set(originalNoSniff));
+  configStore.set("noSniffContentTypes", originalNoSniff);
 });
 
 beforeEach(() => {
@@ -194,7 +196,7 @@ describe("runProbes()", () => {
 
   test("Best context upgraded from html to jsInQuote (no successful chars due to gating)", async () => {
     // The mocked markers are all "R"s, so an alternate form would match this body too.
-    ConfigStore.setExtendedProbes(false);
+    configStore.set("extendedProbes", false);
     mockDetectImpl.mockImplementation((pre, ch, suf, body) =>
       body.includes(pre + encodeURIComponent(ch) + suf) ? [{ context: "jsInQuote", char: ch }] : [],
     );
@@ -215,7 +217,7 @@ describe("runProbes()", () => {
     expect(result.confirmed).toBe(true);
     expect(result.bestContext).toBe("jsInQuote"); // upgraded
     expect(result.successfulChars.size).toBe(0); // gating prevented success addition
-    ConfigStore.setExtendedProbes(true);
+    configStore.set("extendedProbes", true);
   });
 
   test("Batching: second batch without reflections does not add chars", async () => {
@@ -619,8 +621,8 @@ describe("runProbes()", () => {
   describe("backslash+quote combo probe", () => {
     // Every marker is "RRRRR" here: the alternate-form pass (Extended probes) would add
     // requests this mock server does not model.
-    beforeAll(() => ConfigStore.setExtendedProbes(false));
-    afterAll(() => ConfigStore.setExtendedProbes(true));
+    beforeAll(() => configStore.set("extendedProbes", false));
+    afterAll(() => configStore.set("extendedProbes", true));
     // Server reflects the decoded "p" value into a double-quoted inline-script string.
     function scriptSdk(transform: (v: string) => string, fail?: (v: string) => boolean) {
       return buildSdk(async (spec: any) => {
@@ -716,8 +718,8 @@ describe("runProbes()", () => {
   describe("script-close combo probe", () => {
     // Every marker is "RRRRR" here: the alternate-form pass (Extended probes) would add
     // requests this mock server does not model.
-    beforeAll(() => ConfigStore.setExtendedProbes(false));
-    afterAll(() => ConfigStore.setExtendedProbes(true));
+    beforeAll(() => configStore.set("extendedProbes", false));
+    afterAll(() => configStore.set("extendedProbes", true));
     // Simulates a server that reflects the decoded "p" value through `transform`.
     function reflectingSdk(transform: (v: string) => string) {
       return buildSdk(async (spec: any) => {

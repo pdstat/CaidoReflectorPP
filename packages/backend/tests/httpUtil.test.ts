@@ -1,9 +1,9 @@
 import { buildEndpoint } from "#utils/http";
 import { passesContentTypeGating, isJsContentType } from "#utils/http";
 
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 
-let originalNoSniff: Set<string>;
+let originalNoSniff: readonly string[];
 
 describe("buildEndpoint", () => {
   // Add a test for building the http endpoint
@@ -50,12 +50,12 @@ describe("isJsContentType", () => {
 
 describe("passesContentTypeGating", () => {
   beforeAll(() => {
-    originalNoSniff = new Set(ConfigStore.getNoSniffContentTypes());
-    ConfigStore.setNoSniffContentTypes(new Set(["text/html", "application/xhtml+xml"]));
+    originalNoSniff = configStore.get("noSniffContentTypes");
+    configStore.set("noSniffContentTypes", ["text/html", "application/xhtml+xml"]);
   });
 
   afterAll(() => {
-    ConfigStore.setNoSniffContentTypes(new Set(originalNoSniff));
+    configStore.set("noSniffContentTypes", originalNoSniff);
   });
 
   test("returns true for explicit html content-type", () => {

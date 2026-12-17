@@ -1,7 +1,7 @@
 import { attributeControlAt } from "#analysis/attributeControl";
 import { gadgetFor } from "#analysis/gadgets";
 import { generateReport } from "#analysis/reporting";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import {
   runFixture,
   type ReplayFixture,
@@ -67,7 +67,7 @@ const htmlEscape: EscapeSpec = {
 const page = (inner: string) => `<html><body>${inner}</body></html>`;
 
 describe("attribute gadgets in the body scan", () => {
-  beforeAll(() => ConfigStore.setNoSniffContentTypes(new Set(DEFAULT_NO_SNIFF_CONTENT_TYPES)));
+  beforeAll(() => configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES));
 
   test.each([
     ["target", '<a href="/next" target="__REFLECT__">next</a>', "target-control"],

@@ -1,5 +1,5 @@
 import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.js";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 
 // Step 4a of docs/reflection-gap-plan.md: the javascript: scheme ladder for a value that
 // starts a URL attribute (Q2) and its executability tiers (Q3), end-to-end.
@@ -29,7 +29,7 @@ const ENCODED: EscapeSpec = {
 // Same, plus a naive filter that strips "javascript:" case-insensitively.
 const FILTERED: EscapeSpec = { ...ENCODED, custom: (v) => v.replace(/javascript:/gi, "") };
 
-afterEach(() => ConfigStore.setExtendedProbes(true));
+afterEach(() => configStore.set("extendedProbes", true));
 
 describe("scheme ladder", () => {
   test("full control of a link href with encoded quotes is a critical JavaScript URI", async () => {
@@ -118,7 +118,7 @@ describe("scheme ladder", () => {
   });
 
   test("with Extended probes off the ladder does not run", async () => {
-    ConfigStore.setExtendedProbes(false);
+    configStore.set("extendedProbes", false);
     const f = await finding(
       fixture("href-off", `<html><body><a href="__REFLECT__">go</a></body></html>`, ENCODED),
     );

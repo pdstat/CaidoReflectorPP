@@ -1,6 +1,6 @@
 import { retryDroppedScans, run } from "#reflector++";
 import { scanRetries } from "#stores/scanRetryStore";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import { reqParamsStore } from "#stores/paramStore";
 import { SEND_TIMEOUTS } from "#net/probeLimiter";
 
@@ -59,10 +59,10 @@ function makeSdk(status: () => number = () => 200, headers: Record<string, strin
 }
 
 beforeAll(() => {
-  ConfigStore.setNoSniffContentTypes(new Set(["text/html"]));
-  ConfigStore.setCheckRequestHeaderReflections(false);
-  ConfigStore.setCheckPathSegmentReflections(false);
-  ConfigStore.setProbeRatePerSecond(0);
+  configStore.set("noSniffContentTypes", ["text/html"]);
+  configStore.setCheckRequestHeaderReflections(false);
+  configStore.setCheckPathSegmentReflections(false);
+  configStore.set("probeRatePerSecond", 0);
 });
 
 beforeEach(() => {
@@ -194,10 +194,10 @@ describe("run() low-severity findings toggle", () => {
     return sdk;
   }
 
-  afterEach(() => ConfigStore.setLogLowFindings(false));
+  afterEach(() => configStore.set("logLowFindings", false));
 
   test("is off by default: a low-only reflection creates no finding", async () => {
-    expect(ConfigStore.getLogLowFindings()).toBe(false);
+    expect(configStore.get("logLowFindings")).toBe(false);
     const sdk = headerEchoSdk();
     await run({ request: request("low-off.test", "q=hello"), response: headerEcho("hello") }, sdk);
     expect(sdk.requests.send).toHaveBeenCalled();
@@ -205,7 +205,7 @@ describe("run() low-severity findings toggle", () => {
   });
 
   test("when enabled, the low reflection is reported", async () => {
-    ConfigStore.setLogLowFindings(true);
+    configStore.set("logLowFindings", true);
     const sdk = headerEchoSdk();
     await run({ request: request("low-on.test", "q=hello"), response: headerEcho("hello") }, sdk);
     expect(sdk.findings.create).toHaveBeenCalledTimes(1);
@@ -237,11 +237,11 @@ describe("run() gadget findings toggle", () => {
     return sdk;
   }
 
-  afterEach(() => ConfigStore.setLogGadgetFindings(true));
+  afterEach(() => configStore.set("logGadgetFindings", true));
 
   test("is on by default: a low gadget is reported while low findings are hidden", async () => {
-    expect(ConfigStore.getLogGadgetFindings()).toBe(true);
-    expect(ConfigStore.getLogLowFindings()).toBe(false);
+    expect(configStore.get("logGadgetFindings")).toBe(true);
+    expect(configStore.get("logLowFindings")).toBe(false);
     const sdk = tagNameSdk();
     await run(
       { request: request("gadget-on.test", "q=hello"), response: tagNamePage("hello") },
@@ -257,7 +257,7 @@ describe("run() gadget findings toggle", () => {
   });
 
   test("when disabled, the low gadget is hidden like any low finding", async () => {
-    ConfigStore.setLogGadgetFindings(false);
+    configStore.set("logGadgetFindings", false);
     const sdk = tagNameSdk();
     await run(
       { request: request("gadget-off.test", "q=hello"), response: tagNamePage("hello") },
@@ -295,10 +295,10 @@ describe("run() finding dedupe key", () => {
     return sdk;
   }
 
-  afterEach(() => ConfigStore.setLogLowFindings(false));
+  afterEach(() => configStore.set("logLowFindings", false));
 
   test("a later value that reaches further gets a key of its own", async () => {
-    ConfigStore.setLogLowFindings(true);
+    configStore.set("logLowFindings", true);
     const sdk = redirectSdk();
     const first = "/account";
     await run(

@@ -1,4 +1,4 @@
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 import { probeLimiter } from "#net/probeLimiter";
 import { generateReport } from "#analysis/reporting";
@@ -29,7 +29,7 @@ function found(
 const strip = (re: RegExp): EscapeSpec => ({ custom: (v) => v.replace(re, "") });
 const decodeEntities = (v: string) => v.replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(+n));
 
-beforeEach(() => ConfigStore.setExtendedProbes(true));
+beforeEach(() => configStore.set("extendedProbes", true));
 
 describe("every probed char that did not arrive live is tried in every form", () => {
   test("a javascript: URL string with its quotes stripped is broken by %27 (sent as %2527)", async () => {
@@ -152,7 +152,7 @@ describe("request layout", () => {
   });
 
   test("with Extended probes off no form is sent", async () => {
-    ConfigStore.setExtendedProbes(false);
+    configStore.set("extendedProbes", false);
     const sent: string[] = [];
     await found("off", page(`<p>__REFLECT__</p>`), {
       map: { "<": "drop", ">": "drop" },

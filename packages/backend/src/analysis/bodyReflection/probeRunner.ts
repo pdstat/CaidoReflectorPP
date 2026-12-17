@@ -6,7 +6,7 @@ import { randomValue, findMatches } from "#utils/text";
 import { PAREN_FREE_CHARS } from "#core/constants";
 import { encodeForSource, mutateParamValue } from "#utils/query";
 import { bodyScannable, isEventStream, isXmlContentType } from "#utils/http";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import { allowedDetectionContextsFor, isLiteralContext } from "#utils/contexts";
 import { classifySeverity } from "#analysis/scoring";
 import { CONTEXT, prettyPrintContext, toCanonical } from "#analysis/contextMap";
@@ -318,7 +318,7 @@ async function applySchemeLadder(
   const target = schemeTargetOf(ctxArr);
   // A request header never starts with a scheme the attacker chose: a Referer starts with
   // their http(s) origin, and a victim's browser sends no other header they pick.
-  if (!target || !ConfigStore.getExtendedProbes() || param.source === "Header") {
+  if (!target || !configStore.get("extendedProbes") || param.source === "Header") {
     return;
   }
   const hits = await runSchemeLadder(sdk, request, param);
@@ -455,7 +455,7 @@ async function applyUrlControl(
   if (!URL_SINK_CONTEXTS.some((c) => ctxArr.includes(c))) {
     return;
   }
-  const probed = ConfigStore.getExtendedProbes()
+  const probed = configStore.get("extendedProbes")
     ? await runUrlControlProbe(sdk, request, param)
     : undefined;
   const rankOf = (l: string) =>
@@ -647,7 +647,7 @@ async function applyJsSink(
   ctxArr: string[],
   state: { confirmed: boolean; bestContext: string; chars: Set<string> },
 ): Promise<void> {
-  if (!ConfigStore.getExtendedProbes() || !JS_STRING_CONTEXTS.some((c) => ctxArr.includes(c))) {
+  if (!configStore.get("extendedProbes") || !JS_STRING_CONTEXTS.some((c) => ctxArr.includes(c))) {
     return;
   }
   const probed = await runSinkProbe(sdk, request, param);
@@ -1514,7 +1514,7 @@ async function runAlternates(
   state: ProbeState,
   payload: string[],
 ): Promise<AlternatesOutcome | undefined> {
-  if (!state.reflected || !ConfigStore.getExtendedProbes() || !takesAlternates(param)) {
+  if (!state.reflected || !configStore.get("extendedProbes") || !takesAlternates(param)) {
     return undefined;
   }
   const chars = sweepChars(request, contextInfo, state, payload);

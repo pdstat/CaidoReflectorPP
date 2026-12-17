@@ -1,6 +1,6 @@
 import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.js";
 import { gadgetFor } from "#analysis/gadgets";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 
 // Step 7 of docs/reflection-gap-plan.md: server-side template injection (Q7), end-to-end.
 // Each fixture's `custom` transform plays a template engine over the injected value.
@@ -38,7 +38,7 @@ async function ssti(f: ReplayFixture) {
   return found.find((p) => p.name === "q");
 }
 
-afterEach(() => ConfigStore.setExtendedProbes(true));
+afterEach(() => configStore.set("extendedProbes", true));
 
 describe("evaluated arithmetic", () => {
   test("{{ }} evaluated behind HTML autoescape is critical Jinja2-family SSTI", async () => {
@@ -87,7 +87,7 @@ describe("evaluated arithmetic", () => {
   });
 
   test("Extended probes off sends no template probe", async () => {
-    ConfigStore.setExtendedProbes(false);
+    configStore.set("extendedProbes", false);
     const f = await ssti(fixture("off", { custom: evaluate("{{", "}}") }));
     expect(f).toBeUndefined();
   });

@@ -20,7 +20,7 @@ import { isScanAborted } from "#net/probeLimiter";
 import { buildEndpoint, pageSchemeOf } from "#utils/http";
 import { headerParamsStore } from "#stores/paramStore";
 import { UNCONFIRMED_VALUE_CAP } from "#core/constants";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import { contentTypeControl } from "#analysis/contentType";
 import { dispositionLabel, dispositionPosition } from "#analysis/responseHeaders";
 import { crlfLabel, runCrlfLadder } from "#analysis/crlf";
@@ -709,7 +709,7 @@ export async function checkHeaderReflections(
         ...(redirectPosition && redirectTest && !lowRedirect ? { redirectTest } : {}),
       };
       // A line break that injects a header of its own (Extended probes, Q12).
-      const split = ConfigStore.getExtendedProbes()
+      const split = configStore.get("extendedProbes")
         ? await runCrlfLadder(sdk, request, param)
         : undefined;
       if (!split) {

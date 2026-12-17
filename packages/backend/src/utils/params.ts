@@ -2,7 +2,7 @@ import type { RequestParameter, Wrapping } from "#core/types";
 import { buildEndpoint } from "#utils/http";
 import { reqParamsStore } from "#stores/paramStore";
 import type { TrackedParam } from "#stores/trackedParam";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import { unwrap } from "#utils/wrapped";
 
 const CHECKED_REQUEST_HEADERS = [
@@ -431,7 +431,7 @@ export function enumerateRequestParameters(
   }
 
   // Request headers reflected in response body
-  if (ConfigStore.getCheckRequestHeaderReflections()) {
+  if (configStore.getCheckRequestHeaderReflections()) {
     const seenHeaders = new Set<string>();
 
     const tryHeader = (name: string) => {
@@ -474,7 +474,7 @@ export function enumerateRequestParameters(
   }
 
   // URL path segments reflected in response body
-  if (ConfigStore.getCheckPathSegmentReflections()) {
+  if (configStore.getCheckPathSegmentReflections()) {
     const path = spec.getPath?.() || "";
     const segments = path.split("/").filter(Boolean);
     for (let i = 0; i < segments.length; i++) {

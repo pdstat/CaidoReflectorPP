@@ -5,7 +5,7 @@ import {
   takesAlternates,
 } from "#analysis/transforms";
 import { generateReport, buildStructuredDataBlock } from "#analysis/reporting";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import { runFixture, type ReplayFixture } from "./replay/replayHarness.js";
 import { unescape as lenientUnescape } from "node:querystring";
 const firstVia = (f: any, ch: string): string | undefined => f?.variants?.[ch]?.[0]?.via;
@@ -182,7 +182,7 @@ const decodeEntities = (v: string) =>
   v.replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(+n)).replace(/&lt;/g, "<");
 
 describe("second pass through the body scan", () => {
-  afterEach(() => ConfigStore.setExtendedProbes(true));
+  afterEach(() => configStore.set("extendedProbes", true));
 
   test.each([
     ["nfkc", (v: string) => v.normalize("NFKC"), "fullwidth-nfkc"],
@@ -211,14 +211,14 @@ describe("second pass through the body scan", () => {
   });
 
   test("with Extended probes off no alternate is tried", async () => {
-    ConfigStore.setExtendedProbes(false);
+    configStore.set("extendedProbes", false);
     const f = await finding(fixture("off", (v) => v.normalize("NFKC")));
     expect(f?.aggressive ?? []).not.toContain("<");
     expect(f?.variants).toBeUndefined();
   });
 
   test("a request-header value takes no alternates", async () => {
-    ConfigStore.setCheckRequestHeaderReflections(true);
+    configStore.setCheckRequestHeaderReflections(true);
     const sent: string[] = [];
     const f = fixture(
       "hdr",

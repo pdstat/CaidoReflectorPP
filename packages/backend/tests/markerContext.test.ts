@@ -1,5 +1,5 @@
 import { runFixture, type EscapeSpec, type ReplayFixture } from "./replay/replayHarness.js";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 
 // A short, common value ("test") also occurs where the param never reaches: in a script and
 // in a link on the page. Only the probe's marker shows where the value lands; seen on a form
@@ -41,8 +41,8 @@ async function finding(page: (v: string) => string, escape: EscapeSpec) {
   return f && { context: f.context, severity: f.severity };
 }
 
-beforeAll(() => ConfigStore.setLogLowFindings(true));
-afterAll(() => ConfigStore.setLogLowFindings(false));
+beforeAll(() => configStore.set("logLowFindings", true));
+afterAll(() => configStore.set("logLowFindings", false));
 
 describe("a short value that also occurs where the param never reaches", () => {
   test("escaped in a quoted attribute: no script finding, as on the page without it", async () => {

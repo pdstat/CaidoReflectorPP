@@ -2,7 +2,7 @@ import { checkInputSources, sourcesIn } from "#analysis/inputSources";
 import { addPair, encodeForSource, mutateParamValue, rewritePair } from "#utils/query";
 import { generateReport } from "#analysis/reporting";
 import { gadgetFor } from "#analysis/gadgets";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import type { RequestParameter } from "#core/types";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
@@ -79,8 +79,8 @@ function server(render: Render, path: string) {
   return { sdk, requestOf, sentCount: () => sent };
 }
 
-beforeAll(() => ConfigStore.setNoSniffContentTypes(new Set(DEFAULT_NO_SNIFF_CONTENT_TYPES)));
-beforeEach(() => ConfigStore.setExtendedProbes(true));
+beforeAll(() => configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES));
+beforeEach(() => configStore.set("extendedProbes", true));
 
 describe("sourcesIn", () => {
   test("a whole pair is the raw query, a lone name a parameter name", () => {
@@ -224,7 +224,7 @@ describe("checkInputSources", () => {
   });
 
   test("with Extended probes off nothing is sent", async () => {
-    ConfigStore.setExtendedProbes(false);
+    configStore.set("extendedProbes", false);
     const { found, sent } = await run((q) => `<p>${q}</p>`, "/off");
     expect(found).toEqual([]);
     expect(sent()).toBe(0);

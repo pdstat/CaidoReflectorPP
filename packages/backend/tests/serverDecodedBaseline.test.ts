@@ -1,5 +1,5 @@
 import { run } from "#reflector++";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import { reqParamsStore } from "#stores/paramStore";
 
 // A server that URL-decodes the `q` value ("+" as a space), applies `extra` and reflects the
@@ -65,11 +65,11 @@ function reported(sdk: ReturnType<typeof makeServer>["sdk"]): Array<Record<strin
 const entities = (v: string) => v.replace(/&lt;/g, "<").replace(/&#x3c;/gi, "<");
 
 beforeAll(() => {
-  ConfigStore.setNoSniffContentTypes(new Set(["text/html"]));
-  ConfigStore.setCheckRequestHeaderReflections(false);
-  ConfigStore.setCheckResponseHeaderReflections(false);
-  ConfigStore.setCheckPathSegmentReflections(false);
-  ConfigStore.setProbeRatePerSecond(0);
+  configStore.set("noSniffContentTypes", ["text/html"]);
+  configStore.setCheckRequestHeaderReflections(false);
+  configStore.set("checkResponseHeaderReflections", false);
+  configStore.setCheckPathSegmentReflections(false);
+  configStore.set("probeRatePerSecond", 0);
 });
 beforeEach(() => {
   (reqParamsStore as any)._store = undefined;

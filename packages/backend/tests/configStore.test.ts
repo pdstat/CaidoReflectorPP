@@ -1,68 +1,71 @@
-import { ConfigStore } from "#stores/configStore";
+import { BOOLEAN_SETTING_KEYS, SETTING_KEYS, SETTINGS } from "shared/settings";
 
-describe("ConfigStore probe limits", () => {
-  afterEach(() => {
-    ConfigStore.setProbeConcurrency(2);
-    ConfigStore.setProbeRatePerSecond(5);
+import { configStore } from "#stores/configStore";
+
+describe("configStore defaults", () => {
+  test.each(SETTING_KEYS)("%s starts at its shared default", (key) => {
+    expect(configStore.get(key)).toEqual(SETTINGS[key].default);
   });
 
-  test("defaults are 2 in flight and 5 requests/s", () => {
-    expect(ConfigStore.getProbeConcurrency()).toBe(2);
-    expect(ConfigStore.getProbeRatePerSecond()).toBe(5);
-  });
-
-  test("accepts valid values, including rate 0 (uncapped)", () => {
-    ConfigStore.setProbeConcurrency(8);
-    ConfigStore.setProbeRatePerSecond(0);
-    expect(ConfigStore.getProbeConcurrency()).toBe(8);
-    expect(ConfigStore.getProbeRatePerSecond()).toBe(0);
-    ConfigStore.setProbeRatePerSecond(2.5);
-    expect(ConfigStore.getProbeRatePerSecond()).toBe(2.5);
-  });
-
-  test.each([0, -1, 1.5, 51, Number.NaN])("rejects concurrency %s", (value) => {
-    expect(() => ConfigStore.setProbeConcurrency(value)).toThrow(/Probe concurrency/);
-    expect(ConfigStore.getProbeConcurrency()).toBe(2);
-  });
-
-  test.each([-1, 1001, Number.NaN, Number.POSITIVE_INFINITY])("rejects rate %s", (value) => {
-    expect(() => ConfigStore.setProbeRatePerSecond(value)).toThrow(/Probe rate/);
-    expect(ConfigStore.getProbeRatePerSecond()).toBe(5);
+  test("scans the default content types before the frontend sends any", () => {
+    expect(configStore.get("noSniffContentTypes")).toContain("text/html");
   });
 });
 
-describe("ConfigStore settings set from the UI", () => {
-  const toggles: Array<[string, () => boolean, (v: boolean) => void]> = [
-    ["enabled", ConfigStore.getEnabled, ConfigStore.setEnabled],
-    [
-      "probe out of scope",
-      ConfigStore.getProbeOutOfScopeRequests,
-      ConfigStore.setProbeOutOfScopeRequests,
-    ],
-    [
-      "response headers",
-      ConfigStore.getCheckResponseHeaderReflections,
-      ConfigStore.setCheckResponseHeaderReflections,
-    ],
-    [
-      "log unconfirmed",
-      ConfigStore.getLogUnconfirmedFindings,
-      ConfigStore.setLogUnconfirmedFindings,
-    ],
-  ];
-
-  test.each(toggles)("%s round-trips", (_name, get, set) => {
-    const before = get();
-    set(!before);
-    expect(get()).toBe(!before);
-    set(before);
-    expect(get()).toBe(before);
+describe("configStore probe limits", () => {
+  afterEach(() => {
+    configStore.set("probeConcurrency", 2);
+    configStore.set("probeRatePerSecond", 5);
   });
 
-  test("the path blocklist round-trips", () => {
-    const before = ConfigStore.getPathBlocklist();
-    ConfigStore.setPathBlocklist(["/logout", "*.png"]);
-    expect(ConfigStore.getPathBlocklist()).toEqual(["/logout", "*.png"]);
-    ConfigStore.setPathBlocklist(before);
+  test("accepts valid values, including rate 0 (uncapped)", () => {
+    configStore.set("probeConcurrency", 8);
+    configStore.set("probeRatePerSecond", 0);
+    expect(configStore.get("probeConcurrency")).toBe(8);
+    expect(configStore.get("probeRatePerSecond")).toBe(0);
+    configStore.set("probeRatePerSecond", 2.5);
+    expect(configStore.get("probeRatePerSecond")).toBe(2.5);
+  });
+
+  test.each([0, -1, 1.5, 51, Number.NaN])(
+    "rejects concurrency %s and keeps the old value",
+    (value) => {
+      expect(() => configStore.set("probeConcurrency", value)).toThrow(
+        /Probes in flight per domain/,
+      );
+      expect(configStore.get("probeConcurrency")).toBe(2);
+    },
+  );
+
+  test.each([-1, 1001, Number.NaN, Number.POSITIVE_INFINITY])(
+    "rejects rate %s and keeps the old value",
+    (value) => {
+      expect(() => configStore.set("probeRatePerSecond", value)).toThrow(/Requests per second/);
+      expect(configStore.get("probeRatePerSecond")).toBe(5);
+    },
+  );
+});
+
+describe("configStore settings set from the UI", () => {
+  test.each(BOOLEAN_SETTING_KEYS)("%s round-trips", (key) => {
+    const isBefore = configStore.get(key);
+    configStore.set(key, !isBefore);
+    expect(configStore.get(key)).toBe(!isBefore);
+    configStore.set(key, isBefore);
+    expect(configStore.get(key)).toBe(isBefore);
+  });
+
+  test("the path blocklist round-trips, trimmed", () => {
+    const before = configStore.get("pathBlocklist");
+    configStore.set("pathBlocklist", [" /logout", "*.png", ""]);
+    expect(configStore.get("pathBlocklist")).toEqual(["/logout", "*.png"]);
+    configStore.set("pathBlocklist", before);
+  });
+
+  test("a wrongly typed value is rejected", () => {
+    expect(() => {
+      configStore.set("enabled", "yes" as unknown as boolean);
+    }).toThrow(/"Enable scanning" must be true or false/);
+    expect(configStore.get("enabled")).toBe(true);
   });
 });

@@ -1,5 +1,5 @@
 import type { PageScheme } from "#analysis/redirectAnalysis";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 
 // Build a canonical endpoint string. Some callers may pass a request wrapper that only exposes
 // toSpec(); in that case unwrap before reading connection details.
@@ -72,7 +72,7 @@ export const bodyScannable = (
   rawNoSniff: string | string[] | undefined,
 ): boolean =>
   passesContentTypeGating(rawContentType, rawNoSniff) ||
-  (ConfigStore.getCheckJsResponseReflections() && isJsContentType(rawContentType)) ||
+  (configStore.get("checkJsResponseReflections") && isJsContentType(rawContentType)) ||
   isEventStream(rawContentType);
 
 // Content-type gating (HTML-like or sniffable with missing headers)
@@ -86,9 +86,9 @@ export const passesContentTypeGating = (
   } else if (typeof rawContentType === "string" && rawContentType.trim() !== "") {
     normalizedCT = rawContentType;
   }
-  const noSniffContentTypes = ConfigStore.getNoSniffContentTypes();
+  const noSniffContentTypes = configStore.get("noSniffContentTypes");
   const ctValue = normalizedCT?.split(";")[0]!.toLowerCase();
-  const htmlLike = !!ctValue && noSniffContentTypes.has(ctValue);
+  const htmlLike = !!ctValue && noSniffContentTypes.includes(ctValue);
 
   let nosniffLower: string | undefined;
   if (Array.isArray(rawNoSniff)) {

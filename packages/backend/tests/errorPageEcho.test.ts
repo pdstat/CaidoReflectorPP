@@ -1,5 +1,5 @@
 import { run } from "#reflector++";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import { reqParamsStore } from "#stores/paramStore";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
@@ -74,11 +74,11 @@ function reported(sdk: ReturnType<typeof makeServer>["sdk"]): Array<Record<strin
 const page = (inner: string) => `<html><body><h1>Server Error</h1>${inner}</body></html>`;
 
 beforeAll(() => {
-  ConfigStore.setNoSniffContentTypes(new Set(DEFAULT_NO_SNIFF_CONTENT_TYPES));
-  ConfigStore.setCheckRequestHeaderReflections(false);
-  ConfigStore.setCheckResponseHeaderReflections(false);
-  ConfigStore.setCheckPathSegmentReflections(false);
-  ConfigStore.setProbeRatePerSecond(0);
+  configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES);
+  configStore.setCheckRequestHeaderReflections(false);
+  configStore.set("checkResponseHeaderReflections", false);
+  configStore.setCheckPathSegmentReflections(false);
+  configStore.set("probeRatePerSecond", 0);
 });
 beforeEach(() => {
   (reqParamsStore as any)._store = undefined;

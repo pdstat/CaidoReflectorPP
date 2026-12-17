@@ -1,5 +1,5 @@
 import type { AnalyzedReflectedParameter, RequestParameter } from "#core/types";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import { isScanAborted } from "#net/probeLimiter";
 import { buildEndpoint } from "#utils/http";
 import { addPair } from "#utils/query";
@@ -97,7 +97,7 @@ export async function checkInputSources(
   sdk: any,
   logUnconfirmed: boolean,
 ): Promise<AnalyzedReflectedParameter[]> {
-  if (!ConfigStore.getExtendedProbes()) {
+  if (!configStore.get("extendedProbes")) {
     return [];
   }
   const endpoint = buildEndpoint(request);

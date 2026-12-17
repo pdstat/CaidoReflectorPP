@@ -2,7 +2,7 @@ import { runCrlfLadder } from "#analysis/crlf";
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { classifySeverity } from "#analysis/scoring";
 import { generateReport } from "#analysis/reporting";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 
 // A server that writes the q value into "X-Custom: <value>" after `filter`, then parses the
 // result as a real client would: each line break starts a new header line, an empty line
@@ -154,7 +154,7 @@ describe("runCrlfLadder", () => {
 });
 
 describe("checkHeaderReflections with CRLF", () => {
-  afterEach(() => ConfigStore.setExtendedProbes(true));
+  afterEach(() => configStore.set("extendedProbes", true));
 
   test("a split that reaches the body is critical Response Splitting", async () => {
     const { sdk, baseline } = server((v) => v);
@@ -199,7 +199,7 @@ describe("checkHeaderReflections with CRLF", () => {
   });
 
   test("Extended probes off: a plain header reflection, no ladder", async () => {
-    ConfigStore.setExtendedProbes(false);
+    configStore.set("extendedProbes", false);
     const { sdk, baseline, sent } = server((v) => v);
     const [f] = await checkHeaderReflections(request("k.test"), baseline, sdk);
     expect(f!.context).toBe("Response Header");

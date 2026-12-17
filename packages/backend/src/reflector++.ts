@@ -34,7 +34,7 @@ import { applyRequestHeaderDelivery } from "#analysis/delivery";
 import { selectReportable } from "#analysis/gadgets";
 import { CONTEXT, prettyPrintContext } from "#analysis/contextMap";
 import { getEncodedSignals } from "#analysis/encodedSignalsStore";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import { probeLimiter, scanSdk, isScanAborted, type Scan } from "#net/probeLimiter";
 import { scanRetries } from "#stores/scanRetryStore";
 
@@ -102,7 +102,7 @@ export async function run(input: HttpInput, sdk: SDK, attempt = 0): Promise<Data
     return;
   }
 
-  const pathBlocklist = ConfigStore.getPathBlocklist();
+  const pathBlocklist = configStore.get("pathBlocklist");
   if (pathBlocklist.length > 0) {
     const reqPath = request.getPath();
     for (const pattern of pathBlocklist) {
@@ -133,13 +133,13 @@ export async function run(input: HttpInput, sdk: SDK, attempt = 0): Promise<Data
     );
   }
 
-  const LOG_UNCONFIRMED_FINDINGS = ConfigStore.getLogUnconfirmedFindings();
-  const noSniffContentTypes = ConfigStore.getNoSniffContentTypes();
+  const LOG_UNCONFIRMED_FINDINGS = configStore.get("logUnconfirmedFindings");
+  const noSniffContentTypes = configStore.get("noSniffContentTypes");
   sdk.console.log(
     `[Reflector++] Starting scan (Log unconfirmed findings: ${LOG_UNCONFIRMED_FINDINGS ? "enabled" : "disabled"})`,
   );
   sdk.console.log(
-    `[Reflector++] Starting scan (No-Sniff Content Types: ${Array.from(noSniffContentTypes).join(", ")})`,
+    `[Reflector++] Starting scan (No-Sniff Content Types: ${noSniffContentTypes.join(", ")})`,
   );
   sdk.console.log("=====================================");
 
@@ -153,7 +153,7 @@ export async function run(input: HttpInput, sdk: SDK, attempt = 0): Promise<Data
   const bodyEchoed: RequestParameter[] = [];
 
   // 1. Always attempt header reflection detection regardless of content-type gating unless disabled
-  const checkResponseHeaderReflections = ConfigStore.getCheckResponseHeaderReflections();
+  const checkResponseHeaderReflections = configStore.get("checkResponseHeaderReflections");
   const headerScan: Promise<ReflectedParameter[]> = checkResponseHeaderReflections
     ? checkHeaderReflections(request, response, probeSdk, headerEchoed)
     : Promise.resolve([]);
@@ -240,8 +240,8 @@ export async function run(input: HttpInput, sdk: SDK, attempt = 0): Promise<Data
     response,
   ).map((p) => (isJsonpCallback(p.context) ? registerJsonp(request, response, p) : p));
   const reflectedParameters = selectReportable(allReflections, {
-    logLow: ConfigStore.getLogLowFindings(),
-    logGadgets: ConfigStore.getLogGadgetFindings(),
+    logLow: configStore.get("logLowFindings"),
+    logGadgets: configStore.get("logGadgetFindings"),
   });
 
   const encodedSignals = getEncodedSignals(input);

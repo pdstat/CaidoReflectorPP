@@ -1,6 +1,6 @@
 import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "#core/types";
 import { isScanAborted } from "#net/probeLimiter";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import { buildEndpoint } from "#utils/http";
 import { encodeForSource, mutateParamValue } from "#utils/query";
 
@@ -341,7 +341,7 @@ export async function checkSsti(
   sdk: any,
   reflected: RequestParameter[],
 ): Promise<AnalyzedReflectedParameter[]> {
-  if (!ConfigStore.getExtendedProbes() || reflected.length === 0) {
+  if (!configStore.get("extendedProbes") || reflected.length === 0) {
     return [];
   }
   const endpoint = buildEndpoint(request);

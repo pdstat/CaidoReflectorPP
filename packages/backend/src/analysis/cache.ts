@@ -1,5 +1,5 @@
 import type { AnalyzedReflectedParameter, RequestParameter } from "#core/types";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import { isScanAborted } from "#net/probeLimiter";
 import { buildEndpoint } from "#utils/http";
 import { addPair } from "#utils/query";
@@ -270,7 +270,7 @@ export async function checkCacheHeaders(
   logUnconfirmed: boolean,
   scan: { body: boolean; headers: boolean },
 ): Promise<AnalyzedReflectedParameter[]> {
-  if (!ConfigStore.getExtendedProbes() || !ConfigStore.getCheckRequestHeaderReflections()) {
+  if (!configStore.get("extendedProbes") || !configStore.getCheckRequestHeaderReflections()) {
     return [];
   }
   if (request.getMethod?.() !== "GET" || (!scan.body && !scan.headers)) {

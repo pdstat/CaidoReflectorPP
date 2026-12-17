@@ -2,7 +2,7 @@ import { inCallbackPosition, observeCsp, registerJsonp, scriptHosts } from "#ana
 import { gadgetFor } from "#analysis/gadgets";
 import { buildStructuredDataBlock, generateReport } from "#analysis/reporting";
 import { run } from "#reflector++";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import type { AnalyzedReflectedParameter } from "#core/types";
 import {
   runFixture,
@@ -225,7 +225,7 @@ function fixture(
 const identifier = (v: string) => v.replace(/[^\w.]/g, "");
 
 describe("JSONP callbacks in the body scan", () => {
-  beforeAll(() => ConfigStore.setNoSniffContentTypes(new Set(DEFAULT_NO_SNIFF_CONTENT_TYPES)));
+  beforeAll(() => configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES));
 
   test("a callback filtered to identifier chars and . is a jsonp-callback gadget", async () => {
     const [f] = (await runFixture(fixture("dot", identifier))).body;
@@ -277,9 +277,9 @@ describe("JSONP callbacks in the body scan", () => {
 
 describe("run() reports a callback when a CSP allowing it turns up", () => {
   beforeAll(() => {
-    ConfigStore.setNoSniffContentTypes(new Set(DEFAULT_NO_SNIFF_CONTENT_TYPES));
-    ConfigStore.setCheckRequestHeaderReflections(false);
-    ConfigStore.setProbeRatePerSecond(0);
+    configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES);
+    configStore.setCheckRequestHeaderReflections(false);
+    configStore.set("probeRatePerSecond", 0);
   });
 
   const response = (body: string, headers: Record<string, string>) => ({

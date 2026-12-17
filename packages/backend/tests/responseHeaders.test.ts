@@ -4,10 +4,10 @@ import { classifySeverity } from "#analysis/scoring";
 import { gadgetFor } from "#analysis/gadgets";
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { generateReport } from "#analysis/reporting";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 
-beforeAll(() => ConfigStore.setExtendedProbes(false));
-afterAll(() => ConfigStore.setExtendedProbes(true));
+beforeAll(() => configStore.set("extendedProbes", false));
+afterAll(() => configStore.set("extendedProbes", true));
 
 describe("dispositionPosition", () => {
   test.each([
