@@ -801,6 +801,13 @@ describe("detect() — specialized context handlers", () => {
     expect(res.map((r: any) => r.context)).toContain("htmlComment");
   });
 
+  // vuln-reflector /comment-unclosed: a comment the page never closes holds the probe.
+  test.each(["-", ">", "<"])("htmlComment: %s detected in a comment never closed", (char) => {
+    const html = `<p>Saved</p><!-- debug: <PRE${char}SUF> saved by worker 3`;
+    const found = det(html, ["htmlComment"], "PRE", char, "SUF");
+    expect(found).toContainEqual(expect.objectContaining({ context: "htmlComment" }));
+  });
+
   test("htmlComment: > detected", () => {
     const h = `<!-- PRE>SUF -->`;
     const res = det(h, ["htmlComment"], "PRE", ">", "SUF");

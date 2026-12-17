@@ -3053,7 +3053,21 @@ const ResponseBodyPayloadGenerator = class {
         }
       }
     }
-    return this._commentTexts.some((text) => text.includes(marker));
+    return this._commentTexts.some((text) => text.includes(marker)) || this.inOpenComment(marker);
+  }
+
+  // A comment never closed reaches no comment node (see applyMarkupFallback); the tokenizer
+  // still reads the marker as comment text.
+  private inOpenComment(marker: string): boolean {
+    const positions = this._tagPositions();
+    let pos = this.body.indexOf(marker);
+    while (pos !== -1) {
+      if (positions.markupAt(pos) === "comment") {
+        return true;
+      }
+      pos = this.body.indexOf(marker, pos + 1);
+    }
+    return false;
   }
 
   private _handleCommentNode(
