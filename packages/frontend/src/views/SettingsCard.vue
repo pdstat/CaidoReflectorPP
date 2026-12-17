@@ -1,173 +1,93 @@
 <script setup lang="ts">
-import Card from "primevue/card";
-import Textarea from "primevue/textarea";
 import Button from "primevue/button";
-import ToggleSwitch from "primevue/toggleswitch";
+import Card from "primevue/card";
 import InputNumber from "primevue/inputnumber";
-import { ref, onMounted, watch } from "vue";
-import { Reflector } from "#types";
-import { DEFAULT_PROBE_CONCURRENCY, DEFAULT_PROBE_RATE_PER_SECOND } from "#settings";
+import Textarea from "primevue/textarea";
+import ToggleSwitch from "primevue/toggleswitch";
+import {
+  BOOLEAN_SETTING_KEYS,
+  SETTINGS,
+  type BooleanSettingKey,
+  type SettingKey,
+  type Settings,
+} from "shared/settings";
+import { reactive, ref } from "vue";
 
-const enabled = ref(true);
-const probeOutOfScope = ref(false);
-const checkResponseHeaderReflections = ref(true);
-const checkJsResponseReflections = ref(true);
-const logUnconfirmedFindings = ref(false);
-const logLowFindings = ref(false);
-const logGadgetFindings = ref(true);
-const extendedProbes = ref(true);
-const noSniffContentTypes = ref<string>("");
-const pathBlocklist = ref<string>("");
-const probeConcurrency = ref<number>(DEFAULT_PROBE_CONCURRENCY);
-const probeRatePerSecond = ref<number>(DEFAULT_PROBE_RATE_PER_SECOND);
-const limitsError = ref("");
-const loaded = ref(false);
+import { Reflector } from "#types";
+
 const settings = Reflector.settings;
 
-const allowedRegex = /^[!#$%&'*+\-\.^_`|~0-9A-Za-z/;=," ]+$/;
+const toggles = reactive(
+  Object.fromEntries(BOOLEAN_SETTING_KEYS.map((key) => [key, settings.get(key)])) as Record<
+    BooleanSettingKey,
+    boolean
+  >,
+);
+const probeConcurrency = ref(settings.get("probeConcurrency"));
+const probeRatePerSecond = ref(settings.get("probeRatePerSecond"));
+const noSniffContentTypes = ref(asLines(settings.get("noSniffContentTypes")));
+const pathBlocklist = ref(asLines(settings.get("pathBlocklist")));
+const saveError = ref("");
 
-const validateBeforeInput = (event: InputEvent) => {
-  const char = event.data;
-  // If the input data (character) exists and doesn't match the regex, block it
-  if (char && !allowedRegex.test(char)) {
-    event.preventDefault(); // Prevent invalid input from being applied
-  }
-};
+const CONTENT_TYPE_CHARACTER = /^[!#$%&'*+\-.^_`|~0-9A-Za-z/;=," ]+$/;
 
-const saveContentTypes = async () => {
-  if (loaded.value) {
-    const typesSet = new Set<string>(
-      noSniffContentTypes.value
-        .split("\n")
-        .map((s) => s.trim())
-        .filter((s) => s.length > 0),
-    );
-    await settings.setNoSniffContentTypes(typesSet);
-  }
-};
+function asLines(entries: readonly string[]): string {
+  return entries.join("\n");
+}
 
-const resetContentTypes = async () => {
-  const defaultContentTypes = settings.getDefaultNoSniffContentTypes();
-  noSniffContentTypes.value = Array.from(defaultContentTypes).sort().join("\n");
-  if (loaded.value) {
-    await settings.setNoSniffContentTypes(defaultContentTypes);
-  }
-};
+function fromLines(text: string): string[] {
+  return text.split("\n");
+}
 
-const savePathBlocklist = async () => {
-  if (loaded.value) {
-    const patterns = pathBlocklist.value
-      .split("\n")
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0);
-    await settings.setPathBlocklist(patterns);
-  }
-};
-
-const clearPathBlocklist = async () => {
-  pathBlocklist.value = "";
-  if (loaded.value) {
-    await settings.setPathBlocklist([]);
-  }
-};
-
-onMounted(async () => {
-  enabled.value = settings.getEnabled() === true;
-  probeOutOfScope.value = settings.getProbeOutOfScope() === true;
-  checkResponseHeaderReflections.value = settings.getCheckResponseHeaderReflections() === true;
-  checkJsResponseReflections.value = settings.getCheckJsResponseReflections() === true;
-  logUnconfirmedFindings.value = settings.getLogUnconfirmedFindings() === true;
-  logLowFindings.value = settings.getLogLowFindings() === true;
-  logGadgetFindings.value = settings.getLogGadgetFindings() === true;
-  extendedProbes.value = settings.getExtendedProbes() === true;
-  noSniffContentTypes.value = Array.from(settings.getNoSniffContentTypes()).sort().join("\n");
-  pathBlocklist.value = settings.getPathBlocklist().join("\n");
-  probeConcurrency.value = settings.getProbeConcurrency();
-  probeRatePerSecond.value = settings.getProbeRatePerSecond();
-  await saveLimits(() => settings.setProbeConcurrency(probeConcurrency.value));
-  await saveLimits(() => settings.setProbeRatePerSecond(probeRatePerSecond.value));
-  settings.setEnabled(enabled.value);
-  settings.setCheckResponseHeaderReflections(checkResponseHeaderReflections.value);
-  settings.setCheckJsResponseReflections(checkJsResponseReflections.value);
-  settings.setLogUnconfirmedFindings(logUnconfirmedFindings.value);
-  settings.setLogLowFindings(logLowFindings.value);
-  settings.setLogGadgetFindings(logGadgetFindings.value);
-  settings.setExtendedProbes(extendedProbes.value);
-  settings.setProbeOutOfScope(probeOutOfScope.value);
-  settings.setNoSniffContentTypes(settings.getNoSniffContentTypes());
-  settings.setPathBlocklist(settings.getPathBlocklist());
-  loaded.value = true;
-});
-
-watch(enabled, async (v) => {
-  if (loaded.value) {
-    await settings.setEnabled(v);
-  }
-});
-
-watch(probeOutOfScope, async (v) => {
-  if (loaded.value) {
-    await settings.setProbeOutOfScope(v);
-  }
-});
-
-watch(checkResponseHeaderReflections, async (v) => {
-  if (loaded.value) {
-    await settings.setCheckResponseHeaderReflections(v);
-  }
-});
-
-watch(checkJsResponseReflections, async (v) => {
-  if (loaded.value) {
-    await settings.setCheckJsResponseReflections(v);
-  }
-});
-
-// The backend rejects out-of-range values; show its message instead of failing silently.
-async function saveLimits(save: () => Promise<void>) {
+/** Saves a setting, showing the backend's message if it rejects the value. */
+async function save<Key extends SettingKey>(
+  key: Key,
+  value: Settings[Key],
+): Promise<Settings[Key] | undefined> {
   try {
-    await save();
-    limitsError.value = "";
-  } catch (e) {
-    limitsError.value = `${e}`;
+    const saved = await settings.set(key, value);
+    saveError.value = "";
+    return saved;
+  } catch (error) {
+    saveError.value = String(error);
+    return undefined;
   }
 }
 
-watch(probeConcurrency, async (v) => {
-  if (loaded.value && v !== null) {
-    await saveLimits(() => settings.setProbeConcurrency(v));
-  }
-});
+async function saveToggle(key: BooleanSettingKey, isOn: boolean): Promise<void> {
+  toggles[key] = isOn;
+  await save(key, isOn);
+}
 
-watch(probeRatePerSecond, async (v) => {
-  if (loaded.value && v !== null) {
-    await saveLimits(() => settings.setProbeRatePerSecond(v));
+async function saveLimit(
+  key: "probeConcurrency" | "probeRatePerSecond",
+  value: number | null,
+): Promise<void> {
+  if (value !== null) {
+    await save(key, value);
   }
-});
+}
 
-watch(logUnconfirmedFindings, async (v) => {
-  if (loaded.value) {
-    await settings.setLogUnconfirmedFindings(v);
+async function saveContentTypes(types: readonly string[]): Promise<void> {
+  const saved = await save("noSniffContentTypes", types);
+  if (saved !== undefined) {
+    noSniffContentTypes.value = asLines(saved);
   }
-});
+}
 
-watch(logLowFindings, async (v) => {
-  if (loaded.value) {
-    await settings.setLogLowFindings(v);
+async function savePathBlocklist(patterns: readonly string[]): Promise<void> {
+  const saved = await save("pathBlocklist", patterns);
+  if (saved !== undefined) {
+    pathBlocklist.value = asLines(saved);
   }
-});
+}
 
-watch(logGadgetFindings, async (v) => {
-  if (loaded.value) {
-    await settings.setLogGadgetFindings(v);
+function blockInvalidContentType(event: InputEvent): void {
+  const typed = event.data;
+  if (typed !== null && !CONTENT_TYPE_CHARACTER.test(typed)) {
+    event.preventDefault();
   }
-});
-
-watch(extendedProbes, async (v) => {
-  if (loaded.value) {
-    await settings.setExtendedProbes(v);
-  }
-});
+}
 </script>
 
 <template>
@@ -176,23 +96,24 @@ watch(extendedProbes, async (v) => {
 
     <template #content>
       <div class="space-y-6">
+        <p v-if="saveError" class="text-sm text-red-500">{{ saveError }}</p>
         <div class="flex space-x-6 items-stretch">
           <!--Content type settings-->
           <div class="w-1/2 flex flex-col gap-3">
             <label class="text-lg block">
-              Content Types<br />
+              {{ SETTINGS.noSniffContentTypes.label }}<br />
               <span class="text-sm text-muted">
-                Content-Type mime response headers that will be checked for reflected values *
+                {{ SETTINGS.noSniffContentTypes.description }}
               </span>
             </label>
 
             <Textarea
               v-model="noSniffContentTypes"
-              autoResize
+              auto-resize
               rows="15"
               class="w-full"
               spellcheck="false"
-              @beforeinput="validateBeforeInput"
+              @beforeinput="blockInvalidContentType"
             />
 
             <div class="button-row" role="group">
@@ -200,64 +121,30 @@ watch(extendedProbes, async (v) => {
                 label="Save Content Types"
                 icon="fas fa-save"
                 class="p-button-primary"
-                @click="saveContentTypes"
+                @click="saveContentTypes(fromLines(noSniffContentTypes))"
               />
               <Button
                 label="Reset Content Types"
                 icon="fas fa-rotate-left"
                 severity="secondary"
-                @click="resetContentTypes"
+                @click="saveContentTypes(SETTINGS.noSniffContentTypes.default)"
               />
             </div>
           </div>
           <!--Toggle switches and path blocklist-->
           <div class="w-1/2 flex flex-col gap-3">
             <div class="flex flex-col gap-3">
-              <div class="flex items-center gap-2">
-                <ToggleSwitch v-model="enabled" :disabled="!loaded" />
-                <label class="text-sm cursor-pointer select-none font-semibold"
-                  >Enable scanning</label
-                >
-              </div>
-              <div class="flex items-center gap-2">
-                <ToggleSwitch v-model="probeOutOfScope" :disabled="!loaded" />
-                <label class="text-sm cursor-pointer select-none"
-                  >Probe out of scope requests</label
-                >
-              </div>
-              <div class="flex items-center gap-2">
-                <ToggleSwitch v-model="checkResponseHeaderReflections" :disabled="!loaded" />
-                <label class="text-sm cursor-pointer select-none"
-                  >Check for reflections in response headers</label
-                >
-              </div>
-              <div class="flex items-center gap-2">
-                <ToggleSwitch v-model="checkJsResponseReflections" :disabled="!loaded" />
-                <label class="text-sm cursor-pointer select-none"
-                  >Check for reflections in JavaScript responses (JSONP)</label
-                >
-              </div>
-              <div class="flex items-center gap-2">
-                <ToggleSwitch v-model="logUnconfirmedFindings" :disabled="!loaded" />
-                <label class="text-sm cursor-pointer select-none"
-                  >Log unconfirmed (encoded) findings</label
-                >
-              </div>
-              <div class="flex items-center gap-2">
-                <ToggleSwitch v-model="logLowFindings" :disabled="!loaded" />
-                <label class="text-sm cursor-pointer select-none">Log low severity findings</label>
-              </div>
-              <div class="flex items-center gap-2">
-                <ToggleSwitch v-model="logGadgetFindings" :disabled="!loaded" />
-                <label class="text-sm cursor-pointer select-none"
-                  >Log gadget findings (chain primitives, even when low)</label
-                >
-              </div>
-              <div class="flex items-center gap-2">
-                <ToggleSwitch v-model="extendedProbes" :disabled="!loaded" />
-                <label class="text-sm cursor-pointer select-none"
-                  >Extended probes (meaning probes, e.g. javascript: scheme variants; off =
-                  character probes only)</label
+              <div v-for="key in BOOLEAN_SETTING_KEYS" :key="key" class="flex items-center gap-2">
+                <ToggleSwitch
+                  :model-value="toggles[key]"
+                  :input-id="key"
+                  @update:model-value="(isOn: boolean) => saveToggle(key, isOn)"
+                />
+                <label
+                  :for="key"
+                  class="text-sm cursor-pointer select-none"
+                  :class="{ 'font-semibold': key === 'enabled' }"
+                  >{{ SETTINGS[key].label }}</label
                 >
               </div>
             </div>
@@ -273,43 +160,48 @@ watch(extendedProbes, async (v) => {
               <div class="flex items-center gap-2">
                 <InputNumber
                   v-model="probeConcurrency"
-                  :min="1"
-                  :max="50"
-                  showButtons
-                  :disabled="!loaded"
-                  inputId="probeConcurrency"
+                  :min="SETTINGS.probeConcurrency.min"
+                  :max="SETTINGS.probeConcurrency.max"
+                  show-buttons
+                  input-id="probeConcurrency"
+                  @update:model-value="
+                    (value: number | null) => saveLimit('probeConcurrency', value)
+                  "
                 />
-                <label for="probeConcurrency" class="text-sm">Probes in flight per domain</label>
+                <label for="probeConcurrency" class="text-sm">{{
+                  SETTINGS.probeConcurrency.label
+                }}</label>
               </div>
               <div class="flex items-center gap-2">
                 <InputNumber
                   v-model="probeRatePerSecond"
-                  :min="0"
-                  :max="1000"
-                  :minFractionDigits="0"
-                  :maxFractionDigits="2"
-                  showButtons
-                  :disabled="!loaded"
-                  inputId="probeRatePerSecond"
+                  :min="SETTINGS.probeRatePerSecond.min"
+                  :max="SETTINGS.probeRatePerSecond.max"
+                  :min-fraction-digits="0"
+                  :max-fraction-digits="2"
+                  show-buttons
+                  input-id="probeRatePerSecond"
+                  @update:model-value="
+                    (value: number | null) => saveLimit('probeRatePerSecond', value)
+                  "
                 />
-                <label for="probeRatePerSecond" class="text-sm"
-                  >Requests per second per domain (0 = no cap)</label
-                >
+                <label for="probeRatePerSecond" class="text-sm">{{
+                  SETTINGS.probeRatePerSecond.label
+                }}</label>
               </div>
-              <p v-if="limitsError" class="text-sm text-red-500">{{ limitsError }}</p>
             </div>
 
             <div class="flex flex-col gap-3 flex-1">
               <label class="text-lg block">
-                Path Blocklist<br />
+                {{ SETTINGS.pathBlocklist.label }}<br />
                 <span class="text-sm text-muted">
-                  Regex patterns matched against URL paths. One per line.
+                  {{ SETTINGS.pathBlocklist.description }}
                 </span>
               </label>
 
               <Textarea
                 v-model="pathBlocklist"
-                autoResize
+                auto-resize
                 rows="8"
                 class="w-full"
                 spellcheck="false"
@@ -321,13 +213,13 @@ watch(extendedProbes, async (v) => {
                   label="Save Blocklist"
                   icon="fas fa-save"
                   class="p-button-primary"
-                  @click="savePathBlocklist"
+                  @click="savePathBlocklist(fromLines(pathBlocklist))"
                 />
                 <Button
                   label="Clear Blocklist"
                   icon="fas fa-trash-can"
                   severity="secondary"
-                  @click="clearPathBlocklist"
+                  @click="savePathBlocklist([])"
                 />
               </div>
             </div>

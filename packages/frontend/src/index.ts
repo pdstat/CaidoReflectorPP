@@ -11,6 +11,11 @@ import Settings from "#views/Settings.vue";
 // This is the entry point for the frontend plugin
 export const init = (sdk: FrontendSDK) => {
   Reflector.init(sdk);
+  Reflector.settings.sendAllToBackend().catch((error: unknown) => {
+    console.error(
+      `[Reflector++] Could not send the stored settings to the backend: ${String(error)}`,
+    );
+  });
   const app = createApp(Settings);
 
   // Load the PrimeVue component library

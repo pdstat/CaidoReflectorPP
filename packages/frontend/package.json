@@ -3,7 +3,6 @@
   "version": "0.0.0",
   "type": "module",
   "imports": {
-    "#core/*": "./src/core/*.ts",
     "#plugins/*": "./src/plugins/*.ts",
     "#styles/*": "./src/styles/*",
     "#views/*": "./src/views/*",
@@ -11,20 +10,23 @@
     "#types": "./src/types.ts"
   },
   "scripts": {
-    "typecheck": "vue-tsc --noEmit"
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@caido/primevue": "0.1.2",
     "primevue": "4.1.0",
+    "shared": "workspace:*",
     "vue": "3.5.47"
   },
   "devDependencies": {
+    "@ai-sdk/provider": "3.0.19",
     "@caido/sdk-backend": "0.59.0",
     "@caido/sdk-frontend": "0.59.0",
-    "@ai-sdk/provider": "3.0.19",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.28.1",
     "backend": "workspace:*",
+    "vitest": "5.1.2",
     "vue-tsc": "2.0.29"
   }
 }

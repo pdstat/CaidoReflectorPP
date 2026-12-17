@@ -2,65 +2,28 @@ import type { DefineAPI, SDK } from "caido:plugin";
 import type { Request, Response } from "caido:utils";
 import { retryDroppedScans, run as reflectorRun } from "#reflector++";
 import { scanRetries, type ScanDropStats } from "#stores/scanRetryStore";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
+import { isSettingKey, parseSetting, type SettingKey, type SettingValue } from "shared/settings";
 import { probeLimiter, type ThrottledHost } from "#net/probeLimiter";
 
 export type API = DefineAPI<{
-  setEnabled: (sdk: SDK, value: boolean) => Promise<void>;
-  setProbeOutOfScope: (sdk: SDK, value: boolean) => Promise<void>;
-  setCheckResponseHeaderReflections: (sdk: SDK, value: boolean) => Promise<void>;
-  setCheckJsResponseReflections: (sdk: SDK, value: boolean) => Promise<void>;
-  setLogUnconfirmedFindings: (sdk: SDK, value: boolean) => Promise<void>;
-  setLogLowFindings: (sdk: SDK, value: boolean) => Promise<void>;
-  setLogGadgetFindings: (sdk: SDK, value: boolean) => Promise<void>;
-  setExtendedProbes: (sdk: SDK, value: boolean) => Promise<void>;
-  setNoSniffContentTypes: (sdk: SDK, value: string) => Promise<void>;
-  setPathBlocklist: (sdk: SDK, value: string) => Promise<void>;
-  setProbeConcurrency: (sdk: SDK, value: number) => Promise<void>;
-  setProbeRatePerSecond: (sdk: SDK, value: number) => Promise<void>;
+  updateSetting: (sdk: SDK, key: SettingKey, value: SettingValue) => void;
   getThrottledHosts: (sdk: SDK) => Promise<ThrottledHost[]>;
   resetThrottledHost: (sdk: SDK, host: string) => Promise<boolean>;
   getScanDrops: (sdk: SDK) => Promise<ScanDropStats>;
 }>;
 
+/** The frontend is a separate process: check what it sends before applying it. */
+function updateSetting(key: unknown, value: unknown): void {
+  if (!isSettingKey(key)) {
+    throw new TypeError(`Unknown setting ${JSON.stringify(key)}`);
+  }
+  configStore.set(key, parseSetting(key, value));
+}
+
 export function init(sdk: SDK<API>) {
-  sdk.api.register("setEnabled", async (_sdk, value: boolean) => {
-    ConfigStore.setEnabled(value);
-  });
-  sdk.api.register("setProbeOutOfScope", async (_sdk, value: boolean) => {
-    ConfigStore.setProbeOutOfScopeRequests(value);
-  });
-  sdk.api.register("setNoSniffContentTypes", async (_sdk, value: string) => {
-    const parsed = JSON.parse(value);
-    ConfigStore.setNoSniffContentTypes(new Set(parsed));
-  });
-  sdk.api.register("setCheckResponseHeaderReflections", async (_sdk, value: boolean) => {
-    ConfigStore.setCheckResponseHeaderReflections(value);
-  });
-  sdk.api.register("setCheckJsResponseReflections", async (_sdk, value: boolean) => {
-    ConfigStore.setCheckJsResponseReflections(value);
-  });
-  sdk.api.register("setLogUnconfirmedFindings", async (_sdk, value: boolean) => {
-    ConfigStore.setLogUnconfirmedFindings(value);
-  });
-  sdk.api.register("setLogLowFindings", async (_sdk, value: boolean) => {
-    ConfigStore.setLogLowFindings(value);
-  });
-  sdk.api.register("setLogGadgetFindings", async (_sdk, value: boolean) => {
-    ConfigStore.setLogGadgetFindings(value);
-  });
-  sdk.api.register("setExtendedProbes", async (_sdk, value: boolean) => {
-    ConfigStore.setExtendedProbes(value);
-  });
-  sdk.api.register("setPathBlocklist", async (_sdk, value: string) => {
-    const parsed = JSON.parse(value);
-    ConfigStore.setPathBlocklist(parsed);
-  });
-  sdk.api.register("setProbeConcurrency", async (_sdk, value: number) => {
-    ConfigStore.setProbeConcurrency(value);
-  });
-  sdk.api.register("setProbeRatePerSecond", async (_sdk, value: number) => {
-    ConfigStore.setProbeRatePerSecond(value);
+  sdk.api.register("updateSetting", (_sdk, key: unknown, value: unknown) => {
+    updateSetting(key, value);
   });
   sdk.api.register("getThrottledHosts", async () => probeLimiter.throttledHosts());
   sdk.api.register("resetThrottledHost", async (_sdk, host: string) =>
@@ -68,10 +31,10 @@ export function init(sdk: SDK<API>) {
   );
   sdk.api.register("getScanDrops", async () => scanRetries.stats());
   sdk.events.onInterceptResponse(async (sdk, request: Request, response: Response) => {
-    if (!ConfigStore.getEnabled()) {
+    if (!configStore.get("enabled")) {
       return;
     }
-    if (ConfigStore.getProbeOutOfScopeRequests() || sdk.requests.inScope(request)) {
+    if (configStore.get("probeOutOfScope") || sdk.requests.inScope(request)) {
       // Awaited: Caido stops running this plugin's queued promise jobs once the handler
       // settles, so an unawaited scan stalls at its next await until another event arrives.
       await reflectorRun({ request, response }, sdk).catch((e) => {

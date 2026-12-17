@@ -9,7 +9,7 @@ import {
 import { CONTEXT, toCanonical } from "#analysis/contextMap";
 import { classifySeverity } from "#analysis/scoring";
 import { gadgetFor } from "#analysis/gadgets";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 
 const ALL = TEMPLATE_SYNTAXES.map((_, i) => i);
 
@@ -143,7 +143,7 @@ describe("labels", () => {
 
 describe("checkSsti", () => {
   test("probes each param once, and again after the scan that probed it is aborted", async () => {
-    ConfigStore.setExtendedProbes(true);
+    configStore.set("extendedProbes", true);
     const response = {
       getBody: () => ({ toText: () => "" }),
       getHeaders: () => ({}),

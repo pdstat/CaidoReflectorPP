@@ -2,7 +2,7 @@ import { applyBodyContext, contentTypePosition } from "#analysis/contentType";
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { gadgetFor } from "#analysis/gadgets";
 import { generateReport } from "#analysis/reporting";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 
 // A server whose response headers are a function of the q value.
 function server(headersFor: (v: string) => Record<string, string>, initial: string) {
@@ -64,8 +64,8 @@ async function finding(
 }
 
 // Extended probes off keeps the CRLF ladder out of these probe counts; Q10 is not gated.
-beforeAll(() => ConfigStore.setExtendedProbes(false));
-afterAll(() => ConfigStore.setExtendedProbes(true));
+beforeAll(() => configStore.set("extendedProbes", false));
+afterAll(() => configStore.set("extendedProbes", true));
 
 describe("contentTypePosition", () => {
   test.each([

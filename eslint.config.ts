@@ -19,6 +19,11 @@ const MAX_FUNCTION_LINES = 100;
 const MAX_PARAMS = 5;
 const MAX_DEPTH = 4;
 
+const PARENT_IMPORT = {
+  regex: "(^|/)\\.\\./",
+  message: "Import through a #subpath import or the package name (docs/adr/0016).",
+};
+
 const TEST_FILES = ["packages/*/tests/**/*.ts", "eslint-rules/*.test.ts"];
 
 /** eslint-plugin-sonarjs types its presets loosely; fail loudly if this one stops being flat. */
@@ -190,21 +195,28 @@ export default defineConfig(
       "import-x/no-cycle": "error",
 
       // docs/adr/0016-subpath-imports.md
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              regex: "(^|/)\\.\\./",
-              message: "Import through a #subpath import or the package name (docs/adr/0016).",
-            },
-          ],
-        },
-      ],
+      "no-restricted-imports": ["error", { patterns: [PARENT_IMPORT] }],
 
       // docs/adr/0019-function-declarations.md
       "func-style": ["error", "declaration"],
       "prefer-arrow-callback": "error",
+    },
+  },
+  {
+    files: ["packages/shared/src/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            PARENT_IMPORT,
+            {
+              regex: "^(@caido/|caido:|backend$|frontend$|vue$|primevue)",
+              message: "packages/shared is pure TypeScript for both sides (docs/adr/0008).",
+            },
+          ],
+        },
+      ],
     },
   },
   {

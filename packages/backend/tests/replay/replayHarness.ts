@@ -17,32 +17,14 @@
 import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { checkSsti } from "#analysis/ssti";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
+import { SETTINGS } from "shared/settings";
 import { unescape as lenientUnescape } from "node:querystring";
 
 // Mirror of packages/frontend/src/core/constants.ts NO_SNIFF_CONTENT_TYPES. The backend has
 // no built-in default -- the frontend pushes this set at runtime -- so the harness must seed
 // it to reproduce production gating. Keep in sync with the frontend list.
-export const DEFAULT_NO_SNIFF_CONTENT_TYPES = [
-  "text/html",
-  "application/xhtml+xml",
-  "application/xml",
-  "text/xml",
-  "application/rss+xml",
-  "application/atom+xml",
-  "image/svg+xml",
-  "text/xsl",
-  "application/vnd.wap.xhtml+xml",
-  "multipart/x-mixed-replace",
-  "application/rdf+xml",
-  "application/mathml+xml",
-  "application/json",
-  "text/vtt",
-  "text/cache-manifest",
-  "model/vnd.usdz+zip",
-  "video/mp2t",
-  "text/x-component",
-];
+export const DEFAULT_NO_SNIFF_CONTENT_TYPES = SETTINGS.noSniffContentTypes.default;
 
 export type EscapeMode = "raw" | "drop" | "htmlentity" | "backslash" | "percent";
 
@@ -352,10 +334,11 @@ export interface ReplayResult {
  */
 export const runFixture = async (fixture: ReplayFixture): Promise<ReplayResult> => {
   // Seed plugin config to match the environment the finding was produced in.
-  ConfigStore.setNoSniffContentTypes(
-    new Set(fixture.config?.noSniffContentTypes ?? DEFAULT_NO_SNIFF_CONTENT_TYPES),
+  configStore.set(
+    "noSniffContentTypes",
+    fixture.config?.noSniffContentTypes ?? DEFAULT_NO_SNIFF_CONTENT_TYPES,
   );
-  ConfigStore.setCheckJsResponseReflections(fixture.config?.checkJsResponseReflections ?? true);
+  configStore.set("checkJsResponseReflections", fixture.config?.checkJsResponseReflections ?? true);
   const sdk = buildReplaySdk(fixture);
   const request = buildRequest(fixture);
   const response = buildBaselineResponse(fixture);

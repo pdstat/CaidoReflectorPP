@@ -1,5 +1,5 @@
 import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.js";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import { gadgetFor } from "#analysis/gadgets";
 
 // Step 5 of docs/reflection-gap-plan.md: script strings that feed an HTML, code or URL sink
@@ -55,7 +55,7 @@ const ENTITY_LT: EscapeSpec = {
 const NO_JS_SCHEME: EscapeSpec = { custom: (v) => jsEscape(v.replace(/javascript:/gi, "")) };
 const NO_SCHEME: EscapeSpec = { custom: (v) => jsEscape(v.replace(/script/gi, "")) };
 
-afterEach(() => ConfigStore.setExtendedProbes(true));
+afterEach(() => configStore.set("extendedProbes", true));
 
 describe("HTML sinks", () => {
   test("innerHTML with < arriving as \\x3c is critical", async () => {
@@ -179,7 +179,7 @@ describe("no sink", () => {
   });
 
   test("with Extended probes off the sink probe does not run", async () => {
-    ConfigStore.setExtendedProbes(false);
+    configStore.set("extendedProbes", false);
     const f = await finding(
       fixture("inner-off", `document.getElementById('o').innerHTML = "x __REFLECT__";`, JS_ESCAPED),
     );

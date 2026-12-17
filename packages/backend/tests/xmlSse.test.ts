@@ -3,7 +3,7 @@ import { xmlSeverity } from "#analysis/xmlSse";
 import { bodyScannable, isXmlContentType } from "#utils/http";
 import { gadgetFor } from "#analysis/gadgets";
 import { generateReport } from "#analysis/reporting";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import {
   runFixture,
   type ReplayFixture,
@@ -51,7 +51,7 @@ describe("xmlSeverity", () => {
 });
 
 describe("content types", () => {
-  beforeAll(() => ConfigStore.setNoSniffContentTypes(new Set(DEFAULT_NO_SNIFF_CONTENT_TYPES)));
+  beforeAll(() => configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES));
   test("XML types are read as XML; SVG and XHTML stay HTML", () => {
     for (const ct of [
       "application/xml",

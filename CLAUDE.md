@@ -52,10 +52,11 @@ build with its bundle size budget, and actionlint and zizmor.
 
 ## Architecture
 
-**Monorepo** with two packages under `packages/`:
+**Monorepo** with three packages under `packages/`:
 
 - **backend** — Core reflection detection engine (TypeScript, runs in Caido's Node backend)
 - **frontend** — Settings UI (Vue 3 + PrimeVue + TailwindCSS)
+- **shared** — Pure TypeScript both sides import by package name, such as `shared/settings`: no Caido SDK, no DOM, nothing from the other packages (`docs/adr/0008-shared-package.md`)
 
 ### Backend Entry Flow
 
@@ -77,7 +78,7 @@ build with its bundle size budget, and actionlint and zizmor.
 
 ### Frontend
 
-Vue 3 app registered at `/reflector-config` in Caido's sidebar. Settings UI controls `ConfigStore` options via registered API methods.
+Vue 3 app registered at `/reflector-config` in Caido's sidebar. Every user setting is one row of `SETTINGS` in `packages/shared/src/settings.ts` (type, default, label, limits); adding a row adds it to storage, the backend and the settings page. The frontend stores settings in Caido's plugin storage and sends each to the backend's one `updateSetting` API method, which checks it with `parseSetting` before `configStore` applies it.
 
 ## Module System
 

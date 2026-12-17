@@ -7,7 +7,7 @@ import {
 import { applyRequestHeaderDelivery } from "#analysis/delivery";
 import { gadgetFor } from "#analysis/gadgets";
 import { generateReport } from "#analysis/reporting";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import type { AnalyzedReflectedParameter } from "#core/types";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
@@ -190,10 +190,10 @@ function server(render: Render, path: string) {
 const run = (srv: ReturnType<typeof server>, scan = { body: true, headers: true }) =>
   checkCacheHeaders(srv.request, srv.sdk, false, scan);
 
-beforeAll(() => ConfigStore.setNoSniffContentTypes(new Set(DEFAULT_NO_SNIFF_CONTENT_TYPES)));
+beforeAll(() => configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES));
 beforeEach(() => {
-  ConfigStore.setExtendedProbes(true);
-  ConfigStore.setCheckRequestHeaderReflections(true);
+  configStore.set("extendedProbes", true);
+  configStore.setCheckRequestHeaderReflections(true);
 });
 
 describe("forwarding headers (active)", () => {
@@ -293,10 +293,10 @@ describe("forwarding headers (active)", () => {
   });
 
   test.each([
-    ["Extended probes are off", () => ConfigStore.setExtendedProbes(false), "/off1"],
+    ["Extended probes are off", () => configStore.set("extendedProbes", false), "/off1"],
     [
       "request headers are not checked",
-      () => ConfigStore.setCheckRequestHeaderReflections(false),
+      () => configStore.setCheckRequestHeaderReflections(false),
       "/off2",
     ],
   ])("no requests when %s", async (_why, setup, path) => {

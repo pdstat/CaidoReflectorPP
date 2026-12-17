@@ -1,5 +1,5 @@
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 
 // A value in a quoted attribute of markup a script string hands to innerHTML: the
 // attribute's quote arriving at runtime breaks out of that attribute.
@@ -25,7 +25,7 @@ const page = (attr: string): string =>
 const confirmed = (out: any[]): any => out.find((p: any) => p.confirmed);
 
 describe("script string into innerHTML, inside an attribute", () => {
-  beforeAll(() => ConfigStore.setExtendedProbes(true));
+  beforeAll(() => configStore.set("extendedProbes", true));
 
   test("a raw ' ends the single-quoted attribute: high", async () => {
     const f = confirmed(await found("sq", page("'"), entities));

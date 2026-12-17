@@ -1,5 +1,5 @@
 import { hostKey } from "#net/hostKey";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 
 // Every probe the plugin sends goes through ProbeLimiter, which shares limits per
 // registrable domain across all concurrent scans: at most `concurrency` probes in flight
@@ -101,8 +101,8 @@ const realClock: Clock = {
 };
 
 const configLimits = (): LimitSettings => ({
-  concurrency: ConfigStore.getProbeConcurrency(),
-  rps: ConfigStore.getProbeRatePerSecond(),
+  concurrency: configStore.get("probeConcurrency"),
+  rps: configStore.get("probeRatePerSecond"),
 });
 
 /**

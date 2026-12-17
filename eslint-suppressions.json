@@ -974,20 +974,11 @@
     "@typescript-eslint/explicit-module-boundary-types": {
       "count": 1
     },
-    "@typescript-eslint/naming-convention": {
-      "count": 8
-    },
     "@typescript-eslint/no-deprecated": {
       "count": 1
     },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
-    },
     "@typescript-eslint/require-await": {
-      "count": 15
+      "count": 3
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
@@ -1304,20 +1295,6 @@
   },
   "packages/backend/src/stores/baseTrackedParamStore.ts": {
     "@typescript-eslint/naming-convention": {
-      "count": 2
-    }
-  },
-  "packages/backend/src/stores/configStore.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 14
-    },
-    "@typescript-eslint/naming-convention": {
-      "count": 24
-    },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 3
-    },
-    "@typescript-eslint/restrict-template-expressions": {
       "count": 2
     }
   },
@@ -1814,14 +1791,8 @@
     }
   },
   "packages/backend/tests/configStore.test.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 1
-    },
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 2
-    },
-    "@typescript-eslint/unbound-method": {
-      "count": 8
     }
   },
   "packages/backend/tests/contentType.test.ts": {
@@ -3673,19 +3644,7 @@
     }
   },
   "packages/frontend/src/settings.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 8
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
     "@typescript-eslint/no-unnecessary-type-parameters": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-return": {
       "count": 1
     }
   },
@@ -3703,41 +3662,6 @@
   "packages/frontend/src/views/Settings.vue": {
     "vue/multi-word-component-names": {
       "count": 1
-    }
-  },
-  "packages/frontend/src/views/SettingsCard.vue": {
-    "@typescript-eslint/naming-convention": {
-      "count": 8
-    },
-    "@typescript-eslint/no-floating-promises": {
-      "count": 10
-    },
-    "@typescript-eslint/no-unnecessary-boolean-literal-compare": {
-      "count": 8
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 1
-    },
-    "func-style": {
-      "count": 5
-    },
-    "id-length": {
-      "count": 15
-    },
-    "no-useless-escape": {
-      "count": 1
-    },
-    "sonarjs/different-types-comparison": {
-      "count": 2
-    },
-    "sonarjs/no-alphabetical-sort": {
-      "count": 2
-    },
-    "vue/attribute-hyphenation": {
-      "count": 8
     }
   },
   "packages/frontend/src/views/ThrottledHostsCard.vue": {

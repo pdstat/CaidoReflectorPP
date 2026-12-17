@@ -1,6 +1,6 @@
 import { sendProbe, modifyAmbiguousParameters } from "#analysis/bodyReflection/probes";
 import type { RequestParameter } from "#core/types";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 
 // Helper to craft a minimal request spec with mutable query/cookie/body
 function makeRequestSpec(opts: { query?: string; cookie?: string; body?: string }) {
@@ -43,15 +43,15 @@ function makeResponse(body: string, code = 200) {
   };
 }
 
-let originalNoSniff: Set<string>;
+let originalNoSniff: readonly string[];
 
 beforeAll(() => {
-  originalNoSniff = new Set(ConfigStore.getNoSniffContentTypes());
-  ConfigStore.setNoSniffContentTypes(new Set(["text/html", "application/xhtml+xml"]));
+  originalNoSniff = configStore.get("noSniffContentTypes");
+  configStore.set("noSniffContentTypes", ["text/html", "application/xhtml+xml"]);
 });
 
 afterAll(() => {
-  ConfigStore.setNoSniffContentTypes(new Set(originalNoSniff));
+  configStore.set("noSniffContentTypes", originalNoSniff);
 });
 
 describe("sendProbe", () => {

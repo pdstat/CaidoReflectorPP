@@ -5,7 +5,7 @@ import { mutateParamValue } from "#utils/query";
 import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
 import { gadgetFor, selectReportable } from "#analysis/gadgets";
 import { generateReport } from "#analysis/reporting";
-import { ConfigStore } from "#stores/configStore";
+import { configStore } from "#stores/configStore";
 import type { RequestParameter } from "#core/types";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
@@ -122,12 +122,12 @@ function spec(query: string, body = "", ct = "") {
 
 describe("enumeration and probing", () => {
   beforeAll(() => {
-    ConfigStore.setCheckRequestHeaderReflections(false);
-    ConfigStore.setCheckPathSegmentReflections(false);
+    configStore.setCheckRequestHeaderReflections(false);
+    configStore.setCheckPathSegmentReflections(false);
   });
   afterAll(() => {
-    ConfigStore.setCheckRequestHeaderReflections(true);
-    ConfigStore.setCheckPathSegmentReflections(true);
+    configStore.setCheckRequestHeaderReflections(true);
+    configStore.setCheckPathSegmentReflections(true);
   });
 
   const wrapped = (s: ReturnType<typeof spec>) =>
@@ -207,13 +207,13 @@ describe("enumeration and probing", () => {
 
 describe("checkBodyReflections on wrapped values", () => {
   beforeAll(() => {
-    ConfigStore.setNoSniffContentTypes(new Set(DEFAULT_NO_SNIFF_CONTENT_TYPES));
-    ConfigStore.setCheckRequestHeaderReflections(false);
-    ConfigStore.setCheckPathSegmentReflections(false);
+    configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES);
+    configStore.setCheckRequestHeaderReflections(false);
+    configStore.setCheckPathSegmentReflections(false);
   });
   afterAll(() => {
-    ConfigStore.setCheckRequestHeaderReflections(true);
-    ConfigStore.setCheckPathSegmentReflections(true);
+    configStore.setCheckRequestHeaderReflections(true);
+    configStore.setCheckPathSegmentReflections(true);
   });
 
   // The server reads `d` from the query and renders the body from it.
