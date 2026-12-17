@@ -21,8 +21,14 @@ pnpm watch
 # Type-check all packages
 pnpm typecheck
 
-# Lint with auto-fix
+# Lint (type-aware; existing violations are frozen in eslint-suppressions.json, docs/adr/0004)
 pnpm lint
+
+# After fixing frozen violations, shrink the suppressions file
+pnpm exec eslint . --prune-suppressions
+
+# Test the project's own lint rules (eslint-rules/)
+pnpm test:eslint-rules
 
 # Run all backend tests (committed tests only)
 cd packages/backend && pnpm test

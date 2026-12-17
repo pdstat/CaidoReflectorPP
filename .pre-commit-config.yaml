@@ -15,6 +15,17 @@ repos:
         entry: pnpm exec prettier --write --ignore-unknown
         language: system
         types: [text]
+      - id: eslint
+        name: eslint
+        entry: pnpm exec eslint
+        language: system
+        files: \.(ts|vue)$
+      - id: check-no-js
+        name: no committed JavaScript
+        entry: node scripts/check-no-js.ts
+        language: system
+        pass_filenames: false
+        files: \.(c|m)?js$
       - id: check-adrs
         name: ADR format
         entry: node scripts/check-adrs.ts

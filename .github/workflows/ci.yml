@@ -27,7 +27,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm typecheck
+      - run: pnpm lint
       - run: node scripts/check-adrs.ts
+      - run: node scripts/check-no-js.ts
       - name: Audit production dependencies
         run: pnpm audit --prod --audit-level=moderate
       # Reported, not enforced, until the dev toolchain is replaced (docs/adr/0002).
@@ -48,6 +50,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter backend test
+      - run: pnpm test:eslint-rules
 
   build:
     runs-on: ubuntu-latest

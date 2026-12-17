@@ -30,6 +30,27 @@ function sonarjsRecommended(): Linter.Config {
   return config as Linter.Config;
 }
 
+/**
+ * The Vue presets set some rules to "warn". Warnings cannot be frozen in the suppressions file and
+ * are ignored in practice (docs/adr/0004), so every rule is an error.
+ */
+function warningsAsErrors(configs: Linter.Config[]): Linter.Config[] {
+  return configs.map((config) => ({
+    ...config,
+    rules: Object.fromEntries(
+      Object.entries(config.rules ?? {}).map(([rule, entry]) => [rule, asError(entry ?? "off")]),
+    ),
+  }));
+}
+
+const WARNING_LEVELS: readonly unknown[] = ["warn", 1];
+
+function asError(entry: Linter.RuleEntry): Linter.RuleEntry {
+  const [level, ...options]: unknown[] = Array.isArray(entry) ? entry : [entry];
+  const severity = WARNING_LEVELS.includes(level) ? "error" : (level as Linter.RuleSeverity);
+  return [severity, ...options];
+}
+
 // docs/adr/0006-naming-conventions.md
 const namingConvention: Linter.RuleEntry = [
   "error",
@@ -101,7 +122,7 @@ export default defineConfig(
   eslintJs.configs.recommended,
   tseslint.configs.strictTypeChecked,
   sonarjsRecommended(),
-  vue.configs["flat/recommended"],
+  warningsAsErrors(vue.configs["flat/recommended"]),
   {
     languageOptions: {
       parserOptions: {
