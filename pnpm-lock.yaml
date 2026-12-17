@@ -99,12 +99,18 @@ importers:
       '@caido/sdk-backend':
         specifier: 0.59.0
         version: 0.59.0
+      '@fast-check/vitest':
+        specifier: 0.6.2
+        version: 0.6.2(vitest@5.1.2(@types/node@22.20.8)(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(yaml@2.9.1)))
       '@types/node':
         specifier: 22.20.8
         version: 22.20.8
       ajv:
         specifier: 8.20.0
         version: 8.20.0
+      fast-check:
+        specifier: 4.11.0
+        version: 4.11.0
       node-html-parser:
         specifier: 9.0.7
         version: 9.0.7
@@ -598,6 +604,11 @@ packages:
   '@eslint/plugin-kit@0.7.3':
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
+
+  '@fast-check/vitest@0.6.2':
+    resolution: {integrity: sha512-lk0e3xjMAZOJsuh9wO+wpmdgGJD+pc/JOZEs+NAWmNFazWeMooz/Vruyhtucj0fYc+rI9mF7DDu0051Ba6dXpw==}
+    peerDependencies:
+      vitest: ^4.1.0 || ^5.0.0
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -1538,6 +1549,10 @@ packages:
     resolution: {integrity: sha512-V4UkHQc+B7ldh1YC84HCXHwf60M4BOMvp9rkvTUWCK5apqDC1Esnbid4wm6nFyVuDy8XMfETsJw5lsIGBWyo0A==}
     engines: {node: '>= 18'}
 
+  fast-check@4.11.0:
+    resolution: {integrity: sha512-V4Uc238rhQOdQlc+Gz7JG6SGBtrWnWL8d/6RyiBeCMcNKMhF6DZ0KkAVHJSyNV5r4lA0PmIpZ6iRpTVoz4qjoA==}
+    engines: {node: '>=12.17.0'}
+
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
 
@@ -2097,6 +2112,9 @@ packages:
   punycode@2.3.1:
     resolution: {integrity: sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==}
     engines: {node: '>=6'}
+
+  pure-rand@8.4.2:
+    resolution: {integrity: sha512-vvuOGgcuPJAirlHvuQw1TrOiw7ptaIXXmIbNuiNOY6lNGJJH49PQ1Kj4nd783nPdQhQdicgOjVI2yI/9BD6/Ng==}
 
   qified@0.10.1:
     resolution: {integrity: sha512-+Owyggi9IxT1ePKGafcI87ubSmxol6smwJ+RAHDQlx9+9cPwFWDiKFFCPuWhr9ignlGpZ9vDQLw67N4dcTVFEA==}
@@ -2926,6 +2944,11 @@ snapshots:
     dependencies:
       '@eslint/core': 1.2.1
       levn: 0.4.1
+
+  '@fast-check/vitest@0.6.2(vitest@5.1.2(@types/node@22.20.8)(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(yaml@2.9.1)))':
+    dependencies:
+      fast-check: 4.11.0
+      vitest: 5.1.2(@types/node@22.20.8)(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(yaml@2.9.1))
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -3899,6 +3922,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  fast-check@4.11.0:
+    dependencies:
+      pure-rand: 8.4.2
+
   fast-deep-equal@3.1.3: {}
 
   fast-glob@3.3.3:
@@ -4383,6 +4410,8 @@ snapshots:
       ipaddr.js: 1.9.1
 
   punycode@2.3.1: {}
+
+  pure-rand@8.4.2: {}
 
   qified@0.10.1:
     dependencies:

@@ -6,7 +6,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: "node",
-    setupFiles: ["tests/contracts/setup.ts"],
+    setupFiles: ["tests/contracts/setup.ts", "tests/fastCheckSetup.ts"],
     projects: [
       {
         extends: true,

@@ -131,7 +131,12 @@
         {
           "description": "An unconfirmed entry is info and lists no chars.",
           "if": { "properties": { "confirmed": { "const": false } } },
-          "then": { "properties": { "severity": { "const": "info" }, "chars": { "maxItems": 0 } } }
+          "then": {
+            "properties": {
+              "severity": { "const": "info" },
+              "chars": { "type": "array", "maxItems": 0 }
+            }
+          }
         },
         {
           "description": "A confirmed entry is never info.",
