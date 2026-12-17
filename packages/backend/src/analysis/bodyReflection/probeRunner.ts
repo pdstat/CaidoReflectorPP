@@ -845,7 +845,7 @@ interface ProbeState {
 }
 
 // The detector reading a probe response, built once per response.
-const detectors = new WeakMap<object, any>();
+const detectors = new WeakMap<object>();
 
 function detectorFor(probe: any): any {
   let detector = detectors.get(probe.response);
