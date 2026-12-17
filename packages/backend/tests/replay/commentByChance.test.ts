@@ -14,11 +14,14 @@ const fixture = (name: string, template: string): ReplayFixture => ({
   name,
   request: { query: "offerType=purchase", host: `${name}.example`, path: "/offer/show" },
   baseline: {
-    code: 200, headers: { "Content-Type": "text/html; charset=utf-8" },
+    code: 200,
+    headers: { "Content-Type": "text/html; charset=utf-8" },
     body: template.replace("__REFLECT__", "purchase"),
   },
   reflection: {
-    source: "URL", param: "offerType", bodyTemplate: template,
+    source: "URL",
+    param: "offerType",
+    bodyTemplate: template,
     escape: { map: { '"': "backslash", "\\": "backslash" }, sequences: { "</": "\\u003c/" } },
   },
 });
@@ -38,7 +41,8 @@ describe("a value that a comment holds only by chance", () => {
       reflection: { source: "URL", param: "offerType", bodyTemplate: template },
     });
     expect(body.find((r) => r.name === "offerType")).toMatchObject({
-      context: "HTML Comment", confirmed: true,
+      context: "HTML Comment",
+      confirmed: true,
     });
   });
 });

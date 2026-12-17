@@ -24,10 +24,24 @@ import { unescape as lenientUnescape } from "node:querystring";
 // no built-in default -- the frontend pushes this set at runtime -- so the harness must seed
 // it to reproduce production gating. Keep in sync with the frontend list.
 export const DEFAULT_NO_SNIFF_CONTENT_TYPES = [
-  "text/html", "application/xhtml+xml", "application/xml", "text/xml", "application/rss+xml", "application/atom+xml", "image/svg+xml",
-  "text/xsl", "application/vnd.wap.xhtml+xml", "multipart/x-mixed-replace", "application/rdf+xml",
-  "application/mathml+xml", "application/json", "text/vtt", "text/cache-manifest",
-  "model/vnd.usdz+zip", "video/mp2t", "text/x-component",
+  "text/html",
+  "application/xhtml+xml",
+  "application/xml",
+  "text/xml",
+  "application/rss+xml",
+  "application/atom+xml",
+  "image/svg+xml",
+  "text/xsl",
+  "application/vnd.wap.xhtml+xml",
+  "multipart/x-mixed-replace",
+  "application/rdf+xml",
+  "application/mathml+xml",
+  "application/json",
+  "text/vtt",
+  "text/cache-manifest",
+  "model/vnd.usdz+zip",
+  "video/mp2t",
+  "text/x-component",
 ];
 
 export type EscapeMode = "raw" | "drop" | "htmlentity" | "backslash" | "percent";
@@ -115,23 +129,35 @@ const SENTINEL = "__REFLECT__";
 
 const htmlEntity = (ch: string): string => {
   switch (ch) {
-    case "<": return "&lt;";
-    case ">": return "&gt;";
-    case "&": return "&amp;";
-    case '"': return "&quot;";
-    case "'": return "&#39;";
-    default: return ch;
+    case "<":
+      return "&lt;";
+    case ">":
+      return "&gt;";
+    case "&":
+      return "&amp;";
+    case '"':
+      return "&quot;";
+    case "'":
+      return "&#39;";
+    default:
+      return ch;
   }
 };
 
 const transformChar = (ch: string, mode: EscapeMode): string => {
   switch (mode) {
-    case "raw": return ch;
-    case "drop": return "";
-    case "htmlentity": return htmlEntity(ch);
-    case "backslash": return "\\" + ch;
-    case "percent": return encodeURIComponent(ch);
-    default: return ch;
+    case "raw":
+      return ch;
+    case "drop":
+      return "";
+    case "htmlentity":
+      return htmlEntity(ch);
+    case "backslash":
+      return "\\" + ch;
+    case "percent":
+      return encodeURIComponent(ch);
+    default:
+      return ch;
   }
 };
 
@@ -162,14 +188,17 @@ const extractInjected = (spec: any, reflection: ReflectionSpec): string | undefi
         if (target == null) return undefined;
       }
       return typeof target === "string" ? target : undefined;
-    } catch { return undefined; }
+    } catch {
+      return undefined;
+    }
   }
   if (reflection.source === "Header") return spec.getHeader?.(reflection.param)?.[0];
   // A cookie parser URL-decodes the value but leaves "+"; a router decodes a path segment.
   if (reflection.source === "Cookie") {
     for (const pair of (spec.getHeader?.("Cookie")?.[0] ?? "").split(/;\s*/)) {
       const eq = pair.indexOf("=");
-      if (eq !== -1 && pair.slice(0, eq) === reflection.param) return lenientUnescape(pair.slice(eq + 1));
+      if (eq !== -1 && pair.slice(0, eq) === reflection.param)
+        return lenientUnescape(pair.slice(eq + 1));
     }
     return undefined;
   }
@@ -177,9 +206,8 @@ const extractInjected = (spec: any, reflection: ReflectionSpec): string | undefi
     const segment = (spec.getPath?.() ?? "").split("/").filter(Boolean)[Number(reflection.param)];
     return segment === undefined ? undefined : lenientUnescape(segment);
   }
-  const raw = reflection.source === "Body"
-    ? (spec.getBody?.()?.toText?.() || "")
-    : (spec.getQuery?.() || "");
+  const raw =
+    reflection.source === "Body" ? spec.getBody?.()?.toText?.() || "" : spec.getQuery?.() || "";
   for (const pair of raw.split("&")) {
     const eq = pair.indexOf("=");
     if (eq === -1) continue;
@@ -201,35 +229,38 @@ const substitute = (template: string, injected: string, r: ReflectionSpec): stri
  * it reads the probe's injected value, transforms it per the escape map, and reflects it
  * into the body/header templates. This is what makes confirmation deterministic offline.
  */
-export const buildReplaySdk = (fixture: ReplayFixture) => ({
-  console: { log: () => {} },
-  requests: {
-    send: async (spec: any) => {
-      const injected = extractInjected(spec, fixture.reflection) ?? "";
-      const r = fixture.reflection;
-      const body = fixture.probeBody?.(injected) ?? (r.bodyTemplate != null
-        ? substitute(r.bodyTemplate, injected, r)
-        : (fixture.baseline.body ?? ""));
-      const headers: Record<string, string | string[]> = {};
-      for (const [k, v] of Object.entries(fixture.baseline.headers ?? {})) headers[k] = v;
-      for (const [k, tpl] of Object.entries(r.headerTemplates ?? {})) {
-        headers[k] = substitute(tpl, injected, r);
-      }
-      return {
-        response: {
-          getCode: () => fixture.probeCode?.(injected) ?? fixture.baseline.code ?? 200,
-          getBody: () => ({ toText: () => body }),
-          getHeaders: () => headers,
-          getHeader: (name: string) => {
-            const h = headers[name];
-            if (h == null) return undefined;
-            return Array.isArray(h) ? h : [h];
+export const buildReplaySdk = (fixture: ReplayFixture) =>
+  ({
+    console: { log: () => {} },
+    requests: {
+      send: async (spec: any) => {
+        const injected = extractInjected(spec, fixture.reflection) ?? "";
+        const r = fixture.reflection;
+        const body =
+          fixture.probeBody?.(injected) ??
+          (r.bodyTemplate != null
+            ? substitute(r.bodyTemplate, injected, r)
+            : (fixture.baseline.body ?? ""));
+        const headers: Record<string, string | string[]> = {};
+        for (const [k, v] of Object.entries(fixture.baseline.headers ?? {})) headers[k] = v;
+        for (const [k, tpl] of Object.entries(r.headerTemplates ?? {})) {
+          headers[k] = substitute(tpl, injected, r);
+        }
+        return {
+          response: {
+            getCode: () => fixture.probeCode?.(injected) ?? fixture.baseline.code ?? 200,
+            getBody: () => ({ toText: () => body }),
+            getHeaders: () => headers,
+            getHeader: (name: string) => {
+              const h = headers[name];
+              if (h == null) return undefined;
+              return Array.isArray(h) ? h : [h];
+            },
           },
-        },
-      };
+        };
+      },
     },
-  },
-}) as any;
+  }) as any;
 
 const buildRequest = (fixture: ReplayFixture) => ({
   toSpec: () => {
@@ -239,10 +270,14 @@ const buildRequest = (fixture: ReplayFixture) => ({
     const headers: Record<string, string> = { ...fixture.request.headers };
     return {
       getQuery: () => query,
-      setQuery: (q: string) => { query = q; },
+      setQuery: (q: string) => {
+        query = q;
+      },
       getMethod: () => fixture.request.method ?? (body ? "POST" : "GET"),
       getHeaders: () => headers,
-      setHeader: (name: string, value: string) => { headers[name] = value; },
+      setHeader: (name: string, value: string) => {
+        headers[name] = value;
+      },
       getHeader: (name: string) => {
         if (headers[name] !== undefined) return [headers[name]];
         if (name === "Cookie" && fixture.request.cookies) return [fixture.request.cookies];
@@ -253,11 +288,15 @@ const buildRequest = (fixture: ReplayFixture) => ({
         return undefined;
       },
       getBody: () => (body ? { toText: () => body } : undefined),
-      setBody: (v: string) => { body = v; },
+      setBody: (v: string) => {
+        body = v;
+      },
       getTls: () => !!fixture.request.https,
       getHost: () => fixture.request.host ?? "example.com",
       getPath: () => path,
-      setPath: (p: string) => { path = p; },
+      setPath: (p: string) => {
+        path = p;
+      },
     };
   },
 });
@@ -287,7 +326,7 @@ export interface ReplayResult {
 export const runFixture = async (fixture: ReplayFixture): Promise<ReplayResult> => {
   // Seed plugin config to match the environment the finding was produced in.
   ConfigStore.setNoSniffContentTypes(
-    new Set(fixture.config?.noSniffContentTypes ?? DEFAULT_NO_SNIFF_CONTENT_TYPES)
+    new Set(fixture.config?.noSniffContentTypes ?? DEFAULT_NO_SNIFF_CONTENT_TYPES),
   );
   ConfigStore.setCheckJsResponseReflections(fixture.config?.checkJsResponseReflections ?? true);
   const sdk = buildReplaySdk(fixture);

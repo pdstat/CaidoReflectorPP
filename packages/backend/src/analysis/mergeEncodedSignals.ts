@@ -17,14 +17,16 @@ export interface MergedEncodedSignal {
   count: number;
 }
 
-export function mergeEncodedSignals(signals: EncodedSignalEntry[] | undefined): Map<string, MergedEncodedSignal> {
+export function mergeEncodedSignals(
+  signals: EncodedSignalEntry[] | undefined,
+): Map<string, MergedEncodedSignal> {
   const out = new Map<string, MergedEncodedSignal>();
   if (!signals) return out;
   for (const s of signals) {
     const existing = out.get(s.name);
     if (existing) {
-      s.contexts.forEach(c => existing.contexts.add(c));
-      s.evidence.forEach(e => existing.evidence.add(e));
+      s.contexts.forEach((c) => existing.contexts.add(c));
+      s.evidence.forEach((e) => existing.evidence.add(e));
       existing.count += s.count;
     } else {
       out.set(s.name, {
@@ -32,7 +34,7 @@ export function mergeEncodedSignals(signals: EncodedSignalEntry[] | undefined): 
         source: s.source,
         contexts: new Set(s.contexts),
         evidence: new Set(s.evidence),
-        count: s.count
+        count: s.count,
       });
     }
   }

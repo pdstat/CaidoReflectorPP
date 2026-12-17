@@ -1,5 +1,9 @@
 import {
-  collapseSlashes, hostPositionIn, parseUrlControlLabel, urlControlLabel, urlControlPosition,
+  collapseSlashes,
+  hostPositionIn,
+  parseUrlControlLabel,
+  urlControlLabel,
+  urlControlPosition,
   urlControlSeverity,
 } from "../src/analysis/urlControl.js";
 import { gadgetFor } from "../src/analysis/gadgets.js";
@@ -15,7 +19,11 @@ describe("urlControlPosition", () => {
     ["host position", `https://${probe}/app.js`, "host"],
     ["subdomain position, / survives", `https://${probe}.cdn.example.com/x`, "host"],
     ["leading space and tab are ignored like a browser", ` \t${probe}`, "host"],
-    ["subdomain position, / encoded", `https://%2F%2F${M}.invalid%2F%3F.cdn.example.com/x`, "subdomain"],
+    [
+      "subdomain position, / encoded",
+      `https://%2F%2F${M}.invalid%2F%3F.cdn.example.com/x`,
+      "subdomain",
+    ],
     ["path on a fixed host", `https://cdn.example.com/js/${probe}`, "path"],
     ["same-origin path", `/static/${probe}`, "path"],
     ["slashes stripped: a relative path", `${M}.invalid/?`, "path"],
@@ -67,8 +75,16 @@ describe("hostPositionIn", () => {
 
 describe("URL control labels and severity", () => {
   const sinks: UrlSink[] = [
-    "script", "base-script", "base", "stylesheet", "form-sensitive", "form",
-    "meta-refresh", "frame", "link", "media",
+    "script",
+    "base-script",
+    "base",
+    "stylesheet",
+    "form-sensitive",
+    "form",
+    "meta-refresh",
+    "frame",
+    "link",
+    "media",
   ];
 
   test.each(sinks)("label for %s round-trips and is a urlControl context", (sink) => {
@@ -104,8 +120,13 @@ describe("URL control labels and severity", () => {
 });
 
 describe("external-resource-host gadget", () => {
-  const p = (context: string, severity: "low" | "medium") =>
-    ({ name: "q", matches: [] as Array<[number, number]>, context, confirmed: true, severity });
+  const p = (context: string, severity: "low" | "medium") => ({
+    name: "q",
+    matches: [] as Array<[number, number]>,
+    context,
+    confirmed: true,
+    severity,
+  });
 
   test("host control of a media URL is a gadget", () => {
     expect(gadgetFor(p(urlControlLabel("host", "media"), "low"))).toBe("external-resource-host");

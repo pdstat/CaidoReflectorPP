@@ -155,7 +155,12 @@ describe("replay harness", () => {
       name: "json-structure-raw",
       request: { query: "flag=true", host: "api.example.com", path: "/status-raw" },
       probeCode: () => 200,
-      reflection: { source: "URL", param: "flag", bodyTemplate: `{"ok":__REFLECT__}`, escape: { default: "raw" } },
+      reflection: {
+        source: "URL",
+        param: "flag",
+        bodyTemplate: `{"ok":__REFLECT__}`,
+        escape: { default: "raw" },
+      },
     });
     const f = body.find((p) => p.name === "flag");
     expect(f?.confirmed).toBe(true);

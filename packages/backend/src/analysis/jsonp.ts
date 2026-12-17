@@ -31,8 +31,9 @@ const CALL_AFTER_PAIRS = new Set(["*/", "&&", "||"]);
 // rescans the body up to it, which on a multi-megabyte script with hundreds of matches
 // holds QuickJS for minutes.
 export function inCallbackPosition(body: string, matches: Array<[number, number]>): boolean {
-  return matches.some(([start, end]) =>
-    calledAfter(body, start) && body[skipSpaceFrom(body, end)] === "(");
+  return matches.some(
+    ([start, end]) => calledAfter(body, start) && body[skipSpaceFrom(body, end)] === "(",
+  );
 }
 
 function skipSpaceFrom(body: string, at: number): number {
@@ -59,7 +60,9 @@ function calledAt(body: string, name: string): boolean {
 // One request with a fresh dotted name: whether a callback of our choosing is called, and
 // whether its "." survives.
 export async function probeCallback(
-  sdk: any, request: any, param: RequestParameter,
+  sdk: any,
+  request: any,
+  param: RequestParameter,
 ): Promise<{ dot: boolean } | undefined> {
   const a = randomValue(6);
   const b = randomValue(6);
@@ -79,29 +82,45 @@ export async function probeCallback(
 }
 
 export function jsonpFinding(
-  param: RequestParameter, matches: Array<[number, number]>, dot: boolean,
+  param: RequestParameter,
+  matches: Array<[number, number]>,
+  dot: boolean,
 ): AnalyzedReflectedParameter {
   return {
-    name: param.key, matches, context: JSONP, source: param.source, value: param.value ?? "",
-    confirmed: true, severity: "low", ...(dot ? { aggressive: ["."] } : {}),
+    name: param.key,
+    matches,
+    context: JSONP,
+    source: param.source,
+    value: param.value ?? "",
+    confirmed: true,
+    severity: "low",
+    ...(dot ? { aggressive: ["."] } : {}),
   };
 }
 
-interface Source { scheme?: string | undefined; host: string; port?: string | undefined; path?: string | undefined }
+interface Source {
+  scheme?: string | undefined;
+  host: string;
+  port?: string | undefined;
+  path?: string | undefined;
+}
 
 // The host sources a policy loads scripts from: script-src, else default-src. None when the
 // policy does not restrict scripts, or when 'strict-dynamic' makes browsers ignore hosts.
 // "*" and bare schemes are left out: they already allow the attacker's own server.
 export function scriptHosts(csp: string): Source[] {
   const directives = csp.split(";").map((d) => d.trim().split(/\s+/));
-  const found = directives.find((d) => d[0]?.toLowerCase() === "script-src")
-    ?? directives.find((d) => d[0]?.toLowerCase() === "default-src");
+  const found =
+    directives.find((d) => d[0]?.toLowerCase() === "script-src") ??
+    directives.find((d) => d[0]?.toLowerCase() === "default-src");
   if (!found) return [];
   const tokens = found.slice(1);
   if (tokens.some((t) => t.toLowerCase() === "'strict-dynamic'")) return [];
   const out: Source[] = [];
   for (const token of tokens) {
-    const m = /^(?:([a-z][a-z0-9+.-]*):\/\/)?(\*\.[^/:]+|[^/:*']+)(?::(\d+|\*))?(\/.*)?$/i.exec(token);
+    const m = /^(?:([a-z][a-z0-9+.-]*):\/\/)?(\*\.[^/:]+|[^/:*']+)(?::(\d+|\*))?(\/.*)?$/i.exec(
+      token,
+    );
     if (!m) continue;
     out.push({ scheme: m[1]?.toLowerCase(), host: m[2]!.toLowerCase(), port: m[3], path: m[4] });
   }
@@ -115,8 +134,11 @@ function allows(src: Source, url: URL): boolean {
   const hostOk = src.host.startsWith("*.") ? host.endsWith(src.host.slice(1)) : host === src.host;
   if (!hostOk) return false;
   // An http: source also allows https: (CSP's scheme upgrade).
-  if (src.scheme && src.scheme !== url.protocol.slice(0, -1)
-    && !(src.scheme === "http" && url.protocol === "https:")) {
+  if (
+    src.scheme &&
+    src.scheme !== url.protocol.slice(0, -1) &&
+    !(src.scheme === "http" && url.protocol === "https:")
+  ) {
     return false;
   }
   // A source with no port allows only the URL scheme's default port.
@@ -154,7 +176,10 @@ function allowingOrigins(entry: { url: string; origin: string }): string[] {
     .map(([origin]) => origin);
 }
 
-export function withCspBypass(p: AnalyzedReflectedParameter, origins: string[]): AnalyzedReflectedParameter {
+export function withCspBypass(
+  p: AnalyzedReflectedParameter,
+  origins: string[],
+): AnalyzedReflectedParameter {
   return { ...p, context: JSONP_CSP, severity: "medium", cspBypassFor: origins };
 }
 
@@ -162,7 +187,8 @@ export function withCspBypass(p: AnalyzedReflectedParameter, origins: string[]):
 // policies); returns the callbacks it newly makes a bypass for, each with every origin that
 // allows it.
 export function observeCsp(
-  origin: string, header: string | string[] | undefined,
+  origin: string,
+  header: string | string[] | undefined,
 ): Array<{ entry: JsonpEntry; origins: string[] }> {
   const csp = (Array.isArray(header) ? header : header ? [header] : []).join(";");
   if (!csp) return [];
@@ -183,13 +209,21 @@ export function observeCsp(
 
 // Records a JSONP callback finding; returns it as a CSP bypass when a known policy allows it.
 export function registerJsonp(
-  request: any, response: any, p: AnalyzedReflectedParameter,
+  request: any,
+  response: any,
+  p: AnalyzedReflectedParameter,
 ): AnalyzedReflectedParameter {
   const origin = originOf(request);
   const url = `${origin}${request.getPath?.() ?? "/"}`;
   const key = `${url}|${p.name}`;
-  const entry: JsonpEntry = callbacks.get(key)
-    ?? { url, origin, request, response, param: p, reportedTo: new Set() };
+  const entry: JsonpEntry = callbacks.get(key) ?? {
+    url,
+    origin,
+    request,
+    response,
+    param: p,
+    reportedTo: new Set(),
+  };
   callbacks.set(key, entry);
   const origins = allowingOrigins(entry);
   for (const o of origins) entry.reportedTo.add(o);
@@ -201,11 +235,13 @@ export function isJsonpCallback(context: string): boolean {
 }
 
 const ASSESSMENT: Record<string, string> = {
-  [JSONP]: "The value names the function this script response calls; only identifier chars "
-    + "survive: a page can call any global function (same-origin method execution), and the "
-    + "endpoint loads as a script wherever a CSP allows this host",
-  [JSONP_CSP]: "The value names the function this script response calls, and these origins' "
-    + "script-src allows this endpoint: `<script src>` with a chosen callback runs there",
+  [JSONP]:
+    "The value names the function this script response calls; only identifier chars " +
+    "survive: a page can call any global function (same-origin method execution), and the " +
+    "endpoint loads as a script wherever a CSP allows this host",
+  [JSONP_CSP]:
+    "The value names the function this script response calls, and these origins' " +
+    "script-src allows this endpoint: `<script src>` with a chosen callback runs there",
 };
 
 export function jsonpAssessment(label: string): string | undefined {
@@ -213,5 +249,9 @@ export function jsonpAssessment(label: string): string | undefined {
 }
 
 export function jsonpPayload(label: string): string | undefined {
-  return label === JSONP_CSP ? "alert" : label === JSONP ? "opener.document.body.firstElementChild.click" : undefined;
+  return label === JSONP_CSP
+    ? "alert"
+    : label === JSONP
+      ? "opener.document.body.firstElementChild.click"
+      : undefined;
 }

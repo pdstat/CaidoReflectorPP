@@ -7,7 +7,8 @@ function found(name: string, page: string, escape: EscapeSpec): Promise<any[]> {
     name,
     request: { host: `${name}.straylt.example.com`, path: "/p", query: "q=refval123" },
     baseline: {
-      code: 200, headers: { "Content-Type": "text/html; charset=utf-8" },
+      code: 200,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
       body: page.replace(/__REFLECT__/g, "refval123"),
     },
     reflection: { source: "URL", param: "q", bodyTemplate: page, escape },
@@ -15,7 +16,13 @@ function found(name: string, page: string, escape: EscapeSpec): Promise<any[]> {
 }
 
 const sealed: EscapeSpec = {
-  map: { "<": "htmlentity", ">": "htmlentity", '"': "htmlentity", "'": "htmlentity", "&": "htmlentity" },
+  map: {
+    "<": "htmlentity",
+    ">": "htmlentity",
+    '"': "htmlentity",
+    "'": "htmlentity",
+    "&": "htmlentity",
+  },
 };
 
 describe("a stray < before a sealed value", () => {

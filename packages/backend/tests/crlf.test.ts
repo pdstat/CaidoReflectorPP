@@ -8,7 +8,12 @@ import { ConfigStore } from "../src/stores/configStore.js";
 // result as a real client would: each line break starts a new header line, an empty line
 // starts the body. `noBody` models a server that drops anything after the headers end.
 // `code`, `header` and `headerPrefix` model a redirect that writes the value into Location.
-interface ServerOpts { noBody?: boolean; code?: number; header?: string; headerPrefix?: string }
+interface ServerOpts {
+  noBody?: boolean;
+  code?: number;
+  header?: string;
+  headerPrefix?: string;
+}
 function server(filter: (v: string) => string, opts: ServerOpts = {}) {
   const sent: string[] = [];
   const respond = (value: string) => {
@@ -49,7 +54,9 @@ function request(host: string) {
       let query = "q=refval123";
       return {
         getQuery: () => query,
-        setQuery: (q: string) => { query = q; },
+        setQuery: (q: string) => {
+          query = q;
+        },
         getMethod: () => "GET",
         getHeader: (): undefined => undefined,
         getBody: (): undefined => undefined,
@@ -68,7 +75,8 @@ describe("runCrlfLadder", () => {
   test("a raw CRLF that reaches the body is a full split via %0D%0A", async () => {
     const { sdk } = server((v) => v);
     expect(await runCrlfLadder(sdk, request("a.test"), param)).toEqual({
-      variant: expect.objectContaining({ label: "%0D%0A" }), body: true,
+      variant: expect.objectContaining({ label: "%0D%0A" }),
+      body: true,
     });
   });
 
@@ -81,7 +89,9 @@ describe("runCrlfLadder", () => {
     const truncate = (v: string) =>
       [...stripRaw(v)].map((c) => String.fromCharCode(c.charCodeAt(0) & 0xff)).join("");
     const { sdk } = server(truncate);
-    expect((await runCrlfLadder(sdk, request("c.test"), param))?.variant.label).toBe("%E5%98%8D%E5%98%8A");
+    expect((await runCrlfLadder(sdk, request("c.test"), param))?.variant.label).toBe(
+      "%E5%98%8D%E5%98%8A",
+    );
   });
 
   test("a server decoding twice is caught by %250D%250A", async () => {
@@ -91,7 +101,11 @@ describe("runCrlfLadder", () => {
 
   test("a server unescaping \\r\\n is caught by the literal escape", async () => {
     const unescape = (v: string) =>
-      stripRaw(v).replace(/[^\x20-\x7e]/g, "").replace(/%0D%0A/g, "").replace(/\\r/g, "\r").replace(/\\n/g, "\n");
+      stripRaw(v)
+        .replace(/[^\x20-\x7e]/g, "")
+        .replace(/%0D%0A/g, "")
+        .replace(/\\r/g, "\r")
+        .replace(/\\n/g, "\n");
     const { sdk } = server(unescape);
     expect((await runCrlfLadder(sdk, request("e.test"), param))?.variant.label).toBe("\\r\\n");
   });
@@ -102,7 +116,11 @@ describe("runCrlfLadder", () => {
   });
 
   test("a redirect whose Location keeps its own prefix: the body is never rendered", async () => {
-    const { sdk, sent } = server((v) => v, { code: 302, header: "Location", headerPrefix: "https://x.test/?g=" });
+    const { sdk, sent } = server((v) => v, {
+      code: 302,
+      header: "Location",
+      headerPrefix: "https://x.test/?g=",
+    });
     expect((await runCrlfLadder(sdk, request("f2.test"), param))?.body).toBe(false);
     expect(sent.at(-1)!.startsWith("\r\n\r\n<b>")).toBe(true);
   });
@@ -113,7 +131,10 @@ describe("runCrlfLadder", () => {
   });
 
   test("a server stripping every form of line break gives nothing, after six probes", async () => {
-    const strip = (v: string) => stripRaw(v).replace(/[^\x20-\x7e]/g, "").replace(/%0D%0A|\\r|\\n/g, "");
+    const strip = (v: string) =>
+      stripRaw(v)
+        .replace(/[^\x20-\x7e]/g, "")
+        .replace(/%0D%0A|\\r|\\n/g, "");
     const { sdk, sent } = server(strip);
     expect(await runCrlfLadder(sdk, request("g.test"), param)).toBeUndefined();
     expect(sent).toHaveLength(6);
@@ -147,7 +168,11 @@ describe("checkHeaderReflections with CRLF", () => {
   });
 
   test("a split inside a redirect is high, headers only", async () => {
-    const { sdk, baseline } = server((v) => v, { code: 302, header: "Location", headerPrefix: "https://x.test/?g=" });
+    const { sdk, baseline } = server((v) => v, {
+      code: 302,
+      header: "Location",
+      headerPrefix: "https://x.test/?g=",
+    });
     const [f] = await checkHeaderReflections(request("j2.test"), baseline, sdk);
     expect(f!.context).toBe("Response Splitting (CRLF, headers only)");
     expect(f!.severity).toBe("high");
@@ -180,15 +205,22 @@ describe("checkHeaderReflections with CRLF", () => {
 
 describe("scoring and report", () => {
   test("headers only is high, a body split critical", () => {
-    const sev = (context: string) => classifySeverity({ confirmed: true, context, allowedChars: ["%0A"] });
+    const sev = (context: string) =>
+      classifySeverity({ confirmed: true, context, allowedChars: ["%0A"] });
     expect(sev("Response Splitting (CRLF)")).toBe("critical");
     expect(sev("Response Splitting (CRLF, headers only)")).toBe("high");
   });
 
   test("the report payload uses the working variant", () => {
     const out = generateReport({
-      name: "q", matches: [[0, 0]], context: "Response Splitting (CRLF, headers only)",
-      severity: "high", confirmed: true, source: "URL", aggressive: ["%0A"], headers: ["X-Custom"],
+      name: "q",
+      matches: [[0, 0]],
+      context: "Response Splitting (CRLF, headers only)",
+      severity: "high",
+      confirmed: true,
+      source: "URL",
+      aggressive: ["%0A"],
+      headers: ["X-Custom"],
     } as any);
     expect(out).toContain("Response Splitting (CRLF, headers only)");
     expect(out).toContain("CRLF injection via `%0A`: headers can be added");

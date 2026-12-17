@@ -1,4 +1,4 @@
-import type { TrackedParam } from './trackedParam.js';
+import type { TrackedParam } from "./trackedParam.js";
 
 // A small reusable singleton-style store builder to track TrackedParam arrays per endpoint.
 // Each logical store supplies its semantic predicate name (e.g. errored) via wrapping
@@ -12,11 +12,7 @@ export class BaseTrackedParamStore {
   // value for the same (key, source, method, code) is a distinct entry. The
   // error store uses false so a param that already errored is not retried on
   // every new value.
-  protected has(
-    endpoint: string,
-    candidate: TrackedParam,
-    valueSensitive: boolean
-  ): boolean {
+  protected has(endpoint: string, candidate: TrackedParam, valueSensitive: boolean): boolean {
     const params = this.reqParams.get(endpoint);
     if (!params) return false;
     return params.some(
@@ -25,15 +21,11 @@ export class BaseTrackedParamStore {
         param.source === candidate.source &&
         param.method === candidate.method &&
         param.code === candidate.code &&
-        (!valueSensitive || param.value === candidate.value)
+        (!valueSensitive || param.value === candidate.value),
     );
   }
 
-  protected add(
-    endpoint: string,
-    reqParam: TrackedParam,
-    valueSensitive: boolean
-  ): void {
+  protected add(endpoint: string, reqParam: TrackedParam, valueSensitive: boolean): void {
     const params = this.reqParams.get(endpoint) || [];
     if (!this.has(endpoint, reqParam, valueSensitive)) {
       params.push(reqParam);

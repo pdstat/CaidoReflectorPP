@@ -16,7 +16,10 @@ const QUOTES = ['"', "'", "`"] as const;
 class NextOf {
   private at = -2;
 
-  constructor(private readonly src: string, private readonly ch: string) {}
+  constructor(
+    private readonly src: string,
+    private readonly ch: string,
+  ) {}
 
   from(from: number): number {
     if (this.at !== -1 && this.at < from) this.at = this.src.indexOf(this.ch, from);
@@ -108,8 +111,20 @@ const REGEX_MAX = 2_000;
 const LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
 // Keywords after which "/" starts a regex literal rather than dividing.
 const REGEX_KEYWORDS = new Set([
-  "return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do",
-  "else", "yield", "await",
+  "return",
+  "typeof",
+  "instanceof",
+  "in",
+  "of",
+  "new",
+  "delete",
+  "void",
+  "throw",
+  "case",
+  "do",
+  "else",
+  "yield",
+  "await",
 ]);
 
 // Whether the "/" at `q`, in code and not starting a comment, starts a regex literal: it
@@ -316,7 +331,8 @@ export class JsLexer {
   private expressionStart(): number {
     const src = this.src;
     this.ds = nextOf(src, "${", this.ds, this.i);
-    while (this.ds !== Infinity && isEscaped(src, this.ds)) this.ds = nextOf(src, "${", -2, this.ds + 1);
+    while (this.ds !== Infinity && isEscaped(src, this.ds))
+      this.ds = nextOf(src, "${", -2, this.ds + 1);
     return this.ds;
   }
 

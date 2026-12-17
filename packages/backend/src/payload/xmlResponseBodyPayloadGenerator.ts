@@ -7,24 +7,44 @@ import { safeDecodeURIComponent } from "../utils/decode.js";
 // never markup in XML). Same generate()/detect() contract as the JSON and JS generators.
 
 export type XmlContext =
-  | "xmlText" | "xmlTag" | "xmlAttrDQuote" | "xmlAttrSQuote" | "xmlCdata" | "xmlComment" | "xmlPi";
+  "xmlText" | "xmlTag" | "xmlAttrDQuote" | "xmlAttrSQuote" | "xmlCdata" | "xmlComment" | "xmlPi";
 
 const STATES: XmlContext[] = [
-  "xmlText", "xmlTag", "xmlAttrDQuote", "xmlAttrSQuote", "xmlCdata", "xmlComment", "xmlPi",
+  "xmlText",
+  "xmlTag",
+  "xmlAttrDQuote",
+  "xmlAttrSQuote",
+  "xmlCdata",
+  "xmlComment",
+  "xmlPi",
 ];
-const TEXT = 0, TAG = 1, DQ = 2, SQ = 3, CDATA = 4, COMMENT = 5, PI = 6, DECL = 7;
+const TEXT = 0,
+  TAG = 1,
+  DQ = 2,
+  SQ = 3,
+  CDATA = 4,
+  COMMENT = 5,
+  PI = 6,
+  DECL = 7;
 
 // Each construct and the text that ends it, from text state.
 const OPENERS: Array<[string, number, string]> = [
-  ["<![CDATA[", CDATA, "]]>"], ["<!--", COMMENT, "-->"], ["<?", PI, "?>"], ["<!", DECL, ">"],
+  ["<![CDATA[", CDATA, "]]>"],
+  ["<!--", COMMENT, "-->"],
+  ["<?", PI, "?>"],
+  ["<!", DECL, ">"],
 ];
 
 // The chars that leave each position, beyond the "<", ">", "=" and quote that build an
 // element in the XHTML namespace.
 export const XML_CLOSERS: Record<XmlContext, string[]> = {
-  xmlText: [], xmlTag: [],
-  xmlAttrDQuote: ['"'], xmlAttrSQuote: ["'"],
-  xmlCdata: ["]", ">"], xmlComment: ["-", ">"], xmlPi: ["?", ">"],
+  xmlText: [],
+  xmlTag: [],
+  xmlAttrDQuote: ['"'],
+  xmlAttrSQuote: ["'"],
+  xmlCdata: ["]", ">"],
+  xmlComment: ["-", ">"],
+  xmlPi: ["?", ">"],
 };
 
 export const XmlResponseBodyPayloadGenerator = class {
@@ -92,7 +112,10 @@ export const XmlResponseBodyPayloadGenerator = class {
 
   public generate(sdk: LogSdk, reflectedValue: string): { payload: string[]; context: string[] } {
     const decoded = safeDecodeURIComponent(reflectedValue);
-    const contexts = new Set([...this._contextsOf(reflectedValue, 0), ...this._contextsOf(decoded, 0)]);
+    const contexts = new Set([
+      ...this._contextsOf(reflectedValue, 0),
+      ...this._contextsOf(decoded, 0),
+    ]);
     if (contexts.size === 0) contexts.add("xmlText");
     const payload = new Set(["<", ">", "=", '"', "'", "/", ":"]);
     for (const c of contexts) for (const ch of XML_CLOSERS[c]) payload.add(ch);
@@ -101,10 +124,16 @@ export const XmlResponseBodyPayloadGenerator = class {
   }
 
   public detect(
-    sdk: LogSdk, _context: { context: string[] }, prefix: string, payload: string, suffix: string,
+    sdk: LogSdk,
+    _context: { context: string[] },
+    prefix: string,
+    payload: string,
+    suffix: string,
   ): Array<{ char: string; context: string }> {
     const found = this._contextsOf(`${prefix}${payload}${suffix}`, prefix.length);
-    sdk.console.log?.(`[Reflector++] XML detect payload=${payload} contexts=${[...found].join(", ")}`);
+    sdk.console.log?.(
+      `[Reflector++] XML detect payload=${payload} contexts=${[...found].join(", ")}`,
+    );
     return [...found].map((context) => ({ char: payload, context }));
   }
 };
@@ -124,8 +153,14 @@ export const SseResponseBodyPayloadGenerator = class {
   }
 
   public detect(
-    _sdk: LogSdk, _context: { context: string[] }, prefix: string, payload: string, suffix: string,
+    _sdk: LogSdk,
+    _context: { context: string[] },
+    prefix: string,
+    payload: string,
+    suffix: string,
   ): Array<{ char: string; context: string }> {
-    return this.body.includes(`${prefix}${payload}${suffix}`) ? [{ char: payload, context: "eventStream" }] : [];
+    return this.body.includes(`${prefix}${payload}${suffix}`)
+      ? [{ char: payload, context: "eventStream" }]
+      : [];
   }
 };

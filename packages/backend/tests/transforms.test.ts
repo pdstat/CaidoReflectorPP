@@ -1,4 +1,9 @@
-import { alternateInjection, alternatesFor, alternateText, takesAlternates } from "../src/analysis/transforms.js";
+import {
+  alternateInjection,
+  alternatesFor,
+  alternateText,
+  takesAlternates,
+} from "../src/analysis/transforms.js";
 import { generateReport, buildStructuredDataBlock } from "../src/analysis/reporting.js";
 import { ConfigStore } from "../src/stores/configStore.js";
 import { runFixture, type ReplayFixture } from "./replay/replayHarness.js";
@@ -34,12 +39,23 @@ describe("alternatesFor", () => {
 
   test("forms go on the wire URL-encoded once", () => {
     const wire = Object.fromEntries(alternatesFor("<").map((a) => [a.via, a.wire]));
-    expect(wire).toMatchObject({ "double-url": "%253C", "html-entity": "%26%2360%3B", "js-hex": "%5Cx3c" });
+    expect(wire).toMatchObject({
+      "double-url": "%253C",
+      "html-entity": "%26%2360%3B",
+      "js-hex": "%5Cx3c",
+    });
   });
 
   test("only the forms with no terminator are flagged", () => {
-    expect(alternatesFor("<").filter((a) => a.unterminated).map((a) => a.via)).toEqual([
-      "html-entity-named-nosemi", "html-entity-nosemi", "html-entity-hex-nosemi", "js-octal",
+    expect(
+      alternatesFor("<")
+        .filter((a) => a.unterminated)
+        .map((a) => a.via),
+    ).toEqual([
+      "html-entity-named-nosemi",
+      "html-entity-nosemi",
+      "html-entity-hex-nosemi",
+      "js-octal",
     ]);
   });
 
@@ -52,8 +68,11 @@ describe("alternatesFor", () => {
   });
 
   test("a three-digit octal code has one octal form", () => {
-    expect(alternatesFor("\\").filter((a) => a.via.startsWith("js-octal")).map((a) => a.value))
-      .toEqual(["\\134"]);
+    expect(
+      alternatesFor("\\")
+        .filter((a) => a.via.startsWith("js-octal"))
+        .map((a) => a.value),
+    ).toEqual(["\\134"]);
   });
 
   test("a space also goes as + and as an ideographic space", () => {
@@ -64,7 +83,11 @@ describe("alternatesFor", () => {
   test("a line break has no fullwidth form but the others", () => {
     const forms = Object.fromEntries(alternatesFor("\n").map((a) => [a.via, a.value ?? a.wire]));
     expect(forms).not.toHaveProperty("fullwidth-nfkc");
-    expect(forms).toMatchObject({ "double-url": "%0A", "html-entity-named": "&NewLine;", "js-octal": "\\12" });
+    expect(forms).toMatchObject({
+      "double-url": "%0A",
+      "html-entity-named": "&NewLine;",
+      "js-octal": "\\12",
+    });
   });
 
   test("a form is written as its decoded value, else its wire bytes", () => {
@@ -90,15 +113,22 @@ describe("alternatesFor", () => {
   });
 
   test("a cookie gets the wire form; a path segment the decoded one, wire-only forms skipped", () => {
-    const forms = (source: "Cookie" | "Path") => Object.fromEntries(
-      alternatesFor("<").map((a) => [a.via, alternateInjection({ source }, a)]));
-    expect(forms("Cookie")).toMatchObject({ "html-entity-named": "%26lt%3B", "overlong-utf8": "%C0%BC" });
-    expect(forms("Path")).toMatchObject({ "html-entity-named": "&lt;", "double-url": "%3C", "overlong-utf8": undefined });
+    const forms = (source: "Cookie" | "Path") =>
+      Object.fromEntries(alternatesFor("<").map((a) => [a.via, alternateInjection({ source }, a)]));
+    expect(forms("Cookie")).toMatchObject({
+      "html-entity-named": "%26lt%3B",
+      "overlong-utf8": "%C0%BC",
+    });
+    expect(forms("Path")).toMatchObject({
+      "html-entity-named": "&lt;",
+      "double-url": "%3C",
+      "overlong-utf8": undefined,
+    });
   });
 
   test("a JSON-carried value gets the decoded form; wire-only forms are skipped", () => {
-    const forms = (source: "URL" | "UrlJson" | "Header") => Object.fromEntries(
-      alternatesFor("<").map((a) => [a.via, alternateInjection({ source }, a)]));
+    const forms = (source: "URL" | "UrlJson" | "Header") =>
+      Object.fromEntries(alternatesFor("<").map((a) => [a.via, alternateInjection({ source }, a)]));
     expect(forms("URL")["html-entity-named"]).toBe("%26lt%3B");
     expect(forms("UrlJson")).toMatchObject({
       "fullwidth-nfkc": "\uFF1C",
@@ -113,16 +143,31 @@ describe("alternatesFor", () => {
 });
 
 // A server that drops a raw "<" and ">", then transforms what is left.
-function fixture(name: string, transform: (v: string) => string, source: "URL" | "Header" = "URL"): ReplayFixture {
+function fixture(
+  name: string,
+  transform: (v: string) => string,
+  source: "URL" | "Header" = "URL",
+): ReplayFixture {
   const template = "<html><body><p>Result: __REFLECT__</p></body></html>";
   return {
     name,
-    request: source === "URL"
-      ? { host: `${name}.step10.example.com`, path: "/p", query: "q=hello1234" }
-      : { host: `${name}.step10.example.com`, path: "/p", headers: { "X-Debug-Token": "hello1234" } },
-    baseline: { code: 200, headers: { "Content-Type": "text/html" }, body: template.replace("__REFLECT__", "hello1234") },
+    request:
+      source === "URL"
+        ? { host: `${name}.step10.example.com`, path: "/p", query: "q=hello1234" }
+        : {
+            host: `${name}.step10.example.com`,
+            path: "/p",
+            headers: { "X-Debug-Token": "hello1234" },
+          },
+    baseline: {
+      code: 200,
+      headers: { "Content-Type": "text/html" },
+      body: template.replace("__REFLECT__", "hello1234"),
+    },
     reflection: {
-      source, param: source === "URL" ? "q" : "X-Debug-Token", bodyTemplate: template,
+      source,
+      param: source === "URL" ? "q" : "X-Debug-Token",
+      bodyTemplate: template,
       escape: { map: { "<": "drop", ">": "drop" }, custom: transform },
     },
   };
@@ -133,7 +178,8 @@ async function finding(f: ReplayFixture) {
   return body[0];
 }
 
-const decodeEntities = (v: string) => v.replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(+n)).replace(/&lt;/g, "<");
+const decodeEntities = (v: string) =>
+  v.replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(+n)).replace(/&lt;/g, "<");
 
 describe("second pass through the body scan", () => {
   afterEach(() => ConfigStore.setExtendedProbes(true));
@@ -142,7 +188,12 @@ describe("second pass through the body scan", () => {
     ["nfkc", (v: string) => v.normalize("NFKC"), "fullwidth-nfkc"],
     ["double", (v: string) => lenientUnescape(v), "double-url"],
     ["entity", decodeEntities, "html-entity"],
-    ["jshex", (v: string) => v.replace(/\\x([0-9a-f]{2})/g, (_m, h) => String.fromCharCode(parseInt(h, 16))), "js-hex"],
+    [
+      "jshex",
+      (v: string) =>
+        v.replace(/\\x([0-9a-f]{2})/g, (_m, h) => String.fromCharCode(parseInt(h, 16))),
+      "js-hex",
+    ],
     ["overlong", (v: string) => v.replace(/��/g, "<"), "overlong-utf8"],
   ])("a server that turns %s back into < is high, via that form", async (name, transform, via) => {
     const f = await finding(fixture(name, transform));
@@ -169,7 +220,14 @@ describe("second pass through the body scan", () => {
   test("a request-header value takes no alternates", async () => {
     ConfigStore.setCheckRequestHeaderReflections(true);
     const sent: string[] = [];
-    const f = fixture("hdr", (v) => { sent.push(v); return v.normalize("NFKC"); }, "Header");
+    const f = fixture(
+      "hdr",
+      (v) => {
+        sent.push(v);
+        return v.normalize("NFKC");
+      },
+      "Header",
+    );
     const { body } = await runFixture(f);
     expect(body.find((p) => p.source === "Header")?.variants).toBeUndefined();
     expect(sent.some((v) => v.includes("%EF%BC%9C"))).toBe(false);
@@ -178,7 +236,13 @@ describe("second pass through the body scan", () => {
   test("a char that already arrives raw is not tried in other forms", async () => {
     const sent: string[] = [];
     const f = fixture("raw", (v) => v);
-    f.reflection.escape = { default: "raw", custom: (v) => { sent.push(v); return v; } };
+    f.reflection.escape = {
+      default: "raw",
+      custom: (v) => {
+        sent.push(v);
+        return v;
+      },
+    };
     expect((await finding(f))?.aggressive).toContain("<");
     expect(sent.some((v) => v.includes("＜"))).toBe(false);
   });
@@ -189,12 +253,22 @@ describe("second pass through the body scan", () => {
     const f = await finding({
       name: "jsonentity",
       request: {
-        host: "jsonentity.step10.example.com", path: "/p", method: "POST",
-        contentType: "application/json", body: JSON.stringify({ t: [{ id: "hello1234" }] }),
+        host: "jsonentity.step10.example.com",
+        path: "/p",
+        method: "POST",
+        contentType: "application/json",
+        body: JSON.stringify({ t: [{ id: "hello1234" }] }),
       },
-      baseline: { code: 200, headers: { "Content-Type": "text/html" }, body: template.replace("__REFLECT__", "hello1234") },
+      baseline: {
+        code: 200,
+        headers: { "Content-Type": "text/html" },
+        body: template.replace("__REFLECT__", "hello1234"),
+      },
       reflection: {
-        source: "BodyJsonRaw", param: "id", jsonPath: ["t", "0", "id"], bodyTemplate: template,
+        source: "BodyJsonRaw",
+        param: "id",
+        jsonPath: ["t", "0", "id"],
+        bodyTemplate: template,
         escape: { map: { "<": "drop", ">": "drop" }, custom: decodeEntities },
       },
     });
@@ -211,9 +285,18 @@ describe("second pass through the body scan", () => {
     const f = await finding({
       name: "refused",
       request: { host: "refused.step10.example.com", path: "/p", query: "q=hello1234" },
-      baseline: { code: 200, headers: { "Content-Type": "text/html" }, body: template.replace("__REFLECT__", "hello1234") },
+      baseline: {
+        code: 200,
+        headers: { "Content-Type": "text/html" },
+        body: template.replace("__REFLECT__", "hello1234"),
+      },
       probeBody: (v) => (/<[a-z]/i.test(v) ? '{"exception":true}' : undefined),
-      reflection: { source: "URL", param: "q", bodyTemplate: template, escape: { custom: decodeEntities } },
+      reflection: {
+        source: "URL",
+        param: "q",
+        bodyTemplate: template,
+        escape: { custom: decodeEntities },
+      },
     });
     expect(f?.confirmed).toBe(true);
     expect(f!.aggressive).toEqual(expect.arrayContaining(["<", "'", '"']));
@@ -227,8 +310,15 @@ describe("second pass through the body scan", () => {
     await runFixture({
       name: "silent",
       request: { host: "silent.step10.example.com", path: "/p", query: "q=hello1234" },
-      baseline: { code: 200, headers: { "Content-Type": "text/html" }, body: template.replace("__REFLECT__", "hello1234") },
-      probeBody: (v) => { sent.push(v); return "<html><body>nothing</body></html>"; },
+      baseline: {
+        code: 200,
+        headers: { "Content-Type": "text/html" },
+        body: template.replace("__REFLECT__", "hello1234"),
+      },
+      probeBody: (v) => {
+        sent.push(v);
+        return "<html><body>nothing</body></html>";
+      },
       reflection: { source: "URL", param: "q", bodyTemplate: template },
     });
     expect(sent.filter((v) => /^[a-z0-9]{8}$/.test(v))).toHaveLength(1);
@@ -246,7 +336,8 @@ describe("second pass through the body scan", () => {
     expect(report).toContain("**Encodings that got through:**");
     expect(report).toContain("| `<` | `\uFF1C` | fullwidth-nfkc | server |");
     expect(buildStructuredDataBlock([f])).toContain(
-      '"variants":{"<":[{"form":"\uFF1C","via":"fullwidth-nfkc","layer":"server"}],'
-      + '">":[{"form":"\uFF1E","via":"fullwidth-nfkc","layer":"server"}]}');
+      '"variants":{"<":[{"form":"\uFF1C","via":"fullwidth-nfkc","layer":"server"}],' +
+        '">":[{"form":"\uFF1E","via":"fullwidth-nfkc","layer":"server"}]}',
+    );
   });
 });

@@ -5,8 +5,8 @@ const UNQUOTED = `<html><body><button onclick=doSomething('__REFLECT__')>x</butt
 const ARROW = `<html><body><button onclick="items.forEach(i => track('__REFLECT__'))">x</button></body></html>`;
 
 const strip = (re: RegExp): EscapeSpec => ({ custom: (v) => v.replace(re, "") });
-const entities = (v: string): string => v.replace(/&/g, "&amp;").replace(/</g, "&lt;")
-  .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const entities = (v: string): string =>
+  v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 // PHP htmlspecialchars(ENT_QUOTES): the JS engine runs the decoded value, where &#039; is '.
 const HTMLSPECIALCHARS: EscapeSpec = { custom: (v) => entities(v).replace(/'/g, "&#039;") };
 
@@ -15,7 +15,8 @@ function found(name: string, template: string, escape: EscapeSpec): Promise<any[
     name,
     request: { host: `${name}.nested.example.com`, path: "/p", query: "q=refval123" },
     baseline: {
-      code: 200, headers: { "Content-Type": "text/html; charset=utf-8" },
+      code: 200,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
       body: template.replace(/__REFLECT__/g, "refval123"),
     },
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
@@ -71,7 +72,9 @@ describe("event handler nested-string gate", () => {
   });
 
   test("an entity-encoded attribute quote cannot close the attribute", async () => {
-    const out = await found("encodedattrquote", QUOTED, { custom: (v) => entities(v.replace(/'/g, "")).replace(/&amp;/g, "") });
+    const out = await found("encodedattrquote", QUOTED, {
+      custom: (v) => entities(v.replace(/'/g, "")).replace(/&amp;/g, ""),
+    });
     expect(out.some((p: any) => p.confirmed)).toBe(false);
   });
 
@@ -91,13 +94,15 @@ const QUOT_DELIMITED = `<html><body><button onclick="show(&quot;__REFLECT__&quot
 const APOS_DELIMITED = `<html><body><button onclick='show(&#39;__REFLECT__&#39;)'>x</button></body></html>`;
 
 describe("event handler string delimited by an entity", () => {
-  test("an encoded \" closes a &quot;-delimited string and is reported", async () => {
+  test('an encoded " closes a &quot;-delimited string and is reported', async () => {
     const out = await found("quotdelim", QUOT_DELIMITED, HTMLSPECIALCHARS);
     expect(charsOf(out)).toContain('"');
   });
 
   test("with \" stripped, a ' cannot end a &quot;-delimited string: not confirmed", async () => {
-    const out = await found("quotdelimsealed", QUOT_DELIMITED, { custom: (v) => HTMLSPECIALCHARS.custom!(v.replace(/"/g, "")) });
+    const out = await found("quotdelimsealed", QUOT_DELIMITED, {
+      custom: (v) => HTMLSPECIALCHARS.custom!(v.replace(/"/g, "")),
+    });
     expect(out.some((p: any) => p.confirmed)).toBe(false);
   });
 
@@ -108,7 +113,9 @@ describe("event handler string delimited by an entity", () => {
 
   test("an encoded attribute quote in code position stays inert", async () => {
     const CODE = `<html><body><button onclick="run(__REFLECT__)">x</button></body></html>`;
-    const out = await found("codeattrquote", CODE, { custom: (v) => entities(v.replace(/['();\\\s]/g, "")) });
+    const out = await found("codeattrquote", CODE, {
+      custom: (v) => entities(v.replace(/['();\\\s]/g, "")),
+    });
     expect(charsOf(out) ?? []).not.toContain('"');
   });
 });

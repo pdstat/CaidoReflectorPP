@@ -68,7 +68,9 @@ export class ScanRetryStore {
 
   stats(): ScanDropStats {
     return {
-      pending: this.pending.length, retried: this.retried, missed: this.missed,
+      pending: this.pending.length,
+      retried: this.retried,
+      missed: this.missed,
       missedRequests: [...this.missedRequests],
     };
   }

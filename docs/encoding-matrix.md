@@ -29,62 +29,62 @@ nothing ran. Encodings in neither column stayed as written.
 
 Engines: chromium 145.0.7632.6, firefox 146.0.1
 
-| Context | Runs (raw and encoded) | Decoded, inert | Engines differ |
-|---|---|---|---|
-| `html_text` | raw | - | - |
-| `attr_dq` | raw | ent_named, ent_dec, ent_dec_pad, ent_dec_nosemi, ent_hex, ent_hex_upper, ent_hex_pad, ent_hex_nosemi | - |
-| `attr_sq` | raw | all entity forms | - |
-| `attr_unq` | raw | all entity forms | - |
-| `attr_dq_tagclose` | raw | all entity forms | - |
-| `handler_sq_str` | raw, all entity forms | all JS escapes | - |
-| `handler_dq_str` | raw, all entity forms | all JS escapes | - |
-| `handler_code` | raw, all entity forms | - | - |
-| `handler_line_comment` | raw, all entity forms | - | - |
-| `jsurl_sq_str` | raw, url, all entity forms, ent_of_url | - | - |
-| `jsurl_line_comment` | url, ent_of_url | - | - |
-| `href_scheme` | raw, all entity forms | - | - |
-| `iframe_src_scheme` | raw, all entity forms | - | - |
-| `form_action_scheme` | raw, all entity forms | - | - |
-| `button_formaction_scheme` | raw, all entity forms | - | - |
-| `object_data_scheme` | - | - | - |
-| `embed_src_scheme` | - | - | - |
-| `meta_refresh_scheme` | - | - | - |
-| `svg_a_href_scheme` | raw, all entity forms | - | - |
-| `svg_xlink_href_scheme` | raw, all entity forms | - | - |
-| `svg_animate_values_scheme` | raw, all entity forms | - | - |
-| `svg_set_to_scheme` | raw, all entity forms | - | - |
-| `srcdoc_html` | raw, ent_named, ent_dec, ent_dec_pad, ent_dec_nosemi, ent_hex, ent_hex_upper, ent_hex_pad, ent_hex_nosemi | - | - |
-| `srcdoc_nested_attr_sq` | raw, all entity forms | - | - |
-| `srcdoc_nested_script_str` | raw, all entity forms | - | - |
-| `data_url_iframe` | raw, url, ent_named, ent_dec, ent_dec_pad, ent_dec_nosemi, ent_hex, ent_hex_upper, ent_hex_pad, ent_hex_nosemi, ent_of_url | - | - |
-| `data_url_object` | raw, url, ent_named, ent_dec, ent_dec_pad, ent_dec_nosemi, ent_hex, ent_hex_upper, ent_hex_pad, ent_hex_nosemi, ent_of_url | - | - |
-| `data_url_script_src` | raw, url, all entity forms, ent_of_url | all JS escapes | - |
-| `script_sq_str` | raw | all JS escapes | - |
-| `script_dq_str` | raw | all JS escapes | - |
-| `script_tpl_interp` | raw | js_hex, js_u4, js_ucb | - |
-| `script_tpl_close` | raw | js_hex, js_u4, js_ucb | - |
-| `script_close` | raw | - | - |
-| `script_line_comment` | raw | - | - |
-| `script_str_innerhtml` | raw, all JS escapes | - | - |
-| `script_str_href_sink` | raw, all JS escapes | - | - |
-| `script_str_eval` | raw, all JS escapes | - | - |
-| `json_block_parse_innerhtml` | raw, js_u4 | - | - |
-| `json_block_close` | raw | - | - |
-| `svg_script_sq_str` | raw, all entity forms | all JS escapes | - |
-| `svg_script_close` | raw | - | - |
-| `svg_text` | raw | all entity forms | - |
-| `math_text` | raw | all entity forms | - |
-| `svg_style` | raw | all entity forms | - |
-| `style_close` | raw | - | - |
-| `style_attr_css_str` | - | raw, all entity forms | - |
-| `textarea_close` | raw | all entity forms | - |
-| `title_close` | raw | all entity forms | - |
-| `noscript_close` | raw | - | - |
-| `xmp_close` | raw | - | - |
-| `comment_close` | raw | - | - |
-| `dom_textcontent_innerhtml` | raw, all entity forms | - | - |
-| `dom_dataset_innerhtml` | raw, ent_named, ent_dec, ent_dec_pad, ent_dec_nosemi, ent_hex, ent_hex_upper, ent_hex_pad, ent_hex_nosemi | - | - |
-| `dom_input_value_innerhtml` | raw, ent_named, ent_dec, ent_dec_pad, ent_dec_nosemi, ent_hex, ent_hex_upper, ent_hex_pad, ent_hex_nosemi | - | - |
+| Context                      | Runs (raw and encoded)                                                                                                     | Decoded, inert                                                                                       | Engines differ |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------- |
+| `html_text`                  | raw                                                                                                                        | -                                                                                                    | -              |
+| `attr_dq`                    | raw                                                                                                                        | ent_named, ent_dec, ent_dec_pad, ent_dec_nosemi, ent_hex, ent_hex_upper, ent_hex_pad, ent_hex_nosemi | -              |
+| `attr_sq`                    | raw                                                                                                                        | all entity forms                                                                                     | -              |
+| `attr_unq`                   | raw                                                                                                                        | all entity forms                                                                                     | -              |
+| `attr_dq_tagclose`           | raw                                                                                                                        | all entity forms                                                                                     | -              |
+| `handler_sq_str`             | raw, all entity forms                                                                                                      | all JS escapes                                                                                       | -              |
+| `handler_dq_str`             | raw, all entity forms                                                                                                      | all JS escapes                                                                                       | -              |
+| `handler_code`               | raw, all entity forms                                                                                                      | -                                                                                                    | -              |
+| `handler_line_comment`       | raw, all entity forms                                                                                                      | -                                                                                                    | -              |
+| `jsurl_sq_str`               | raw, url, all entity forms, ent_of_url                                                                                     | -                                                                                                    | -              |
+| `jsurl_line_comment`         | url, ent_of_url                                                                                                            | -                                                                                                    | -              |
+| `href_scheme`                | raw, all entity forms                                                                                                      | -                                                                                                    | -              |
+| `iframe_src_scheme`          | raw, all entity forms                                                                                                      | -                                                                                                    | -              |
+| `form_action_scheme`         | raw, all entity forms                                                                                                      | -                                                                                                    | -              |
+| `button_formaction_scheme`   | raw, all entity forms                                                                                                      | -                                                                                                    | -              |
+| `object_data_scheme`         | -                                                                                                                          | -                                                                                                    | -              |
+| `embed_src_scheme`           | -                                                                                                                          | -                                                                                                    | -              |
+| `meta_refresh_scheme`        | -                                                                                                                          | -                                                                                                    | -              |
+| `svg_a_href_scheme`          | raw, all entity forms                                                                                                      | -                                                                                                    | -              |
+| `svg_xlink_href_scheme`      | raw, all entity forms                                                                                                      | -                                                                                                    | -              |
+| `svg_animate_values_scheme`  | raw, all entity forms                                                                                                      | -                                                                                                    | -              |
+| `svg_set_to_scheme`          | raw, all entity forms                                                                                                      | -                                                                                                    | -              |
+| `srcdoc_html`                | raw, ent_named, ent_dec, ent_dec_pad, ent_dec_nosemi, ent_hex, ent_hex_upper, ent_hex_pad, ent_hex_nosemi                  | -                                                                                                    | -              |
+| `srcdoc_nested_attr_sq`      | raw, all entity forms                                                                                                      | -                                                                                                    | -              |
+| `srcdoc_nested_script_str`   | raw, all entity forms                                                                                                      | -                                                                                                    | -              |
+| `data_url_iframe`            | raw, url, ent_named, ent_dec, ent_dec_pad, ent_dec_nosemi, ent_hex, ent_hex_upper, ent_hex_pad, ent_hex_nosemi, ent_of_url | -                                                                                                    | -              |
+| `data_url_object`            | raw, url, ent_named, ent_dec, ent_dec_pad, ent_dec_nosemi, ent_hex, ent_hex_upper, ent_hex_pad, ent_hex_nosemi, ent_of_url | -                                                                                                    | -              |
+| `data_url_script_src`        | raw, url, all entity forms, ent_of_url                                                                                     | all JS escapes                                                                                       | -              |
+| `script_sq_str`              | raw                                                                                                                        | all JS escapes                                                                                       | -              |
+| `script_dq_str`              | raw                                                                                                                        | all JS escapes                                                                                       | -              |
+| `script_tpl_interp`          | raw                                                                                                                        | js_hex, js_u4, js_ucb                                                                                | -              |
+| `script_tpl_close`           | raw                                                                                                                        | js_hex, js_u4, js_ucb                                                                                | -              |
+| `script_close`               | raw                                                                                                                        | -                                                                                                    | -              |
+| `script_line_comment`        | raw                                                                                                                        | -                                                                                                    | -              |
+| `script_str_innerhtml`       | raw, all JS escapes                                                                                                        | -                                                                                                    | -              |
+| `script_str_href_sink`       | raw, all JS escapes                                                                                                        | -                                                                                                    | -              |
+| `script_str_eval`            | raw, all JS escapes                                                                                                        | -                                                                                                    | -              |
+| `json_block_parse_innerhtml` | raw, js_u4                                                                                                                 | -                                                                                                    | -              |
+| `json_block_close`           | raw                                                                                                                        | -                                                                                                    | -              |
+| `svg_script_sq_str`          | raw, all entity forms                                                                                                      | all JS escapes                                                                                       | -              |
+| `svg_script_close`           | raw                                                                                                                        | -                                                                                                    | -              |
+| `svg_text`                   | raw                                                                                                                        | all entity forms                                                                                     | -              |
+| `math_text`                  | raw                                                                                                                        | all entity forms                                                                                     | -              |
+| `svg_style`                  | raw                                                                                                                        | all entity forms                                                                                     | -              |
+| `style_close`                | raw                                                                                                                        | -                                                                                                    | -              |
+| `style_attr_css_str`         | -                                                                                                                          | raw, all entity forms                                                                                | -              |
+| `textarea_close`             | raw                                                                                                                        | all entity forms                                                                                     | -              |
+| `title_close`                | raw                                                                                                                        | all entity forms                                                                                     | -              |
+| `noscript_close`             | raw                                                                                                                        | -                                                                                                    | -              |
+| `xmp_close`                  | raw                                                                                                                        | -                                                                                                    | -              |
+| `comment_close`              | raw                                                                                                                        | -                                                                                                    | -              |
+| `dom_textcontent_innerhtml`  | raw, all entity forms                                                                                                      | -                                                                                                    | -              |
+| `dom_dataset_innerhtml`      | raw, ent_named, ent_dec, ent_dec_pad, ent_dec_nosemi, ent_hex, ent_hex_upper, ent_hex_pad, ent_hex_nosemi                  | -                                                                                                    | -              |
+| `dom_input_value_innerhtml`  | raw, ent_named, ent_dec, ent_dec_pad, ent_dec_nosemi, ent_hex, ent_hex_upper, ent_hex_pad, ent_hex_nosemi                  | -                                                                                                    | -              |
 
 Reading the table:
 
@@ -119,27 +119,27 @@ the value into HTML text, a double-quoted attribute and a single-quoted script s
 **A. The original value arrives encoded and the server decodes it.** Found only when the plain
 search or its first two URL decodes match:
 
-| Sent | Found |
-|---|---|
-| `%3C`, `%253C` | yes |
-| `%25253C` | no |
-| `+` for a space (`a+b` reflected as `a b`) | no |
-| every entity form, every JS escape form, CSS `\3c `, `%u003C`, fullwidth | no |
+| Sent                                                                     | Found |
+| ------------------------------------------------------------------------ | ----- |
+| `%3C`, `%253C`                                                           | yes   |
+| `%25253C`                                                                | no    |
+| `+` for a space (`a+b` reflected as `a b`)                               | no    |
+| every entity form, every JS escape form, CSS `\3c `, `%u003C`, fullwidth | no    |
 
 **B. A plain value, the server strips raw breakers and then decodes.** The Q14 alternates
 (one batch with fullwidth, `%C0%BC`, `%u003C`, `%253C`, `&#60;`, `\x3c`, `\u003c`, `&lt;`)
 found the bypass, with the first form recorded:
 
 | Server's extra decode | Lenient URL parsing (PHP, Python) | Strict URL parsing (Express qs, Java) |
-|---|---|---|
-| URL once more | yes (`double-url`) | no |
-| URL twice more | yes | yes |
-| HTML entities | yes (`html-entity`) | no |
-| JS escapes | yes (`js-hex`) | no |
-| NFKC | yes (`fullwidth-nfkc`) | no |
-| overlong UTF-8 | yes | no |
-| `%u` | yes | yes |
-| CSS escapes | no (no CSS form) | no |
+| --------------------- | --------------------------------- | ------------------------------------- |
+| URL once more         | yes (`double-url`)                | no                                    |
+| URL twice more        | yes                               | yes                                   |
+| HTML entities         | yes (`html-entity`)               | no                                    |
+| JS escapes            | yes (`js-hex`)                    | no                                    |
+| NFKC                  | yes (`fullwidth-nfkc`)            | no                                    |
+| overlong UTF-8        | yes                               | no                                    |
+| `%u`                  | yes                               | yes                                   |
+| CSS escapes           | no (no CSS form)                  | no                                    |
 
 Under strict parsing one malformed escape (`%C0%BC`, `%u003C`) leaves the whole value
 undecoded, so every other form in the same batch was lost. A server or WAF that decodes only

@@ -7,17 +7,21 @@ const generated = (html: string, v = "VAL") =>
 
 describe("where JS run from an attribute traps the value", () => {
   test("a javascript: URL string flags its delimiter and the attribute quote", () => {
-    expect(generated(`<a href="javascript:f('VAL')">x</a>`).context).toContain(`jsUriNestedString:'"`);
+    expect(generated(`<a href="javascript:f('VAL')">x</a>`).context).toContain(
+      `jsUriNestedString:'"`,
+    );
   });
 
   test("a javascript: URL string delimited by an entity is read decoded", () => {
-    expect(generated(`<a href='javascript:f(&quot;VAL&quot;)'>x</a>`).context)
-      .toContain(`jsUriNestedString:"'`);
+    expect(generated(`<a href='javascript:f(&quot;VAL&quot;)'>x</a>`).context).toContain(
+      `jsUriNestedString:"'`,
+    );
   });
 
   test("a javascript: URL string delimited by %22 is read percent-decoded", () => {
-    expect(generated(`<a href="javascript:f(%22VAL%22)">x</a>`).context)
-      .toContain(`jsUriNestedString:""`);
+    expect(generated(`<a href="javascript:f(%22VAL%22)">x</a>`).context).toContain(
+      `jsUriNestedString:""`,
+    );
   });
 
   test("a javascript: URL // comment flags the comment and probes a line break", () => {
@@ -27,7 +31,9 @@ describe("where JS run from an attribute traps the value", () => {
   });
 
   test("a raw line break in a javascript: URL is stripped: the comment still holds the value", () => {
-    expect(generated(`<a href="javascript:f()//x\nVAL">x</a>`).context).toContain(`jsUriLineComment:"`);
+    expect(generated(`<a href="javascript:f()//x\nVAL">x</a>`).context).toContain(
+      `jsUriLineComment:"`,
+    );
   });
 
   test("%0A in a javascript: URL ends the comment before the value", () => {
@@ -47,9 +53,10 @@ describe("where JS run from an attribute traps the value", () => {
   });
 
   test("an encoded quote is live in a javascript: URL, not in another URL", () => {
-    const jsUriAt = (html: string) => new ResponseBodyPayloadGenerator(html)
-      .detect(sdk() as any, { context: ["jsUri"] }, "AAAAA", "'", "BBBBB")
-      .some((d: any) => d.context === "jsUri");
+    const jsUriAt = (html: string) =>
+      new ResponseBodyPayloadGenerator(html)
+        .detect(sdk() as any, { context: ["jsUri"] }, "AAAAA", "'", "BBBBB")
+        .some((d: any) => d.context === "jsUri");
     expect(jsUriAt(`<a href="javascript:f('AAAAA%27BBBBB')">x</a>`)).toBe(true);
     expect(jsUriAt(`<a href="/search?q=AAAAA%27BBBBB">x</a>`)).toBe(false);
   });
@@ -78,18 +85,27 @@ describe("where JS run from an attribute traps the value", () => {
 
 const strip = (re: RegExp): EscapeSpec => ({ custom: (v) => v.replace(re, "") });
 // PHP htmlspecialchars(ENT_QUOTES).
-const entities = (v: string): string => v.replace(/&/g, "&amp;").replace(/</g, "&lt;")
-  .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+const entities = (v: string): string =>
+  v
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
 // A server that percent-encodes every char but letters and digits into the URL it builds.
 const percent = (v: string): string =>
-  v.replace(/[^A-Za-z0-9]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
+  v.replace(
+    /[^A-Za-z0-9]/g,
+    (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"),
+  );
 
 function found(name: string, template: string, escape: EscapeSpec): Promise<any[]> {
   return runFixture({
     name,
     request: { host: `${name}.jstrap.example.com`, path: "/p", query: "q=refval123" },
     baseline: {
-      code: 200, headers: { "Content-Type": "text/html; charset=utf-8" },
+      code: 200,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
       body: template.replace(/__REFLECT__/g, "refval123"),
     },
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
@@ -113,7 +129,9 @@ describe("a javascript: URL string", () => {
   });
 
   test("an entity-encoded attribute quote cannot end the attribute", async () => {
-    const out = await found("jsurlattrquote", JSURL_STRING, { custom: (v) => entities(v.replace(/['&%]/g, "")) });
+    const out = await found("jsurlattrquote", JSURL_STRING, {
+      custom: (v) => entities(v.replace(/['&%]/g, "")),
+    });
     expect(confirmed(out)).toBe(false);
   });
 
@@ -128,7 +146,9 @@ describe("a // comment in JS run from an attribute", () => {
   });
 
   test("in a javascript: URL %0A ends the comment", async () => {
-    expect(charsOf(await found("jsurlcommentpct", JSURL_COMMENT, { custom: percent }))).toContain("\n");
+    expect(charsOf(await found("jsurlcommentpct", JSURL_COMMENT, { custom: percent }))).toContain(
+      "\n",
+    );
   });
 
   test("in a handler a raw line break ends the comment", async () => {
@@ -141,6 +161,8 @@ describe("a // comment in JS run from an attribute", () => {
   });
 
   test("in a handler with line breaks, quotes and & stripped, the comment is sealed", async () => {
-    expect(confirmed(await found("handlercommentsealed", HANDLER_COMMENT, strip(/["&\n]/g)))).toBe(false);
+    expect(confirmed(await found("handlercommentsealed", HANDLER_COMMENT, strip(/["&\n]/g)))).toBe(
+      false,
+    );
   });
 });

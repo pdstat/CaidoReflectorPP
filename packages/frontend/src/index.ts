@@ -3,7 +3,7 @@ import PrimeVue from "primevue/config";
 import { createApp } from "vue";
 
 import { SDKPlugin } from "./plugins/sdk";
-import { Reflector } from "@/types"
+import { Reflector } from "@/types";
 import "./styles/index.css";
 import type { FrontendSDK } from "./types";
 import Settings from "./views/Settings.vue";
@@ -45,6 +45,6 @@ export const init = (sdk: FrontendSDK) => {
 
   // Add a sidebar item
   sdk.sidebar.registerItem("Reflector++", "/reflector-config", {
-    icon: "fas fa-biohazard"
+    icon: "fas fa-biohazard",
   });
 };

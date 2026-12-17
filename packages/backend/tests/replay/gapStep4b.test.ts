@@ -40,38 +40,62 @@ describe("URL host control", () => {
   });
 
   test("a host position after https:// is host control", async () => {
-    const f = await finding(fixture("script-host", page(`<script src="https://__REFLECT__/app.js"></script>`)));
+    const f = await finding(
+      fixture("script-host", page(`<script src="https://__REFLECT__/app.js"></script>`)),
+    );
     expect(f!.context).toBe("URL Host Control (script source)");
     expect(f!.severity).toBe("critical");
   });
 
   test("a subdomain position is taken over when / survives", async () => {
-    const f = await finding(fixture("script-sub", page(`<script src="https://__REFLECT__.cdn.example.com/app.js"></script>`)));
+    const f = await finding(
+      fixture(
+        "script-sub",
+        page(`<script src="https://__REFLECT__.cdn.example.com/app.js"></script>`),
+      ),
+    );
     expect(f!.context).toBe("URL Host Control (script source)");
   });
 
   test("a subdomain position with / encoded stays a subdomain, one tier lower", async () => {
     const noSlash: EscapeSpec = { ...ENCODED, map: { ...ENCODED.map, "/": "percent" } };
-    const f = await finding(fixture("script-sub-enc", page(`<script src="https://__REFLECT__.cdn.example.com/app.js"></script>`), noSlash));
+    const f = await finding(
+      fixture(
+        "script-sub-enc",
+        page(`<script src="https://__REFLECT__.cdn.example.com/app.js"></script>`),
+        noSlash,
+      ),
+    );
     expect(f!.context).toBe("URL Subdomain Control (script source)");
     expect(f!.severity).toBe("high");
   });
 
   test("a path in a script src on a fixed host stays high", async () => {
-    const f = await finding(fixture("script-path", page(`<script src="https://cdn.example.com/js/__REFLECT__"></script>`)));
+    const f = await finding(
+      fixture(
+        "script-path",
+        page(`<script src="https://cdn.example.com/js/__REFLECT__"></script>`),
+      ),
+    );
     expect(f!.context).toBe("URL Path Control (script source)");
     expect(f!.severity).toBe("high");
   });
 
   test("a base href with a relative script after it is critical", async () => {
-    const f = await finding(fixture("base-script",
-      `<html><head><base href="__REFLECT__"><script src="app.js"></script></head><body>x</body></html>`));
+    const f = await finding(
+      fixture(
+        "base-script",
+        `<html><head><base href="__REFLECT__"><script src="app.js"></script></head><body>x</body></html>`,
+      ),
+    );
     expect(f!.context).toBe("URL Host Control (base URL, relative scripts follow)");
     expect(f!.severity).toBe("critical");
   });
 
   test("a base href without relative scripts is high", async () => {
-    const f = await finding(fixture("base", `<html><head><base href="__REFLECT__"></head><body>x</body></html>`));
+    const f = await finding(
+      fixture("base", `<html><head><base href="__REFLECT__"></head><body>x</body></html>`),
+    );
     expect(f!.context).toBe("URL Host Control (base URL)");
     expect(f!.severity).toBe("high");
   });
@@ -83,24 +107,42 @@ describe("URL host control", () => {
   });
 
   test("a login form action is high, a plain form action medium", async () => {
-    const login = await finding(fixture("form-login",
-      page(`<form action="__REFLECT__"><input name="u"><input type="password" name="p"></form>`), NO_SCRIPT));
+    const login = await finding(
+      fixture(
+        "form-login",
+        page(`<form action="__REFLECT__"><input name="u"><input type="password" name="p"></form>`),
+        NO_SCRIPT,
+      ),
+    );
     expect(login!.context).toBe("URL Host Control (form target, password or token)");
     expect(login!.severity).toBe("high");
-    const plain = await finding(fixture("form-plain", page(`<form action="__REFLECT__"><input name="s"></form>`), NO_SCRIPT));
+    const plain = await finding(
+      fixture("form-plain", page(`<form action="__REFLECT__"><input name="s"></form>`), NO_SCRIPT),
+    );
     expect(plain!.context).toBe("URL Host Control (form target)");
     expect(plain!.severity).toBe("medium");
   });
 
   test("a button formaction takes the sensitivity of its form", async () => {
-    const f = await finding(fixture("formaction",
-      page(`<form><input type="hidden" name="csrf_token" value="x"><button formaction="__REFLECT__">go</button></form>`), NO_SCRIPT));
+    const f = await finding(
+      fixture(
+        "formaction",
+        page(
+          `<form><input type="hidden" name="csrf_token" value="x"><button formaction="__REFLECT__">go</button></form>`,
+        ),
+        NO_SCRIPT,
+      ),
+    );
     expect(f!.context).toBe("URL Host Control (form target, password or token)");
   });
 
   test("a meta refresh URL is high", async () => {
-    const f = await finding(fixture("meta",
-      `<html><head><meta http-equiv="refresh" content="0;url=__REFLECT__"></head><body>x</body></html>`));
+    const f = await finding(
+      fixture(
+        "meta",
+        `<html><head><meta http-equiv="refresh" content="0;url=__REFLECT__"></head><body>x</body></html>`,
+      ),
+    );
     expect(f!.context).toBe("URL Host Control (meta refresh)");
     expect(f!.severity).toBe("high");
   });
@@ -124,20 +166,28 @@ describe("URL host control", () => {
   });
 
   test("a value in the query string controls nothing", async () => {
-    const f = await finding(fixture("query", page(`<script src="/app.js?v=__REFLECT__"></script>`)));
+    const f = await finding(
+      fixture("query", page(`<script src="/app.js?v=__REFLECT__"></script>`)),
+    );
     expect(f?.context ?? "").not.toMatch(/URL .* Control/);
   });
 
   test("a quote breakout that ties with host control is kept", async () => {
-    const f = await finding(fixture("meta-quote",
-      `<html><head><meta http-equiv="refresh" content="0;url=__REFLECT__"></head><body>x</body></html>`,
-      { default: "raw" }));
+    const f = await finding(
+      fixture(
+        "meta-quote",
+        `<html><head><meta http-equiv="refresh" content="0;url=__REFLECT__"></head><body>x</body></html>`,
+        { default: "raw" },
+      ),
+    );
     expect(f!.context).not.toMatch(/URL .* Control/);
     expect(f!.severity).toBe("high");
   });
 
   test("a quote breakout that outranks host control is kept", async () => {
-    const f = await finding(fixture("img-quote", page(`<img src="__REFLECT__">`), { default: "raw" }));
+    const f = await finding(
+      fixture("img-quote", page(`<img src="__REFLECT__">`), { default: "raw" }),
+    );
     expect(f!.context).not.toMatch(/URL .* Control/);
     expect(f!.severity).toBe("high");
   });

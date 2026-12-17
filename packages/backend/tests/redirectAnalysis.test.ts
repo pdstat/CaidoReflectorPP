@@ -1,13 +1,15 @@
 import {
   detectRedirectPosition,
   getSubdomainBreakoutChars,
-  classifyRedirectSeverity
+  classifyRedirectSeverity,
 } from "../src/analysis/redirectAnalysis.js";
 
 describe("detectRedirectPosition", () => {
   test("a backslash after the leading / reads as // (host)", () => {
     expect(detectRedirectPosition("/\\C.invalid/", "C.invalid", "Location", "https")).toBe("host");
-    expect(detectRedirectPosition("https:/\\C.invalid/", "C.invalid", "Location", "https")).toBe("host");
+    expect(detectRedirectPosition("https:/\\C.invalid/", "C.invalid", "Location", "https")).toBe(
+      "host",
+    );
   });
   // A scheme with fewer than two slashes names a host only when it is not the page's own:
   // checked in headless Chromium, where "https:/host" from an https page stays on the page.
@@ -34,8 +36,9 @@ describe("detectRedirectPosition", () => {
     });
   });
   test("a host before \\@ is the host, whatever follows the @", () => {
-    expect(detectRedirectPosition("https://C.invalid\\@shop.example/", "C.invalid", "Location", "https"))
-      .toBe("host");
+    expect(
+      detectRedirectPosition("https://C.invalid\\@shop.example/", "C.invalid", "Location", "https"),
+    ).toBe("host");
   });
   // Each case is checked against how a browser (the WHATWG URL parser) reads the Location:
   // the value is a host only where the browser's host is the canary's.
@@ -64,101 +67,115 @@ describe("detectRedirectPosition", () => {
 
   describe("full-url control", () => {
     test("entire header value is the param", () => {
-      expect(detectRedirectPosition("test123", "test123", "Location", "https"))
-        .toBe("full-url");
+      expect(detectRedirectPosition("test123", "test123", "Location", "https")).toBe("full-url");
     });
 
     test("param at start with path suffix", () => {
-      expect(detectRedirectPosition("test123/page", "test123", "Location", "https"))
-        .toBe("full-url");
+      expect(detectRedirectPosition("test123/page", "test123", "Location", "https")).toBe(
+        "full-url",
+      );
     });
 
     test("param at start with query suffix", () => {
-      expect(detectRedirectPosition("test123?x=1", "test123", "Location", "https"))
-        .toBe("full-url");
+      expect(detectRedirectPosition("test123?x=1", "test123", "Location", "https")).toBe(
+        "full-url",
+      );
     });
 
     test("empty header returns unknown", () => {
-      expect(detectRedirectPosition("", "test", "Location", "https"))
-        .toBe("unknown");
+      expect(detectRedirectPosition("", "test", "Location", "https")).toBe("unknown");
     });
   });
 
   describe("scheme position", () => {
     test("param before ://", () => {
-      expect(detectRedirectPosition("test123://target.com/path", "test123", "Location", "https"))
-        .toBe("scheme");
+      expect(
+        detectRedirectPosition("test123://target.com/path", "test123", "Location", "https"),
+      ).toBe("scheme");
     });
 
     test("param before :// with no path", () => {
-      expect(detectRedirectPosition("test123://target.com", "test123", "Location", "https"))
-        .toBe("scheme");
+      expect(detectRedirectPosition("test123://target.com", "test123", "Location", "https")).toBe(
+        "scheme",
+      );
     });
   });
 
   describe("host position", () => {
     test("param after https:// with path suffix", () => {
-      expect(detectRedirectPosition("https://test123/path", "test123", "Location", "https"))
-        .toBe("host");
+      expect(detectRedirectPosition("https://test123/path", "test123", "Location", "https")).toBe(
+        "host",
+      );
     });
 
     test("param after https:// with no suffix", () => {
-      expect(detectRedirectPosition("https://test123", "test123", "Location", "https"))
-        .toBe("host");
+      expect(detectRedirectPosition("https://test123", "test123", "Location", "https")).toBe(
+        "host",
+      );
     });
 
     test("param after protocol-relative //", () => {
-      expect(detectRedirectPosition("//test123/page", "test123", "Location", "https"))
-        .toBe("host");
+      expect(detectRedirectPosition("//test123/page", "test123", "Location", "https")).toBe("host");
     });
 
     test("param after userinfo@ (host after @)", () => {
-      expect(detectRedirectPosition(
-        "https://safe.example@test123/page", "test123", "Location", "https"
-      )).toBe("host");
+      expect(
+        detectRedirectPosition("https://safe.example@test123/page", "test123", "Location", "https"),
+      ).toBe("host");
     });
 
     test("param after user:pass@ (host after @)", () => {
-      expect(detectRedirectPosition(
-        "https://user:pass@test123/page", "test123", "Location", "https"
-      )).toBe("host");
+      expect(
+        detectRedirectPosition("https://user:pass@test123/page", "test123", "Location", "https"),
+      ).toBe("host");
     });
 
     test("param after http://", () => {
-      expect(detectRedirectPosition("http://test123/", "test123", "Location", "https"))
-        .toBe("host");
+      expect(detectRedirectPosition("http://test123/", "test123", "Location", "https")).toBe(
+        "host",
+      );
     });
   });
 
   describe("subdomain position", () => {
     test("param after https:// with dot suffix", () => {
-      expect(detectRedirectPosition(
-        "https://test123.target.com/path", "test123", "Location", "https"
-      )).toBe("subdomain");
+      expect(
+        detectRedirectPosition("https://test123.target.com/path", "test123", "Location", "https"),
+      ).toBe("subdomain");
     });
 
     test("param after https:// with dot suffix and no path", () => {
-      expect(detectRedirectPosition(
-        "https://test123.target.com", "test123", "Location", "https"
-      )).toBe("subdomain");
+      expect(
+        detectRedirectPosition("https://test123.target.com", "test123", "Location", "https"),
+      ).toBe("subdomain");
     });
 
     test("param after existing subdomain label", () => {
-      expect(detectRedirectPosition(
-        "https://sub.test123.target.com/path", "test123", "Location", "https"
-      )).toBe("subdomain");
+      expect(
+        detectRedirectPosition(
+          "https://sub.test123.target.com/path",
+          "test123",
+          "Location",
+          "https",
+        ),
+      ).toBe("subdomain");
     });
 
     test("param after protocol-relative with dot suffix", () => {
-      expect(detectRedirectPosition(
-        "//test123.target.com/path", "test123", "Location", "https"
-      )).toBe("subdomain");
+      expect(
+        detectRedirectPosition("//test123.target.com/path", "test123", "Location", "https"),
+      ).toBe("subdomain");
     });
 
     test("param after userinfo@ with dot suffix", () => {
-      expect(detectRedirectPosition(
-        "https://user@test123.target.com/path", "test123", "Location", "https"
-      )).toBe("subdomain");
+      expect(
+        detectRedirectPosition(
+          "https://user@test123.target.com/path",
+          "test123",
+          "Location",
+          "https",
+        ),
+      ).toBe("subdomain");
     });
   });
 
@@ -175,8 +192,9 @@ describe("detectRedirectPosition", () => {
     });
 
     test("in the middle of a label is still a subdomain", () => {
-      expect(detectRedirectPosition("https://atest123b.target.com/", "test123", "Location", "https"))
-        .toBe("subdomain");
+      expect(
+        detectRedirectPosition("https://atest123b.target.com/", "test123", "Location", "https"),
+      ).toBe("subdomain");
     });
 
     test("is high with no breakout char at all", () => {
@@ -186,26 +204,25 @@ describe("detectRedirectPosition", () => {
 
   describe("path position", () => {
     test("param in path segment", () => {
-      expect(detectRedirectPosition(
-        "https://target.com/test123/page", "test123", "Location", "https"
-      )).toBe("path");
+      expect(
+        detectRedirectPosition("https://target.com/test123/page", "test123", "Location", "https"),
+      ).toBe("path");
     });
 
     test("param as entire path", () => {
-      expect(detectRedirectPosition(
-        "https://target.com/test123", "test123", "Location", "https"
-      )).toBe("path");
+      expect(
+        detectRedirectPosition("https://target.com/test123", "test123", "Location", "https"),
+      ).toBe("path");
     });
 
     test("param in relative path", () => {
-      expect(detectRedirectPosition(
-        "/redirect/test123/page", "test123", "Location", "https"
-      )).toBe("path");
+      expect(detectRedirectPosition("/redirect/test123/page", "test123", "Location", "https")).toBe(
+        "path",
+      );
     });
 
     test("param right after the leading / is path-root", () => {
-      expect(detectRedirectPosition("/test123", "test123", "Location", "https"))
-        .toBe("path-root");
+      expect(detectRedirectPosition("/test123", "test123", "Location", "https")).toBe("path-root");
     });
 
     test("path-root is high when / or \\ survives (//host), else low", () => {
@@ -217,201 +234,212 @@ describe("detectRedirectPosition", () => {
 
   describe("query position", () => {
     test("param in query value", () => {
-      expect(detectRedirectPosition(
-        "https://target.com/page?next=test123", "test123", "Location", "https"
-      )).toBe("query");
+      expect(
+        detectRedirectPosition(
+          "https://target.com/page?next=test123",
+          "test123",
+          "Location",
+          "https",
+        ),
+      ).toBe("query");
     });
 
     test("param in query with multiple params", () => {
-      expect(detectRedirectPosition(
-        "https://target.com/page?a=1&next=test123&b=2", "test123", "Location", "https"
-      )).toBe("query");
+      expect(
+        detectRedirectPosition(
+          "https://target.com/page?a=1&next=test123&b=2",
+          "test123",
+          "Location",
+          "https",
+        ),
+      ).toBe("query");
     });
 
     test("param in relative URL query", () => {
-      expect(detectRedirectPosition(
-        "/page?redirect=test123", "test123", "Location", "https"
-      )).toBe("query");
+      expect(detectRedirectPosition("/page?redirect=test123", "test123", "Location", "https")).toBe(
+        "query",
+      );
     });
 
     test("bare query string", () => {
-      expect(detectRedirectPosition("?q=test123", "test123", "Location", "https"))
-        .toBe("query");
+      expect(detectRedirectPosition("?q=test123", "test123", "Location", "https")).toBe("query");
     });
   });
 
   describe("fragment position", () => {
     test("param in fragment", () => {
-      expect(detectRedirectPosition(
-        "https://target.com/page#test123", "test123", "Location", "https"
-      )).toBe("fragment");
+      expect(
+        detectRedirectPosition("https://target.com/page#test123", "test123", "Location", "https"),
+      ).toBe("fragment");
     });
 
     test("param in fragment after query", () => {
-      expect(detectRedirectPosition(
-        "https://target.com/page?q=1#test123", "test123", "Location", "https"
-      )).toBe("fragment");
+      expect(
+        detectRedirectPosition(
+          "https://target.com/page?q=1#test123",
+          "test123",
+          "Location",
+          "https",
+        ),
+      ).toBe("fragment");
     });
 
     test("param in relative URL fragment", () => {
-      expect(detectRedirectPosition(
-        "/page?q=1#test123", "test123", "Location", "https"
-      )).toBe("fragment");
+      expect(detectRedirectPosition("/page?q=1#test123", "test123", "Location", "https")).toBe(
+        "fragment",
+      );
     });
   });
 
   describe("Refresh header", () => {
     test("extracts URL after N; url= prefix", () => {
-      expect(detectRedirectPosition(
-        "5; url=https://test123/path", "test123", "Refresh", "https"
-      )).toBe("host");
+      expect(
+        detectRedirectPosition("5; url=https://test123/path", "test123", "Refresh", "https"),
+      ).toBe("host");
     });
 
     test("extracts URL after 0;url= (no space)", () => {
-      expect(detectRedirectPosition(
-        "0;url=https://target.com/test123", "test123", "Refresh", "https"
-      )).toBe("path");
+      expect(
+        detectRedirectPosition("0;url=https://target.com/test123", "test123", "Refresh", "https"),
+      ).toBe("path");
     });
 
     test("full URL control in Refresh", () => {
-      expect(detectRedirectPosition(
-        "0; url=test123", "test123", "Refresh", "https"
-      )).toBe("full-url");
+      expect(detectRedirectPosition("0; url=test123", "test123", "Refresh", "https")).toBe(
+        "full-url",
+      );
     });
 
     test("subdomain in Refresh", () => {
-      expect(detectRedirectPosition(
-        "5; URL=https://test123.target.com/", "test123", "Refresh", "https"
-      )).toBe("subdomain");
+      expect(
+        detectRedirectPosition("5; URL=https://test123.target.com/", "test123", "Refresh", "https"),
+      ).toBe("subdomain");
     });
   });
 
   describe("edge cases", () => {
     test("empty param value returns unknown", () => {
-      expect(detectRedirectPosition("https://target.com", "", "Location", "https"))
-        .toBe("unknown");
+      expect(detectRedirectPosition("https://target.com", "", "Location", "https")).toBe("unknown");
     });
 
     test("param not found returns unknown", () => {
-      expect(detectRedirectPosition(
-        "https://target.com/page", "nothere", "Location", "https"
-      )).toBe("unknown");
+      expect(
+        detectRedirectPosition("https://target.com/page", "nothere", "Location", "https"),
+      ).toBe("unknown");
     });
 
     test("case-insensitive matching", () => {
-      expect(detectRedirectPosition(
-        "https://TEST123.target.com/", "test123", "Location", "https"
-      )).toBe("subdomain");
+      expect(
+        detectRedirectPosition("https://TEST123.target.com/", "test123", "Location", "https"),
+      ).toBe("subdomain");
     });
 
     test("port position returns unknown", () => {
-      expect(detectRedirectPosition(
-        "https://target.com:test123/path", "test123", "Location", "https"
-      )).toBe("unknown");
+      expect(
+        detectRedirectPosition("https://target.com:test123/path", "test123", "Location", "https"),
+      ).toBe("unknown");
     });
   });
 });
 
 describe("getSubdomainBreakoutChars", () => {
   test("identifies ? as breakout", () => {
-    expect(getSubdomainBreakoutChars(['?', 'a', 'b']))
-      .toEqual(['?']);
+    expect(getSubdomainBreakoutChars(["?", "a", "b"])).toEqual(["?"]);
   });
 
   test("identifies / as breakout", () => {
-    expect(getSubdomainBreakoutChars(['/', '=']))
-      .toEqual(['/']);
+    expect(getSubdomainBreakoutChars(["/", "="])).toEqual(["/"]);
   });
 
   test("identifies # as breakout", () => {
-    expect(getSubdomainBreakoutChars(['#']))
-      .toEqual(['#']);
+    expect(getSubdomainBreakoutChars(["#"])).toEqual(["#"]);
   });
 
   test("identifies \\ as breakout", () => {
-    expect(getSubdomainBreakoutChars(['\\']))
-      .toEqual(['\\']);
+    expect(getSubdomainBreakoutChars(["\\"])).toEqual(["\\"]);
   });
 
   test("identifies multiple breakout chars", () => {
-    expect(getSubdomainBreakoutChars(['?', '/', '#', '\\', ':', '=']))
-      .toEqual(['?', '/', '#', '\\']);
+    expect(getSubdomainBreakoutChars(["?", "/", "#", "\\", ":", "="])).toEqual([
+      "?",
+      "/",
+      "#",
+      "\\",
+    ]);
   });
 
   test("returns empty for non-breakout chars", () => {
-    expect(getSubdomainBreakoutChars([':', '=', '&', '<']))
-      .toEqual([]);
+    expect(getSubdomainBreakoutChars([":", "=", "&", "<"])).toEqual([]);
   });
 
   test("returns empty for empty input", () => {
-    expect(getSubdomainBreakoutChars([]))
-      .toEqual([]);
+    expect(getSubdomainBreakoutChars([])).toEqual([]);
   });
 });
 
 describe("classifyRedirectSeverity", () => {
   test("full-url is high", () => {
-    expect(classifyRedirectSeverity('full-url', [])).toBe('high');
+    expect(classifyRedirectSeverity("full-url", [])).toBe("high");
   });
 
   test("host is high", () => {
-    expect(classifyRedirectSeverity('host', [])).toBe('high');
+    expect(classifyRedirectSeverity("host", [])).toBe("high");
   });
 
   test("scheme is high", () => {
-    expect(classifyRedirectSeverity('scheme', [])).toBe('high');
+    expect(classifyRedirectSeverity("scheme", [])).toBe("high");
   });
 
   test("subdomain without breakout is medium", () => {
-    expect(classifyRedirectSeverity('subdomain', [':'])).toBe('medium');
+    expect(classifyRedirectSeverity("subdomain", [":"])).toBe("medium");
   });
 
   test("subdomain with ? breakout is high", () => {
-    expect(classifyRedirectSeverity('subdomain', ['?'])).toBe('high');
+    expect(classifyRedirectSeverity("subdomain", ["?"])).toBe("high");
   });
 
   test("subdomain with / breakout is high", () => {
-    expect(classifyRedirectSeverity('subdomain', ['/', ':'])).toBe('high');
+    expect(classifyRedirectSeverity("subdomain", ["/", ":"])).toBe("high");
   });
 
   test("subdomain with # breakout is high", () => {
-    expect(classifyRedirectSeverity('subdomain', ['#'])).toBe('high');
+    expect(classifyRedirectSeverity("subdomain", ["#"])).toBe("high");
   });
 
   test("subdomain with \\ breakout is high", () => {
-    expect(classifyRedirectSeverity('subdomain', ['\\'])).toBe('high');
+    expect(classifyRedirectSeverity("subdomain", ["\\"])).toBe("high");
   });
 
   test("path on a fixed host is low", () => {
-    expect(classifyRedirectSeverity('path', ['/', '?', "'"])).toBe('low');
+    expect(classifyRedirectSeverity("path", ["/", "?", "'"])).toBe("low");
   });
 
   test("query is low", () => {
-    expect(classifyRedirectSeverity('query', ['&', '='])).toBe('low');
+    expect(classifyRedirectSeverity("query", ["&", "="])).toBe("low");
   });
 
   test("fragment is low", () => {
-    expect(classifyRedirectSeverity('fragment', [])).toBe('low');
+    expect(classifyRedirectSeverity("fragment", [])).toBe("low");
   });
 
   test("unknown with / falls back to high", () => {
-    expect(classifyRedirectSeverity('unknown', ['/'])).toBe('high');
+    expect(classifyRedirectSeverity("unknown", ["/"])).toBe("high");
   });
 
   test("unknown with : falls back to high", () => {
-    expect(classifyRedirectSeverity('unknown', [':'])).toBe('high');
+    expect(classifyRedirectSeverity("unknown", [":"])).toBe("high");
   });
 
   test("unknown without redirect chars is medium", () => {
-    expect(classifyRedirectSeverity('unknown', ['='])).toBe('medium');
+    expect(classifyRedirectSeverity("unknown", ["="])).toBe("medium");
   });
 
   test("undefined position with / falls back to high", () => {
-    expect(classifyRedirectSeverity(undefined, ['/'])).toBe('high');
+    expect(classifyRedirectSeverity(undefined, ["/"])).toBe("high");
   });
 
   test("undefined position without redirect chars is medium", () => {
-    expect(classifyRedirectSeverity(undefined, ['='])).toBe('medium');
+    expect(classifyRedirectSeverity(undefined, ["="])).toBe("medium");
   });
 });
 
@@ -435,7 +463,12 @@ describe("short-value host collision (canary resolves the true position)", () =>
 
   test("a canary that lands at the host start is still a real open redirect", () => {
     expect(
-      detectRedirectPosition("https://hdrcanary7weisdka.evil.com/p", "hdrcanary7weisdka", "Location", "https")
+      detectRedirectPosition(
+        "https://hdrcanary7weisdka.evil.com/p",
+        "hdrcanary7weisdka",
+        "Location",
+        "https",
+      ),
     ).toBe("subdomain");
   });
 });

@@ -78,10 +78,7 @@ const RESOLVE_BASE = "https://base.reflector.invalid/dir/page";
 
 // Where the marker of a `//<marker>.invalid/?` probe ended up in `url`, as a browser
 // resolves it. undefined: query, fragment or a position the value cannot steer.
-export function urlControlPosition(
-  url: string,
-  marker: string,
-): UrlControlPosition | undefined {
+export function urlControlPosition(url: string, marker: string): UrlControlPosition | undefined {
   const host = `${marker}.invalid`.toLowerCase();
   try {
     if (new URL(collapseSlashes(url), RESOLVE_BASE).hostname === host) return "host";
@@ -96,10 +93,7 @@ export function urlControlPosition(
   return undefined;
 }
 
-export function urlControlLabel(
-  position: UrlControlPosition,
-  sink: UrlSink,
-): string {
+export function urlControlLabel(position: UrlControlPosition, sink: UrlSink): string {
   return `URL ${POSITION_WORD[position]} Control (${SINK_LABEL[sink]})`;
 }
 

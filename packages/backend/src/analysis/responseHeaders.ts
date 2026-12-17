@@ -9,7 +9,8 @@ export type DispositionPosition = "type" | "filename";
 // A value that starts the header sets the disposition type (inline renders the body); one
 // in filename/filename* sets the saved name and extension (reflected file download).
 export function dispositionPosition(
-  header: string, value: string,
+  header: string,
+  value: string,
 ): DispositionPosition | undefined {
   const h = header.toLowerCase();
   const v = value.toLowerCase();
@@ -41,7 +42,9 @@ export function dispositionSeverity(label: string): SeverityTier {
 // The type turns a download into a rendered page: high when the body carries markup. The
 // filename picks the saved file's extension: medium when the body echoes a value.
 export function dispositionWithBody(
-  label: string, bodyMarkup: boolean, bodyEchoes: boolean,
+  label: string,
+  bodyMarkup: boolean,
+  bodyEchoes: boolean,
 ): string {
   if (label === LABEL.type && bodyMarkup) return LABEL.typeMarkup;
   if (label === LABEL.filename && bodyEchoes) return LABEL.filenameBody;
@@ -61,16 +64,23 @@ export const REPORTING_HEADERS = ["reporting-endpoints", "report-to", "nel"];
 export const LINK_BREAKOUT = ["<", ">", ","];
 
 const CORS_LISTS = [
-  "access-control-allow-headers", "access-control-allow-methods",
+  "access-control-allow-headers",
+  "access-control-allow-methods",
   "access-control-expose-headers",
 ];
 
 const HEADER_GADGETS: Array<[string[], GadgetType]> = [
   [["service-worker-allowed"], "sw-scope"],
-  [[
-    "x-frame-options", "cross-origin-opener-policy", "cross-origin-resource-policy",
-    "cross-origin-embedder-policy", "permissions-policy",
-  ], "isolation-weaken"],
+  [
+    [
+      "x-frame-options",
+      "cross-origin-opener-policy",
+      "cross-origin-resource-policy",
+      "cross-origin-embedder-policy",
+      "permissions-policy",
+    ],
+    "isolation-weaken",
+  ],
   [["clear-site-data"], "clear-site-data"],
   [["cache-control", "vary", "surrogate-control"], "cache-control"],
   [["sourcemap", "x-sourcemap"], "sourcemap"],

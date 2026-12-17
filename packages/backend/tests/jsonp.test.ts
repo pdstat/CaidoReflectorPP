@@ -1,19 +1,28 @@
-import { inCallbackPosition, observeCsp, registerJsonp, scriptHosts } from "../src/analysis/jsonp.js";
+import {
+  inCallbackPosition,
+  observeCsp,
+  registerJsonp,
+  scriptHosts,
+} from "../src/analysis/jsonp.js";
 import { gadgetFor } from "../src/analysis/gadgets.js";
 import { buildStructuredDataBlock, generateReport } from "../src/analysis/reporting.js";
 import { run } from "../src/reflector++.js";
 import { ConfigStore } from "../src/stores/configStore.js";
 import type { AnalyzedReflectedParameter } from "../src/core/types.js";
-import { runFixture, type ReplayFixture, DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
+import {
+  runFixture,
+  type ReplayFixture,
+  DEFAULT_NO_SNIFF_CONTENT_TYPES,
+} from "./replay/replayHarness.js";
 
 describe("callback position", () => {
   test.each([
     ['cb1({"a":1})', true],
     ['/**/ cb1({"a":1});', true],
     ["typeof cb1 === 'function' && cb1({})", true],
-    ['x = 1; cb1 ({})', true],
+    ["x = 1; cb1 ({})", true],
     ['try{cb1({"a":1});}catch(e){}', true],
-    ['if (ok) { cb1({}) }', true],
+    ["if (ok) { cb1({}) }", true],
     ['var s = "cb1"; s({})', false],
     ["window.cb1({})", false],
     ["cb1 = {}", false],
@@ -39,8 +48,12 @@ describe("callback position", () => {
       for (let i = 0; i < length; i++) body += alphabet[Math.floor(next() * alphabet.length)];
       for (let start = 0; start <= body.length; start++) {
         for (let end = start; end <= body.length; end++) {
-          expect([body, start, end, inCallbackPosition(body, [[start, end]])])
-            .toEqual([body, start, end, reference(body, start, end)]);
+          expect([body, start, end, inCallbackPosition(body, [[start, end]])]).toEqual([
+            body,
+            start,
+            end,
+            reference(body, start, end),
+          ]);
         }
       }
     }
@@ -61,7 +74,9 @@ describe("callback position", () => {
 
 describe("scriptHosts", () => {
   test("host sources of script-src, without keywords, * or bare schemes", () => {
-    const hosts = scriptHosts("default-src 'none'; script-src 'self' 'nonce-abc' https://cdn.a.com *.b.com c.com:8443/js/ * https:");
+    const hosts = scriptHosts(
+      "default-src 'none'; script-src 'self' 'nonce-abc' https://cdn.a.com *.b.com c.com:8443/js/ * https:",
+    );
     expect(hosts).toEqual([
       { scheme: "https", host: "cdn.a.com", port: undefined, path: undefined },
       { scheme: undefined, host: "*.b.com", port: undefined, path: undefined },
@@ -73,20 +88,27 @@ describe("scriptHosts", () => {
     expect(scriptHosts("default-src d.com; img-src *").map((h) => h.host)).toEqual(["d.com"]);
   });
 
-  test.each([
-    ["script-src 'strict-dynamic' 'nonce-a' https://cdn.a.com"],
-    ["img-src a.com"],
-    [""],
-  ])("%j allows no host", (csp) => {
-    expect(scriptHosts(csp)).toEqual([]);
-  });
+  test.each([["script-src 'strict-dynamic' 'nonce-a' https://cdn.a.com"], ["img-src a.com"], [""]])(
+    "%j allows no host",
+    (csp) => {
+      expect(scriptHosts(csp)).toEqual([]);
+    },
+  );
 });
 
 const req = (host: string, path: string, tls = true, port?: number) => ({
-  getTls: () => tls, getHost: () => host, getPath: () => path, getPort: () => port ?? (tls ? 443 : 80),
+  getTls: () => tls,
+  getHost: () => host,
+  getPath: () => path,
+  getPort: () => port ?? (tls ? 443 : 80),
 });
 const gadget = (name = "callback"): AnalyzedReflectedParameter => ({
-  name, context: "JSONP Callback", source: "URL", matches: [[0, 0]], severity: "low", confirmed: true,
+  name,
+  context: "JSONP Callback",
+  source: "URL",
+  matches: [[0, 0]],
+  severity: "low",
+  confirmed: true,
 });
 
 describe("CSP correlation", () => {
@@ -104,16 +126,53 @@ describe("CSP correlation", () => {
   test("a CSP seen later returns the callback once, with every origin allowing it", () => {
     expect(registerJsonp(req("api2.test", "/cb"), {}, gadget()).context).toBe("JSONP Callback");
     const hits = observeCsp("https://app2.test", ["script-src *.api2.test api2.test"]);
-    expect(hits.map((h) => [h.entry.url, h.origins])).toEqual([["https://api2.test/cb", ["https://app2.test"]]]);
+    expect(hits.map((h) => [h.entry.url, h.origins])).toEqual([
+      ["https://api2.test/cb", ["https://app2.test"]],
+    ]);
     expect(observeCsp("https://app2.test", "script-src api2.test")).toEqual([]);
   });
 
   test.each([
-    ["the same origin", "api3a.test", "https://api3a.test", "script-src https://api3a.test", "/j", true],
-    ["another path", "api3b.test", "https://app3b.test", "script-src https://api3b.test/other/", "/j", true],
-    ["an exact path, below which the endpoint sits", "api3c.test", "https://app3c.test", "script-src https://api3c.test/j", "/j/x", true],
-    ["another port", "api3d.test", "https://app3d.test", "script-src https://api3d.test:8443", "/j", true],
-    ["https only, for an http endpoint", "api3e.test", "https://app3e.test", "script-src https://api3e.test", "/j", false],
+    [
+      "the same origin",
+      "api3a.test",
+      "https://api3a.test",
+      "script-src https://api3a.test",
+      "/j",
+      true,
+    ],
+    [
+      "another path",
+      "api3b.test",
+      "https://app3b.test",
+      "script-src https://api3b.test/other/",
+      "/j",
+      true,
+    ],
+    [
+      "an exact path, below which the endpoint sits",
+      "api3c.test",
+      "https://app3c.test",
+      "script-src https://api3c.test/j",
+      "/j/x",
+      true,
+    ],
+    [
+      "another port",
+      "api3d.test",
+      "https://app3d.test",
+      "script-src https://api3d.test:8443",
+      "/j",
+      true,
+    ],
+    [
+      "https only, for an http endpoint",
+      "api3e.test",
+      "https://app3e.test",
+      "script-src https://api3e.test",
+      "/j",
+      false,
+    ],
   ])("no bypass from %s", (_why, host, origin, csp, path, tls) => {
     observeCsp(origin, csp);
     expect(registerJsonp(req(host, path, tls), {}, gadget()).cspBypassFor).toBeUndefined();
@@ -123,27 +182,46 @@ describe("CSP correlation", () => {
     observeCsp("https://app4.test", "script-src https://api4.test/v1/");
     observeCsp("https://app5.test", "script-src *.cdn4.test");
     observeCsp("https://app6.test", "script-src http://api4.test");
-    expect(registerJsonp(req("api4.test", "/v1/jsonp"), {}, gadget()).cspBypassFor)
-      .toEqual(["https://app4.test", "https://app6.test"]);
-    expect(registerJsonp(req("x.cdn4.test", "/j"), {}, gadget()).cspBypassFor).toEqual(["https://app5.test"]);
+    expect(registerJsonp(req("api4.test", "/v1/jsonp"), {}, gadget()).cspBypassFor).toEqual([
+      "https://app4.test",
+      "https://app6.test",
+    ]);
+    expect(registerJsonp(req("x.cdn4.test", "/j"), {}, gadget()).cspBypassFor).toEqual([
+      "https://app5.test",
+    ]);
   });
 
   test("another page's policy on the same origin adds to the first, it does not replace it", () => {
     observeCsp("https://app7.test", "script-src https://api7.test/a");
     observeCsp("https://app7.test", "script-src https://api7.test/b");
     observeCsp("https://app7.test", "script-src 'strict-dynamic' 'nonce-x'");
-    expect(registerJsonp(req("api7.test", "/a"), {}, gadget()).cspBypassFor).toEqual(["https://app7.test"]);
+    expect(registerJsonp(req("api7.test", "/a"), {}, gadget()).cspBypassFor).toEqual([
+      "https://app7.test",
+    ]);
   });
 });
 
 // A server that calls the callback it is given, after its own filter.
-function fixture(name: string, filter: (v: string) => string, template = "/**/ __REFLECT__({\"ok\":1});",
-  ct = "application/javascript"): ReplayFixture {
+function fixture(
+  name: string,
+  filter: (v: string) => string,
+  template = '/**/ __REFLECT__({"ok":1});',
+  ct = "application/javascript",
+): ReplayFixture {
   return {
     name,
     request: { host: `${name}.step13.example.com`, path: "/jsonp", query: "callback=cbfn123" },
-    baseline: { code: 200, headers: { "Content-Type": ct }, body: template.replace("__REFLECT__", "cbfn123") },
-    reflection: { source: "URL", param: "callback", bodyTemplate: template, escape: { custom: filter } },
+    baseline: {
+      code: 200,
+      headers: { "Content-Type": ct },
+      body: template.replace("__REFLECT__", "cbfn123"),
+    },
+    reflection: {
+      source: "URL",
+      param: "callback",
+      bodyTemplate: template,
+      escape: { custom: filter },
+    },
   };
 }
 
@@ -188,12 +266,14 @@ describe("JSONP callbacks in the body scan", () => {
   });
 
   test("a callback the server replaces is not ours", async () => {
-    const [f] = (await runFixture(fixture("fixed", (v) => (/^\w+$/.test(v) ? v : "callback")))).body;
+    const [f] = (await runFixture(fixture("fixed", (v) => (/^\w+$/.test(v) ? v : "callback"))))
+      .body;
     expect(f?.context).not.toBe("JSONP Callback");
   });
 
   test("a value in a string is not a callback", async () => {
-    const [f] = (await runFixture(fixture("string", identifier, 'var cb = "__REFLECT__"; cb();'))).body;
+    const [f] = (await runFixture(fixture("string", identifier, 'var cb = "__REFLECT__"; cb();')))
+      .body;
     expect(f?.context ?? "").not.toBe("JSONP Callback");
   });
 });
@@ -215,20 +295,37 @@ describe("run() reports a callback when a CSP allowing it turns up", () => {
     toSpec: () => {
       let q = query;
       return {
-        getQuery: () => q, setQuery: (v: string) => { q = v; }, getMethod: () => "GET",
-        getHeader: (): undefined => undefined, getHeaders: () => ({}), getBody: (): undefined => undefined,
-        getTls: () => true, getHost: () => host, getPath: () => path, getPort: () => 443,
+        getQuery: () => q,
+        setQuery: (v: string) => {
+          q = v;
+        },
+        getMethod: () => "GET",
+        getHeader: (): undefined => undefined,
+        getHeaders: () => ({}),
+        getBody: (): undefined => undefined,
+        getTls: () => true,
+        getHost: () => host,
+        getPath: () => path,
+        getPort: () => 443,
       };
     },
-    getMethod: () => "GET", getHost: () => host, getPath: () => path, getQuery: () => query,
-    getTls: () => true, getPort: () => 443,
+    getMethod: () => "GET",
+    getHost: () => host,
+    getPath: () => path,
+    getQuery: () => query,
+    getTls: () => true,
+    getPort: () => 443,
   });
   const sdk = () => ({
     console: { log: vi.fn(), error: vi.fn() },
     requests: {
       send: vi.fn(async (spec: any) => {
-        const cb = identifier(decodeURIComponent(/callback=([^&]*)/.exec(spec.getQuery())?.[1] ?? ""));
-        return { response: response(`${cb}({"a":1})`, { "Content-Type": "application/javascript" }) };
+        const cb = identifier(
+          decodeURIComponent(/callback=([^&]*)/.exec(spec.getQuery())?.[1] ?? ""),
+        );
+        return {
+          response: response(`${cb}({"a":1})`, { "Content-Type": "application/javascript" }),
+        };
       }),
     },
     findings: { create: vi.fn(async (): Promise<undefined> => undefined) },
@@ -237,12 +334,29 @@ describe("run() reports a callback when a CSP allowing it turns up", () => {
   test("the JSONP finding first, then a second one when another origin's CSP allows it", async () => {
     const s = sdk();
     const jsonp = request("api8.test", "/jsonp", "callback=cbfn123");
-    await run({ request: jsonp, response: response('cbfn123({"a":1})', { "Content-Type": "application/javascript" }) }, s);
+    await run(
+      {
+        request: jsonp,
+        response: response('cbfn123({"a":1})', { "Content-Type": "application/javascript" }),
+      },
+      s,
+    );
     expect(s.findings.create).toHaveBeenCalledTimes(1);
-    expect((s.findings.create.mock.calls[0] as any)[0].description).toContain('"gadgetType":"jsonp-callback"');
+    expect((s.findings.create.mock.calls[0] as any)[0].description).toContain(
+      '"gadgetType":"jsonp-callback"',
+    );
 
     const page = request("app8.test", "/", "");
-    await run({ request: page, response: response("<p>hi</p>", { "Content-Type": "text/html", "Content-Security-Policy": "script-src https://api8.test" }) }, s);
+    await run(
+      {
+        request: page,
+        response: response("<p>hi</p>", {
+          "Content-Type": "text/html",
+          "Content-Security-Policy": "script-src https://api8.test",
+        }),
+      },
+      s,
+    );
     expect(s.findings.create).toHaveBeenCalledTimes(2);
     const second = (s.findings.create.mock.calls[1] as any)[0];
     expect(second.request).toBe(jsonp);

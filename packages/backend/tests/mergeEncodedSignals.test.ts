@@ -3,15 +3,29 @@ import { mergeEncodedSignals } from "../src/analysis/mergeEncodedSignals.js";
 describe("mergeEncodedSignals", () => {
   test("merges duplicates by name, unions contexts & evidence, sums counts", () => {
     const input = [
-      { name: "param", source: "URL", contexts: ["attributeEscaped", "html"], evidence: ["%22"], count: 2 },
-      { name: "param", source: "URL", contexts: ["eventHandlerEscaped", "html"], evidence: ["%22", "%3C"], count: 1 },
-      { name: "other", source: "Body", contexts: ["jsonEscaped"], evidence: ["\\u003c"], count: 5 }
+      {
+        name: "param",
+        source: "URL",
+        contexts: ["attributeEscaped", "html"],
+        evidence: ["%22"],
+        count: 2,
+      },
+      {
+        name: "param",
+        source: "URL",
+        contexts: ["eventHandlerEscaped", "html"],
+        evidence: ["%22", "%3C"],
+        count: 1,
+      },
+      { name: "other", source: "Body", contexts: ["jsonEscaped"], evidence: ["\\u003c"], count: 5 },
     ];
     const merged = mergeEncodedSignals(input);
     expect(merged.size).toBe(2);
     const param = merged.get("param");
     expect(param).toBeDefined();
-    expect(Array.from(param!.contexts).sort()).toEqual(["attributeEscaped", "eventHandlerEscaped", "html"].sort());
+    expect(Array.from(param!.contexts).sort()).toEqual(
+      ["attributeEscaped", "eventHandlerEscaped", "html"].sort(),
+    );
     expect(Array.from(param!.evidence).sort()).toEqual(["%22", "%3C"].sort());
     expect(param!.count).toBe(3); // 2 + 1
     const other = merged.get("other");
@@ -27,7 +41,9 @@ describe("mergeEncodedSignals", () => {
   });
 
   test("single entry preserved verbatim", () => {
-    const single = [{ name: "x", source: "Cookie", contexts: ["attributeEscaped"], evidence: ["%3D"], count: 7 }];
+    const single = [
+      { name: "x", source: "Cookie", contexts: ["attributeEscaped"], evidence: ["%3D"], count: 7 },
+    ];
     const merged = mergeEncodedSignals(single);
     const x = merged.get("x");
     expect(x).toBeDefined();
@@ -40,7 +56,7 @@ describe("mergeEncodedSignals", () => {
     const first = { name: "p", source: "URL", contexts: ["a"], evidence: ["e1"], count: 1 };
     const original = [
       first,
-      { name: "p", source: "URL", contexts: ["b"], evidence: ["e2"], count: 2 }
+      { name: "p", source: "URL", contexts: ["b"], evidence: ["e2"], count: 2 },
     ];
     const copyContexts = first.contexts.slice();
     const copyEvidence = first.evidence.slice();

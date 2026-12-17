@@ -1,5 +1,10 @@
 import {
-  buildSstiProbe, checkSsti, evaluatedSyntax, sstiLabel, templateErrorEngine, TEMPLATE_SYNTAXES,
+  buildSstiProbe,
+  checkSsti,
+  evaluatedSyntax,
+  sstiLabel,
+  templateErrorEngine,
+  TEMPLATE_SYNTAXES,
 } from "../src/analysis/ssti.js";
 import { CONTEXT, toCanonical } from "../src/analysis/contextMap.js";
 import { classifySeverity } from "../src/analysis/scoring.js";
@@ -64,7 +69,9 @@ describe("evaluatedSyntax", () => {
 
 describe("templateErrorEngine", () => {
   test("names the engine from its error text", () => {
-    expect(templateErrorEngine("jinja2.exceptions.TemplateSyntaxError: unexpected '*'", "")).toBe("Jinja2");
+    expect(templateErrorEngine("jinja2.exceptions.TemplateSyntaxError: unexpected '*'", "")).toBe(
+      "Jinja2",
+    );
     expect(templateErrorEngine("FreeMarker template error (DEBUG mode)", "")).toBe("FreeMarker");
     expect(templateErrorEngine("Liquid syntax error: Unknown tag", "")).toBe("Liquid");
   });
@@ -103,7 +110,9 @@ describe("templateErrorEngine", () => {
   });
 
   test("a generic SQL syntax error is not a template error", () => {
-    expect(templateErrorEngine("You have an error in your SQL syntax near '{{'", "")).toBeUndefined();
+    expect(
+      templateErrorEngine("You have an error in your SQL syntax near '{{'", ""),
+    ).toBeUndefined();
   });
 });
 
@@ -112,7 +121,9 @@ describe("labels", () => {
     const label = sstiLabel(0);
     expect(label).toBe("Server-Side Template Injection ({{ }}, Jinja2/Twig/Nunjucks)");
     expect(toCanonical(label)).toBe(CONTEXT.SSTI);
-    expect(classifySeverity({ confirmed: true, context: label, allowedChars: ["{{", "}}"] })).toBe("critical");
+    expect(classifySeverity({ confirmed: true, context: label, allowedChars: ["{{", "}}"] })).toBe(
+      "critical",
+    );
   });
 
   test("a template error is a low template-error gadget", () => {
@@ -120,7 +131,9 @@ describe("labels", () => {
     expect(toCanonical(context)).toBe(CONTEXT.SSTI);
     const severity = classifySeverity({ confirmed: true, context, allowedChars: ["{{", "}}"] });
     expect(severity).toBe("low");
-    expect(gadgetFor({ name: "q", matches: [[0, 0]], context, severity, confirmed: true })).toBe("template-error");
+    expect(gadgetFor({ name: "q", matches: [[0, 0]], context, severity, confirmed: true })).toBe(
+      "template-error",
+    );
   });
 
   test("the CSTI delimiter label stays CSTI", () => {
@@ -131,14 +144,29 @@ describe("labels", () => {
 describe("checkSsti", () => {
   test("probes each param once, and again after the scan that probed it is aborted", async () => {
     ConfigStore.setExtendedProbes(true);
-    const response = { getBody: () => ({ toText: () => "" }), getHeaders: () => ({}), getCode: () => 200 };
+    const response = {
+      getBody: () => ({ toText: () => "" }),
+      getHeaders: () => ({}),
+      getCode: () => 200,
+    };
     const request = {
-      getTls: () => false, getHost: () => "ssti.test", getPath: () => "/abort",
+      getTls: () => false,
+      getHost: () => "ssti.test",
+      getPath: () => "/abort",
       toSpec: () => ({ getQuery: () => "q=1", setQuery: () => {} }),
     };
     let sends = 0;
     const scan = { onAbort: [] as Array<() => void> };
-    const sdk = { console: { log: () => {} }, scan, requests: { send: async () => { sends++; return { response }; } } };
+    const sdk = {
+      console: { log: () => {} },
+      scan,
+      requests: {
+        send: async () => {
+          sends++;
+          return { response };
+        },
+      },
+    };
     const params = [{ key: "q", value: "1", source: "URL" }] as any;
     await checkSsti(request, response, sdk, params);
     expect(sends).toBe(1);

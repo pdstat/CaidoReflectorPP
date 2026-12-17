@@ -13,10 +13,12 @@ function jsonEscapedCount(value: string, body: string): number {
 
 const jsonBlock = (json: string): string => `<script type="application/json">${json}</script>`;
 const uEscape = (s: string, upper = false): string =>
-  [...s].map((c) => {
-    const hex = c.charCodeAt(0).toString(16).padStart(4, "0");
-    return "\\u" + (upper ? hex.toUpperCase() : hex);
-  }).join("");
+  [...s]
+    .map((c) => {
+      const hex = c.charCodeAt(0).toString(16).padStart(4, "0");
+      return "\\u" + (upper ? hex.toUpperCase() : hex);
+    })
+    .join("");
 
 describe("detectEncodedOnly: JSON \\uXXXX echoes", () => {
   test("a fully \\u-escaped value is one echo", () => {
@@ -33,7 +35,9 @@ describe("detectEncodedOnly: JSON \\uXXXX echoes", () => {
 
   test("each echo is counted, across JSON blocks", () => {
     const esc = uEscape("rfxval");
-    expect(jsonEscapedCount("rfxval", jsonBlock(`["${esc}","${esc}"]`) + jsonBlock(`"${esc}"`))).toBe(3);
+    expect(
+      jsonEscapedCount("rfxval", jsonBlock(`["${esc}","${esc}"]`) + jsonBlock(`"${esc}"`)),
+    ).toBe(3);
   });
 
   test("a value that merely shares letters with escaped JSON is not an echo", () => {

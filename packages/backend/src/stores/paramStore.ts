@@ -1,5 +1,5 @@
-import type { TrackedParam } from './trackedParam.js';
-import { TESTED_VALUE_WINDOW, UNCONFIRMED_VALUE_CAP } from '../core/constants.js';
+import type { TrackedParam } from "./trackedParam.js";
+import { TESTED_VALUE_WINDOW, UNCONFIRMED_VALUE_CAP } from "../core/constants.js";
 
 /**
  * Tracks which request params have been probed, so repeat requests are not re-probed.
@@ -20,17 +20,17 @@ export class TestedParamStore {
   private unconfirmed = new Map<string, Map<string, Set<string>>>();
 
   private nameKey(endpoint: string, p: TrackedParam): string {
-    return [endpoint, p.key, p.source, p.method, p.code].join('\u0000');
+    return [endpoint, p.key, p.source, p.method, p.code].join("\u0000");
   }
 
   private static contextKey(contexts: string[]): string {
-    return [...new Set(contexts)].sort().join('|');
+    return [...new Set(contexts)].sort().join("|");
   }
 
   paramTested(endpoint: string, candidate: TrackedParam): boolean {
     const name = this.nameKey(endpoint, candidate);
     if (this.confirmed.has(name)) return true;
-    return this.values.get(name)?.has(candidate.value ?? '') ?? false;
+    return this.values.get(name)?.has(candidate.value ?? "") ?? false;
   }
 
   addParam(endpoint: string, param: TrackedParam): void {
@@ -40,7 +40,7 @@ export class TestedParamStore {
       seen = new Set();
       this.values.set(name, seen);
     }
-    seen.add(param.value ?? '');
+    seen.add(param.value ?? "");
     if (seen.size > TESTED_VALUE_WINDOW) {
       const oldest = seen.values().next().value as string;
       seen.delete(oldest);
@@ -78,8 +78,8 @@ export class TestedParamStore {
       values = new Set();
       byContext.set(ctx, values);
     }
-    if (values.size >= UNCONFIRMED_VALUE_CAP || values.has(param.value ?? '')) return false;
-    values.add(param.value ?? '');
+    if (values.size >= UNCONFIRMED_VALUE_CAP || values.has(param.value ?? "")) return false;
+    values.add(param.value ?? "");
     return values.size === UNCONFIRMED_VALUE_CAP;
   }
 
@@ -90,7 +90,7 @@ export class TestedParamStore {
   release(endpoint: string, params: TrackedParam[]): void {
     for (const p of params) {
       const name = this.nameKey(endpoint, p);
-      const value = p.value ?? '';
+      const value = p.value ?? "";
       const seen = this.values.get(name);
       seen?.delete(value);
       if (seen?.size === 0) this.values.delete(name);

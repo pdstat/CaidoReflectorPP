@@ -1,4 +1,9 @@
-import { JsLexer, buildQuoteOpenTable, regexAllowedAt, regexEnd } from "../src/payload/jsQuoteTable.js";
+import {
+  JsLexer,
+  buildQuoteOpenTable,
+  regexAllowedAt,
+  regexEnd,
+} from "../src/payload/jsQuoteTable.js";
 
 // The character loop buildQuoteOpenTable replaced. A "..." or '...' string also ends at a
 // line break, unless a backslash continues it (one before "\r\n" escapes both).
@@ -15,7 +20,10 @@ function reference(src: string): Int32Array {
       continue;
     }
     if (open !== -1) {
-      if (ch === "\\") { escaped = true; continue; }
+      if (ch === "\\") {
+        escaped = true;
+        continue;
+      }
       if (ch === src[open]) open = -1;
       else if (src[open] !== "`" && (ch === "\n" || ch === "\r")) open = -1;
     } else if (ch === '"' || ch === "'" || ch === "`") {
@@ -39,9 +47,9 @@ describe("buildQuoteOpenTable", () => {
     ["", "an empty script"],
     ['a = "x\\"y"; b', "an escaped quote inside a string"],
     ["s = 'ends with \\", "a backslash at the end"],
-    ["t = `a${b}c` + \"d", "a template literal then an unterminated string"],
+    ['t = `a${b}c` + "d', "a template literal then an unterminated string"],
     ["x\\'y", "a backslash in code position"],
-    [")]}'\n[\"v\"]", "a quote that a line break ends"],
+    [')]}\'\n["v"]', "a quote that a line break ends"],
     ["s = 'a\\\nb' + \"c\\\r\nd\"", "strings a backslash continues over a line break"],
     ["t = `a\nb'c` + 'd\re'", "a line break in a template, then in a string"],
   ])("matches the character loop on %j (%s)", (src) => {
@@ -53,7 +61,10 @@ describe("buildQuoteOpenTable", () => {
     const alphabet = ['"', "'", "`", "\\", "\n", "\r", "a", " ", ";"];
     for (let n = 0; n < 3000; n++) {
       const src = randomScript(next, alphabet);
-      expect([src, Array.from(buildQuoteOpenTable(src))]).toEqual([src, Array.from(reference(src))]);
+      expect([src, Array.from(buildQuoteOpenTable(src))]).toEqual([
+        src,
+        Array.from(reference(src)),
+      ]);
     }
   });
 });
@@ -76,7 +87,10 @@ function referenceLexStates(body: string): Uint8Array {
     if (state === 4) {
       if (ch === "\n" || ch === "\r" || ch === "\u2028" || ch === "\u2029") state = 0;
     } else if (state === 5) {
-      if (ch === "*" && next === "/") { state = 0; pair = true; }
+      if (ch === "*" && next === "/") {
+        state = 0;
+        pair = true;
+      }
     } else if (state === 3 && ch === "$" && next === "{" && !escaped) {
       table[i + 1] = 3;
       braces.push(0);
@@ -106,7 +120,10 @@ function referenceLexStates(body: string): Uint8Array {
       braces[braces.length - 1]! += 1;
     } else if (ch === "}" && braces.length) {
       if (braces[braces.length - 1]! > 0) braces[braces.length - 1]! -= 1;
-      else { braces.pop(); state = 3; }
+      else {
+        braces.pop();
+        state = 3;
+      }
     }
     if (pair) {
       table[i + 1] = state;
@@ -137,7 +154,7 @@ describe("JsLexer", () => {
     ["", "an empty script"],
     ['a = "x\\"y"; b', "an escaped quote inside a string"],
     ["x = 1; // note 'q'\ny = '2'", "a line comment holding a quote"],
-    ["/* a \"b */ c = `d`", "a block comment holding a quote"],
+    ['/* a "b */ c = `d`', "a block comment holding a quote"],
     ["/*/ still comment */ x", "a block comment opened by /*/"],
     ["a \\// b", "an escaped comment start"],
     ["// unterminated", "a line comment to the end"],
@@ -159,7 +176,7 @@ describe("JsLexer", () => {
   const stateAt = (src: string, mark: string): number => lexAll(src)[src.indexOf(mark) + 1]!;
 
   test.each([
-    ["t = `a${f(\"VAL\")}b`", 1],
+    ['t = `a${f("VAL")}b`', 1],
     ["t = `a${VAL}b`", 0],
     ["t = `a${x}VAL`", 3],
     ["t = `a${ {k:1}.k }VAL`", 3],
@@ -167,10 +184,10 @@ describe("JsLexer", () => {
     ["r = /[']/; s = 'VAL'", 2],
     ["x = 1 /* VAL */", 5],
     ["x = a / VAL / 2", 0],
-    [")]}'\n[\"VAL\",[]]", 1],
+    [')]}\'\n["VAL",[]]', 1],
     ["s = 'a\nVAL'", 0],
     ["s = 'a\\\nVAL'", 2],
-    ["s = \"a\\\r\nVAL\"", 1],
+    ['s = "a\\\r\nVAL"', 1],
     ["s = 'a\u2028VAL'", 2],
     ["t = `a\nVAL`", 3],
   ])("%j: the value is in state %i", (src, state) => {
@@ -185,7 +202,26 @@ describe("JsLexer", () => {
 
   test("matches the character loop on random scripts", () => {
     const next = rng(11);
-    const alphabet = ['"', "'", "`", "\\", "/", "*", "\n", "\r", "\u2028", "a", " ", "$", "{", "}", "(", "[", "]", "="];
+    const alphabet = [
+      '"',
+      "'",
+      "`",
+      "\\",
+      "/",
+      "*",
+      "\n",
+      "\r",
+      "\u2028",
+      "a",
+      " ",
+      "$",
+      "{",
+      "}",
+      "(",
+      "[",
+      "]",
+      "=",
+    ];
     for (let n = 0; n < 5000; n++) {
       const src = randomScript(next, alphabet);
       expect([src, Array.from(lexAll(src))]).toEqual([src, Array.from(referenceLexStates(src))]);

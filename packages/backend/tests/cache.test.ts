@@ -1,5 +1,8 @@
 import {
-  applyCacheability, checkCacheHeaders, containsIgnoringCase, isCacheable,
+  applyCacheability,
+  checkCacheHeaders,
+  containsIgnoringCase,
+  isCacheable,
 } from "../src/analysis/cache.js";
 import { applyRequestHeaderDelivery } from "../src/analysis/delivery.js";
 import { gadgetFor } from "../src/analysis/gadgets.js";
@@ -50,20 +53,31 @@ describe("cacheable reflections (passive)", () => {
   const get = { getMethod: () => "GET" };
   const cached = responseOf({ "Cache-Control": "public, max-age=300" });
   const finding = (over: Partial<AnalyzedReflectedParameter> = {}): AnalyzedReflectedParameter => ({
-    name: "header:User-Agent", source: "Header", context: "html", matches: [[0, 0]],
-    severity: "critical", confirmed: true, aggressive: ["<", ">"], ...over,
+    name: "header:User-Agent",
+    source: "Header",
+    context: "html",
+    matches: [[0, 0]],
+    severity: "critical",
+    confirmed: true,
+    aggressive: ["<", ">"],
+    ...over,
   });
 
   test("a request header on a cacheable page is a candidate, with the severity it was capped from", () => {
     const [p] = applyCacheability(applyRequestHeaderDelivery([finding()]), get, cached);
     expect(p!.severity).toBe("low");
     expect(gadgetFor(p!)).toBe("cache-poison-candidate");
-    expect(generateReport(p!)).toContain("one request serves the reflection to every visitor (critical if an attacker sets it)");
+    expect(generateReport(p!)).toContain(
+      "one request serves the reflection to every visitor (critical if an attacker sets it)",
+    );
   });
 
   test("a value in Timing-Allow-Origin and another header is still a candidate", () => {
-    const p = finding({ name: "header:Origin", context: "Response Header",
-      headers: ["Timing-Allow-Origin", "Access-Control-Allow-Origin"] });
+    const p = finding({
+      name: "header:Origin",
+      context: "Response Header",
+      headers: ["Timing-Allow-Origin", "Access-Control-Allow-Origin"],
+    });
     expect(applyCacheability([p], get, cached)[0]!.gadget).toBe("cache-poison-candidate");
   });
 
@@ -75,16 +89,38 @@ describe("cacheable reflections (passive)", () => {
   });
 
   test.each([
-    ["the header is in Vary", finding(), get, responseOf({ "Cache-Control": "public, max-age=300", Vary: "Accept-Encoding, User-Agent" })],
-    ["the cookie is in Vary", finding({ name: "s", source: "Cookie" }), get, responseOf({ "Cache-Control": "public, max-age=300", Vary: "Cookie" })],
+    [
+      "the header is in Vary",
+      finding(),
+      get,
+      responseOf({ "Cache-Control": "public, max-age=300", Vary: "Accept-Encoding, User-Agent" }),
+    ],
+    [
+      "the cookie is in Vary",
+      finding({ name: "s", source: "Cookie" }),
+      get,
+      responseOf({ "Cache-Control": "public, max-age=300", Vary: "Cookie" }),
+    ],
     ["the source is the URL", finding({ name: "q", source: "URL" }), get, cached],
     ["the request is a POST", finding(), { getMethod: () => "POST" }, cached],
     ["the reflection is unconfirmed", finding({ confirmed: false, severity: "info" }), get, cached],
     ["the page is not cacheable", finding(), get, responseOf({ "Cache-Control": "no-store" })],
-    ["the value lands only in Timing-Allow-Origin", finding({ name: "header:Origin",
-      context: "Response Header", headers: ["Timing-Allow-Origin"] }), get, cached],
-    ["a private, no-store page missed at the edge", finding({ name: "sid", source: "Cookie" }), get,
-      responseOf({ "Cache-Control": "private, no-store", "X-Cache": "HIT, MISS" })],
+    [
+      "the value lands only in Timing-Allow-Origin",
+      finding({
+        name: "header:Origin",
+        context: "Response Header",
+        headers: ["Timing-Allow-Origin"],
+      }),
+      get,
+      cached,
+    ],
+    [
+      "a private, no-store page missed at the edge",
+      finding({ name: "sid", source: "Cookie" }),
+      get,
+      responseOf({ "Cache-Control": "private, no-store", "X-Cache": "HIT, MISS" }),
+    ],
   ])("no candidate when %s", (_why, p, request, response) => {
     expect(applyCacheability([p], request, response)[0]!.gadget).toBeUndefined();
   });
@@ -99,26 +135,44 @@ function server(render: Render, path: string) {
   const specOf = (state: { headers: Headers; query: string }) => {
     const s = { headers: { ...state.headers }, query: state.query };
     return {
-      getQuery: () => s.query, setQuery: (q: string) => { s.query = q; },
-      getBody: (): undefined => undefined, setBody: () => {},
-      getMethod: () => "GET", getHost: () => "cache.test", getPath: () => path,
-      getTls: () => false, getPort: () => 80,
+      getQuery: () => s.query,
+      setQuery: (q: string) => {
+        s.query = q;
+      },
+      getBody: (): undefined => undefined,
+      setBody: () => {},
+      getMethod: () => "GET",
+      getHost: () => "cache.test",
+      getPath: () => path,
+      getTls: () => false,
+      getPort: () => 80,
       getHeader: (n: string) => (s.headers[n] !== undefined ? [s.headers[n]!] : undefined),
       getHeaders: () => s.headers,
-      setHeader: (n: string, v: string) => { s.headers[n] = v; },
+      setHeader: (n: string, v: string) => {
+        s.headers[n] = v;
+      },
       snapshot: () => ({ headers: { ...s.headers }, query: s.query }),
     };
   };
   const requestOf = (state: { headers: Headers; query: string }) => ({
     toSpec: () => specOf(state),
-    getMethod: () => "GET", getHost: () => "cache.test", getPath: () => path,
-    getTls: () => false, getPort: () => 80, getQuery: () => state.query,
+    getMethod: () => "GET",
+    getHost: () => "cache.test",
+    getPath: () => path,
+    getTls: () => false,
+    getPort: () => 80,
+    getQuery: () => state.query,
     getHeaders: () => state.headers,
   });
   const respond = (state: { headers: Headers; query: string }) => {
-    const lower = Object.fromEntries(Object.entries(state.headers).map(([k, v]) => [k.toLowerCase(), v]));
+    const lower = Object.fromEntries(
+      Object.entries(state.headers).map(([k, v]) => [k.toLowerCase(), v]),
+    );
     const out = render(lower, state.query);
-    return responseOf({ "Content-Type": "text/html", ...out.headers }, `<html><body>${out.body ?? ""}</body></html>`);
+    return responseOf(
+      { "Content-Type": "text/html", ...out.headers },
+      `<html><body>${out.body ?? ""}</body></html>`,
+    );
   };
   const sdk = {
     console: { log: () => {} },
@@ -144,13 +198,20 @@ beforeEach(() => {
 
 describe("forwarding headers (active)", () => {
   test("X-Forwarded-Host in a script src is a Header source, probed with a fresh cache-buster", async () => {
-    const srv = server((h) => ({ body: `<script src="//${h["x-forwarded-host"] ?? "cache.test"}/app.js"></script>` }), "/xfh");
+    const srv = server(
+      (h) => ({
+        body: `<script src="//${h["x-forwarded-host"] ?? "cache.test"}/app.js"></script>`,
+      }),
+      "/xfh",
+    );
     const found = await run(srv);
     const p = found.find((f) => f.name === "header:X-Forwarded-Host");
     expect(p?.source).toBe("Header");
     expect(p?.confirmed).toBe(true);
     expect(["high", "critical"]).toContain(p?.severity);
-    expect(p?.evidence).toMatch(/^sent X-Forwarded-Host: \w+: \.\.\..*<script src="\/\/\w+\/app\.js">/);
+    expect(p?.evidence).toMatch(
+      /^sent X-Forwarded-Host: \w+: \.\.\..*<script src="\/\/\w+\/app\.js">/,
+    );
     const busters = srv.sent.map((s) => s.query.split("&")[1]);
     expect(srv.sent.length).toBeGreaterThan(3);
     expect(new Set(busters).size).toBe(srv.sent.length);
@@ -162,19 +223,33 @@ describe("forwarding headers (active)", () => {
     const srv = server((h) => ({ body: `<p>Served for ${host(h)}</p>` }), "/fwd");
     const p = (await run(srv)).find((f) => f.name === "header:Forwarded");
     expect(p?.aggressive).toContain("<");
-    expect(srv.sent.filter((s) => s.headers["Forwarded"]).every((s) => s.headers["Forwarded"]!.startsWith("host="))).toBe(true);
+    expect(
+      srv.sent
+        .filter((s) => s.headers["Forwarded"])
+        .every((s) => s.headers["Forwarded"]!.startsWith("host=")),
+    ).toBe(true);
   });
 
   test("X-Original-URL is sent apart from the host headers, with a leading slash", async () => {
-    const srv = server((h) => ({ body: h["x-original-url"] ? `<p>No route for ${h["x-original-url"]}</p>` : "home" }), "/rewrite");
+    const srv = server(
+      (h) => ({
+        body: h["x-original-url"] ? `<p>No route for ${h["x-original-url"]}</p>` : "home",
+      }),
+      "/rewrite",
+    );
     const p = (await run(srv)).find((f) => f.name === "header:X-Original-URL");
     expect(p?.confirmed).toBe(true);
     expect(p?.evidence).toMatch(/^sent X-Original-URL: \/\w+:/);
-    expect(srv.sent.some((s) => s.headers["X-Original-URL"] && s.headers["X-Forwarded-Host"])).toBe(false);
+    expect(srv.sent.some((s) => s.headers["X-Original-URL"] && s.headers["X-Forwarded-Host"])).toBe(
+      false,
+    );
   });
 
   test("a marker in a response header goes through the header check", async () => {
-    const srv = server((h) => ({ headers: { Location: `http://${h["x-forwarded-host"] ?? "cache.test"}/login` } }), "/redir");
+    const srv = server(
+      (h) => ({ headers: { Location: `http://${h["x-forwarded-host"] ?? "cache.test"}/login` } }),
+      "/redir",
+    );
     const p = (await run(srv)).find((f) => f.name === "header:X-Forwarded-Host");
     expect(p?.headers).toEqual(["Location"]);
     expect(p?.evidence).toMatch(/^sent X-Forwarded-Host: \w+: Location: http:\/\/\w+\/login$/);
@@ -184,7 +259,10 @@ describe("forwarding headers (active)", () => {
   test("each finding's evidence is from where it was found", async () => {
     const srv = server((h) => {
       const host = h["x-forwarded-host"] ?? "cache.test";
-      return { body: `<a href="http://${host}/login">login</a>`, headers: { Link: `<http://${host}/a.css>; rel=preload` } };
+      return {
+        body: `<a href="http://${host}/login">login</a>`,
+        headers: { Link: `<http://${host}/a.css>; rel=preload` },
+      };
     }, "/both");
     const found = (await run(srv)).filter((f) => f.name === "header:X-Forwarded-Host");
     expect(found.find((f) => f.headers?.length)?.evidence).toMatch(/: Link: </);
@@ -192,7 +270,10 @@ describe("forwarding headers (active)", () => {
   });
 
   test("a response header is not probed when response headers are not checked", async () => {
-    const srv = server((h) => ({ headers: { Location: `http://${h["x-forwarded-host"] ?? "x"}/login` } }), "/redir-off");
+    const srv = server(
+      (h) => ({ headers: { Location: `http://${h["x-forwarded-host"] ?? "x"}/login` } }),
+      "/redir-off",
+    );
     expect(await run(srv, { body: true, headers: false })).toEqual([]);
     expect(srv.sent).toHaveLength(2);
   });
@@ -213,7 +294,11 @@ describe("forwarding headers (active)", () => {
 
   test.each([
     ["Extended probes are off", () => ConfigStore.setExtendedProbes(false), "/off1"],
-    ["request headers are not checked", () => ConfigStore.setCheckRequestHeaderReflections(false), "/off2"],
+    [
+      "request headers are not checked",
+      () => ConfigStore.setCheckRequestHeaderReflections(false),
+      "/off2",
+    ],
   ])("no requests when %s", async (_why, setup, path) => {
     setup();
     const srv = server((h) => ({ body: h["x-forwarded-host"] ?? "" }), path);
@@ -224,7 +309,9 @@ describe("forwarding headers (active)", () => {
   test("no requests for a POST", async () => {
     const srv = server((h) => ({ body: h["x-forwarded-host"] ?? "" }), "/post");
     const request = { ...srv.request, getMethod: () => "POST" };
-    expect(await checkCacheHeaders(request, srv.sdk, false, { body: true, headers: true })).toEqual([]);
+    expect(await checkCacheHeaders(request, srv.sdk, false, { body: true, headers: true })).toEqual(
+      [],
+    );
     expect(srv.sent).toHaveLength(0);
   });
 });

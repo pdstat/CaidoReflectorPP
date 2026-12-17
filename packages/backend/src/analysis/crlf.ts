@@ -44,7 +44,10 @@ function variantsFor(param: RequestParameter): CrlfVariant[] {
 }
 
 async function send(
-  sdk: any, request: any, param: RequestParameter, value: string,
+  sdk: any,
+  request: any,
+  param: RequestParameter,
+  value: string,
 ): Promise<any | undefined> {
   const spec = request.toSpec();
   mutateParamValue(spec, param, encodeForSource(param, value), sdk);
@@ -76,7 +79,11 @@ function isFollowedRedirect(response: any): boolean {
 
 // Whether a doubled line break after `prefix` puts markup in a body a browser renders.
 async function bodyRendered(
-  sdk: any, request: any, param: RequestParameter, prefix: string, lineBreak: string,
+  sdk: any,
+  request: any,
+  param: RequestParameter,
+  prefix: string,
+  lineBreak: string,
 ): Promise<"rendered" | "redirect" | "absent"> {
   const marker = randomValue(8);
   const res = await send(sdk, request, param, `${prefix}${lineBreak}${lineBreak}<b>${marker}</b>`);
@@ -88,7 +95,9 @@ async function bodyRendered(
 // The first variant that injects a header, then whether a doubled variant reaches the body.
 // A send error stops the ladder: an inconclusive probe is not a filtered variant.
 export async function runCrlfLadder(
-  sdk: any, request: any, param: RequestParameter,
+  sdk: any,
+  request: any,
+  param: RequestParameter,
 ): Promise<CrlfResult | undefined> {
   const prefix = param.value ?? "";
   for (const variant of variantsFor(param)) {

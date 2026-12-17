@@ -20,8 +20,7 @@ const fixture: ReplayFixture = {
   reflection: {
     source: "URL",
     param: "appName",
-    bodyTemplate:
-      `<html><body><input type=hidden id=_appName value=__REFLECT__><form id=f method=GET action=/x></form></body></html>`,
+    bodyTemplate: `<html><body><input type=hidden id=_appName value=__REFLECT__><form id=f method=GET action=/x></form></body></html>`,
     escape: { default: "raw", custom: requote },
   },
 };

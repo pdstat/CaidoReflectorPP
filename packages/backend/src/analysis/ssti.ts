@@ -1,8 +1,4 @@
-import type {
-  AnalyzedReflectedParameter,
-  RequestParameter,
-  SeverityTier,
-} from "../core/types.js";
+import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "../core/types.js";
 import { isScanAborted } from "../net/probeLimiter.js";
 import { ConfigStore } from "../stores/configStore.js";
 import { buildEndpoint } from "../utils/http.js";
@@ -89,7 +85,9 @@ function containsNumber(text: string, n: string): boolean {
 // The first syntax (in priority order) whose product is in the probe response and was not
 // already in the baseline.
 export function evaluatedSyntax(
-  probe: SstiProbe, text: string, baseline: string,
+  probe: SstiProbe,
+  text: string,
+  baseline: string,
 ): number | undefined {
   for (const [i, product] of [...probe.products].sort(([x], [y]) => x - y)) {
     if (containsNumber(text, product) && !containsNumber(baseline, product)) return i;
@@ -102,23 +100,41 @@ export function evaluatedSyntax(
 // Each pattern can only match where one of its literals occurs, so a body without any of
 // them skips the regex: QuickJS tries a regex at every offset of a large page.
 const ENGINE_ERRORS: Array<[RegExp, string, string[]]> = [
-  [/jinja2\.exceptions|TemplateSyntaxError|UndefinedError: '/, "Jinja2",
-    ["jinja2.exceptions", "TemplateSyntaxError", "UndefinedError: '"]],
+  [
+    /jinja2\.exceptions|TemplateSyntaxError|UndefinedError: '/,
+    "Jinja2",
+    ["jinja2.exceptions", "TemplateSyntaxError", "UndefinedError: '"],
+  ],
   [/Twig[\\_]Error/, "Twig", ["Twig"]],
   [/Template render error/, "Nunjucks", ["Template render error"]],
-  [/freemarker\.(?:core|template)|FreeMarker template error/, "FreeMarker",
-    ["freemarker.", "FreeMarker template error"]],
+  [
+    /freemarker\.(?:core|template)|FreeMarker template error/,
+    "FreeMarker",
+    ["freemarker.", "FreeMarker template error"],
+  ],
   [/mako\.exceptions|mako\.runtime/, "Mako", ["mako."]],
-  [/org\.thymeleaf|TemplateProcessingException/, "Thymeleaf", ["org.thymeleaf", "TemplateProcessingException"]],
+  [
+    /org\.thymeleaf|TemplateProcessingException/,
+    "Thymeleaf",
+    ["org.thymeleaf", "TemplateProcessingException"],
+  ],
   [/org\.apache\.velocity/, "Velocity", ["org.apache.velocity"]],
   [/javax\.el\.|jakarta\.el\.|ELException/, "EL", ["javax.el.", "jakarta.el.", "ELException"]],
   [/ActionView::Template::Error|\(erb\):\d+/, "ERB", ["ActionView::Template::Error", "(erb):"]],
   [/\bejs:\d+/, "EJS", ["ejs:"]],
   [/Parse error on line \d+:[\s\S]{0,200}Expecting /, "Handlebars", ["Parse error on line "]],
-  [/Smarty(?:Compiler)?Exception|Syntax error in template "/, "Smarty", ["Smarty", 'Syntax error in template "']],
+  [
+    /Smarty(?:Compiler)?Exception|Syntax error in template "/,
+    "Smarty",
+    ["Smarty", 'Syntax error in template "'],
+  ],
   [/Liquid (?:syntax )?error/, "Liquid", ["Liquid "]],
   [/tornado\.template/, "Tornado", ["tornado.template"]],
-  [/RazorEngine|Microsoft\.AspNetCore\.Razor/, "Razor", ["RazorEngine", "Microsoft.AspNetCore.Razor"]],
+  [
+    /RazorEngine|Microsoft\.AspNetCore\.Razor/,
+    "Razor",
+    ["RazorEngine", "Microsoft.AspNetCore.Razor"],
+  ],
   [/\btemplate: \w+:\d+: /, "Go template", ["template: "]],
 ];
 
@@ -129,7 +145,8 @@ function engineErrorIn(text: string, pattern: RegExp, literals: string[]): boole
 // The engine named by a template error in the probe response that the baseline lacks.
 export function templateErrorEngine(text: string, baseline: string): string | undefined {
   for (const [pattern, engine, literals] of ENGINE_ERRORS) {
-    if (engineErrorIn(text, pattern, literals) && !engineErrorIn(baseline, pattern, literals)) return engine;
+    if (engineErrorIn(text, pattern, literals) && !engineErrorIn(baseline, pattern, literals))
+      return engine;
   }
   return undefined;
 }
@@ -167,7 +184,9 @@ interface Baseline {
 function responseText(response: any): string {
   const body: string = response.getBody?.()?.toText?.() ?? "";
   const headers: Record<string, string | string[]> = response.getHeaders?.() ?? {};
-  const values = Object.values(headers).flat().filter((v) => typeof v === "string");
+  const values = Object.values(headers)
+    .flat()
+    .filter((v) => typeof v === "string");
   return `${body}\n${values.join("\n")}`;
 }
 
@@ -175,7 +194,10 @@ function around(text: string, needle: RegExp): string {
   const m = needle.exec(text);
   if (!m) return "";
   const lo = Math.max(0, m.index - 40);
-  return text.slice(lo, m.index + m[0].length + 40).replace(/\s+/g, " ").trim();
+  return text
+    .slice(lo, m.index + m[0].length + 40)
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 // A gateway or availability status (a rate-limiting proxy's bare 503) says nothing about
@@ -183,7 +205,11 @@ function around(text: string, needle: RegExp): string {
 const UNAVAILABLE = new Set([502, 503, 504]);
 
 async function sendSstiProbe(
-  sdk: any, request: any, param: RequestParameter, probe: SstiProbe, base: Baseline,
+  sdk: any,
+  request: any,
+  param: RequestParameter,
+  probe: SstiProbe,
+  base: Baseline,
 ): Promise<ProbeOutcome | undefined> {
   const spec = request.toSpec();
   mutateParamValue(spec, param, encodeForSource(param, probe.value), sdk);
@@ -201,14 +227,18 @@ async function sendSstiProbe(
   const syntax = evaluatedSyntax(probe, text, base.text);
   const engine = templateErrorEngine(text, base.text);
   const crashed = code >= 500 && !UNAVAILABLE.has(code) && base.code < 500;
-  const hit = syntax !== undefined
-    ? new RegExp(`(?<!\\d)${probe.products.get(syntax)}(?!\\d)`)
-    : ENGINE_ERRORS.find(([p, , literals]) => engineErrorIn(text, p, literals))?.[0];
+  const hit =
+    syntax !== undefined
+      ? new RegExp(`(?<!\\d)${probe.products.get(syntax)}(?!\\d)`)
+      : ENGINE_ERRORS.find(([p, , literals]) => engineErrorIn(text, p, literals))?.[0];
   return { syntax, engine, crashed, evidence: hit ? around(text, hit) : "" };
 }
 
 function finding(
-  param: RequestParameter, context: string, chars: string[], evidence: string,
+  param: RequestParameter,
+  context: string,
+  chars: string[],
+  evidence: string,
 ): AnalyzedReflectedParameter {
   return {
     name: param.key,
@@ -233,7 +263,10 @@ function delimsOf(indices: number[]): string[] {
 // error message, or a 5xx caused by some syntaxes but not all, is a template-error gadget.
 // A 5xx on every syntax is a crash on any special character, not a template.
 async function probeParam(
-  sdk: any, request: any, param: RequestParameter, base: Baseline,
+  sdk: any,
+  request: any,
+  param: RequestParameter,
+  base: Baseline,
 ): Promise<AnalyzedReflectedParameter | undefined> {
   const poly = buildSstiProbe(ALL_SYNTAXES);
   const first = await sendSstiProbe(sdk, request, param, poly, base);
@@ -262,7 +295,12 @@ async function probeParam(
   if (engine) return finding(param, `Template Error (${engine})`, delimsOf(failing), evidence);
   if (failing.length > 0 && failing.length < ALL_SYNTAXES.length) {
     const syntaxes = failing.map((i) => `${syntaxAt(i).open} ${syntaxAt(i).close}`);
-    return finding(param, `Template Error (HTTP 5xx on ${syntaxes.join(", ")})`, delimsOf(failing), "");
+    return finding(
+      param,
+      `Template Error (HTTP 5xx on ${syntaxes.join(", ")})`,
+      delimsOf(failing),
+      "",
+    );
   }
   return undefined;
 }
@@ -272,13 +310,18 @@ const probed = new Set<string>();
 
 // Probes each reflected param once for template evaluation (Extended probes).
 export async function checkSsti(
-  request: any, response: any, sdk: any, reflected: RequestParameter[],
+  request: any,
+  response: any,
+  sdk: any,
+  reflected: RequestParameter[],
 ): Promise<AnalyzedReflectedParameter[]> {
   if (!ConfigStore.getExtendedProbes() || reflected.length === 0) return [];
   const endpoint = buildEndpoint(request);
   const base: Baseline = { text: responseText(response), code: response.getCode?.() ?? 0 };
   const mine: string[] = [];
-  sdk.scan?.onAbort.push(() => { for (const k of mine) probed.delete(k); });
+  sdk.scan?.onAbort.push(() => {
+    for (const k of mine) probed.delete(k);
+  });
   const out: AnalyzedReflectedParameter[] = [];
   for (const param of reflected) {
     const key = `${endpoint}|${param.source}|${param.key}`;

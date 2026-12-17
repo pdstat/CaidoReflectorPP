@@ -33,7 +33,9 @@ afterEach(() => ConfigStore.setExtendedProbes(true));
 
 describe("scheme ladder", () => {
   test("full control of a link href with encoded quotes is a critical JavaScript URI", async () => {
-    const f = await finding(fixture("href", `<html><body><a href="__REFLECT__">go</a></body></html>`, ENCODED));
+    const f = await finding(
+      fixture("href", `<html><body><a href="__REFLECT__">go</a></body></html>`, ENCODED),
+    );
     expect(f?.confirmed).toBe(true);
     expect(f!.context).toBe("JavaScript URI");
     expect(f!.severity).toBe("critical");
@@ -41,14 +43,18 @@ describe("scheme ladder", () => {
   });
 
   test("a stripped javascript: is bypassed by a later variant", async () => {
-    const f = await finding(fixture("href-filtered", `<html><body><a href="__REFLECT__">go</a></body></html>`, FILTERED));
+    const f = await finding(
+      fixture("href-filtered", `<html><body><a href="__REFLECT__">go</a></body></html>`, FILTERED),
+    );
     expect(f!.context).toBe("JavaScript URI");
     expect(f!.severity).toBe("critical");
     expect(f!.aggressive).toEqual(["java\tscript:"]);
   });
 
   test("every variant that runs is listed; the browser turns each back into javascript:", async () => {
-    const f = await finding(fixture("href-forms", `<html><body><a href="__REFLECT__">go</a></body></html>`, FILTERED));
+    const f = await finding(
+      fixture("href-forms", `<html><body><a href="__REFLECT__">go</a></body></html>`, FILTERED),
+    );
     expect(f!.variants?.["javascript:"]).toEqual([
       { form: "java\tscript:", via: "scheme-tab", layer: "browser" },
       { form: "java&#x09;script:", via: "scheme-entity-tab", layer: "browser" },
@@ -59,42 +65,63 @@ describe("scheme ladder", () => {
   });
 
   test("a server that rewrites a variant into javascript: is the server layer", async () => {
-    const f = await finding(fixture("href-server", `<html><body><a href="__REFLECT__">go</a></body></html>`,
-      { ...ENCODED, custom: (v) => (/^javascript:/i.test(v) ? v.slice(11) : v.replace(/^java\tscript:/, "javascript:")) }));
-    expect(f!.variants?.["javascript:"]?.[0]).toEqual({ form: "java\tscript:", via: "scheme-tab", layer: "server" });
+    const f = await finding(
+      fixture("href-server", `<html><body><a href="__REFLECT__">go</a></body></html>`, {
+        ...ENCODED,
+        custom: (v) =>
+          /^javascript:/i.test(v) ? v.slice(11) : v.replace(/^java\tscript:/, "javascript:"),
+      }),
+    );
+    expect(f!.variants?.["javascript:"]?.[0]).toEqual({
+      form: "java\tscript:",
+      via: "scheme-tab",
+      layer: "server",
+    });
   });
 
   test("when plain javascript: runs, no other variant is sent or listed", async () => {
-    const f = await finding(fixture("href-plain", `<html><body><a href="__REFLECT__">go</a></body></html>`, ENCODED));
+    const f = await finding(
+      fixture("href-plain", `<html><body><a href="__REFLECT__">go</a></body></html>`, ENCODED),
+    );
     expect(f!.aggressive).toEqual(["javascript:"]);
     expect(f!.variants).toBeUndefined();
   });
 
   test("an iframe src runs javascript: on load (critical)", async () => {
-    const f = await finding(fixture("iframe", `<html><body><iframe src="__REFLECT__"></iframe></body></html>`, ENCODED));
+    const f = await finding(
+      fixture("iframe", `<html><body><iframe src="__REFLECT__"></iframe></body></html>`, ENCODED),
+    );
     expect(f!.context).toBe("JavaScript URI");
     expect(f!.severity).toBe("critical");
   });
 
   test("a link with no content is a hidden link (high)", async () => {
-    const f = await finding(fixture("hidden", `<html><body><a href="__REFLECT__"></a></body></html>`, ENCODED));
+    const f = await finding(
+      fixture("hidden", `<html><body><a href="__REFLECT__"></a></body></html>`, ENCODED),
+    );
     expect(f!.context).toBe("JavaScript URI (hidden link)");
     expect(f!.severity).toBe("high");
   });
 
   test("an img src never runs javascript:, so no scheme finding", async () => {
-    const f = await finding(fixture("img", `<html><body><img src="__REFLECT__"></body></html>`, ENCODED));
+    const f = await finding(
+      fixture("img", `<html><body><img src="__REFLECT__"></body></html>`, ENCODED),
+    );
     expect(f?.context ?? "").not.toMatch(/JavaScript URI/);
   });
 
   test("a value behind a path prefix cannot set the scheme", async () => {
-    const f = await finding(fixture("prefixed", `<html><body><a href="/go?u=__REFLECT__">go</a></body></html>`, ENCODED));
+    const f = await finding(
+      fixture("prefixed", `<html><body><a href="/go?u=__REFLECT__">go</a></body></html>`, ENCODED),
+    );
     expect(f?.context ?? "").not.toMatch(/JavaScript URI/);
   });
 
   test("with Extended probes off the ladder does not run", async () => {
     ConfigStore.setExtendedProbes(false);
-    const f = await finding(fixture("href-off", `<html><body><a href="__REFLECT__">go</a></body></html>`, ENCODED));
+    const f = await finding(
+      fixture("href-off", `<html><body><a href="__REFLECT__">go</a></body></html>`, ENCODED),
+    );
     expect(f?.context ?? "").not.toMatch(/JavaScript URI/);
   });
 });

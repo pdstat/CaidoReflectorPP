@@ -3,10 +3,21 @@ export type CaseFold = "upper" | "lower";
 // A decoding the server applied to a param value before reflecting it (gap plan E6), or the
 // case it forced the value into.
 export type ServerDecoder =
-  | "plus" | "url3" | "entity" | "js" | "nfkc" | "css" | "percentU" | CaseFold;
+  "plus" | "url3" | "entity" | "js" | "nfkc" | "css" | "percentU" | CaseFold;
 
-export type ParamSource = "URL" | "UrlJson" | "Cookie" | "Body" | "BodyJson" | "BodyJsonRaw" | "Header" | "Path"
-  | "ParamName" | "RawUrl" | "UrlB64" | "BodyB64";
+export type ParamSource =
+  | "URL"
+  | "UrlJson"
+  | "Cookie"
+  | "Body"
+  | "BodyJson"
+  | "BodyJsonRaw"
+  | "Header"
+  | "Path"
+  | "ParamName"
+  | "RawUrl"
+  | "UrlB64"
+  | "BodyB64";
 
 // How a wrapped value is carried: re-applied to every probe (utils/wrapped.ts).
 export type Wrapping = "base64" | "base64url" | "jwt";
@@ -20,7 +31,7 @@ export interface EncodingVariant {
   layer: "server" | "browser";
 }
 
-export type SeverityTier = 'critical' | 'high' | 'medium' | 'low' | 'info';
+export type SeverityTier = "critical" | "high" | "medium" | "low" | "info";
 
 // What traps a value in the JS an event handler or javascript: URL runs: the delimiter of the
 // string around it, or a // comment (only a line break ends it).
@@ -28,21 +39,47 @@ export type JsTrap = "'" | '"' | "`" | "comment";
 
 // Gadget catalogue (docs/reflection-gap-plan.md). Add a type only when a rule produces it.
 export type GadgetType =
-  | 'name-control' | 'inert-script-block' | 'external-resource-host' | 'sink-fed-string'
-  | 'template-delimiter' | 'library-data-attr' | 'template-error'
-  | 'charset-control' | 'content-type-param' | 'header-source'
-  | 'content-disposition' | 'rfd' | 'link-header' | 'sw-scope' | 'isolation-weaken'
-  | 'clear-site-data' | 'cache-control' | 'sourcemap' | 'timing-allow-origin' | 'cors-allow-list'
-  | 'unverified-jwt' | 'no-charset' | 'referrer-policy' | 'meta-csp' | 'cache-poison-candidate'
-  | 'sse-injection' | 'jsonp-callback'
-  | 'target-control' | 'rel-control' | 'nonce-reflect' | 'sri-control' | 'iframe-policy'
-  | 'form-control' | 'invoker-control' | 'accesskey-control';
+  | "name-control"
+  | "inert-script-block"
+  | "external-resource-host"
+  | "sink-fed-string"
+  | "template-delimiter"
+  | "library-data-attr"
+  | "template-error"
+  | "charset-control"
+  | "content-type-param"
+  | "header-source"
+  | "content-disposition"
+  | "rfd"
+  | "link-header"
+  | "sw-scope"
+  | "isolation-weaken"
+  | "clear-site-data"
+  | "cache-control"
+  | "sourcemap"
+  | "timing-allow-origin"
+  | "cors-allow-list"
+  | "unverified-jwt"
+  | "no-charset"
+  | "referrer-policy"
+  | "meta-csp"
+  | "cache-poison-candidate"
+  | "sse-injection"
+  | "jsonp-callback"
+  | "target-control"
+  | "rel-control"
+  | "nonce-reflect"
+  | "sri-control"
+  | "iframe-policy"
+  | "form-control"
+  | "invoker-control"
+  | "accesskey-control";
 
 // Where a client-side template probe landed and what arrived in the DOM there
 // (docs/reflection-gap-plan.md, Q6/Q8/Q21). Text and attribute values are entity-decoded,
 // as a framework reads them; a template script is read as raw text.
 export interface TemplateHit {
-  where: 'text' | 'attr' | 'script';
+  where: "text" | "attr" | "script";
   // The attribute name (where: attr) or the script type (where: script), lowercased.
   name: string;
   braces: boolean;
@@ -50,7 +87,7 @@ export interface TemplateHit {
   lt: boolean;
   erb: boolean;
   // Framework scope roots above the position, stopping at ng-non-bindable / v-pre.
-  scopes: Array<'AngularJS' | 'petite-vue' | 'Alpine'>;
+  scopes: Array<"AngularJS" | "petite-vue" | "Alpine">;
   // The element has data-html="true" or data-bs-html="true" (Bootstrap).
   dataHtml: boolean;
 }
@@ -64,20 +101,41 @@ export interface PageLibraries {
 
 // What a URL in a body attribute loads or navigates to (docs/reflection-gap-plan.md, Q4).
 export type UrlSink =
-  | 'script' | 'base-script' | 'base' | 'stylesheet' | 'form-sensitive' | 'form'
-  | 'meta-refresh' | 'frame' | 'link' | 'media';
+  | "script"
+  | "base-script"
+  | "base"
+  | "stylesheet"
+  | "form-sensitive"
+  | "form"
+  | "meta-refresh"
+  | "frame"
+  | "link"
+  | "media";
 
 // "credentialed": the browser's credentials were sent and the server allows them, so data
 // behind them is readable. "credentials-unseen": the server allows credentials but none were
 // sent on this request. "private-network": a host only a victim's browser can reach.
-export type CorsExposure = 'credentialed' | 'credentials-unseen' | 'private-network';
+export type CorsExposure = "credentialed" | "credentials-unseen" | "private-network";
 
 export type RedirectPosition =
-  | 'full-url' | 'scheme' | 'host' | 'host-suffix' | 'subdomain' | 'userinfo'
-  | 'path-root' | 'path' | 'query' | 'fragment' | 'unknown';
+  | "full-url"
+  | "scheme"
+  | "host"
+  | "host-suffix"
+  | "subdomain"
+  | "userinfo"
+  | "path-root"
+  | "path"
+  | "query"
+  | "fragment"
+  | "unknown";
 
 export const SEVERITY_ORDER: Record<SeverityTier, number> = {
-  critical: 0, high: 1, medium: 2, low: 3, info: 4
+  critical: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+  info: 4,
 };
 
 export interface ReflectedParameter {

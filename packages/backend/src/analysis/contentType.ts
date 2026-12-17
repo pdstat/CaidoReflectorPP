@@ -1,14 +1,8 @@
-import type {
-  AnalyzedReflectedParameter,
-  RequestParameter,
-  SeverityTier,
-} from "../core/types.js";
+import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "../core/types.js";
 import { isScanAborted } from "../net/probeLimiter.js";
 import { encodeForSource, mutateParamValue } from "../utils/query.js";
 import { randomValue } from "../utils/text.js";
-import {
-  DISPOSITION_LABEL, dispositionSeverity, dispositionWithBody,
-} from "./responseHeaders.js";
+import { DISPOSITION_LABEL, dispositionSeverity, dispositionWithBody } from "./responseHeaders.js";
 
 // Control of the response Content-Type (docs/reflection-gap-plan.md, Q10). A value that sets
 // the MIME type turns any body reflection into HTML; one that sets the charset lets
@@ -20,7 +14,8 @@ export type ContentTypePosition = "mime" | "charset" | "param";
 // Where the value sits in the response Content-Type: at the very start (the MIME type),
 // starting the charset parameter's value, or elsewhere after the first ";".
 export function contentTypePosition(
-  contentType: string, value: string,
+  contentType: string,
+  value: string,
 ): ContentTypePosition | undefined {
   const ct = contentType.toLowerCase();
   const v = value.toLowerCase();
@@ -51,7 +46,10 @@ const PROBES: Record<"mime" | "charset", string> = { mime: "text/html", charset:
 // reports whether the response Content-Type took it. A baseline that is already text/html
 // gains nothing from MIME control. A send error is inconclusive.
 async function probeContentType(
-  sdk: any, request: any, param: RequestParameter, baselineCt: string,
+  sdk: any,
+  request: any,
+  param: RequestParameter,
+  baselineCt: string,
   position: "mime" | "charset",
 ): Promise<boolean> {
   if (position === "mime" && mimeOf(baselineCt) === "text/html") return false;
@@ -82,7 +80,11 @@ export const CONTENT_TYPE_LABEL = /^content-type control \((?:mime|charset|param
 // The Content-Type finding for a reflected value, before the body is taken into account: a
 // confirmed MIME or charset probe, else a value in the parameters, or a ";" that can add one.
 export async function contentTypeControl(
-  sdk: any, request: any, param: RequestParameter, baselineCt: string, chars: string[],
+  sdk: any,
+  request: any,
+  param: RequestParameter,
+  baselineCt: string,
+  chars: string[],
 ): Promise<string | undefined> {
   const position = contentTypePosition(baselineCt, param.value ?? "");
   if (position === "mime" || position === "charset") {
@@ -94,10 +96,13 @@ export async function contentTypeControl(
 
 export function contentTypeSeverity(label: string): SeverityTier {
   switch (label) {
-    case LABEL.mimeMarkup: return "critical";
+    case LABEL.mimeMarkup:
+      return "critical";
     case LABEL.mime:
-    case LABEL.charsetBody: return "high";
-    default: return "low";
+    case LABEL.charsetBody:
+      return "high";
+    default:
+      return "low";
   }
 }
 
@@ -114,7 +119,10 @@ const same = (a: RequestParameter, b: ParamIdentity) =>
 // set to `m1<m2`: markup arrives when the response is text/html with a raw `m1<m2` in it. A
 // JSON body is the usual case: the body probes never test "<" there, as JSON is not rendered.
 async function markupWithHtmlMime(
-  sdk: any, request: any, ctParam: RequestParameter, others: RequestParameter[],
+  sdk: any,
+  request: any,
+  ctParam: RequestParameter,
+  others: RequestParameter[],
 ): Promise<boolean> {
   const needle = `${randomValue(6)}<${randomValue(6)}`;
   const spec = request.toSpec();
@@ -138,7 +146,9 @@ async function markupWithHtmlMime(
 // a confirmed body reflection delivers "<"; a filename is medium when anything is echoed.
 // Without that they keep their header-only label.
 export async function applyBodyContext(
-  sdk: any, request: any, header: AnalyzedReflectedParameter[],
+  sdk: any,
+  request: any,
+  header: AnalyzedReflectedParameter[],
   echoed: { header: RequestParameter[]; body: RequestParameter[] },
   bodyFound: AnalyzedReflectedParameter[],
 ): Promise<AnalyzedReflectedParameter[]> {
@@ -148,14 +158,20 @@ export async function applyBodyContext(
   for (const h of header) {
     if (DISPOSITION_LABEL.test(h.context.toLowerCase())) {
       const context = dispositionWithBody(h.context, markup, bodyEchoed.length > 0);
-      out.push(context === h.context ? h : { ...h, context, severity: dispositionSeverity(context) });
+      out.push(
+        context === h.context ? h : { ...h, context, severity: dispositionSeverity(context) },
+      );
       continue;
     }
     const ctParam = headerEchoed.find((p) => same(p, h));
     const others = bodyEchoed.filter((p) => !same(p, h));
     let context: string | undefined;
-    if (h.context === LABEL.mime && ctParam && others.length > 0
-        && await markupWithHtmlMime(sdk, request, ctParam, others)) {
+    if (
+      h.context === LABEL.mime &&
+      ctParam &&
+      others.length > 0 &&
+      (await markupWithHtmlMime(sdk, request, ctParam, others))
+    ) {
       context = LABEL.mimeMarkup;
     }
     if (h.context === LABEL.charset && others.length > 0) context = LABEL.charsetBody;

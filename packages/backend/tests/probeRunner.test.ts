@@ -1,4 +1,8 @@
-import { runProbes, runCountProbe, orderPayloadBreakoutFirst } from "../src/analysis/bodyReflection/probeRunner.js";
+import {
+  runProbes,
+  runCountProbe,
+  orderPayloadBreakoutFirst,
+} from "../src/analysis/bodyReflection/probeRunner.js";
 import { ConfigStore } from "../src/stores/configStore.js";
 
 // Mock randomValue so we get deterministic pre/suf wrappers (length param respected)
@@ -6,7 +10,7 @@ vi.mock("../src/utils/text.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/utils/text.js")>();
   return {
     ...actual,
-    randomValue: vi.fn((len: number = 8) => "R".repeat(len))
+    randomValue: vi.fn((len: number = 8) => "R".repeat(len)),
   };
 });
 
@@ -15,24 +19,31 @@ type Detection = { context: string; char: string };
 let mockDetectImpl = vi.fn((pre: string, ch: string, suf: string, body: string): Detection[] => []);
 let jsonDetectImpl = vi.fn((pre: string, ch: string, suf: string, body: string): Detection[] => []);
 vi.mock("../src/payload/responseBodyPayloadGenerator.js", async (importOriginal) => {
-  const { default: Real } = await importOriginal<typeof import("../src/payload/responseBodyPayloadGenerator.js")>();
+  const { default: Real } =
+    await importOriginal<typeof import("../src/payload/responseBodyPayloadGenerator.js")>();
   return {
     __esModule: true,
     default: class MockPayloadGenerator {
       body: string;
-      constructor(body: string) { this.body = body; }
+      constructor(body: string) {
+        this.body = body;
+      }
       detect(_sdk: any, _opts: any, pre: string, ch: string, suf: string) {
         return mockDetectImpl(pre, ch, suf, this.body);
       }
       isInScriptOutsideString(needle: string) {
         return new Real(this.body).isInScriptOutsideString(needle);
       }
-      templateProbeHits(): never[] { return []; }
-      pageLibraries(): { vue: boolean; htmx: boolean; knockout: boolean } { return { vue: false, htmx: false, knockout: false }; }
+      templateProbeHits(): never[] {
+        return [];
+      }
+      pageLibraries(): { vue: boolean; htmx: boolean; knockout: boolean } {
+        return { vue: false, htmx: false, knockout: false };
+      }
       isQuoteInertInScript(start: string, pre: string, ch: string, suf: string) {
         return new Real(this.body).isQuoteInertInScript(start, pre, ch, suf);
       }
-    }
+    },
   };
 });
 vi.mock("../src/payload/jsonResponseBodyPayloadGenerator.js", () => {
@@ -40,11 +51,13 @@ vi.mock("../src/payload/jsonResponseBodyPayloadGenerator.js", () => {
     __esModule: true,
     default: class MockJsonPayloadGenerator {
       body: string;
-      constructor(body: string) { this.body = body; }
+      constructor(body: string) {
+        this.body = body;
+      }
       detect(_sdk: any, _opts: any, pre: string, ch: string, suf: string) {
         return jsonDetectImpl(pre, ch, suf, this.body);
       }
-    }
+    },
   };
 });
 
@@ -52,7 +65,7 @@ vi.mock("../src/payload/jsonResponseBodyPayloadGenerator.js", () => {
 function buildSdk(sendImpl: (spec: any) => Promise<any>) {
   return {
     console: { log: vi.fn() },
-    requests: { send: vi.fn(sendImpl) }
+    requests: { send: vi.fn(sendImpl) },
   } as any;
 }
 
@@ -60,10 +73,14 @@ function buildRequestSpec(initialQuery = "p=orig") {
   let currentQuery = initialQuery;
   return {
     getQuery: () => currentQuery,
-    setQuery: (q: string) => { currentQuery = q; },
+    setQuery: (q: string) => {
+      currentQuery = q;
+    },
     getBody: (): null => null,
-    setBody: (_: string) => { /* noop */ },
-    getHeader: (_: string): undefined => undefined
+    setBody: (_: string) => {
+      /* noop */
+    },
+    getHeader: (_: string): undefined => undefined,
   };
 }
 
@@ -73,10 +90,12 @@ function buildPathRequestSpec(initialPath = "/seg0/seg1") {
     getQuery: () => "",
     setQuery: (_: string) => {},
     getPath: () => currentPath,
-    setPath: (p: string) => { currentPath = p; },
+    setPath: (p: string) => {
+      currentPath = p;
+    },
     getBody: (): null => null,
     setBody: (_: string) => {},
-    getHeader: (_: string): undefined => undefined
+    getHeader: (_: string): undefined => undefined,
   };
 }
 
@@ -87,12 +106,12 @@ function buildRequestWrapper(spec = buildRequestSpec()) {
 function buildResponse(body: string, code = 200, ct = "text/html") {
   return {
     getHeader: (name: string) => {
-      if (name.toLowerCase() === 'content-type') return ct;
-      if (name.toLowerCase() === 'x-content-type-options') return undefined;
+      if (name.toLowerCase() === "content-type") return ct;
+      if (name.toLowerCase() === "x-content-type-options") return undefined;
       return undefined;
     },
     getCode: () => code,
-    getBody: () => ({ toText: () => body })
+    getBody: () => ({ toText: () => body }),
   };
 }
 
@@ -100,7 +119,9 @@ let originalNoSniff: Set<string>;
 
 beforeAll(() => {
   originalNoSniff = new Set(ConfigStore.getNoSniffContentTypes());
-  ConfigStore.setNoSniffContentTypes(new Set(["text/html", "application/xhtml+xml", "application/json"]));
+  ConfigStore.setNoSniffContentTypes(
+    new Set(["text/html", "application/xhtml+xml", "application/json"]),
+  );
 });
 
 afterAll(() => {
@@ -115,37 +136,47 @@ beforeEach(() => {
 });
 
 describe("runProbes()", () => {
-
   test("Early return when contextInfo has no payload", async () => {
-    const sdk = buildSdk(async () => { throw new Error("should not send"); });
+    const sdk = buildSdk(async () => {
+      throw new Error("should not send");
+    });
     const result = await runProbes(
       sdk,
       buildRequestWrapper(),
       { key: "p", source: "URL", value: "orig" },
       { context: ["html"], payload: [] },
-      "html"
+      "html",
     );
-    expect(result).toEqual({ confirmed: false, reflected: false, successfulChars: new Set(), bestContext: "html", batchFailed: false });
+    expect(result).toEqual({
+      confirmed: false,
+      reflected: false,
+      successfulChars: new Set(),
+      bestContext: "html",
+      batchFailed: false,
+    });
     expect(sdk.requests.send).not.toHaveBeenCalled();
   });
 
   test("Single batch success adds successful char, sets confirmed", async () => {
     // Detection returns literal 'html' context so char qualifies as successful
     mockDetectImpl.mockImplementation((pre, ch, suf, body) =>
-      body.includes(pre + encodeURIComponent(ch) + suf) ? [{ context: 'html', char: ch }] : []
+      body.includes(pre + encodeURIComponent(ch) + suf) ? [{ context: "html", char: ch }] : [],
     );
 
     const baselineBody = "abc";
 
-    const responseBodyNeedle = (ch: string) => "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
-    const sdk = buildSdk(async () => ({ response: buildResponse(baselineBody + responseBodyNeedle('<')) }));
+    const responseBodyNeedle = (ch: string) =>
+      "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
+    const sdk = buildSdk(async () => ({
+      response: buildResponse(baselineBody + responseBodyNeedle("<")),
+    }));
 
     const result = await runProbes(
       sdk,
       buildRequestWrapper(),
       { key: "p", source: "URL", value: "orig" },
       { context: ["jsonString"], payload: ["<"] },
-      "html"
+      "html",
     );
     expect(result.confirmed).toBe(true);
     expect(result.reflected).toBe(true);
@@ -157,18 +188,21 @@ describe("runProbes()", () => {
     // The mocked markers are all "R"s, so an alternate form would match this body too.
     ConfigStore.setExtendedProbes(false);
     mockDetectImpl.mockImplementation((pre, ch, suf, body) =>
-      body.includes(pre + encodeURIComponent(ch) + suf) ? [{ context: 'jsInQuote', char: ch }] : []
+      body.includes(pre + encodeURIComponent(ch) + suf) ? [{ context: "jsInQuote", char: ch }] : [],
     );
     const baselineBody = "abc";
-    const responseBodyNeedle = (ch: string) => "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
-    const sdk = buildSdk(async () => ({ response: buildResponse(baselineBody + responseBodyNeedle('/')) }));
+    const responseBodyNeedle = (ch: string) =>
+      "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
+    const sdk = buildSdk(async () => ({
+      response: buildResponse(baselineBody + responseBodyNeedle("/")),
+    }));
 
     const result = await runProbes(
       sdk,
       buildRequestWrapper(),
       { key: "p", source: "URL", value: "orig" },
       { context: ["html"], payload: ["/"] },
-      "html"
+      "html",
     );
     expect(result.confirmed).toBe(true);
     expect(result.bestContext).toBe("jsInQuote"); // upgraded
@@ -178,18 +212,18 @@ describe("runProbes()", () => {
 
   test("Batching: second batch without reflections does not add chars", async () => {
     mockDetectImpl.mockImplementation((pre, ch, suf, body) =>
-      body.includes(pre + encodeURIComponent(ch) + suf) ? [{ context: 'html', char: ch }] : []
+      body.includes(pre + encodeURIComponent(ch) + suf) ? [{ context: "html", char: ch }] : [],
     );
     const baselineBody = "abc";
-    const firstBatch = ['a','b','c','d','e','f','g','h']; // 8 chars
-    const secondBatch = ['i'];
+    const firstBatch = ["a", "b", "c", "d", "e", "f", "g", "h"]; // 8 chars
+    const secondBatch = ["i"];
     const allPayload = [...firstBatch, ...secondBatch];
     const needleFor = (ch: string) => "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
     let call = 0;
     const sdk = buildSdk(async () => {
       call++;
       if (call === 1) {
-        return { response: buildResponse(baselineBody + firstBatch.map(needleFor).join('')) };
+        return { response: buildResponse(baselineBody + firstBatch.map(needleFor).join("")) };
       }
       return { response: buildResponse(baselineBody) }; // no needles for second batch
     });
@@ -199,19 +233,19 @@ describe("runProbes()", () => {
       buildRequestWrapper(),
       { key: "p", source: "URL", value: "orig" },
       { context: ["html"], payload: allPayload },
-      "html"
+      "html",
     );
     expect(result.confirmed).toBe(true);
     expect(result.successfulChars.size).toBe(8); // only first batch
     expect(new Set(firstBatch).size).toBe(8);
     for (const ch of firstBatch) expect(result.successfulChars.has(ch)).toBe(true);
-    expect(result.successfulChars.has('i')).toBe(false);
+    expect(result.successfulChars.has("i")).toBe(false);
   });
 
   test("Bug #1: decoded needle found in HTML response sets reflected=true", async () => {
     // Server decodes %3C to <, so decoded needle should match even for HTML responses
     mockDetectImpl.mockImplementation((pre, ch, suf, body) =>
-      body.includes(pre + ch + suf) ? [{ context: 'html', char: ch }] : []
+      body.includes(pre + ch + suf) ? [{ context: "html", char: ch }] : [],
     );
     const baselineBody = "abc";
     // Response contains the DECODED form (pre + < + suf), not the encoded form (pre + %3C + suf)
@@ -223,7 +257,7 @@ describe("runProbes()", () => {
       buildRequestWrapper(),
       { key: "p", source: "URL", value: "orig" },
       { context: ["html"], payload: ["<"] },
-      "html"
+      "html",
     );
     expect(result.reflected).toBe(true);
     expect(result.confirmed).toBe(true);
@@ -249,7 +283,7 @@ describe("runProbes()", () => {
       buildRequestWrapper(),
       { key: "p", source: "URL", value: "orig" },
       { context: ["jsInQuote", "html"], payload: chars },
-      "Script String (\")"
+      'Script String (")',
     );
     expect(result.confirmed).toBe(true);
     expect(result.bestContext).toBe("HTML");
@@ -278,7 +312,7 @@ describe("runProbes()", () => {
       buildRequestWrapper(),
       { key: "p", source: "URL", value: "orig" },
       { context: ["jsInQuote", "html"], payload: chars },
-      "Script String (\")"
+      'Script String (")',
     );
     expect(result.confirmed).toBe(true);
     expect(result.bestContext).toBe("HTML");
@@ -305,28 +339,32 @@ describe("runProbes()", () => {
       buildRequestWrapper(),
       { key: "p", source: "URL", value: "orig" },
       { context: ["js", "rawtextElement"], payload: chars },
-      "Script"
+      "Script",
     );
     expect(result.confirmed).toBe(true);
     expect(result.bestContext).toBe("Script");
   });
 
-  test("JSON string sealed: structural chars removed when \" and \\ escaped", async () => {
+  test('JSON string sealed: structural chars removed when " and \\ escaped', async () => {
     // Simulate JSON.stringify: " and \ are NOT reflected, but , } ] : are
-    const responseBodyNeedle = (ch: string) => "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
+    const responseBodyNeedle = (ch: string) =>
+      "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
     jsonDetectImpl.mockImplementation((pre, ch, suf, body) => {
-      if (ch === '"' || ch === '\\') return []; // escaped by server
+      if (ch === '"' || ch === "\\") return []; // escaped by server
       if (body.includes(pre + encodeURIComponent(ch) + suf))
-        return [{ context: 'jsonString', char: ch }];
+        return [{ context: "jsonString", char: ch }];
       return [];
     });
     const baselineBody = "abc";
-    const allChars = ['"', '\\', ',', '}', ']', ':', ''];
-    const bodyContent = baselineBody + allChars
-      .filter(ch => ch !== '"' && ch !== '\\')
-      .map(ch => responseBodyNeedle(ch)).join('');
+    const allChars = ['"', "\\", ",", "}", "]", ":", ""];
+    const bodyContent =
+      baselineBody +
+      allChars
+        .filter((ch) => ch !== '"' && ch !== "\\")
+        .map((ch) => responseBodyNeedle(ch))
+        .join("");
     const sdk = buildSdk(async () => ({
-      response: buildResponse(bodyContent, 200, 'application/json')
+      response: buildResponse(bodyContent, 200, "application/json"),
     }));
 
     const result = await runProbes(
@@ -334,29 +372,30 @@ describe("runProbes()", () => {
       buildRequestWrapper(),
       { key: "p", source: "URL", value: "orig" },
       { context: ["jsonString"], payload: allChars },
-      "JSON String"
+      "JSON String",
     );
     // Structural chars removed because quote breakout impossible
-    expect(result.successfulChars.has(',')).toBe(false);
-    expect(result.successfulChars.has('}')).toBe(false);
-    expect(result.successfulChars.has(']')).toBe(false);
-    expect(result.successfulChars.has(':')).toBe(false);
+    expect(result.successfulChars.has(",")).toBe(false);
+    expect(result.successfulChars.has("}")).toBe(false);
+    expect(result.successfulChars.has("]")).toBe(false);
+    expect(result.successfulChars.has(":")).toBe(false);
     // Only alphanumeric (empty) may remain
     expect(result.confirmed).toBe(false);
   });
 
-  test("JSON string NOT sealed: structural chars kept when \" reflects", async () => {
-    const responseBodyNeedle = (ch: string) => "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
+  test('JSON string NOT sealed: structural chars kept when " reflects', async () => {
+    const responseBodyNeedle = (ch: string) =>
+      "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
     jsonDetectImpl.mockImplementation((pre, ch, suf, body) => {
       if (body.includes(pre + encodeURIComponent(ch) + suf))
-        return [{ context: 'jsonString', char: ch }];
+        return [{ context: "jsonString", char: ch }];
       return [];
     });
     const baselineBody = "abc";
-    const allChars = ['"', ',', '}'];
-    const bodyContent = baselineBody + allChars.map(ch => responseBodyNeedle(ch)).join('');
+    const allChars = ['"', ",", "}"];
+    const bodyContent = baselineBody + allChars.map((ch) => responseBodyNeedle(ch)).join("");
     const sdk = buildSdk(async () => ({
-      response: buildResponse(bodyContent, 200, 'application/json')
+      response: buildResponse(bodyContent, 200, "application/json"),
     }));
 
     const result = await runProbes(
@@ -364,27 +403,28 @@ describe("runProbes()", () => {
       buildRequestWrapper(),
       { key: "p", source: "URL", value: "orig" },
       { context: ["jsonString"], payload: allChars },
-      "JSON String"
+      "JSON String",
     );
     expect(result.confirmed).toBe(true);
     expect(result.successfulChars.has('"')).toBe(true);
-    expect(result.successfulChars.has(',')).toBe(true);
-    expect(result.successfulChars.has('}')).toBe(true);
+    expect(result.successfulChars.has(",")).toBe(true);
+    expect(result.successfulChars.has("}")).toBe(true);
   });
 
   test("JSON structure context: structural chars always kept", async () => {
-    const responseBodyNeedle = (ch: string) => "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
+    const responseBodyNeedle = (ch: string) =>
+      "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
     jsonDetectImpl.mockImplementation((pre, ch, suf, body) => {
-      if (ch === '"' || ch === '\\') return []; // even if escaped
+      if (ch === '"' || ch === "\\") return []; // even if escaped
       if (body.includes(pre + encodeURIComponent(ch) + suf))
-        return [{ context: 'jsonStructure', char: ch }];
+        return [{ context: "jsonStructure", char: ch }];
       return [];
     });
     const baselineBody = "abc";
-    const allChars = ['"', '\\', ',', '}'];
-    const bodyContent = baselineBody + [',', '}'].map(ch => responseBodyNeedle(ch)).join('');
+    const allChars = ['"', "\\", ",", "}"];
+    const bodyContent = baselineBody + [",", "}"].map((ch) => responseBodyNeedle(ch)).join("");
     const sdk = buildSdk(async () => ({
-      response: buildResponse(bodyContent, 200, 'application/json')
+      response: buildResponse(bodyContent, 200, "application/json"),
     }));
 
     const result = await runProbes(
@@ -392,29 +432,30 @@ describe("runProbes()", () => {
       buildRequestWrapper(),
       { key: "p", source: "URL", value: "orig" },
       { context: ["jsonStructure"], payload: allChars },
-      "JSON Structure"
+      "JSON Structure",
     );
     // Structure context: structural chars always exploitable
     expect(result.confirmed).toBe(true);
-    expect(result.successfulChars.has(',')).toBe(true);
-    expect(result.successfulChars.has('}')).toBe(true);
+    expect(result.successfulChars.has(",")).toBe(true);
+    expect(result.successfulChars.has("}")).toBe(true);
   });
 
   test("jsonInQuote sealed: structural chars removed, < also absent", async () => {
     // Simulates /json-script-escaped: JSON.stringify + \u003c
-    const responseBodyNeedle = (ch: string) => "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
+    const responseBodyNeedle = (ch: string) =>
+      "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
     mockDetectImpl.mockImplementation((pre, ch, suf, body) => {
-      if (ch === '"' || ch === '\\' || ch === '<') return []; // all escaped
+      if (ch === '"' || ch === "\\" || ch === "<") return []; // all escaped
       if (body.includes(pre + encodeURIComponent(ch) + suf))
-        return [{ context: 'jsonInQuote', char: ch }];
+        return [{ context: "jsonInQuote", char: ch }];
       return [];
     });
     const baselineBody = "abc";
-    const allChars = ['"', '\\', '<', ',', '}', ']', ':', ''];
-    const bodyContent = baselineBody + [',', '}', ']', ':', '']
-      .map(ch => responseBodyNeedle(ch)).join('');
+    const allChars = ['"', "\\", "<", ",", "}", "]", ":", ""];
+    const bodyContent =
+      baselineBody + [",", "}", "]", ":", ""].map((ch) => responseBodyNeedle(ch)).join("");
     const sdk = buildSdk(async () => ({
-      response: buildResponse(bodyContent, 200, 'text/html')
+      response: buildResponse(bodyContent, 200, "text/html"),
     }));
 
     const result = await runProbes(
@@ -422,28 +463,33 @@ describe("runProbes()", () => {
       buildRequestWrapper(),
       { key: "p", source: "URL", value: "orig" },
       { context: ["jsonInQuote"], payload: allChars },
-      "JSON Script Block (string)"
+      "JSON Script Block (string)",
     );
-    expect(result.successfulChars.has(',')).toBe(false);
-    expect(result.successfulChars.has('}')).toBe(false);
+    expect(result.successfulChars.has(",")).toBe(false);
+    expect(result.successfulChars.has("}")).toBe(false);
     expect(result.confirmed).toBe(false);
   });
 
   test("JSON responses use JsonResponseBodyPayloadGenerator", async () => {
-    const responseBodyNeedle = (ch: string) => "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
+    const responseBodyNeedle = (ch: string) =>
+      "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
     mockDetectImpl.mockImplementation(() => []);
     jsonDetectImpl.mockImplementation((pre, ch, suf, body) =>
-      body.includes(pre + encodeURIComponent(ch) + suf) ? [{ context: 'jsonString', char: ch }] : []
+      body.includes(pre + encodeURIComponent(ch) + suf)
+        ? [{ context: "jsonString", char: ch }]
+        : [],
     );
     const baselineBody = "abc";
-    const sdk = buildSdk(async () => ({ response: buildResponse(baselineBody + responseBodyNeedle('<'), 200, 'application/json') }));
+    const sdk = buildSdk(async () => ({
+      response: buildResponse(baselineBody + responseBodyNeedle("<"), 200, "application/json"),
+    }));
 
     const result = await runProbes(
       sdk,
       buildRequestWrapper(),
       { key: "p", source: "URL", value: "orig" },
       { context: ["html"], payload: ["<"] },
-      "html"
+      "html",
     );
 
     expect(result.bestContext).toBe("jsonString");
@@ -459,33 +505,33 @@ describe("runProbes()", () => {
     // places "'" before "<"/">", which hid tag injection until breakout chars were probed
     // first. Mirrors westernunionshop.com/_JSCRIPTS/productsearch.php?qs=.
     mockDetectImpl.mockImplementation((pre, ch, suf, body) =>
-      body.includes(pre + ch + suf) ? [{ context: 'html', char: ch }] : []
+      body.includes(pre + ch + suf) ? [{ context: "html", char: ch }] : [],
     );
     const sdk = buildSdk(async (spec: any) => {
       const q: string = spec.getQuery();
-      const decoded = decodeURIComponent(q.slice(q.indexOf('=') + 1));
+      const decoded = decodeURIComponent(q.slice(q.indexOf("=") + 1));
       const qi = decoded.indexOf("'");
       // No quote => no SQL error => non-reflecting page.
-      const echoed = qi === -1 ? '' : decoded.slice(qi + 1);
+      const echoed = qi === -1 ? "" : decoded.slice(qi + 1);
       return { response: buildResponse(`err near '${echoed}'`) };
     });
 
     // HTML text payload set exactly as generated for this context.
-    const htmlPayload = ['<', '>', '"', "'", '/', ';', ''];
+    const htmlPayload = ["<", ">", '"', "'", "/", ";", ""];
     const result = await runProbes(
       sdk,
       buildRequestWrapper(buildRequestSpec("qs=init")),
       { key: "qs", source: "URL", value: "money'" },
       { context: ["html"], payload: htmlPayload },
-      "html"
+      "html",
     );
     expect(result.confirmed).toBe(true);
     // The security-relevant outcome: tag injection chars are now detected.
-    expect(result.successfulChars.has('<')).toBe(true);
-    expect(result.successfulChars.has('>')).toBe(true);
+    expect(result.successfulChars.has("<")).toBe(true);
+    expect(result.successfulChars.has(">")).toBe(true);
     // Chars after the breaking quote also surface.
     expect(result.successfulChars.has('"')).toBe(true);
-    expect(result.successfulChars.has('/')).toBe(true);
+    expect(result.successfulChars.has("/")).toBe(true);
   });
 
   test("non-literal (escaped) detection yields no successful char (demotion happens downstream)", async () => {
@@ -495,7 +541,8 @@ describe("runProbes()", () => {
     // in bodyReflection using the computed severity, not here.
     mockDetectImpl.mockImplementation((pre, ch, suf, body) =>
       body.includes(pre + encodeURIComponent(ch) + suf)
-        ? [{ context: 'attributeEscaped', char: ch }] : []
+        ? [{ context: "attributeEscaped", char: ch }]
+        : [],
     );
     const baselineBody = "abc";
     const needle = (ch: string) => "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
@@ -505,9 +552,9 @@ describe("runProbes()", () => {
       buildRequestWrapper(),
       { key: "p", source: "URL", value: "orig" },
       { context: ["attributeInQuote"], payload: ['"'] },
-      'Tag Attribute (") Value'
+      'Tag Attribute (") Value',
     );
-    expect(result.reflected).toBe(true);         // the char did reflect
+    expect(result.reflected).toBe(true); // the char did reflect
     expect(result.successfulChars.size).toBe(0); // but no literal breakout char harvested
   });
 
@@ -517,12 +564,12 @@ describe("runProbes()", () => {
     // once, so the char reflects raw. Before the fix the char was encoded twice (%253C) and never
     // reflected raw, silently downgrading severity.
     mockDetectImpl.mockImplementation((pre, ch, suf, body) =>
-      body.includes(pre + ch + suf) ? [{ context: 'html', char: ch }] : []
+      body.includes(pre + ch + suf) ? [{ context: "html", char: ch }] : [],
     );
     const baselineBody = "abc";
     const sdk = buildSdk(async (spec: any) => {
       // Simulate Express decoding the path segment exactly once.
-      const seg = spec.getPath().split('/').pop() as string;
+      const seg = spec.getPath().split("/").pop() as string;
       const decodedOnce = decodeURIComponent(seg);
       return { response: buildResponse(baselineBody + decodedOnce) };
     });
@@ -531,10 +578,10 @@ describe("runProbes()", () => {
       { toSpec: () => buildPathRequestSpec("/seg0/seg1") },
       { key: "path:1:seg1", source: "Path", value: "seg1" },
       { context: ["html"], payload: ["<"] },
-      "html"
+      "html",
     );
     expect(result.confirmed).toBe(true);
-    expect(result.successfulChars.has('<')).toBe(true);
+    expect(result.successfulChars.has("<")).toBe(true);
   });
 
   describe("backslash+quote combo probe", () => {
@@ -553,14 +600,14 @@ describe("runProbes()", () => {
 
     async function probeBackslash(sdk: any) {
       mockDetectImpl.mockImplementation((pre, ch, suf, body) =>
-        body.includes(pre + ch + suf) ? [{ context: "jsInQuote", char: ch }] : []
+        body.includes(pre + ch + suf) ? [{ context: "jsInQuote", char: ch }] : [],
       );
       return runProbes(
         sdk,
         buildRequestWrapper(buildRequestSpec()),
         { key: "p", source: "URL", value: "orig" },
         { context: ["jsInQuote"], payload: ["\\", '"', "'"] },
-        "Script String (\")"
+        'Script String (")',
       );
     }
 
@@ -570,7 +617,7 @@ describe("runProbes()", () => {
     const escapesQuoteOnly = (v: string) => v.replace(/"/g, '\\"');
     const escapesBoth = (v: string) => v.replace(/\\(?=")/g, "\\\\").replace(/"/g, '\\"');
 
-    test("adds the quote when \\\" defeats quote-only escaping", async () => {
+    test('adds the quote when \\" defeats quote-only escaping', async () => {
       const result = await probeBackslash(scriptSdk(escapesQuoteOnly));
       expect(result.successfulChars.has('"')).toBe(true);
       expect(result.successfulChars.has("\\")).toBe(true);
@@ -586,13 +633,13 @@ describe("runProbes()", () => {
     });
 
     test("keeps \\ when the combo response lacks the markers (blocked)", async () => {
-      const sdk = scriptSdk(v => (v.includes('\\"') ? "" : escapesBoth(v)));
+      const sdk = scriptSdk((v) => (v.includes('\\"') ? "" : escapesBoth(v)));
       const result = await probeBackslash(sdk);
       expect(result.successfulChars.has("\\")).toBe(true);
     });
 
     test("keeps \\ when the combo probe throws", async () => {
-      const sdk = scriptSdk(escapesBoth, v => v.includes('\\"'));
+      const sdk = scriptSdk(escapesBoth, (v) => v.includes('\\"'));
       const result = await probeBackslash(sdk);
       expect(result.successfulChars.has("\\")).toBe(true);
     });
@@ -602,26 +649,32 @@ describe("runProbes()", () => {
     // randomValue is mocked to "R".repeat(n), so every marker shares the prefix "RRRRR".
     async function probeQuotes(wrap: (v: string) => string, label: string) {
       mockDetectImpl.mockImplementation((pre, ch, suf, body) =>
-        body.includes(pre + ch + suf) ? [{ context: "jsInQuote", char: ch }] : []
+        body.includes(pre + ch + suf) ? [{ context: "jsInQuote", char: ch }] : [],
       );
       const sdk = buildSdk(async (spec: any) => {
         const v = decodeURIComponent((spec.getQuery() as string).replace(/^p=/, ""));
         return { response: buildResponse(`abc<script>${wrap(v)}</script>`) };
       });
       return runProbes(
-        sdk, buildRequestWrapper(buildRequestSpec()), { key: "p", source: "URL", value: "orig" },
-        { context: ["jsInQuote"], payload: ["'", "("] }, label
+        sdk,
+        buildRequestWrapper(buildRequestSpec()),
+        { key: "p", source: "URL", value: "orig" },
+        { context: ["jsInQuote"], payload: ["'", "("] },
+        label,
       );
     }
 
     test("drops ' reflected inside a pre-existing double-quoted string", async () => {
-      const result = await probeQuotes(v => `var h = "<a href=\\"/s?oq=${v}\\">x</a>";`, "Script String (')");
+      const result = await probeQuotes(
+        (v) => `var h = "<a href=\\"/s?oq=${v}\\">x</a>";`,
+        "Script String (')",
+      );
       expect(result.successfulChars.has("'")).toBe(false);
       expect(result.successfulChars.has("(")).toBe(true);
     });
 
     test("keeps ' that closes its own single-quoted string", async () => {
-      const result = await probeQuotes(v => `var q = '${v}';`, "Script String (')");
+      const result = await probeQuotes((v) => `var q = '${v}';`, "Script String (')");
       expect(result.successfulChars.has("'")).toBe(true);
     });
   });
@@ -639,21 +692,21 @@ describe("runProbes()", () => {
       });
     }
 
-    async function probeScriptString(sdk: any, context = "Script String (\")") {
+    async function probeScriptString(sdk: any, context = 'Script String (")') {
       mockDetectImpl.mockImplementation((pre, ch, suf, body) =>
-        body.includes(pre + ch + suf) ? [{ context: "jsInQuote", char: ch }] : []
+        body.includes(pre + ch + suf) ? [{ context: "jsInQuote", char: ch }] : [],
       );
       return runProbes(
         sdk,
         buildRequestWrapper(buildRequestSpec()),
         { key: "p", source: "URL", value: "orig" },
         { context: ["jsInQuote"], payload: ["<", "/", "'"] },
-        context
+        context,
       );
     }
 
     test("drops < when the server escapes the </ sequence (Marko-style \\u003C/)", async () => {
-      const sdk = reflectingSdk(v => v.replace(/<\//g, "\\u003C/"));
+      const sdk = reflectingSdk((v) => v.replace(/<\//g, "\\u003C/"));
       const result = await probeScriptString(sdk);
       expect(result.confirmed).toBe(true);
       expect(result.successfulChars.has("<")).toBe(false);
@@ -662,20 +715,20 @@ describe("runProbes()", () => {
     });
 
     test("drops < when the server escapes / (json_encode-style <\\/)", async () => {
-      const sdk = reflectingSdk(v => v.replace(/\//g, "\\/"));
+      const sdk = reflectingSdk((v) => v.replace(/\//g, "\\/"));
       const result = await probeScriptString(sdk);
       expect(result.successfulChars.has("<")).toBe(false);
     });
 
     test("keeps < when </script> reflects literally", async () => {
-      const sdk = reflectingSdk(v => v);
+      const sdk = reflectingSdk((v) => v);
       const result = await probeScriptString(sdk);
       expect(result.successfulChars.has("<")).toBe(true);
       expect(result.successfulChars.has("/")).toBe(true);
     });
 
     test("keeps < when the combo probe is blocked (markers absent)", async () => {
-      const sdk = reflectingSdk(v => (v.includes("</script>") ? "" : v));
+      const sdk = reflectingSdk((v) => (v.includes("</script>") ? "" : v));
       const result = await probeScriptString(sdk);
       expect(result.successfulChars.has("<")).toBe(true);
     });
@@ -692,16 +745,19 @@ describe("runProbes()", () => {
 
     test("is not sent for an HTML context", async () => {
       mockDetectImpl.mockImplementation((pre, ch, suf, body) =>
-        body.includes(pre + ch + suf) ? [{ context: "html", char: ch }] : []
+        body.includes(pre + ch + suf) ? [{ context: "html", char: ch }] : [],
       );
       const sent: string[] = [];
-      const sdk = reflectingSdk((v) => { sent.push(v); return v.replace(/<\//g, "&lt;/"); });
+      const sdk = reflectingSdk((v) => {
+        sent.push(v);
+        return v.replace(/<\//g, "&lt;/");
+      });
       const result = await runProbes(
         sdk,
         buildRequestWrapper(buildRequestSpec()),
         { key: "p", source: "URL", value: "orig" },
         { context: ["html"], payload: ["<", "/"] },
-        "html"
+        "html",
       );
       expect(result.successfulChars.has("<")).toBe(true);
       expect(sent.length).toBeGreaterThan(0);
@@ -712,18 +768,30 @@ describe("runProbes()", () => {
 
 describe("orderPayloadBreakoutFirst()", () => {
   test("moves string terminators to the front in priority order, stably", () => {
-    expect(orderPayloadBreakoutFirst(['<', '>', '"', "'", '/', ';', '']))
-      .toEqual(["'", '"', '<', '>', '/', ';', '']);
+    expect(orderPayloadBreakoutFirst(["<", ">", '"', "'", "/", ";", ""])).toEqual([
+      "'",
+      '"',
+      "<",
+      ">",
+      "/",
+      ";",
+      "",
+    ]);
   });
 
   test("backslash and backtick outrank quotes; non-terminators keep order", () => {
-    expect(orderPayloadBreakoutFirst([';', '`', '<', "'", '\\', '>']))
-      .toEqual(['\\', "'", '`', ';', '<', '>']);
+    expect(orderPayloadBreakoutFirst([";", "`", "<", "'", "\\", ">"])).toEqual([
+      "\\",
+      "'",
+      "`",
+      ";",
+      "<",
+      ">",
+    ]);
   });
 
   test("no terminators present is a no-op", () => {
-    expect(orderPayloadBreakoutFirst(['<', '>', '/', ';']))
-      .toEqual(['<', '>', '/', ';']);
+    expect(orderPayloadBreakoutFirst(["<", ">", "/", ";"])).toEqual(["<", ">", "/", ";"]);
   });
 });
 
@@ -735,11 +803,20 @@ describe("runProbes() first-batch count", () => {
     const body = `<p>${countMarker}x</p><p>${countMarker}y</p>`;
     const sdk = buildSdk(async () => ({ response: buildResponse(body, 200) }));
     const result = await runProbes(
-      sdk, buildRequestWrapper(), { key: "p", source: "URL", value: "orig" },
-      { context: ["html"], payload: ["<"] }, "html"
+      sdk,
+      buildRequestWrapper(),
+      { key: "p", source: "URL", value: "orig" },
+      { context: ["html"], payload: ["<"] },
+      "html",
     );
     expect(result.firstBatchCount).toEqual({
-      matches: [[3, 15], [23, 35]], value: countMarker, code: 200, body,
+      matches: [
+        [3, 15],
+        [23, 35],
+      ],
+      value: countMarker,
+      code: 200,
+      body,
     });
   });
 
@@ -751,8 +828,11 @@ describe("runProbes() first-batch count", () => {
       return { response: buildResponse(call === 1 ? countMarker : "", 302, "image/png") };
     });
     const result = await runProbes(
-      sdk, buildRequestWrapper(), { key: "p", source: "URL", value: "orig" },
-      { context: ["html"], payload }, "html"
+      sdk,
+      buildRequestWrapper(),
+      { key: "p", source: "URL", value: "orig" },
+      { context: ["html"], payload },
+      "html",
     );
     // Two character batches, plus the template probe every HTML context gets.
     expect(sdk.requests.send).toHaveBeenCalledTimes(3);
@@ -761,10 +841,15 @@ describe("runProbes() first-batch count", () => {
   });
 
   test("is absent when the first batch request throws", async () => {
-    const sdk = buildSdk(async () => { throw new Error("network fail"); });
+    const sdk = buildSdk(async () => {
+      throw new Error("network fail");
+    });
     const result = await runProbes(
-      sdk, buildRequestWrapper(), { key: "p", source: "URL", value: "orig" },
-      { context: ["html"], payload: ["<"] }, "html"
+      sdk,
+      buildRequestWrapper(),
+      { key: "p", source: "URL", value: "orig" },
+      { context: ["html"], payload: ["<"] },
+      "html",
     );
     expect(result.firstBatchCount).toBeUndefined();
   });
@@ -775,13 +860,13 @@ describe("runCountProbe()", () => {
     const marker = "R".repeat(12);
     const responseBody = `<html><p>${marker}</p><p>${marker}</p></html>`;
     const sdk = buildSdk(async () => ({
-      response: buildResponse(responseBody)
+      response: buildResponse(responseBody),
     }));
-    const result = await runCountProbe(
-      sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" }
-    );
+    const result = await runCountProbe(sdk, buildRequestWrapper(), {
+      key: "p",
+      source: "URL",
+      value: "orig",
+    });
     expect(result).toBeDefined();
     expect(result!.matches).toHaveLength(2);
     expect(result!.value).toBe(marker);
@@ -789,24 +874,26 @@ describe("runCountProbe()", () => {
 
   test("returns zero matches when probe value not reflected", async () => {
     const sdk = buildSdk(async () => ({
-      response: buildResponse("<html>no reflection</html>")
+      response: buildResponse("<html>no reflection</html>"),
     }));
-    const result = await runCountProbe(
-      sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" }
-    );
+    const result = await runCountProbe(sdk, buildRequestWrapper(), {
+      key: "p",
+      source: "URL",
+      value: "orig",
+    });
     expect(result).toBeDefined();
     expect(result!.matches).toHaveLength(0);
   });
 
   test("returns undefined on network error", async () => {
-    const sdk = buildSdk(async () => { throw new Error("network fail"); });
-    const result = await runCountProbe(
-      sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" }
-    );
+    const sdk = buildSdk(async () => {
+      throw new Error("network fail");
+    });
+    const result = await runCountProbe(sdk, buildRequestWrapper(), {
+      key: "p",
+      source: "URL",
+      value: "orig",
+    });
     expect(result).toBeUndefined();
   });
 
@@ -815,12 +902,12 @@ describe("runCountProbe()", () => {
     const responseBody = `<script>var u="/cgi/${marker}/page";</script>`;
     const spec = buildPathRequestSpec("/cgi/original/page");
     const sdk = buildSdk(async () => ({
-      response: buildResponse(responseBody)
+      response: buildResponse(responseBody),
     }));
     const result = await runCountProbe(
       sdk,
       { toSpec: () => spec },
-      { key: "path:1:original", source: "Path", value: "original" }
+      { key: "path:1:original", source: "Path", value: "original" },
     );
     expect(result).toBeDefined();
     expect(result!.matches).toHaveLength(1);
@@ -832,12 +919,12 @@ describe("runCountProbe()", () => {
     const responseBody = `<script>var a="/cgi/${marker}/p"; var b="/cgi/original/x"; var c="/cgi/original/y";</script>`;
     const spec = buildPathRequestSpec("/cgi/original/page");
     const sdk = buildSdk(async () => ({
-      response: buildResponse(responseBody)
+      response: buildResponse(responseBody),
     }));
     const result = await runCountProbe(
       sdk,
       { toSpec: () => spec },
-      { key: "path:1:original", source: "Path", value: "original" }
+      { key: "path:1:original", source: "Path", value: "original" },
     );
     expect(result).toBeDefined();
     expect(result!.matches).toHaveLength(1);
@@ -845,10 +932,11 @@ describe("runCountProbe()", () => {
   describe("event-handler nested-string gate", () => {
     const needle = (ch: string) => "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
     const bodyFor = (chars: string[]) => chars.map(needle).join("");
-    const detectSurviving = (survive: Set<string>) =>
-      (pre: string, ch: string, suf: string, body: string) =>
+    const detectSurviving =
+      (survive: Set<string>) => (pre: string, ch: string, suf: string, body: string) =>
         survive.has(ch) && body.includes(pre + encodeURIComponent(ch) + suf)
-          ? [{ context: "eventHandlerAttrInQuote", char: ch }] : [];
+          ? [{ context: "eventHandlerAttrInQuote", char: ch }]
+          : [];
 
     test("trapped chars with no quote breakout -> unconfirmed", async () => {
       // onclick="f('VAL')" with the single quote stripped (WAF): ; ( ) \\ reflect inside
@@ -857,9 +945,14 @@ describe("runCountProbe()", () => {
       mockDetectImpl.mockImplementation(detectSurviving(survive));
       const sdk = buildSdk(async () => ({ response: buildResponse(bodyFor([...survive])) }));
       const result = await runProbes(
-        sdk, buildRequestWrapper(), { key: "hide", source: "URL", value: "orig" },
-        { context: ["eventHandlerAttrInQuote", "eventHandlerNestedString:'\""], payload: [";", "(", ")", "'", "\\"] },
-        "Event Handler Attribute (quoted)"
+        sdk,
+        buildRequestWrapper(),
+        { key: "hide", source: "URL", value: "orig" },
+        {
+          context: ["eventHandlerAttrInQuote", "eventHandlerNestedString:'\""],
+          payload: [";", "(", ")", "'", "\\"],
+        },
+        "Event Handler Attribute (quoted)",
       );
       expect(result.reflected).toBe(true);
       expect(result.confirmed).toBe(false);
@@ -871,9 +964,14 @@ describe("runCountProbe()", () => {
       mockDetectImpl.mockImplementation(detectSurviving(survive));
       const sdk = buildSdk(async () => ({ response: buildResponse(bodyFor([...survive])) }));
       const result = await runProbes(
-        sdk, buildRequestWrapper(), { key: "hide", source: "URL", value: "orig" },
-        { context: ["eventHandlerAttrInQuote", "eventHandlerNestedString:'\""], payload: [";", "(", ")", "'"] },
-        "Event Handler Attribute (quoted)"
+        sdk,
+        buildRequestWrapper(),
+        { key: "hide", source: "URL", value: "orig" },
+        {
+          context: ["eventHandlerAttrInQuote", "eventHandlerNestedString:'\""],
+          payload: [";", "(", ")", "'"],
+        },
+        "Event Handler Attribute (quoted)",
       );
       expect(result.confirmed).toBe(true);
       expect(result.successfulChars.has("'")).toBe(true);
@@ -884,9 +982,11 @@ describe("runCountProbe()", () => {
       mockDetectImpl.mockImplementation(detectSurviving(survive));
       const sdk = buildSdk(async () => ({ response: buildResponse(bodyFor([...survive])) }));
       const result = await runProbes(
-        sdk, buildRequestWrapper(), { key: "p", source: "URL", value: "orig" },
+        sdk,
+        buildRequestWrapper(),
+        { key: "p", source: "URL", value: "orig" },
         { context: ["eventHandlerAttrInQuote"], payload: [";", "(", ")"] },
-        "Event Handler Attribute (quoted)"
+        "Event Handler Attribute (quoted)",
       );
       expect(result.confirmed).toBe(true);
       expect(result.successfulChars.has(";")).toBe(true);

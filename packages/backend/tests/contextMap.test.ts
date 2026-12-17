@@ -13,7 +13,7 @@ describe("contextMap.toCanonical", () => {
     ["style string", "cssInQuote"],
     ["Style String", "cssInQuote"],
     ["Response Header", "responseHeader"],
-    ["Tag Attribute (\") Value", "attributeInQuote"],
+    ['Tag Attribute (") Value', "attributeInQuote"],
     ["tag attribute (') value", "attributeInQuote"],
     ["attributeEscaped", "attributeEscaped"],
     ["eventHandlerEscaped", "eventHandlerEscaped"],

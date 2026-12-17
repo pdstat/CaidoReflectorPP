@@ -6,8 +6,13 @@ import ResponseBodyPayloadGenerator from "../src/payload/responseBodyPayloadGene
 const sdk = { console: { log: (_: string): void => {} } };
 const contexts = (html: string, value: string): string[] =>
   new ResponseBodyPayloadGenerator(html).generate(sdk, value).context;
-const detected = (g: InstanceType<typeof ResponseBodyPayloadGenerator>, ctx: string[], pre: string, ch: string, suf: string): string[] =>
-  g.detect(sdk, { context: ctx }, pre, ch, suf).map((r) => r.context);
+const detected = (
+  g: InstanceType<typeof ResponseBodyPayloadGenerator>,
+  ctx: string[],
+  pre: string,
+  ch: string,
+  suf: string,
+): string[] => g.detect(sdk, { context: ctx }, pre, ch, suf).map((r) => r.context);
 
 describe("JS quote state", () => {
   test.each([
@@ -77,10 +82,12 @@ describe("raw start-tag fallbacks", () => {
   });
 
   test("a marker ending exactly at the tag's '>' is inside the tag", () => {
-    expect(detected(new ResponseBodyPayloadGenerator(`<img src=x PR=>`), ["urlAttr"], "PR", "=", ">"))
-      .toContain("urlAttr");
-    expect(detected(new ResponseBodyPayloadGenerator(`<img src=x>PR=>`), ["urlAttr"], "PR", "=", ">"))
-      .toEqual([]);
+    expect(
+      detected(new ResponseBodyPayloadGenerator(`<img src=x PR=>`), ["urlAttr"], "PR", "=", ">"),
+    ).toContain("urlAttr");
+    expect(
+      detected(new ResponseBodyPayloadGenerator(`<img src=x>PR=>`), ["urlAttr"], "PR", "=", ">"),
+    ).toEqual([]);
   });
 
   test("an on*= value region extends to the tag's '>'", () => {

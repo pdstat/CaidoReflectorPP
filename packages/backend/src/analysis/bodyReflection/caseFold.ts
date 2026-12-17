@@ -18,7 +18,11 @@ function lowerCasedProbe(probe: any): any {
   if (!body) return probe;
   const text = (body.toText() ?? "").toLowerCase();
   const folded = { toText: () => text };
-  return withMember(probe, "response", withMember(probe.response, "getBody", () => folded));
+  return withMember(
+    probe,
+    "response",
+    withMember(probe.response, "getBody", () => folded),
+  );
 }
 
 /**

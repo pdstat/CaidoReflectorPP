@@ -12,11 +12,7 @@ interface SDKLike {
   requests: { send: (spec: any) => Promise<any> };
 }
 
-export const sendProbe = async (
-  sdk: SDKLike,
-  requestSpec: any,
-  params: RequestParameter[]
-) => {
+export const sendProbe = async (sdk: SDKLike, requestSpec: any, params: RequestParameter[]) => {
   try {
     for (const param of params) mutateParamValue(requestSpec, param, param.value ?? "", sdk as any);
     sdk.console.log(`[Reflector++] Sending probe request...`);
@@ -26,7 +22,6 @@ export const sendProbe = async (
     throw `sendProbe threw error: ${e}`;
   }
 };
-
 
 // A param whose random value got a response unlike the baseline but echoing it, e.g. the
 // verbose error page a non-numeric page number gets: that response is the param's baseline.
@@ -45,7 +40,7 @@ const echoes = (probe: any, value: string): boolean => {
 export const modifyAmbiguousParameters = async (
   sdk: SDKLike,
   input: any,
-  params: RequestParameter[]
+  params: RequestParameter[],
 ): Promise<[any, RequestParameter[], OwnBaseline[]]> => {
   const own: OwnBaseline[] = [];
   const ambIdx: number[] = [];
@@ -70,21 +65,31 @@ export const modifyAmbiguousParameters = async (
     return true;
   };
 
-  const bulkParams: RequestParameter[] = params.map((p, idx) => ambIdx.includes(idx) ? { ...p, value: randomValue() } : p);
+  const bulkParams: RequestParameter[] = params.map((p, idx) =>
+    ambIdx.includes(idx) ? { ...p, value: randomValue() } : p,
+  );
 
   try {
-    sdk.console.log(`[Reflector++] Ambiguous params detected (${ambIdx.length}). Sending bulk stabilisation probe...`);
+    sdk.console.log(
+      `[Reflector++] Ambiguous params detected (${ambIdx.length}). Sending bulk stabilisation probe...`,
+    );
     const bulkProbe = await sendProbe(sdk, input.request.toSpec(), bulkParams);
     if (isStableLikeBaseline(bulkProbe)) {
       for (const i of ambIdx) params[i]!.value = bulkParams[i]!.value!;
       input = bulkProbe;
-      sdk.console.log("[Reflector++] Bulk stabilisation successful; adopted randomised values for all ambiguous params.");
+      sdk.console.log(
+        "[Reflector++] Bulk stabilisation successful; adopted randomised values for all ambiguous params.",
+      );
       return [input, params, own];
     }
-    sdk.console.log("[Reflector++] Bulk stabilisation not stable; falling back to per-parameter refinement.");
+    sdk.console.log(
+      "[Reflector++] Bulk stabilisation not stable; falling back to per-parameter refinement.",
+    );
   } catch (e) {
     if (isScanAborted(e)) throw e;
-    sdk.console.log(`[Reflector++] Bulk stabilisation probe failed (${e}); falling back to per-parameter refinement.`);
+    sdk.console.log(
+      `[Reflector++] Bulk stabilisation probe failed (${e}); falling back to per-parameter refinement.`,
+    );
   }
 
   const errStore = errorParamsStore.get();
@@ -99,7 +104,9 @@ export const modifyAmbiguousParameters = async (
       if (isStableLikeBaseline(probe)) {
         param.value = mutated[i]!.value!;
         input = probe;
-        sdk.console.log(`[Reflector++] Stabilised ambiguous param "${param.key}" with randomised value.`);
+        sdk.console.log(
+          `[Reflector++] Stabilised ambiguous param "${param.key}" with randomised value.`,
+        );
       } else if (echoes(probe, mutated[i]!.value!)) {
         own.push({ param: { ...param, value: mutated[i]!.value! }, response: probe.response });
         sdk.console.log(`[Reflector++] "${param.key}" echoes a random value in another response`);

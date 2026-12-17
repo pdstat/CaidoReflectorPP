@@ -5,8 +5,8 @@ import { runFixture, type ReplayFixture } from "./replayHarness.js";
 
 const canonicalPage = (value: string): ReplayFixture => {
   const page = (v: string) =>
-    `<html><head><link rel="canonical" href="https://news.example/list?page=${v}"></head>`
-    + `<body><p>Page 2 of 12</p><a href="?page=3">next</a></body></html>`;
+    `<html><head><link rel="canonical" href="https://news.example/list?page=${v}"></head>` +
+    `<body><p>Page 2 of 12</p><a href="?page=3">next</a></body></html>`;
   return {
     name: `short-value-${value}`,
     request: { query: `page=${value}`, host: `short-${value}.example`, path: "/list" },
@@ -19,7 +19,9 @@ describe("a short value", () => {
   test.each(["2", "12"])("page=%s in a quoted href is found and confirmed", async (value) => {
     const { body } = await runFixture(canonicalPage(value));
     expect(body.find((p) => p.name === "page")).toMatchObject({
-      confirmed: true, severity: "high", context: expect.stringMatching(/URL Attribute/),
+      confirmed: true,
+      severity: "high",
+      context: expect.stringMatching(/URL Attribute/),
     });
   });
 
@@ -27,7 +29,11 @@ describe("a short value", () => {
     const fixture: ReplayFixture = {
       name: "short-value-text",
       request: { query: "q=a", host: "short-text.example", path: "/search" },
-      baseline: { code: 200, headers: { "Content-Type": "text/html" }, body: "<p>Results for a</p>" },
+      baseline: {
+        code: 200,
+        headers: { "Content-Type": "text/html" },
+        body: "<p>Results for a</p>",
+      },
       reflection: { source: "URL", param: "q", bodyTemplate: "<p>Results for __REFLECT__</p>" },
     };
     const { body } = await runFixture(fixture);

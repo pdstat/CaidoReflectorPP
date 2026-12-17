@@ -10,10 +10,7 @@ export function safeDecodeURIComponent(value: string): string {
 }
 
 export function decodeBasicHtmlEntities(value: string): string {
-  return value
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&amp;/gi, "&");
+  return value.replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&amp;/gi, "&");
 }
 
 const ONCE_NAMED: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
@@ -21,12 +18,14 @@ const ONCE_NAMED: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '
 // Entities decoded the way the HTML parser does it, in one pass: "&amp;#39;" is "&#39;",
 // not a quote. Numeric references and the legacy names (all but apos) need no ";".
 export function decodeHtmlEntitiesOnce(value: string): string {
-  return value.replace(/&(?:#(\d+);?|#x([0-9a-f]+);?|(lt|gt|amp|quot);?|(apos);)/gi,
+  return value.replace(
+    /&(?:#(\d+);?|#x([0-9a-f]+);?|(lt|gt|amp|quot);?|(apos);)/gi,
     (m: string, dec?: string, hex?: string, legacy?: string, apos?: string) => {
       if (dec) return String.fromCharCode(parseInt(dec, 10));
       if (hex) return String.fromCharCode(parseInt(hex, 16));
       return ONCE_NAMED[(legacy ?? apos ?? "").toLowerCase()] ?? m;
-    });
+    },
+  );
 }
 
 export function decodeHtmlEntities(value: string): string {
@@ -49,8 +48,9 @@ export function decodeJsHexUnicodeEscapes(value: string): string {
 }
 
 export function decodeJsEscapes(value: string): string {
-  return decodeJsHexUnicodeEscapes(value)
-    .replace(/\\([0-3]?[0-7]{1,2})/g, (_m, oct: string) => String.fromCharCode(parseInt(oct, 8)));
+  return decodeJsHexUnicodeEscapes(value).replace(/\\([0-3]?[0-7]{1,2})/g, (_m, oct: string) =>
+    String.fromCharCode(parseInt(oct, 8)),
+  );
 }
 
 // CSS escapes: one to six hex digits and the single whitespace char that may end them.
@@ -60,5 +60,7 @@ export function decodeCssEscapes(value: string): string {
 
 // The non-standard %uXXXX escapes (JS escape(), IIS and some WAF decoders).
 export function decodePercentU(value: string): string {
-  return value.replace(/%u([0-9a-f]{4})/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+  return value.replace(/%u([0-9a-f]{4})/gi, (_m, hex: string) =>
+    String.fromCharCode(parseInt(hex, 16)),
+  );
 }

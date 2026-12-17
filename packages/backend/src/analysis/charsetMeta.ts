@@ -14,7 +14,8 @@ const CHARSET = {
   none: "No Charset Declared",
 };
 
-export const CHARSET_LABEL = /^charset sniffing \(iso-2022-jp(?:, quoted)?\)$|^no charset declared$/;
+export const CHARSET_LABEL =
+  /^charset sniffing \(iso-2022-jp(?:, quoted)?\)$|^no charset declared$/;
 
 function contentTypeOf(response: any): string {
   const ct = response?.getHeader?.("Content-Type");
@@ -33,7 +34,9 @@ export function lacksCharset(response: any, body: string): boolean {
 // Request body types an HTML form can send: a cross-site page can make a victim's browser
 // load the response of such a POST as a page.
 const FORM_BODY_TYPES = new Set([
-  "application/x-www-form-urlencoded", "multipart/form-data", "text/plain",
+  "application/x-www-form-urlencoded",
+  "multipart/form-data",
+  "text/plain",
 ]);
 
 // Whether a victim's browser can load the response as a page, where it guesses a missing
@@ -46,7 +49,10 @@ export function loadableAsPage(request: any): boolean {
   if (method === "GET" || method === "HEAD") return true;
   if (method !== "POST") return false;
   const ct = spec?.getHeader?.("Content-Type");
-  const base = String((Array.isArray(ct) ? ct[0] : ct) ?? "").split(";")[0]!.trim().toLowerCase();
+  const base = String((Array.isArray(ct) ? ct[0] : ct) ?? "")
+    .split(";")[0]!
+    .trim()
+    .toLowerCase();
   return !base || FORM_BODY_TYPES.has(base);
 }
 
@@ -71,7 +77,8 @@ const META = {
   cspReport: "Meta CSP (report-uri)",
 };
 
-export const META_LABEL = /^meta (?:charset control(?: \(body reflection\))?|referrer policy|csp(?: \(report-uri\))?)$/;
+export const META_LABEL =
+  /^meta (?:charset control(?: \(body reflection\))?|referrer policy|csp(?: \(report-uri\))?)$/;
 
 export type MetaKind = "charset" | "referrer" | "csp";
 
@@ -84,7 +91,9 @@ const META_TAG = /<meta\b[^>]*>/iy;
 
 // The meta tag a reflection of `value` sits in, and for a CSP whether it lands in report-uri.
 export function metaTagAt(
-  body: string, value: string, matches: Array<[number, number]>,
+  body: string,
+  value: string,
+  matches: Array<[number, number]>,
 ): { kind: MetaKind; reportUri: boolean } | undefined {
   for (const m of matchTags(body, "meta", META_TAG)) {
     const start = m.index ?? 0;
@@ -94,8 +103,10 @@ export function metaTagAt(
     const equiv = attr(tag, "http-equiv")?.toLowerCase();
     const content = attr(tag, "content") ?? "";
     if (attr(tag, "charset")?.includes(value)) return { kind: "charset", reportUri: false };
-    if (equiv === "content-type" && /charset\s*=/i.test(content)) return { kind: "charset", reportUri: false };
-    if (attr(tag, "name")?.toLowerCase() === "referrer") return { kind: "referrer", reportUri: false };
+    if (equiv === "content-type" && /charset\s*=/i.test(content))
+      return { kind: "charset", reportUri: false };
+    if (attr(tag, "name")?.toLowerCase() === "referrer")
+      return { kind: "referrer", reportUri: false };
     if (equiv === "content-security-policy") {
       const directive = content.split(";").find((d) => d.includes(value)) ?? "";
       return { kind: "csp", reportUri: /^\s*report-(?:uri|to)\b/i.test(directive) };
@@ -131,15 +142,19 @@ export function charsetMetaGadget(label: string): GadgetType | undefined {
 }
 
 const ASSESSMENT: Record<string, string> = {
-  [CHARSET.quoted]: "No charset is declared and ISO-2022-JP escapes reflect raw: a browser that "
-    + "detects ISO-2022-JP lets `ESC $ B` swallow the closing quote or `ESC ( J` turn `\\` into `¥`",
-  [CHARSET.other]: "No charset is declared and ISO-2022-JP escapes reflect raw: a browser can be "
-    + "made to decode the page as ISO-2022-JP",
-  [CHARSET.none]: "No charset is declared: a reflection that keeps an escape sequence would let "
-    + "a browser pick ISO-2022-JP",
+  [CHARSET.quoted]:
+    "No charset is declared and ISO-2022-JP escapes reflect raw: a browser that " +
+    "detects ISO-2022-JP lets `ESC $ B` swallow the closing quote or `ESC ( J` turn `\\` into `¥`",
+  [CHARSET.other]:
+    "No charset is declared and ISO-2022-JP escapes reflect raw: a browser can be " +
+    "made to decode the page as ISO-2022-JP",
+  [CHARSET.none]:
+    "No charset is declared: a reflection that keeps an escape sequence would let " +
+    "a browser pick ISO-2022-JP",
   [META.charset]: "The value sets the page's charset in a <meta> tag",
-  [META.charsetBody]: "The value sets the page's charset in a <meta> tag, and other reflected text "
-    + "can be re-read in it (UTF-7, ISO-2022-JP)",
+  [META.charsetBody]:
+    "The value sets the page's charset in a <meta> tag, and other reflected text " +
+    "can be re-read in it (UTF-7, ISO-2022-JP)",
   [META.referrer]: "The value sets the page's referrer policy: `unsafe-url` leaks full URLs",
   [META.csp]: "The value sits in a <meta> Content-Security-Policy",
   [META.cspReport]: "The value can set a <meta> Content-Security-Policy report URI",

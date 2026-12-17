@@ -1,9 +1,21 @@
 import { headerParamsStore } from "../src/stores/paramStore.js";
-import { checkHeaderReflections, confirmHeaderReflection, isPrivateHost } from "../src/analysis/headerReflection.js";
+import {
+  checkHeaderReflections,
+  confirmHeaderReflection,
+  isPrivateHost,
+} from "../src/analysis/headerReflection.js";
 import { ResponseHeaderPayloadGenerator } from "../src/payload/responseHeaderPayloadGenerator.js";
 
 // Build a mutable spec used by confirmHeaderReflection
-const makeRequest = (opts: Partial<{ query: string; method: string; cookies: string; body: string; contentType: string }>) => {
+const makeRequest = (
+  opts: Partial<{
+    query: string;
+    method: string;
+    cookies: string;
+    body: string;
+    contentType: string;
+  }>,
+) => {
   let q = opts.query || "";
   let body = opts.body || "";
   const method = opts.method || (body ? "POST" : "GET");
@@ -12,7 +24,9 @@ const makeRequest = (opts: Partial<{ query: string; method: string; cookies: str
   return {
     toSpec: () => ({
       getQuery: () => q,
-      setQuery: (v: string) => { q = v; },
+      setQuery: (v: string) => {
+        q = v;
+      },
       getMethod: () => method,
       getHeader: (name: string) => {
         if (name === "Cookie" && cookies) return [cookies];
@@ -20,11 +34,13 @@ const makeRequest = (opts: Partial<{ query: string; method: string; cookies: str
         return undefined;
       },
       getBody: () => (body ? { toText: () => body } : undefined),
-      setBody: (v: string) => { body = v; },
+      setBody: (v: string) => {
+        body = v;
+      },
       getTls: () => false,
       getHost: () => "example.com",
-      getPath: () => "/hdr"
-    })
+      getPath: () => "/hdr",
+    }),
   };
 };
 
@@ -48,17 +64,17 @@ const makeSdk = (options?: { reflectQuery?: string[]; reflectBody?: string[] }) 
         return {
           response: {
             getCode: () => 200,
-            getHeaders: () => headers
-          }
+            getHeaders: () => headers,
+          },
         };
-      }
-    }
+      },
+    },
   } as any;
 };
 
 const makeResponse = (headers: Record<string, string | string[]>) => ({
   getCode: () => 200,
-  getHeaders: () => headers
+  getHeaders: () => headers,
 });
 
 function expectHeaderFinding(f: any, name: string, headerNames: string[]) {
@@ -70,11 +86,13 @@ function expectHeaderFinding(f: any, name: string, headerNames: string[]) {
   expect(f.headers).toEqual(headerNames);
   expect(typeof f.confirmed).toBe("boolean");
   expect(f.confirmed).toBe(true);
-  expect(['critical', 'high', 'medium', 'low', 'info']).toContain(f.severity);
+  expect(["critical", "high", "medium", "low", "info"]).toContain(f.severity);
 }
 
 describe("checkHeaderReflections", () => {
-  beforeEach(() => { (headerParamsStore as any)._store = undefined; });
+  beforeEach(() => {
+    (headerParamsStore as any)._store = undefined;
+  });
   test("query parameter confirmed in single header", async () => {
     const req = makeRequest({ query: "q=val123" });
     const response = makeResponse({ "X-Ref": "prefix val123 suffix" });
@@ -95,12 +113,19 @@ describe("checkHeaderReflections", () => {
       getBody: () => ({ toText: () => '{"user":"v"}' }),
     };
     const base = makeSdk({ reflectQuery: ["Access-Control-Allow-Origin"] });
-    const sdk = { ...base, requests: { send: async (spec: any) => {
-      const { response: r } = await base.requests.send(spec);
-      return { response: { ...r, getBody: () => ({ toText: () => '{"user":"v"}' }) } };
-    } } };
+    const sdk = {
+      ...base,
+      requests: {
+        send: async (spec: any) => {
+          const { response: r } = await base.requests.send(spec);
+          return { response: { ...r, getBody: () => ({ toText: () => '{"user":"v"}' }) } };
+        },
+      },
+    };
     const out = await checkHeaderReflections(req as any, response as any, sdk);
-    expect(out.map((f) => [f.headers, f.severity])).toEqual([[["Access-Control-Allow-Origin"], "critical"]]);
+    expect(out.map((f) => [f.headers, f.severity])).toEqual([
+      [["Access-Control-Allow-Origin"], "critical"],
+    ]);
   });
 
   test.each([
@@ -161,8 +186,10 @@ describe("checkHeaderReflections", () => {
           response: {
             getCode: () => code,
             getBody: () => ({ toText: () => body }),
-            getHeaders: () => ({ ...headers,
-              "Access-Control-Allow-Origin": decodeURIComponent(spec.getQuery()).slice(2) }),
+            getHeaders: () => ({
+              ...headers,
+              "Access-Control-Allow-Origin": decodeURIComponent(spec.getQuery()).slice(2),
+            }),
           },
         }),
       },
@@ -172,26 +199,47 @@ describe("checkHeaderReflections", () => {
   });
 
   // A reflected Origin on a request that returns JSON; `host` and `cookies` vary per case.
-  const corsCase = async (opts: { host?: string; cookies?: string; authorization?: string; credentials: boolean }) => {
-    const req = makeRequest({ query: "o=https://val.example", ...(opts.cookies ? { cookies: opts.cookies } : {}) });
+  const corsCase = async (opts: {
+    host?: string;
+    cookies?: string;
+    authorization?: string;
+    credentials: boolean;
+  }) => {
+    const req = makeRequest({
+      query: "o=https://val.example",
+      ...(opts.cookies ? { cookies: opts.cookies } : {}),
+    });
     const spec = req.toSpec();
-    const getHeader = (n: string) => (n === "Authorization" && opts.authorization
-      ? [opts.authorization] : spec.getHeader?.(n));
-    const request = { toSpec: () => ({ ...spec, getHeader, getHost: () => opts.host ?? "example.com" }) };
-    const headers: Record<string, string> = { "Access-Control-Allow-Origin": "https://val.example" };
+    const getHeader = (n: string) =>
+      n === "Authorization" && opts.authorization ? [opts.authorization] : spec.getHeader?.(n);
+    const request = {
+      toSpec: () => ({ ...spec, getHeader, getHost: () => opts.host ?? "example.com" }),
+    };
+    const headers: Record<string, string> = {
+      "Access-Control-Allow-Origin": "https://val.example",
+    };
     if (opts.credentials) headers["Access-Control-Allow-Credentials"] = "true";
     const body = '{"user":"v"}';
     const response = {
-      getCode: () => 200, getBody: () => ({ toText: () => body }),
+      getCode: () => 200,
+      getBody: () => ({ toText: () => body }),
       getHeader: (n: string) => (n === "Content-Type" ? "application/json" : undefined),
       getHeaders: () => headers,
     };
     const sdk = {
       console: { log: vi.fn() },
-      requests: { send: async (s: any) => ({ response: {
-        getCode: () => 200, getBody: () => ({ toText: () => body }),
-        getHeaders: () => ({ ...headers, "Access-Control-Allow-Origin": decodeURIComponent(s.getQuery()).slice(2) }),
-      } }) },
+      requests: {
+        send: async (s: any) => ({
+          response: {
+            getCode: () => 200,
+            getBody: () => ({ toText: () => body }),
+            getHeaders: () => ({
+              ...headers,
+              "Access-Control-Allow-Origin": decodeURIComponent(s.getQuery()).slice(2),
+            }),
+          },
+        }),
+      },
     } as any;
     const out = await checkHeaderReflections(request as any, response as any, sdk);
     return out.map((f) => [f.severity, f.corsExposure]);
@@ -202,8 +250,16 @@ describe("checkHeaderReflections", () => {
   });
 
   test.each([
-    ["a script-set Bearer token", { authorization: "Bearer abc" }, ["medium", "credentials-unseen"]],
-    ["a script-set Api-Key token", { authorization: "Api-Key abc" }, ["medium", "credentials-unseen"]],
+    [
+      "a script-set Bearer token",
+      { authorization: "Bearer abc" },
+      ["medium", "credentials-unseen"],
+    ],
+    [
+      "a script-set Api-Key token",
+      { authorization: "Api-Key abc" },
+      ["medium", "credentials-unseen"],
+    ],
     ["browser-managed Basic auth", { authorization: "Basic dTpw" }, ["critical", "credentialed"]],
     ["a cookie", { cookies: "sid=1" }, ["critical", "credentialed"]],
   ])("credentials allowed, %s sent", async (_why, sent, expected) => {
@@ -211,8 +267,12 @@ describe("checkHeaderReflections", () => {
   });
 
   test("a private-network host is medium even without credentials", async () => {
-    expect(await corsCase({ host: "10.1.2.3", credentials: false })).toEqual([["medium", "private-network"]]);
-    expect(await corsCase({ host: "wiki.corp", credentials: false })).toEqual([["medium", "private-network"]]);
+    expect(await corsCase({ host: "10.1.2.3", credentials: false })).toEqual([
+      ["medium", "private-network"],
+    ]);
+    expect(await corsCase({ host: "wiki.corp", credentials: false })).toEqual([
+      ["medium", "private-network"],
+    ]);
   });
 
   test("a public host without credentials is low", async () => {
@@ -220,10 +280,22 @@ describe("checkHeaderReflections", () => {
   });
 
   test.each([
-    ["localhost", true], ["127.0.0.1", true], ["10.0.0.5", true], ["172.20.1.1", true],
-    ["192.168.1.10:8080", true], ["169.254.169.254", true], ["[::1]", true], ["fd12:3456::1", true],
-    ["intranet", true], ["jira.internal", true], ["printer.local", true], ["router.home.arpa", true],
-    ["172.32.0.1", false], ["11.0.0.1", false], ["example.com", false], ["localhost.example.com", false],
+    ["localhost", true],
+    ["127.0.0.1", true],
+    ["10.0.0.5", true],
+    ["172.20.1.1", true],
+    ["192.168.1.10:8080", true],
+    ["169.254.169.254", true],
+    ["[::1]", true],
+    ["fd12:3456::1", true],
+    ["intranet", true],
+    ["jira.internal", true],
+    ["printer.local", true],
+    ["router.home.arpa", true],
+    ["172.32.0.1", false],
+    ["11.0.0.1", false],
+    ["example.com", false],
+    ["localhost.example.com", false],
     ["internal.example.com", false],
   ])("isPrivateHost(%s) is %s", (host, expected) => {
     expect(isPrivateHost(host)).toBe(expected);
@@ -246,7 +318,7 @@ describe("checkHeaderReflections", () => {
     // become reflected incidentally after token is rewritten with CANARY. Accept 1 or 2 findings but require
     // that the primary 'token' param is present and correctly confirmed across both headers.
     expect(out.length === 1 || out.length === 2).toBe(true);
-    const tokenFinding = out.find(f => f.name === "token");
+    const tokenFinding = out.find((f) => f.name === "token");
     expect(tokenFinding).toBeDefined();
     expectHeaderFinding(tokenFinding!, "token", ["X-Token", "Location"]);
     expect(tokenFinding!.source).toBe("Body");
@@ -287,18 +359,18 @@ describe("checkHeaderReflections", () => {
       requests: {
         send: async (spec: any) => {
           const query = spec.getQuery?.() || "";
-            // Extract CANARY value (after param rewrite) and uppercase it in header
+          // Extract CANARY value (after param rewrite) and uppercase it in header
           const canary = /q=(hdrcanary[a-z0-9]+)/i.exec(query)?.[1];
-          const headers: Record<string,string> = {};
+          const headers: Record<string, string> = {};
           if (canary) {
             headers["X-Ref-CS"] = `echo:${canary.toUpperCase()}`; // different casing
           }
           return { response: { getCode: () => 200, getHeaders: () => headers } };
-        }
-      }
+        },
+      },
     } as any;
-  // Initial response must contain the original parameter value (case-insensitive) so it's flagged for confirmation.
-  const response = makeResponse({ "X-Ref-CS": "pre valuezz post" });
+    // Initial response must contain the original parameter value (case-insensitive) so it's flagged for confirmation.
+    const response = makeResponse({ "X-Ref-CS": "pre valuezz post" });
     const out = await checkHeaderReflections(req as any, response as any, sdk);
     expect(out.length).toBe(1);
     expectHeaderFinding(out[0], "q", ["X-Ref-CS"]);
@@ -308,7 +380,7 @@ describe("checkHeaderReflections", () => {
     const req = makeRequest({ query: "q=myvalue123" });
     const response = makeResponse({
       "X-Cache-Key": "example/path?q=myvalue123",
-      "X-Nextjs-Rewritten-Path": "/_sites/example/myvalue123"
+      "X-Nextjs-Rewritten-Path": "/_sites/example/myvalue123",
     });
     const sdk = makeSdk({ reflectQuery: ["X-Cache-Key", "X-Nextjs-Rewritten-Path"] });
     const out = await checkHeaderReflections(req as any, response as any, sdk);
@@ -318,7 +390,7 @@ describe("checkHeaderReflections", () => {
   test("security-relevant headers (Location, Set-Cookie) are still checked", async () => {
     const req = makeRequest({ query: "q=mytoken123" });
     const response = makeResponse({
-      "Location": "https://example.com/?q=mytoken123"
+      Location: "https://example.com/?q=mytoken123",
     });
     const sdk = makeSdk({ reflectQuery: ["Location"] });
     const out = await checkHeaderReflections(req as any, response as any, sdk);
@@ -339,7 +411,10 @@ describe("checkHeaderReflections", () => {
       console: { log: vi.fn() },
       requests: {
         send: async (spec: any) => ({
-          response: { getCode: () => 302, getHeaders: () => ({ Location: location(spec.getQuery()) }) },
+          response: {
+            getCode: () => 302,
+            getHeaders: () => ({ Location: location(spec.getQuery()) }),
+          },
         }),
       },
     } as any;
@@ -353,7 +428,7 @@ describe("checkHeaderReflections", () => {
     const req = makeRequest({ query: "redir=mytoken123" });
     const response = makeResponse({
       "X-Cache-Key": "example/path?redir=mytoken123",
-      "Location": "https://example.com/?redir=mytoken123"
+      Location: "https://example.com/?redir=mytoken123",
     });
     const sdk = makeSdk({ reflectQuery: ["Location"] });
     const out = await checkHeaderReflections(req as any, response as any, sdk);
@@ -370,11 +445,11 @@ describe("checkHeaderReflections", () => {
           const query = spec.getQuery?.() || "";
           // Extract CANARY inserted for p
           const m = /p=(hdrcanary[a-z0-9]+)/.exec(query);
-          const headers: Record<string,string> = {};
+          const headers: Record<string, string> = {};
           if (m) headers["X-Ref-Case"] = `wrapper-${m[1]}-suffix`; // unchanged casing
           return { response: { getCode: () => 200, getHeaders: () => headers } };
-        }
-      }
+        },
+      },
     } as any;
     // Initial response must contain original p value so it is considered for confirmation
     const response = makeResponse({ "X-Ref-Case": "prefix keepcase postfix" });
@@ -393,11 +468,11 @@ describe("checkHeaderReflections", () => {
         send: async (spec: any) => {
           const query = spec.getQuery?.() || "";
           const headers: Record<string, string> = {
-            Location: `https://abc123.cdn.example.com/u?z=1&${query}`
+            Location: `https://abc123.cdn.example.com/u?z=1&${query}`,
           };
           return { response: { getCode: () => 200, getHeaders: () => headers } };
-        }
-      }
+        },
+      },
     } as any;
     // Baseline Location contains the original value "abc123" inside the host.
     const response = makeResponse({ Location: "https://abc123.cdn.example.com/u?z=1&p=abc123" });
@@ -429,11 +504,11 @@ function makeSdkConfirm(reflectHeaders: string[], transform?: (query: string) =>
       send: async (spec: any) => {
         const query = spec.getQuery?.() || "";
         const reflected = transform ? transform(query) : query;
-        const headers: Record<string,string> = {};
+        const headers: Record<string, string> = {};
         for (const h of reflectHeaders) headers[h] = `echo:${reflected}`;
         return { response: { getCode: () => 200, getHeaders: () => headers } };
-      }
-    }
+      },
+    },
   } as any;
 }
 
@@ -445,54 +520,65 @@ describe("confirmHeaderReflection (direct)", () => {
   test("confirms header, returns allowedChars from detect()", async () => {
     const mockPlan = {
       markers: [
-        { ch: ':', pre: 'P1', suf: 'S1', needle: 'P1%3AS1' },
-        { ch: '/', pre: 'P2', suf: 'S2', needle: 'P2%2FS2' }
+        { ch: ":", pre: "P1", suf: "S1", needle: "P1%3AS1" },
+        { ch: "/", pre: "P2", suf: "S2", needle: "P2%2FS2" },
       ],
-      injectedValue: 'P1%3AS1P2%2FS2'
+      injectedValue: "P1%3AS1P2%2FS2",
     };
-    const buildSpy = vi.spyOn(ResponseHeaderPayloadGenerator, 'buildPlan').mockReturnValue(mockPlan as any);
-    const detectSpy = vi.spyOn(ResponseHeaderPayloadGenerator, 'detect').mockImplementation((_headers, markers) => {
-      expect(markers).toBe(mockPlan.markers);
-      return { allowedChars: [':', '/'] };
-    });
+    const buildSpy = vi
+      .spyOn(ResponseHeaderPayloadGenerator, "buildPlan")
+      .mockReturnValue(mockPlan as any);
+    const detectSpy = vi
+      .spyOn(ResponseHeaderPayloadGenerator, "detect")
+      .mockImplementation((_headers, markers) => {
+        expect(markers).toBe(mockPlan.markers);
+        return { allowedChars: [":", "/"] };
+      });
     const originalRequest = makeRequest({ query: "redir=foo" });
-    const param = { key: 'redir', value: 'foo', source: 'URL', method: 'GET', code: 200 } as any;
-    const sdk = makeSdkConfirm(['Location']);
-    const out = await confirmHeaderReflection(originalRequest as any, param, ['Location'], sdk);
-    expect(buildSpy).toHaveBeenCalledWith(['Location']);
+    const param = { key: "redir", value: "foo", source: "URL", method: "GET", code: 200 } as any;
+    const sdk = makeSdkConfirm(["Location"]);
+    const out = await confirmHeaderReflection(originalRequest as any, param, ["Location"], sdk);
+    expect(buildSpy).toHaveBeenCalledWith(["Location"]);
     expect(detectSpy).toHaveBeenCalled();
-    expect(out.confirmed).toEqual(['Location']);
-    expect(out.allowedChars).toEqual([':', '/']);
+    expect(out.confirmed).toEqual(["Location"]);
+    expect(out.allowedChars).toEqual([":", "/"]);
   });
 
   test("case-insensitive CANARY confirmation (uppercase reflection)", async () => {
-    const mockPlan = { markers: [] as string[], injectedValue: '' };
-    vi.spyOn(ResponseHeaderPayloadGenerator, 'buildPlan').mockReturnValue(mockPlan as any);
-    vi.spyOn(ResponseHeaderPayloadGenerator, 'detect').mockReturnValue({ allowedChars: [] });
-    let capturedCanary = '';
-    const sdk = makeSdkConfirm(['X-Reflect'], (query) => {
+    const mockPlan = { markers: [] as string[], injectedValue: "" };
+    vi.spyOn(ResponseHeaderPayloadGenerator, "buildPlan").mockReturnValue(mockPlan as any);
+    vi.spyOn(ResponseHeaderPayloadGenerator, "detect").mockReturnValue({ allowedChars: [] });
+    let capturedCanary = "";
+    const sdk = makeSdkConfirm(["X-Reflect"], (query) => {
       const canary = /redir=(hdrcanary[a-z0-9]+)/i.exec(query)?.[1];
-      if (canary) { capturedCanary = canary; return query.replace(canary, canary.toUpperCase()); }
+      if (canary) {
+        capturedCanary = canary;
+        return query.replace(canary, canary.toUpperCase());
+      }
       return query;
     });
     const originalRequest = makeRequest({ query: "redir=orig" });
-    const param = { key: 'redir', value: 'orig', source: 'URL', method: 'GET', code: 200 } as any;
-    const out = await confirmHeaderReflection(originalRequest as any, param, ['X-Reflect'], sdk);
+    const param = { key: "redir", value: "orig", source: "URL", method: "GET", code: 200 } as any;
+    const out = await confirmHeaderReflection(originalRequest as any, param, ["X-Reflect"], sdk);
     expect(capturedCanary).toMatch(/^hdrcanary/);
-    expect(out.confirmed).toEqual(['X-Reflect']);
+    expect(out.confirmed).toEqual(["X-Reflect"]);
   });
 
   test("no confirmation when header lacks CANARY", async () => {
-    const mockPlan = { markers: [] as string[], injectedValue: '' };
-    vi.spyOn(ResponseHeaderPayloadGenerator, 'buildPlan').mockReturnValue(mockPlan as any);
-    vi.spyOn(ResponseHeaderPayloadGenerator, 'detect').mockReturnValue({ allowedChars: ['x'] });
+    const mockPlan = { markers: [] as string[], injectedValue: "" };
+    vi.spyOn(ResponseHeaderPayloadGenerator, "buildPlan").mockReturnValue(mockPlan as any);
+    vi.spyOn(ResponseHeaderPayloadGenerator, "detect").mockReturnValue({ allowedChars: ["x"] });
     const sdk = {
       console: { log: vi.fn() },
-      requests: { send: async () => ({ response: { getCode: () => 200, getHeaders: () => ({ 'Location': 'nope' }) } }) }
+      requests: {
+        send: async () => ({
+          response: { getCode: () => 200, getHeaders: () => ({ Location: "nope" }) },
+        }),
+      },
     } as any;
     const originalRequest = makeRequest({ query: "redir=zzz" });
-    const param = { key: 'redir', value: 'zzz', source: 'URL', method: 'GET', code: 200 } as any;
-    const out = await confirmHeaderReflection(originalRequest as any, param, ['Location'], sdk);
+    const param = { key: "redir", value: "zzz", source: "URL", method: "GET", code: 200 } as any;
+    const out = await confirmHeaderReflection(originalRequest as any, param, ["Location"], sdk);
     expect(out.confirmed).toEqual([]);
     expect(out.allowedChars).toEqual([]);
   });

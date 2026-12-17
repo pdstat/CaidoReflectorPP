@@ -9,7 +9,7 @@ export interface EncodedSignal {
   count: number;
 }
 
-const STORE_KEY: unique symbol = Symbol('encodedSignals');
+const STORE_KEY: unique symbol = Symbol("encodedSignals");
 
 interface WithEncodedSignals {
   [STORE_KEY]?: EncodedSignal[];
@@ -21,7 +21,7 @@ export function addEncodedSignal(holder: any, signal: EncodedSignal) {
   bucket.push({
     ...signal,
     contexts: Array.from(new Set(signal.contexts)),
-    evidence: Array.from(new Set(signal.evidence))
+    evidence: Array.from(new Set(signal.evidence)),
   });
 }
 

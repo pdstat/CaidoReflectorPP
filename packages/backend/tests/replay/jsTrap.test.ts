@@ -6,22 +6,29 @@ import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness
 // backticks, and turns a space into "+". The browser percent-decodes the URL, so "%27" ends
 // the string.
 const LAB_ENCODE: EscapeSpec = {
-  custom: (v) => v.replace(/[()`]/g, "").replace(/ /g, "+")
-    .replace(/[?&=;<>'#%]/g, (c) => "%" + c.charCodeAt(0).toString(16)),
+  custom: (v) =>
+    v
+      .replace(/[()`]/g, "")
+      .replace(/ /g, "+")
+      .replace(/[?&=;<>'#%]/g, (c) => "%" + c.charCodeAt(0).toString(16)),
 };
 const WITH_PARENS: EscapeSpec = {
-  custom: (v) => v.replace(/ /g, "+")
-    .replace(/[?&=;<>'#%"]/g, (c) => "%" + c.charCodeAt(0).toString(16)),
+  custom: (v) =>
+    v.replace(/ /g, "+").replace(/[?&=;<>'#%"]/g, (c) => "%" + c.charCodeAt(0).toString(16)),
 };
 const NO_ARROW: EscapeSpec = {
-  custom: (v) => v.replace(/[()`>{}]/g, "").replace(/ /g, "+")
-    .replace(/[?&=;<'#%"]/g, (c) => "%" + c.charCodeAt(0).toString(16)),
+  custom: (v) =>
+    v
+      .replace(/[()`>{}]/g, "")
+      .replace(/ /g, "+")
+      .replace(/[?&=;<'#%"]/g, (c) => "%" + c.charCodeAt(0).toString(16)),
 };
 
 function fixture(name: string, escape: EscapeSpec): ReplayFixture {
-  const template = `<html><body><a href="javascript:fetch('/analytics', {method:'post',`
-    + `body:'/post%3fpostId%3d1%26q%3d__REFLECT__'}).finally(_ => window.location = '/')">`
-    + `Back to Blog</a></body></html>`;
+  const template =
+    `<html><body><a href="javascript:fetch('/analytics', {method:'post',` +
+    `body:'/post%3fpostId%3d1%26q%3d__REFLECT__'}).finally(_ => window.location = '/')">` +
+    `Back to Blog</a></body></html>`;
   return {
     name,
     request: { query: "postId=1&q=refval123", host: `${name}.jstrap.example.com`, path: "/post" },
@@ -69,8 +76,12 @@ describe("the layer of an encoded form", () => {
   // The server drops a literal ";", decodes %u escapes, then percent-encodes the URL: %u003B
   // comes back as %3b, which the browser decodes in the javascript: URL.
   const DECODES_PERCENT_U: EscapeSpec = {
-    custom: (v) => LAB_ENCODE.custom!(v.replace(/;/g, "")
-      .replace(/%u([0-9a-f]{4})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)))),
+    custom: (v) =>
+      LAB_ENCODE.custom!(
+        v
+          .replace(/;/g, "")
+          .replace(/%u([0-9a-f]{4})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16))),
+      ),
   };
 
   test("a form the server decoded is not reported as decoded by the browser", async () => {

@@ -15,7 +15,9 @@ class FakeClock implements Clock {
   private timers = new Map<number, { at: number; fn: () => void }>();
   private nextId = 1;
 
-  now(): number { return this.t; }
+  now(): number {
+    return this.t;
+  }
 
   setTimeout(fn: () => void, ms: number): unknown {
     const id = this.nextId++;
@@ -23,7 +25,9 @@ class FakeClock implements Clock {
     return id;
   }
 
-  clearTimeout(handle: unknown): void { this.timers.delete(handle as number); }
+  clearTimeout(handle: unknown): void {
+    this.timers.delete(handle as number);
+  }
 
   async advance(ms: number): Promise<void> {
     const end = this.t + ms;
@@ -42,7 +46,9 @@ class FakeClock implements Clock {
   }
 }
 
-const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+const flush = async () => {
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+};
 
 const spec = (host: string, label = "") => ({ getHost: () => host, label });
 
@@ -55,10 +61,18 @@ const response = (code: number, headers: Record<string, string> = {}) => ({
 
 // Raw send whose requests stay in flight until the test settles them.
 function controllableSend() {
-  const calls: Array<{ spec: any; options: any; settle: (r: any) => void; fail: (e: unknown) => void }> = [];
-  const send = vi.fn((s: any, options: any) => new Promise((resolve, reject) => {
-    calls.push({ spec: s, options, settle: resolve, fail: reject });
-  }));
+  const calls: Array<{
+    spec: any;
+    options: any;
+    settle: (r: any) => void;
+    fail: (e: unknown) => void;
+  }> = [];
+  const send = vi.fn(
+    (s: any, options: any) =>
+      new Promise((resolve, reject) => {
+        calls.push({ spec: s, options, settle: resolve, fail: reject });
+      }),
+  );
   return { send, calls };
 }
 
@@ -75,7 +89,9 @@ describe("ProbeLimiter concurrency and ordering", () => {
     const { limiter, log } = setup({ concurrency: 2, rps: 0 });
     const { send, calls } = controllableSend();
     const scan = limiter.beginScan(log);
-    const results = [1, 2, 3, 4, 5].map((n) => limiter.send(send, spec("a.example.com", `p${n}`), scan));
+    const results = [1, 2, 3, 4, 5].map((n) =>
+      limiter.send(send, spec("a.example.com", `p${n}`), scan),
+    );
     await flush();
     expect(calls).toHaveLength(2);
     calls[0]!.settle(response(200));
@@ -233,7 +249,8 @@ describe("ProbeLimiter block handling", () => {
   test("3 blocks within 2 minutes open the circuit breaker for 15 minutes", async () => {
     const { clock, limiter, log } = setup({ concurrency: 3, rps: 0 });
     const { send, calls } = controllableSend();
-    for (let i = 0; i < 3; i++) void limiter.send(send, spec("x.com"), limiter.beginScan(log)).catch(() => {});
+    for (let i = 0; i < 3; i++)
+      void limiter.send(send, spec("x.com"), limiter.beginScan(log)).catch(() => {});
     const queuedScan = limiter.beginScan(log);
     const queued = limiter.send(send, spec("x.com"), queuedScan);
     await flush();
@@ -241,7 +258,11 @@ describe("ProbeLimiter block handling", () => {
     await expect(queued).rejects.toBeInstanceOf(ScanAbortedError);
     expect(queuedScan.abortReason).toMatch(/circuit breaker open/);
     expect(limiter.throttledHosts()).toEqual([
-      expect.objectContaining({ host: "x.com", state: "circuit-open", remainingMs: LIMITS.breakerMs }),
+      expect.objectContaining({
+        host: "x.com",
+        state: "circuit-open",
+        remainingMs: LIMITS.breakerMs,
+      }),
     ]);
 
     const fresh = limiter.beginScan(log);
@@ -264,7 +285,11 @@ describe("ProbeLimiter block handling", () => {
     await flush();
     calls[0]!.settle(response(429, { "Retry-After": "300" }));
     await flush();
-    expect(limiter.throttledHosts()[0]).toMatchObject({ host: "x.com", state: "cooldown", queued: 1 });
+    expect(limiter.throttledHosts()[0]).toMatchObject({
+      host: "x.com",
+      state: "cooldown",
+      queued: 1,
+    });
     expect(limiter.resetHost("x.com")).toBe(true);
     await flush();
     expect(calls).toHaveLength(2);
