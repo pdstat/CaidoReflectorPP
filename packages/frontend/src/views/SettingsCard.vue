@@ -5,8 +5,8 @@ import Button from "primevue/button";
 import ToggleSwitch from "primevue/toggleswitch";
 import InputNumber from "primevue/inputnumber";
 import { ref, onMounted, watch } from "vue";
-import { Reflector } from "@/types";
-import { DEFAULT_PROBE_CONCURRENCY, DEFAULT_PROBE_RATE_PER_SECOND } from "@/settings";
+import { Reflector } from "#types";
+import { DEFAULT_PROBE_CONCURRENCY, DEFAULT_PROBE_RATE_PER_SECOND } from "#settings";
 
 const enabled = ref(true);
 const probeOutOfScope = ref(false);

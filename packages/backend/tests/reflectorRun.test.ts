@@ -1,8 +1,8 @@
-import { retryDroppedScans, run } from "../src/reflector++.js";
-import { scanRetries } from "../src/stores/scanRetryStore.js";
-import { ConfigStore } from "../src/stores/configStore.js";
-import { reqParamsStore } from "../src/stores/paramStore.js";
-import { SEND_TIMEOUTS } from "../src/net/probeLimiter.js";
+import { retryDroppedScans, run } from "#reflector++";
+import { scanRetries } from "#stores/scanRetryStore";
+import { ConfigStore } from "#stores/configStore";
+import { reqParamsStore } from "#stores/paramStore";
+import { SEND_TIMEOUTS } from "#net/probeLimiter";
 
 // Each test uses its own host: the limiter singleton keeps per-domain state across tests.
 const request = (host: string, query: string) => ({

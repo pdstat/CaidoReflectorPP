@@ -1,6 +1,6 @@
-import type { SeverityTier, UrlSink } from "../core/types.js";
+import type { SeverityTier, UrlSink } from "#core/types";
 
-import { detectRedirectPosition } from "./redirectAnalysis.js";
+import { detectRedirectPosition } from "#analysis/redirectAnalysis";
 
 // Host control in body URL attributes (docs/reflection-gap-plan.md, Q4). The probe value
 // `//<marker>.invalid/?` takes over the host from the start of a URL, from a host position

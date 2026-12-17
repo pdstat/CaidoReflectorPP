@@ -4,7 +4,7 @@ import Button from "primevue/button";
 import DataTable from "primevue/datatable";
 import Column from "primevue/column";
 import { ref, onMounted, onUnmounted } from "vue";
-import { Reflector } from "@/types";
+import { Reflector } from "#types";
 
 type ThrottledHost = Awaited<ReturnType<typeof Reflector.sdk.backend.getThrottledHosts>>[number];
 type ScanDrops = Awaited<ReturnType<typeof Reflector.sdk.backend.getScanDrops>>;

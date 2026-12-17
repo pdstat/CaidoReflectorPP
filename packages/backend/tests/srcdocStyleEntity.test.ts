@@ -1,5 +1,5 @@
-import ResponseBodyPayloadGenerator from "../src/payload/responseBodyPayloadGenerator.js";
-import { classifySeverity } from "../src/analysis/scoring.js";
+import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
+import { classifySeverity } from "#analysis/scoring";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 
 const sdk = () => ({ console: { log: (): void => undefined, error: (): void => undefined } });

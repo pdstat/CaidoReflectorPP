@@ -1,4 +1,4 @@
-import ResponseBodyPayloadGenerator from "../src/payload/responseBodyPayloadGenerator.js";
+import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
 
 // One generator instance answers many generate()/detect() calls; these pin the results the
 // per-instance caches (element lists, attributes, JS quote state, tag spans) must preserve.

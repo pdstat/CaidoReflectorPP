@@ -1,9 +1,9 @@
-import { XmlResponseBodyPayloadGenerator } from "../src/payload/xmlResponseBodyPayloadGenerator.js";
-import { xmlSeverity } from "../src/analysis/xmlSse.js";
-import { bodyScannable, isXmlContentType } from "../src/utils/http.js";
-import { gadgetFor } from "../src/analysis/gadgets.js";
-import { generateReport } from "../src/analysis/reporting.js";
-import { ConfigStore } from "../src/stores/configStore.js";
+import { XmlResponseBodyPayloadGenerator } from "#payload/xmlResponseBodyPayloadGenerator";
+import { xmlSeverity } from "#analysis/xmlSse";
+import { bodyScannable, isXmlContentType } from "#utils/http";
+import { gadgetFor } from "#analysis/gadgets";
+import { generateReport } from "#analysis/reporting";
+import { ConfigStore } from "#stores/configStore";
 import {
   runFixture,
   type ReplayFixture,

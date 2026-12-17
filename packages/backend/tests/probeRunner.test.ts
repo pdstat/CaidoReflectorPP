@@ -2,12 +2,12 @@ import {
   runProbes,
   runCountProbe,
   orderPayloadBreakoutFirst,
-} from "../src/analysis/bodyReflection/probeRunner.js";
-import { ConfigStore } from "../src/stores/configStore.js";
+} from "#analysis/bodyReflection/probeRunner";
+import { ConfigStore } from "#stores/configStore";
 
 // Mock randomValue so we get deterministic pre/suf wrappers (length param respected)
-vi.mock("../src/utils/text.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/utils/text.js")>();
+vi.mock("#utils/text", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("#utils/text")>();
   return {
     ...actual,
     randomValue: vi.fn((len: number = 8) => "R".repeat(len)),
@@ -18,9 +18,9 @@ vi.mock("../src/utils/text.js", async (importOriginal) => {
 type Detection = { context: string; char: string };
 let mockDetectImpl = vi.fn((pre: string, ch: string, suf: string, body: string): Detection[] => []);
 let jsonDetectImpl = vi.fn((pre: string, ch: string, suf: string, body: string): Detection[] => []);
-vi.mock("../src/payload/responseBodyPayloadGenerator.js", async (importOriginal) => {
+vi.mock("#payload/responseBodyPayloadGenerator", async (importOriginal) => {
   const { default: Real } =
-    await importOriginal<typeof import("../src/payload/responseBodyPayloadGenerator.js")>();
+    await importOriginal<typeof import("#payload/responseBodyPayloadGenerator")>();
   return {
     __esModule: true,
     default: class MockPayloadGenerator {
@@ -46,7 +46,7 @@ vi.mock("../src/payload/responseBodyPayloadGenerator.js", async (importOriginal)
     },
   };
 });
-vi.mock("../src/payload/jsonResponseBodyPayloadGenerator.js", () => {
+vi.mock("#payload/jsonResponseBodyPayloadGenerator", () => {
   return {
     __esModule: true,
     default: class MockJsonPayloadGenerator {

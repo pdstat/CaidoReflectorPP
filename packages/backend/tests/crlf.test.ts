@@ -1,8 +1,8 @@
-import { runCrlfLadder } from "../src/analysis/crlf.js";
-import { checkHeaderReflections } from "../src/analysis/headerReflection.js";
-import { classifySeverity } from "../src/analysis/scoring.js";
-import { generateReport } from "../src/analysis/reporting.js";
-import { ConfigStore } from "../src/stores/configStore.js";
+import { runCrlfLadder } from "#analysis/crlf";
+import { checkHeaderReflections } from "#analysis/headerReflection";
+import { classifySeverity } from "#analysis/scoring";
+import { generateReport } from "#analysis/reporting";
+import { ConfigStore } from "#stores/configStore";
 
 // A server that writes the q value into "X-Custom: <value>" after `filter`, then parses the
 // result as a real client would: each line break starts a new header line, an empty line

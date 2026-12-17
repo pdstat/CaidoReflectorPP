@@ -1,5 +1,5 @@
 // __tests__/payloadGenerator.spec.ts
-import ResponseBodyPayloadGenerator from "../src/payload/responseBodyPayloadGenerator.js";
+import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
 
 const sdk = () => ({ console: { log: vi.fn() } });
 

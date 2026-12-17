@@ -1,7 +1,7 @@
-import { type AnalyzedReflectedParameter, SEVERITY_ORDER } from "../core/types.js";
-import { SCHEME_VARIANTS } from "../utils/scheme.js";
-import { CONTEXT, toCanonical } from "./contextMap.js";
-import { classifySeverity } from "./scoring.js";
+import { type AnalyzedReflectedParameter, SEVERITY_ORDER } from "#core/types";
+import { SCHEME_VARIANTS } from "#utils/scheme";
+import { CONTEXT, toCanonical } from "#analysis/contextMap";
+import { classifySeverity } from "#analysis/scoring";
 
 // Findings whose value comes from a request header are scored by what an attacker can make a
 // victim's browser send there (docs/reflection-gap-plan.md, step 8):

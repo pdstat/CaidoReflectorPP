@@ -1,7 +1,7 @@
-import { ConfigStore } from "../src/stores/configStore.js";
+import { ConfigStore } from "#stores/configStore";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
-import { probeLimiter } from "../src/net/probeLimiter.js";
-import { generateReport } from "../src/analysis/reporting.js";
+import { probeLimiter } from "#net/probeLimiter";
+import { generateReport } from "#analysis/reporting";
 const firstVia = (f: any, ch: string): string | undefined => f?.variants?.[ch]?.[0]?.via;
 
 const page = (inner: string) =>

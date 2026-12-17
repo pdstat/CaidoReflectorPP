@@ -1,5 +1,5 @@
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
-import { decodeHtmlEntitiesOnce } from "../src/utils/decode.js";
+import { decodeHtmlEntitiesOnce } from "#utils/decode";
 
 // A <script> inside <svg> is foreign content: the HTML parser decodes its entities before
 // the script runs, so an HTML-encoded quote still ends a JS string there.

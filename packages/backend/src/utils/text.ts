@@ -1,12 +1,12 @@
 // Text & encoding related helpers
-import type { LogSdk, ParamSource, ServerDecoder } from "../core/types.js";
+import type { LogSdk, ParamSource, ServerDecoder } from "#core/types";
 import {
   decodeCssEscapes,
   decodeHtmlEntitiesOnce,
   decodeJsEscapes,
   decodePercentU,
   safeDecodeURIComponent,
-} from "./decode.js";
+} from "#utils/decode";
 
 // Starts with a letter: a marker that lands in a tag-name position ("<VAL") must still
 // open a tag, and "<" followed by a digit is parsed as text.

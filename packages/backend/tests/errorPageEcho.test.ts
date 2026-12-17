@@ -1,6 +1,6 @@
-import { run } from "../src/reflector++.js";
-import { ConfigStore } from "../src/stores/configStore.js";
-import { reqParamsStore } from "../src/stores/paramStore.js";
+import { run } from "#reflector++";
+import { ConfigStore } from "#stores/configStore";
+import { reqParamsStore } from "#stores/paramStore";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
 // A page-number API: a number gets a JSON list, anything else a 500 HTML error page that

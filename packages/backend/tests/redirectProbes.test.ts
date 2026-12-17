@@ -1,6 +1,6 @@
-import { checkHeaderReflections } from "../src/analysis/headerReflection.js";
-import { headerParamsStore } from "../src/stores/paramStore.js";
-import { redirectShapes } from "../src/analysis/redirectShapes.js";
+import { checkHeaderReflections } from "#analysis/headerReflection";
+import { headerParamsStore } from "#stores/paramStore";
+import { redirectShapes } from "#analysis/redirectShapes";
 
 // Servers that check a redirect target before they redirect, and one that copies its path.
 // The plain probe (a canary and test chars) is no URL, so each refuses it.

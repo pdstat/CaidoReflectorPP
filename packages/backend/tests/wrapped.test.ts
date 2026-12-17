@@ -1,12 +1,12 @@
-import { decodeBase64, decodeUtf8, encodeBase64, encodeUtf8 } from "../src/utils/base64.js";
-import { rewrap, unwrap } from "../src/utils/wrapped.js";
-import { enumerateRequestParameters } from "../src/utils/params.js";
-import { mutateParamValue } from "../src/utils/query.js";
-import { checkBodyReflections } from "../src/analysis/bodyReflection/bodyReflection.js";
-import { gadgetFor, selectReportable } from "../src/analysis/gadgets.js";
-import { generateReport } from "../src/analysis/reporting.js";
-import { ConfigStore } from "../src/stores/configStore.js";
-import type { RequestParameter } from "../src/core/types.js";
+import { decodeBase64, decodeUtf8, encodeBase64, encodeUtf8 } from "#utils/base64";
+import { rewrap, unwrap } from "#utils/wrapped";
+import { enumerateRequestParameters } from "#utils/params";
+import { mutateParamValue } from "#utils/query";
+import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
+import { gadgetFor, selectReportable } from "#analysis/gadgets";
+import { generateReport } from "#analysis/reporting";
+import { ConfigStore } from "#stores/configStore";
+import type { RequestParameter } from "#core/types";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
 // This @types/node predates the "base64url" encoding name: convert through standard base64.

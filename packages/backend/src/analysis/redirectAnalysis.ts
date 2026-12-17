@@ -1,4 +1,4 @@
-import type { RedirectPosition, SeverityTier } from "../core/types.js";
+import type { RedirectPosition, SeverityTier } from "#core/types";
 
 const SUBDOMAIN_BREAKOUT_CHARS = ["?", "/", "#", "\\"];
 

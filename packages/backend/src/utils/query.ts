@@ -1,6 +1,6 @@
-import type { RequestParameter } from "../core/types.js";
-import { rewrap, unwrap } from "./wrapped.js";
-import { randomValue } from "./text.js";
+import type { RequestParameter } from "#core/types";
+import { rewrap, unwrap } from "#utils/wrapped";
+import { randomValue } from "#utils/text";
 
 // What a browser leaves raw in a query string. A reflection of the raw query carries only
 // these, or a char the server decoded (docs/reflection-gap-plan.md, Q18). "'" is not one: it is

@@ -1,9 +1,9 @@
-import { checkInputSources, sourcesIn } from "../src/analysis/inputSources.js";
-import { addPair, encodeForSource, mutateParamValue, rewritePair } from "../src/utils/query.js";
-import { generateReport } from "../src/analysis/reporting.js";
-import { gadgetFor } from "../src/analysis/gadgets.js";
-import { ConfigStore } from "../src/stores/configStore.js";
-import type { RequestParameter } from "../src/core/types.js";
+import { checkInputSources, sourcesIn } from "#analysis/inputSources";
+import { addPair, encodeForSource, mutateParamValue, rewritePair } from "#utils/query";
+import { generateReport } from "#analysis/reporting";
+import { gadgetFor } from "#analysis/gadgets";
+import { ConfigStore } from "#stores/configStore";
+import type { RequestParameter } from "#core/types";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
 type Render = (query: string, body: string) => string;

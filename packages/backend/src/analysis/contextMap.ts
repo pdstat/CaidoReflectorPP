@@ -1,14 +1,14 @@
 // Canonical context mapping and helpers centralizing normalization logic.
 // This reduces duplication across scoring, reporting, and detection layers.
 
-import { CONTENT_TYPE_LABEL } from "./contentType.js";
-import { CSTI_LABEL } from "./csti.js";
-import { DISPOSITION_LABEL } from "./responseHeaders.js";
-import { CHARSET_LABEL, META_LABEL } from "./charsetMeta.js";
-import { SSTI_LABEL } from "./ssti.js";
-import { EVENT_STREAM_LABEL, XML_LABEL } from "./xmlSse.js";
-import { JSONP_LABEL } from "./jsonp.js";
-import { ATTRIBUTE_CONTROL_LABEL } from "./attributeControl.js";
+import { CONTENT_TYPE_LABEL } from "#analysis/contentType";
+import { CSTI_LABEL } from "#analysis/csti";
+import { DISPOSITION_LABEL } from "#analysis/responseHeaders";
+import { CHARSET_LABEL, META_LABEL } from "#analysis/charsetMeta";
+import { SSTI_LABEL } from "#analysis/ssti";
+import { EVENT_STREAM_LABEL, XML_LABEL } from "#analysis/xmlSse";
+import { JSONP_LABEL } from "#analysis/jsonp";
+import { ATTRIBUTE_CONTROL_LABEL } from "#analysis/attributeControl";
 
 export type CanonicalContext =
   | "js"

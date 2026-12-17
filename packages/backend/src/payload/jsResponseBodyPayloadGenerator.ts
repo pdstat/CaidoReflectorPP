@@ -1,7 +1,7 @@
-import type { LogSdk } from "../core/types.js";
-import { JsLexer } from "./jsQuoteTable.js";
-import { yieldToHost } from "../utils/schedule.js";
-import { decodeJsHexUnicodeEscapes, safeDecodeURIComponent } from "../utils/decode.js";
+import type { LogSdk } from "#core/types";
+import { JsLexer } from "#payload/jsQuoteTable";
+import { yieldToHost } from "#utils/schedule";
+import { decodeJsHexUnicodeEscapes, safeDecodeURIComponent } from "#utils/decode";
 
 // prepare() lexes for about this long per turn, checking the clock every LEX_STEPS steps
 // (a step can jump a long string, so steps alone do not bound a turn).

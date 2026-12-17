@@ -1,9 +1,9 @@
 import type { DefineAPI, SDK } from "caido:plugin";
 import type { Request, Response } from "caido:utils";
-import { retryDroppedScans, run as reflectorRun } from "./reflector++.js";
-import { scanRetries, type ScanDropStats } from "./stores/scanRetryStore.js";
-import { ConfigStore } from "./stores/configStore.js";
-import { probeLimiter, type ThrottledHost } from "./net/probeLimiter.js";
+import { retryDroppedScans, run as reflectorRun } from "#reflector++";
+import { scanRetries, type ScanDropStats } from "#stores/scanRetryStore";
+import { ConfigStore } from "#stores/configStore";
+import { probeLimiter, type ThrottledHost } from "#net/probeLimiter";
 
 export type API = DefineAPI<{
   setEnabled: (sdk: SDK, value: boolean) => Promise<void>;

@@ -1,5 +1,5 @@
-import { detectEncodedOnly } from "../src/analysis/bodyReflection/encodedSignalDetection.js";
-import { getEncodedSignals } from "../src/analysis/encodedSignalsStore.js";
+import { detectEncodedOnly } from "#analysis/bodyReflection/encodedSignalDetection";
+import { getEncodedSignals } from "#analysis/encodedSignalsStore";
 
 const sdk = { console: { log: (_: string): void => {} } };
 

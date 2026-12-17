@@ -1,7 +1,7 @@
-import { cstiFinding, cstiSeverity } from "../src/analysis/csti.js";
-import { toCanonical, prettyPrintContext } from "../src/analysis/contextMap.js";
-import ResponseBodyPayloadGenerator from "../src/payload/responseBodyPayloadGenerator.js";
-import type { PageLibraries, TemplateHit } from "../src/core/types.js";
+import { cstiFinding, cstiSeverity } from "#analysis/csti";
+import { toCanonical, prettyPrintContext } from "#analysis/contextMap";
+import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
+import type { PageLibraries, TemplateHit } from "#core/types";
 
 const NONE: PageLibraries = { vue: false, htmx: false, knockout: false };
 const hit = (over: Partial<TemplateHit>): TemplateHit => ({

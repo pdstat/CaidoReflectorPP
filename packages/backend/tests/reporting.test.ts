@@ -5,7 +5,7 @@ import {
   buildRequestContextLine,
   buildStructuredDataBlock,
   buildFindingTitle,
-} from "../src/analysis/reporting.js";
+} from "#analysis/reporting";
 
 describe("canonicalizeContext", () => {
   const cases: Array<[string, string]> = [

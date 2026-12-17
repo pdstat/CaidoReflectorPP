@@ -1,6 +1,6 @@
-import { checkBodyReflections } from "../src/analysis/bodyReflection/bodyReflection.js";
-import { reqParamsStore } from "../src/stores/paramStore.js";
-import { getEncodedSignals } from "../src/analysis/encodedSignalsStore.js";
+import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
+import { reqParamsStore } from "#stores/paramStore";
+import { getEncodedSignals } from "#analysis/encodedSignalsStore";
 
 // Helper to build a minimal SDK with controllable probe responses
 const makeSdk = (
@@ -332,7 +332,7 @@ describe("checkBodyReflections (expanded)", () => {
       payload: ['"'],
     }));
     vi.resetModules();
-    vi.doMock("../src/payload/jsonResponseBodyPayloadGenerator.js", () => {
+    vi.doMock("#payload/jsonResponseBodyPayloadGenerator", () => {
       return {
         default: class {
           constructor(_body: string) {}
@@ -344,7 +344,7 @@ describe("checkBodyReflections (expanded)", () => {
     });
     try {
       const { checkBodyReflections: checkJsonBodyReflections } =
-        await import("../src/analysis/bodyReflection/bodyReflection.js");
+        await import("#analysis/bodyReflection/bodyReflection");
       const value = "jsonVal";
       const json = `{"key":"${value}"}`;
       await checkJsonBodyReflections(
@@ -355,7 +355,7 @@ describe("checkBodyReflections (expanded)", () => {
         makeSdk(),
       );
     } finally {
-      vi.doUnmock("../src/payload/jsonResponseBodyPayloadGenerator.js");
+      vi.doUnmock("#payload/jsonResponseBodyPayloadGenerator");
       vi.resetModules();
     }
     expect(generateMock).toHaveBeenCalledWith(expect.anything(), "jsonVal");

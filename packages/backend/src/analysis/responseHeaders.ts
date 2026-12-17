@@ -1,4 +1,4 @@
-import type { GadgetType, SeverityTier } from "../core/types.js";
+import type { GadgetType, SeverityTier } from "#core/types";
 
 // Response headers beyond Location, Set-Cookie, CSP and CORS (docs/reflection-gap-plan.md,
 // Q11): Content-Disposition control, Link injection, reporting endpoints, and the headers

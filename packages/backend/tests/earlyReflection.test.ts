@@ -1,4 +1,4 @@
-import ResponseBodyPayloadGenerator from "../src/payload/responseBodyPayloadGenerator.js";
+import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
 
 // The unanchored search the sticky candidate scan replaced.
 function referenceIsEarly(body: string, value: string): boolean {

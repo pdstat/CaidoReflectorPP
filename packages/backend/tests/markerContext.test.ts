@@ -1,5 +1,5 @@
 import { runFixture, type EscapeSpec, type ReplayFixture } from "./replay/replayHarness.js";
-import { ConfigStore } from "../src/stores/configStore.js";
+import { ConfigStore } from "#stores/configStore";
 
 // A short, common value ("test") also occurs where the param never reaches: in a script and
 // in a link on the page. Only the probe's marker shows where the value lands; seen on a form

@@ -1,5 +1,5 @@
 import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.js";
-import { ConfigStore } from "../../src/stores/configStore.js";
+import { ConfigStore } from "#stores/configStore";
 
 // Step 4a of docs/reflection-gap-plan.md: the javascript: scheme ladder for a value that
 // starts a URL attribute (Q2) and its executability tiers (Q3), end-to-end.

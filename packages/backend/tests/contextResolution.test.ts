@@ -1,4 +1,4 @@
-import { resolveBestContext } from "../src/analysis/bodyReflection/contextResolution.js";
+import { resolveBestContext } from "#analysis/bodyReflection/contextResolution";
 
 describe("resolveBestContext", () => {
   const html = `<div>REF</div>`;

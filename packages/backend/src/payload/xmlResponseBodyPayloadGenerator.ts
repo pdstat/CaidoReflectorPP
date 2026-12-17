@@ -1,5 +1,5 @@
-import type { LogSdk } from "../core/types.js";
-import { safeDecodeURIComponent } from "../utils/decode.js";
+import type { LogSdk } from "#core/types";
+import { safeDecodeURIComponent } from "#utils/decode";
 
 // Payload generator for XML responses (application/xml, text/xml, RSS, Atom; Q16). The body
 // is parsed as XML, not HTML: a reflection is in text, a tag, a quoted attribute value,

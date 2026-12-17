@@ -2,7 +2,7 @@ import {
   detectRedirectPosition,
   getSubdomainBreakoutChars,
   classifyRedirectSeverity,
-} from "../src/analysis/redirectAnalysis.js";
+} from "#analysis/redirectAnalysis";
 
 describe("detectRedirectPosition", () => {
   test("a backslash after the leading / reads as // (host)", () => {

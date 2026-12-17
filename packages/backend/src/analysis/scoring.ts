@@ -1,15 +1,15 @@
-import { CONTEXT, toCanonical } from "./contextMap.js";
-import type { CorsExposure, SeverityTier, RedirectPosition } from "../core/types.js";
-import { cstiSeverity } from "./csti.js";
-import { jsSinkSeverity } from "./jsSink.js";
-import { contentTypeSeverity } from "./contentType.js";
-import { classifyRedirectSeverity } from "./redirectAnalysis.js";
-import { dispositionSeverity, LINK_BREAKOUT, REPORTING_HEADERS } from "./responseHeaders.js";
-import { charsetSeverity, metaSeverity } from "./charsetMeta.js";
-import { sstiSeverity } from "./ssti.js";
-import { urlControlSeverity } from "./urlControl.js";
-import { xmlSeverity } from "./xmlSse.js";
-import { jsonpSeverity } from "./jsonp.js";
+import { CONTEXT, toCanonical } from "#analysis/contextMap";
+import type { CorsExposure, SeverityTier, RedirectPosition } from "#core/types";
+import { cstiSeverity } from "#analysis/csti";
+import { jsSinkSeverity } from "#analysis/jsSink";
+import { contentTypeSeverity } from "#analysis/contentType";
+import { classifyRedirectSeverity } from "#analysis/redirectAnalysis";
+import { dispositionSeverity, LINK_BREAKOUT, REPORTING_HEADERS } from "#analysis/responseHeaders";
+import { charsetSeverity, metaSeverity } from "#analysis/charsetMeta";
+import { sstiSeverity } from "#analysis/ssti";
+import { urlControlSeverity } from "#analysis/urlControl";
+import { xmlSeverity } from "#analysis/xmlSse";
+import { jsonpSeverity } from "#analysis/jsonp";
 
 export type { SeverityTier };
 

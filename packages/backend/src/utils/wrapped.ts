@@ -1,5 +1,5 @@
-import type { Wrapping } from "../core/types.js";
-import { decodeBase64, decodeUtf8, encodeBase64, encodeUtf8 } from "./base64.js";
+import type { Wrapping } from "#core/types";
+import { decodeBase64, decodeUtf8, encodeBase64, encodeUtf8 } from "#utils/base64";
 
 // Values wrapped in base64 or a JWT (docs/reflection-gap-plan.md, Q15). A wrapped value is
 // unwrapped to its text, probed there, and wrapped again the same way for each probe.

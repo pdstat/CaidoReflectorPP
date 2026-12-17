@@ -1,6 +1,6 @@
 import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.js";
-import { ConfigStore } from "../../src/stores/configStore.js";
-import { gadgetFor } from "../../src/analysis/gadgets.js";
+import { ConfigStore } from "#stores/configStore";
+import { gadgetFor } from "#analysis/gadgets";
 
 // Step 5 of docs/reflection-gap-plan.md: script strings that feed an HTML, code or URL sink
 // (Q17), end-to-end.

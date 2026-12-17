@@ -1,6 +1,6 @@
-import type { SeverityTier } from "../core/types.js";
-import { decodeCodePointEscape } from "../utils/decode.js";
-import { SCHEME_VARIANTS } from "../utils/scheme.js";
+import type { SeverityTier } from "#core/types";
+import { decodeCodePointEscape } from "#utils/decode";
+import { SCHEME_VARIANTS } from "#utils/scheme";
 
 // Script strings that feed a DOM, code or navigation sink (docs/reflection-gap-plan.md, Q17):
 // directly (`el.innerHTML = "...VAL"`, `eval("VAL")`) or through one variable or property

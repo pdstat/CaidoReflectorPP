@@ -1,4 +1,4 @@
-import { enumerateRequestParameters } from "../src/utils/params.js";
+import { enumerateRequestParameters } from "#utils/params";
 
 // Helper to build a minimal spec-like object
 const makeSpec = (

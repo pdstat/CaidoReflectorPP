@@ -1,5 +1,5 @@
-import type { GadgetType, SeverityTier } from "../core/types.js";
-import { matchTags } from "../utils/text.js";
+import type { GadgetType, SeverityTier } from "#core/types";
+import { matchTags } from "#utils/text";
 
 // A page with no declared charset (docs/reflection-gap-plan.md, Q13) and values reflected in
 // a <meta> tag (Q22).

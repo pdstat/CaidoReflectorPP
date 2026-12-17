@@ -1,38 +1,38 @@
 // Avoid direct typed import (Caido SDK d.ts is not a module under NodeNext); use loose any typing.
 type SDK = any;
 type HttpInput = any;
-import type { AnalyzedReflectedParameter, RequestParameter, UrlSink } from "../../core/types.js";
-import { findBaselineMatches, type BaselineMatch } from "../../utils/text.js";
+import type { AnalyzedReflectedParameter, RequestParameter, UrlSink } from "#core/types";
+import { findBaselineMatches, type BaselineMatch } from "#utils/text";
 import {
   buildEndpoint,
   isEventStream,
   pageSchemeOf,
   isJsContentType,
   isXmlContentType,
-} from "../../utils/http.js";
-import { enumerateRequestParameters } from "../../utils/params.js";
-import { classifySeverity } from "../scoring.js";
-import { toCanonical, CONTEXT } from "../contextMap.js";
-import JsonResponseBodyPayloadGenerator from "../../payload/jsonResponseBodyPayloadGenerator.js";
-import JsResponseBodyPayloadGenerator from "../../payload/jsResponseBodyPayloadGenerator.js";
-import ResponseBodyPayloadGenerator from "../../payload/responseBodyPayloadGenerator.js";
+} from "#utils/http";
+import { enumerateRequestParameters } from "#utils/params";
+import { classifySeverity } from "#analysis/scoring";
+import { toCanonical, CONTEXT } from "#analysis/contextMap";
+import JsonResponseBodyPayloadGenerator from "#payload/jsonResponseBodyPayloadGenerator";
+import JsResponseBodyPayloadGenerator from "#payload/jsResponseBodyPayloadGenerator";
+import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
 import {
   SseResponseBodyPayloadGenerator,
   XmlResponseBodyPayloadGenerator,
-} from "../../payload/xmlResponseBodyPayloadGenerator.js";
-import { EVENT_STREAM, stylesheetControl, xmlLabel } from "../xmlSse.js";
-import { inCallbackPosition, jsonpFinding, probeCallback } from "../jsonp.js";
-import { attributeControlAt, attributeControlLabel } from "../attributeControl.js";
-import { getTags } from "./context.js";
-import { modifyAmbiguousParameters, type OwnBaseline } from "./probes.js";
-import { errorParamsStore } from "../../stores/errorStore.js";
-import { reqParamsStore } from "../../stores/paramStore.js";
-import { UNCONFIRMED_VALUE_CAP } from "../../core/constants.js";
-import { runProbes, runCountProbe, type ProbeResult } from "./probeRunner.js";
-import { safeDecodeURIComponent } from "../../utils/decode.js";
-import { resolveBestContext } from "./contextResolution.js";
-import { detectEncodedOnly } from "./encodedSignalDetection.js";
-import { withLowerCasedProbes } from "./caseFold.js";
+} from "#payload/xmlResponseBodyPayloadGenerator";
+import { EVENT_STREAM, stylesheetControl, xmlLabel } from "#analysis/xmlSse";
+import { inCallbackPosition, jsonpFinding, probeCallback } from "#analysis/jsonp";
+import { attributeControlAt, attributeControlLabel } from "#analysis/attributeControl";
+import { getTags } from "#analysis/bodyReflection/context";
+import { modifyAmbiguousParameters, type OwnBaseline } from "#analysis/bodyReflection/probes";
+import { errorParamsStore } from "#stores/errorStore";
+import { reqParamsStore } from "#stores/paramStore";
+import { UNCONFIRMED_VALUE_CAP } from "#core/constants";
+import { runProbes, runCountProbe, type ProbeResult } from "#analysis/bodyReflection/probeRunner";
+import { safeDecodeURIComponent } from "#utils/decode";
+import { resolveBestContext } from "#analysis/bodyReflection/contextResolution";
+import { detectEncodedOnly } from "#analysis/bodyReflection/encodedSignalDetection";
+import { withLowerCasedProbes } from "#analysis/bodyReflection/caseFold";
 import {
   CHARSET_ESCAPES,
   charsetLabel,
@@ -41,9 +41,9 @@ import {
   metaLabel,
   metaTagAt,
   metaWithBody,
-} from "../charsetMeta.js";
-import { SEVERITY_ORDER } from "../../core/types.js";
-import { yieldToHost } from "../../utils/schedule.js";
+} from "#analysis/charsetMeta";
+import { SEVERITY_ORDER } from "#core/types";
+import { yieldToHost } from "#utils/schedule";
 
 type ReflectedParameter = AnalyzedReflectedParameter;
 

@@ -1,5 +1,5 @@
-import type { TrackedParam } from "./trackedParam.js";
-import { BaseTrackedParamStore } from "./baseTrackedParamStore.js";
+import type { TrackedParam } from "#stores/trackedParam";
+import { BaseTrackedParamStore } from "#stores/baseTrackedParamStore";
 
 const errorParamsStore = class _errorParamsStore extends BaseTrackedParamStore {
   private static _store: _errorParamsStore | undefined;

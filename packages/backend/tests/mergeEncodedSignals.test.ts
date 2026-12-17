@@ -1,4 +1,4 @@
-import { mergeEncodedSignals } from "../src/analysis/mergeEncodedSignals.js";
+import { mergeEncodedSignals } from "#analysis/mergeEncodedSignals";
 
 describe("mergeEncodedSignals", () => {
   test("merges duplicates by name, unions contexts & evidence, sums counts", () => {

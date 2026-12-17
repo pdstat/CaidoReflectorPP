@@ -1,7 +1,7 @@
-import { attributeControlAt } from "../src/analysis/attributeControl.js";
-import { gadgetFor } from "../src/analysis/gadgets.js";
-import { generateReport } from "../src/analysis/reporting.js";
-import { ConfigStore } from "../src/stores/configStore.js";
+import { attributeControlAt } from "#analysis/attributeControl";
+import { gadgetFor } from "#analysis/gadgets";
+import { generateReport } from "#analysis/reporting";
+import { ConfigStore } from "#stores/configStore";
 import {
   runFixture,
   type ReplayFixture,

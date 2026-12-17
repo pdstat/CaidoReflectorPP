@@ -1,5 +1,5 @@
-import { mutateParamValue } from "../src/utils/query.js";
-import type { RequestParameter } from "../src/core/types.js";
+import { mutateParamValue } from "#utils/query";
+import type { RequestParameter } from "#core/types";
 
 const sdk = () => ({ console: { log: vi.fn() } });
 

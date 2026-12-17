@@ -1,7 +1,7 @@
-import { buildEndpoint } from "../src/utils/http.js";
-import { passesContentTypeGating, isJsContentType } from "../src/utils/http.js";
+import { buildEndpoint } from "#utils/http";
+import { passesContentTypeGating, isJsContentType } from "#utils/http";
 
-import { ConfigStore } from "../src/stores/configStore.js";
+import { ConfigStore } from "#stores/configStore";
 
 let originalNoSniff: Set<string>;
 

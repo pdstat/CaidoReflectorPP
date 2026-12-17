@@ -1,4 +1,4 @@
-import type { RequestParameter } from "../core/types.js";
+import type { RequestParameter } from "#core/types";
 
 // Values a redirect may accept when it refused the plain probe: a server that checks the
 // target before it redirects (is it a URL, is it relative, does it start with our origin)

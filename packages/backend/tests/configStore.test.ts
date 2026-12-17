@@ -1,4 +1,4 @@
-import { ConfigStore } from "../src/stores/configStore.js";
+import { ConfigStore } from "#stores/configStore";
 
 describe("ConfigStore probe limits", () => {
   afterEach(() => {

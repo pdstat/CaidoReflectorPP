@@ -1,5 +1,5 @@
-import type { TrackedParam } from "./trackedParam.js";
-import { TESTED_VALUE_WINDOW, UNCONFIRMED_VALUE_CAP } from "../core/constants.js";
+import type { TrackedParam } from "#stores/trackedParam";
+import { TESTED_VALUE_WINDOW, UNCONFIRMED_VALUE_CAP } from "#core/constants";
 
 /**
  * Tracks which request params have been probed, so repeat requests are not re-probed.

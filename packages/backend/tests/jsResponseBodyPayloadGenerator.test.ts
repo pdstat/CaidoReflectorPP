@@ -1,4 +1,4 @@
-import JsResponseBodyPayloadGenerator from "../src/payload/jsResponseBodyPayloadGenerator.js";
+import JsResponseBodyPayloadGenerator from "#payload/jsResponseBodyPayloadGenerator";
 
 const sdk = () => ({ console: { log: vi.fn() } });
 

@@ -1,10 +1,10 @@
-import type { LogSdk } from "../core/types.js";
+import type { LogSdk } from "#core/types";
 import {
   decodeBasicHtmlEntities,
   decodeHtmlEntities,
   decodeJsEscapes,
   safeDecodeURIComponent,
-} from "../utils/decode.js";
+} from "#utils/decode";
 
 const JsonResponseBodyPayloadGenerator = class {
   body: string;

@@ -1,5 +1,5 @@
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
-import { generateReport } from "../src/analysis/reporting.js";
+import { generateReport } from "#analysis/reporting";
 const firstVia = (f: any, ch: string): string | undefined => f?.variants?.[ch]?.[0]?.via;
 
 // The HTML parser ends a script on "</SCRIPT>" as well as "</script>": an escaper that only

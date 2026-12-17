@@ -75,7 +75,7 @@ Vue 3 app registered at `/reflector-config` in Caido's sidebar. Settings UI cont
 
 ## Module System
 
-TypeScript source uses ESM with `.js` extensions in imports (e.g., `import { foo } from "./bar.js"`). This is required for the Vite build. Tests use the same `.js` suffix; Vitest resolves it to the `.ts` file as the build does.
+Source and tests import a package's source through Node subpath imports declared in that package's `package.json` `imports` field, with no extension: `import { toCanonical } from "#analysis/contextMap"` (backend), `import { Reflector } from "#types"` (frontend). TypeScript, Vite, Vitest and esbuild all resolve them. Relative imports are left only for test helpers inside `tests/`. A new top-level source folder needs its own `#<folder>/*` entry. See `docs/adr/0016-subpath-imports.md`.
 
 ## Plugin Configuration
 

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import MenuBar from "primevue/menubar";
 import { computed } from "vue";
-import SettingsCard from "@/views/SettingsCard.vue";
-import ThrottledHostsCard from "@/views/ThrottledHostsCard.vue";
+import SettingsCard from "#views/SettingsCard.vue";
+import ThrottledHostsCard from "#views/ThrottledHostsCard.vue";
 
 const menuItems = computed(() => [
   {

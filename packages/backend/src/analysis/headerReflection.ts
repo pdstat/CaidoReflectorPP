@@ -5,29 +5,29 @@ import {
   type RedirectPosition,
   SEVERITY_ORDER,
   type SeverityTier,
-} from "../core/types.js";
-import { classifySeverity } from "./scoring.js";
-import { enumerateRequestParameters } from "../utils/params.js";
-import { sendProbe } from "./bodyReflection/probes.js";
-import { ResponseHeaderPayloadGenerator } from "../payload/responseHeaderPayloadGenerator.js";
+} from "#core/types";
+import { classifySeverity } from "#analysis/scoring";
+import { enumerateRequestParameters } from "#utils/params";
+import { sendProbe } from "#analysis/bodyReflection/probes";
+import { ResponseHeaderPayloadGenerator } from "#payload/responseHeaderPayloadGenerator";
 import {
   classifyRedirectSeverity,
   detectRedirectPosition,
   type PageScheme,
-} from "./redirectAnalysis.js";
-import { type RedirectShape, type RedirectSite, redirectShapes } from "./redirectShapes.js";
-import { isScanAborted } from "../net/probeLimiter.js";
-import { buildEndpoint, pageSchemeOf } from "../utils/http.js";
-import { headerParamsStore } from "../stores/paramStore.js";
-import { UNCONFIRMED_VALUE_CAP } from "../core/constants.js";
-import { ConfigStore } from "../stores/configStore.js";
-import { contentTypeControl } from "./contentType.js";
-import { dispositionLabel, dispositionPosition } from "./responseHeaders.js";
-import { crlfLabel, runCrlfLadder } from "./crlf.js";
-import { randomValue } from "../utils/text.js";
-import { safeDecodeURIComponent } from "../utils/decode.js";
-import { encodeForSource, mutateParamValue, setPathSegment } from "../utils/query.js";
-import { redirectNameParams } from "./redirectNames.js";
+} from "#analysis/redirectAnalysis";
+import { type RedirectShape, type RedirectSite, redirectShapes } from "#analysis/redirectShapes";
+import { isScanAborted } from "#net/probeLimiter";
+import { buildEndpoint, pageSchemeOf } from "#utils/http";
+import { headerParamsStore } from "#stores/paramStore";
+import { UNCONFIRMED_VALUE_CAP } from "#core/constants";
+import { ConfigStore } from "#stores/configStore";
+import { contentTypeControl } from "#analysis/contentType";
+import { dispositionLabel, dispositionPosition } from "#analysis/responseHeaders";
+import { crlfLabel, runCrlfLadder } from "#analysis/crlf";
+import { randomValue } from "#utils/text";
+import { safeDecodeURIComponent } from "#utils/decode";
+import { encodeForSource, mutateParamValue, setPathSegment } from "#utils/query";
+import { redirectNameParams } from "#analysis/redirectNames";
 
 type ReflectedParameter = AnalyzedReflectedParameter;
 

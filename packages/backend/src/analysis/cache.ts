@@ -1,12 +1,12 @@
-import type { AnalyzedReflectedParameter, RequestParameter } from "../core/types.js";
-import { ConfigStore } from "../stores/configStore.js";
-import { isScanAborted } from "../net/probeLimiter.js";
-import { buildEndpoint } from "../utils/http.js";
-import { addPair } from "../utils/query.js";
-import { randomValue } from "../utils/text.js";
-import { yieldToHost } from "../utils/schedule.js";
-import { checkBodyParams } from "./bodyReflection/bodyReflection.js";
-import { checkHeaderReflections } from "./headerReflection.js";
+import type { AnalyzedReflectedParameter, RequestParameter } from "#core/types";
+import { ConfigStore } from "#stores/configStore";
+import { isScanAborted } from "#net/probeLimiter";
+import { buildEndpoint } from "#utils/http";
+import { addPair } from "#utils/query";
+import { randomValue } from "#utils/text";
+import { yieldToHost } from "#utils/schedule";
+import { checkBodyParams } from "#analysis/bodyReflection/bodyReflection";
+import { checkHeaderReflections } from "#analysis/headerReflection";
 
 // Cache poisoning (docs/reflection-gap-plan.md, Q19).
 //
