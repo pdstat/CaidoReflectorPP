@@ -1,0 +1,14 @@
+{
+  "split": {
+    "file": "src/payload/responseBodyPayloadGenerator.ts",
+    "cutBefore": ["_detectJsInQuote", "_detectSpecializedPayload", "_markerInEventHandler"]
+  },
+  "groups": [
+    [
+      "src/payload/tagPositions.ts",
+      "src/utils/params.ts",
+      "src/utils/http.ts",
+      "src/utils/contexts.ts"
+    ]
+  ]
+}

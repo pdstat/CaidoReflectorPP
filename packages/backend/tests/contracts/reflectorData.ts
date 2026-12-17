@@ -4,7 +4,9 @@ import Ajv2020 from "ajv/dist/2020";
 
 import { toCanonical } from "#analysis/contextMap";
 
-const SCHEMA_URL = new URL("../../../../contracts/reflector-data.schema.json", import.meta.url);
+import { contractsDir } from "./contractsDir";
+
+const SCHEMA_URL = new URL("reflector-data.schema.json", contractsDir());
 const BLOCK = /^<!-- REFLECTOR_DATA\n([\s\S]*)\n-->$/;
 
 export const reflectorDataSchema: Record<string, unknown> = JSON.parse(

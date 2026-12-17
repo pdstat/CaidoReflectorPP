@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { contractsDir } from "./contractsDir";
 import { MARKER, detectContext, type ResponseKind } from "./detectContext";
 
 // The golden context corpus (docs/adr/0011-contract-tests.md), shared with param-repeater's
 // Java port. When detection output changes, `pnpm --filter backend test -u` rewrites
 // expected.json, and its diff is what param-repeater is told.
-const CORPUS = new URL("../../../../contracts/context-corpus/", import.meta.url);
+const CORPUS = new URL("context-corpus/", contractsDir());
 
 interface CorpusCase {
   name: string;
