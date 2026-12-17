@@ -90,7 +90,12 @@ Source and tests import a package's source through Node subpath imports declared
 
 ## Testing
 
-Vitest, configured in `packages/backend/vitest.config.ts` with two projects: `unit` (every committed test) and `real` (the gitignored fixtures under `tests/replay/fixtures/real/`). `describe`/`it`/`expect`/`vi` are globals. All tests live in `packages/backend/tests/`. Tests cover analysis logic, stores, utilities, and payload generation — no integration tests against Caido SDK (SDK types are mocked or typed as `any`).
+Vitest, configured in `packages/backend/vitest.config.ts` with two projects: `unit` (every committed test) and `real` (the gitignored fixtures under `tests/replay/fixtures/real/`). `describe`/`it`/`expect`/`vi` are globals. Backend tests live in `packages/backend/tests/`; `packages/shared` and `packages/frontend` have their own `tests/`. Tests cover analysis logic, stores, utilities, and payload generation — no integration tests against Caido SDK (SDK types are mocked or typed as `any`).
+
+Contract tests (`docs/adr/0011-contract-tests.md`) guard the outputs other programs read:
+
+- Every `REFLECTOR_DATA` block a test builds, including one per replay fixture, is validated against `contracts/reflector-data.schema.json` by `tests/contracts/setup.ts`; the test that built a bad block fails. A field or value change means a schema change in the same PR.
+- `contracts/context-corpus/expected.json` holds the context of each case in `cases.json`. When detection changes a context, `tests/contracts/contextCorpus.test.ts` fails; rewrite the file with `cd packages/backend && npx vitest run --project unit tests/contracts -u` and review its diff.
 
 ## Integration Testing with vuln-reflector
 
@@ -172,7 +177,7 @@ param-repeater (`/mnt/c/Users/pauls/IdeaProjects/param-repeater`, https://github
 - `analysis/bodyReflection/context.ts` (parser-free fallback)
 - `payload/jsResponseBodyPayloadGenerator.ts` (JS response lexer)
 
-When you change how any of these decide a context, or rename a canonical context, tell the param-repeater side: there, `scripts/reflector-parity/generate.sh /path/to/Reflector++` re-runs this code over its parity corpus, and `ReflectorParityTest` shows where the port now differs.
+When you change how any of these decide a context, or rename a canonical context, the context corpus test fails (see Testing); the diff of `contracts/context-corpus/expected.json` is what to tell the param-repeater side. There, `scripts/reflector-parity/generate.sh /path/to/Reflector++` re-runs this code over its parity corpus, and `ReflectorParityTest` shows where the port now differs.
 
 ## Caido SDK & Developer Docs
 

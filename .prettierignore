@@ -2,3 +2,5 @@ pnpm-lock.yaml
 dist/
 # Written by ESLint: --suppress-all and --prune-suppressions
 eslint-suppressions.json
+# Golden contract files: written by tests, compared byte for byte
+contracts/context-corpus/
