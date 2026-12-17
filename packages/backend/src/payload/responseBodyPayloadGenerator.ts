@@ -126,7 +126,7 @@ const ResponseBodyPayloadGenerator = class {
       if (!isText) {
         continue;
       }
-      const parent = n.parentNode as any | undefined;
+      const parent = n.parentNode;
       const tag = parent?.rawTagName ? String(parent.rawTagName).toUpperCase() : "";
       // rawText, not the entity-decoded text: "&lt;" in the source is not a literal "<".
       out.push({ raw: n.rawText ?? n.text, tag });
@@ -1160,11 +1160,7 @@ const ResponseBodyPayloadGenerator = class {
     }
     for (const el of nodes) {
       const src: string =
-        typeof (el as any).rawText === "string"
-          ? (el as any).rawText
-          : typeof (el as any).text === "string"
-            ? (el as any).text
-            : "";
+        typeof el.rawText === "string" ? el.rawText : typeof el.text === "string" ? el.text : "";
       if (!src) {
         continue;
       }
@@ -1403,9 +1399,9 @@ const ResponseBodyPayloadGenerator = class {
     const scriptSrcs = execScripts
       .map((el) => ({
         src:
-          typeof (el as any).rawText === "string"
-            ? (el as any).rawText
-            : (typeof (el as any).text === "string" ? (el as any).text : "") || "",
+          typeof el.rawText === "string"
+            ? el.rawText
+            : (typeof el.text === "string" ? el.text : "") || "",
       }))
       .filter(({ src }) => src.length > 0);
     literalMatch = searchCandidates(literalCandidates, scriptSrcs);
@@ -2342,7 +2338,7 @@ const ResponseBodyPayloadGenerator = class {
       if (httpEquiv !== "refresh") {
         continue;
       }
-      const raw = this._getRawAttrDetail(el as any, "content");
+      const raw = this._getRawAttrDetail(el, "content");
       if (raw && raw.value.includes(marker)) {
         return true;
       }
@@ -2370,7 +2366,7 @@ const ResponseBodyPayloadGenerator = class {
   // (any other encoded char is inert or cannot end the attribute).
   private _markerInSrcdoc(marker: string, quoted: boolean): boolean {
     for (const el of this._select("iframe")) {
-      const raw = this._getRawAttrDetail(el as any, "srcdoc");
+      const raw = this._getRawAttrDetail(el, "srcdoc");
       if (!raw) {
         continue;
       }
@@ -2396,7 +2392,7 @@ const ResponseBodyPayloadGenerator = class {
       return false;
     }
     for (const el of this._select("iframe")) {
-      const raw = this._getRawAttrDetail(el as any, "srcdoc");
+      const raw = this._getRawAttrDetail(el, "srcdoc");
       if (!raw || (raw.quote !== "") !== quoted) {
         continue;
       }
@@ -2991,7 +2987,7 @@ const ResponseBodyPayloadGenerator = class {
     if (typeof text !== "string" || !text.includes(reflectedValue)) {
       return false;
     }
-    const parent = node.parentNode as any;
+    const parent = node.parentNode;
     if (parent?.rawTagName) {
       const tag = parent.rawTagName.toUpperCase();
       if (tag === "SCRIPT") {
@@ -3089,7 +3085,7 @@ const ResponseBodyPayloadGenerator = class {
     if (!isElement) {
       return;
     }
-    const el = node as any;
+    const el = node;
     const attrs: Record<string, string> = this._attrsOf(el);
     for (const name in attrs) {
       const decoded = attrs[name];
@@ -3103,7 +3099,7 @@ const ResponseBodyPayloadGenerator = class {
         const quoted = raw?.quote === '"' || raw?.quote === "'";
         if (quoted) {
           contextSet.add("eventHandlerAttrInQuote");
-          this._addJsHandlerProbes(payloadSet, raw!.quote);
+          this._addJsHandlerProbes(payloadSet, raw.quote);
         } else {
           contextSet.add("eventHandlerAttr");
           this._addJsHandlerProbes(payloadSet);
@@ -3127,8 +3123,8 @@ const ResponseBodyPayloadGenerator = class {
         const quoted = raw?.quote === '"' || raw?.quote === "'";
         if (quoted) {
           contextSet.add("styleAttrInQuote");
-          contextSet.add(raw!.quote === '"' ? "attrInDQuote" : "attrInSQuote");
-          this._addStyleAttrProbes(payloadSet, raw!.quote);
+          contextSet.add(raw.quote === '"' ? "attrInDQuote" : "attrInSQuote");
+          this._addStyleAttrProbes(payloadSet, raw.quote);
         } else {
           contextSet.add("styleAttr");
           this._addStyleAttrProbes(payloadSet);
@@ -3147,7 +3143,7 @@ const ResponseBodyPayloadGenerator = class {
         const quoted = raw?.quote === '"' || raw?.quote === "'";
         if (/^\s*javascript\s*:/i.test(beforeRef)) {
           contextSet.add("jsUri");
-          this._addJsUriProbes(payloadSet, quoted ? raw!.quote : undefined);
+          this._addJsUriProbes(payloadSet, quoted ? raw.quote : undefined);
           const src = ResponseBodyPayloadGenerator._jsUriSource(decoded);
           if (raw) {
             this._flagJsTrap(
@@ -3163,15 +3159,15 @@ const ResponseBodyPayloadGenerator = class {
         }
         if (/^\s*data\s*:/i.test(beforeRef)) {
           contextSet.add("dataUri");
-          this._addDataUriProbes(payloadSet, quoted ? raw!.quote : undefined);
+          this._addDataUriProbes(payloadSet, quoted ? raw.quote : undefined);
           return;
         }
         this._noteSchemeTarget(el, lower, beforeRef, contextSet);
         if (quoted) {
           contextSet.add("urlAttrInQuote");
-          contextSet.add(raw!.quote === '"' ? "attrInDQuote" : "attrInSQuote");
-          payloadSet.add(raw!.quote);
-          this._addUrlProbes(payloadSet, true, raw!.quote);
+          contextSet.add(raw.quote === '"' ? "attrInDQuote" : "attrInSQuote");
+          payloadSet.add(raw.quote);
+          this._addUrlProbes(payloadSet, true, raw.quote);
         } else {
           contextSet.add("urlAttr");
           this._addUrlProbes(payloadSet, false);
@@ -3183,8 +3179,8 @@ const ResponseBodyPayloadGenerator = class {
         const quoted = raw?.quote === '"' || raw?.quote === "'";
         if (quoted) {
           contextSet.add("srcsetUrlInQuote");
-          contextSet.add(raw!.quote === '"' ? "attrInDQuote" : "attrInSQuote");
-          payloadSet.add(raw!.quote);
+          contextSet.add(raw.quote === '"' ? "attrInDQuote" : "attrInSQuote");
+          payloadSet.add(raw.quote);
         } else {
           contextSet.add("srcsetUrl");
           payloadSet.add("");
@@ -3219,10 +3215,10 @@ const ResponseBodyPayloadGenerator = class {
         const quoted = raw?.quote === '"' || raw?.quote === "'";
         if (quoted) {
           contextSet.add("srcdocHtmlInQuote");
-          contextSet.add(raw!.quote === '"' ? "attrInDQuote" : "attrInSQuote");
-          payloadSet.add(raw!.quote);
+          contextSet.add(raw.quote === '"' ? "attrInDQuote" : "attrInSQuote");
+          payloadSet.add(raw.quote);
           for (const q of ["'", '"']) {
-            if (q !== raw!.quote) {
+            if (q !== raw.quote) {
               payloadSet.add(q);
             }
           }

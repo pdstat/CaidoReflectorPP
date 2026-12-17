@@ -82,7 +82,7 @@ describe("HTML sinks", () => {
     );
     expect(f!.context).toBe("Script String into HTML Sink (innerHTML)");
     expect(f!.severity).toBe("low");
-    expect(gadgetFor(f!)).toBe("sink-fed-string");
+    expect(gadgetFor(f)).toBe("sink-fed-string");
   });
 
   test("one hop: a variable later written with document.write", async () => {
@@ -166,7 +166,7 @@ describe("URL sinks", () => {
     );
     expect(f!.context).toBe("Script String into URL Sink (location.href)");
     expect(f!.severity).toBe("low");
-    expect(gadgetFor(f!)).toBe("sink-fed-string");
+    expect(gadgetFor(f)).toBe("sink-fed-string");
   });
 });
 

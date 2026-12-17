@@ -120,13 +120,9 @@ export async function checkBodyReflections(
   // tested: release them so the next request carrying them is probed again. Snapshot
   // first -- modifyAmbiguousParameters rewrites short values in place.
   const enumerated = requestParameters.map((p) => ({ ...p }));
-  sdk.scan?.onAbort.push(() => reqParamsStore.get().release(endpoint, enumerated as any));
+  sdk.scan?.onAbort.push(() => reqParamsStore.get().release(endpoint, enumerated));
   let own: OwnBaseline[];
-  [input, requestParameters, own] = await modifyAmbiguousParameters(
-    sdk as any,
-    input,
-    requestParameters,
-  );
+  [input, requestParameters, own] = await modifyAmbiguousParameters(sdk, input, requestParameters);
   const ownKeys = new Set(own.map(({ param }) => paramId(param)));
   // A short value was swapped for a random one: the response to that swap is the body that
   // carries it. Probes still go out from the original request, which they rewrite anyway.
@@ -143,7 +139,7 @@ export async function checkBodyReflections(
       checkOwnBaseline(input, sdk, { ...o, request }, logUnconfirmed, reflectedOut),
     ),
   ]);
-  return [...shared!, ...apart.flat()];
+  return [...shared, ...apart.flat()];
 }
 
 const paramId = (p: RequestParameter): string => `${p.source}:${p.key}`;
@@ -302,7 +298,7 @@ async function probeReflection(
   // A turn of its own for the baseline analysis that follows (payload generation).
   await yieldToHost();
   await scan.payloadGenerator.prepare?.();
-  const generated = scan.payloadGenerator.generate(sdk as any, needle);
+  const generated = scan.payloadGenerator.generate(sdk, needle);
   const metaAt = metaTagAt(bodyText, needle, baselineMatches);
   const withExtra = withExtraPayload(generated, [
     // A header value cannot carry ESC (a control char), so only other sources take the escapes.
@@ -400,7 +396,7 @@ async function probeReflection(
         ? overridingFinding(param, attributeControlLabel(attr), baselineMatches, [], grade)
         : undefined;
   if (override) {
-    reqParamsStore.get().markConfirmed(endpoint, param as any);
+    reqParamsStore.get().markConfirmed(endpoint, param);
     return override;
   }
   if (grade.isConfirmed) {
@@ -433,7 +429,7 @@ async function probeReflection(
     }
     // Reflection confirmed here: dedupe this param by name from now on, so
     // later values are not re-probed now that a finding exists for it.
-    reqParamsStore.get().markConfirmed(endpoint, param as any);
+    reqParamsStore.get().markConfirmed(endpoint, param);
     return {
       name: param.key,
       matches: baselineMatches,
@@ -455,7 +451,7 @@ async function probeReflection(
   }
   // A claim changed without re-signing came back: the token's signature is not verified.
   if (reflected && param.wrapping === "jwt" && !sdk.scan?.abortReason) {
-    reqParamsStore.get().markConfirmed(endpoint, param as any);
+    reqParamsStore.get().markConfirmed(endpoint, param);
     return {
       name: param.key,
       matches: baselineMatches,
@@ -471,7 +467,7 @@ async function probeReflection(
   if (!grade.isConfirmed && scan.scriptLike && inCallbackPosition(bodyText, baselineMatches)) {
     const callback = sdk.scan?.abortReason ? undefined : await probeCallback(sdk, request, param);
     if (callback && !sdk.scan?.abortReason) {
-      reqParamsStore.get().markConfirmed(endpoint, param as any);
+      reqParamsStore.get().markConfirmed(endpoint, param);
       return jsonpFinding(param, baselineMatches, callback.dot);
     }
   }

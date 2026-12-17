@@ -108,7 +108,7 @@ describe("contextMap.toCanonical", () => {
   });
 
   test("unknown returns undefined", () => {
-    expect(toCanonical("someWeirdContextXYZ" as any)).toBeUndefined();
+    expect(toCanonical("someWeirdContextXYZ")).toBeUndefined();
   });
 });
 
@@ -146,6 +146,6 @@ describe("contextMap.prettyPrintContext", () => {
   });
 
   test("unknown falls back to raw", () => {
-    expect(prettyPrintContext("strangeThing" as any)).toBe("strangeThing");
+    expect(prettyPrintContext("strangeThing")).toBe("strangeThing");
   });
 });

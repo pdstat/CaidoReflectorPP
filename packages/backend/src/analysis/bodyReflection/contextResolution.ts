@@ -9,7 +9,7 @@ export function resolveBestContext(
   tags: any,
   contextInfo: any,
 ): string {
-  let bestContext = getReflectionContext(baselineMatches, bodyText, tags as any);
+  let bestContext = getReflectionContext(baselineMatches, bodyText, tags);
   if (contextInfo && contextInfo.context) {
     const ctxArr = contextInfo?.context ?? [];
     // The real enclosing quote of a quoted attribute, so scoring rejects a

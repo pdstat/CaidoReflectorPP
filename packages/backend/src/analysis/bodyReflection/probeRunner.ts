@@ -814,9 +814,9 @@ function sendMarkerBatches(
       .map((m) => m.pre + (m.wire ?? encodeForSource(param, m.ch)) + m.suf)
       .join("");
     const probeSpec: any = request.toSpec();
-    mutateParamValue(probeSpec, param, injected, sdk as any);
+    mutateParamValue(probeSpec, param, injected, sdk);
     sdk.console.log(`[Reflector++] Probing ${param.key} with batch [${batch.join(", ")}]`);
-    const outcome = (sdk as any).requests.send(probeSpec).then(
+    const outcome = sdk.requests.send(probeSpec).then(
       (probe: any) => ({ probe }),
       (error: unknown) => ({ error }),
     );
@@ -936,7 +936,7 @@ function liveEncodedDetections(
     return [];
   }
   const out = detectPg
-    .detect({ console: (sdk as any).console }, { context: contextInfo.context }, m.pre, m.ch, m.suf)
+    .detect({ console: sdk.console }, { context: contextInfo.context }, m.pre, m.ch, m.suf)
     .filter(
       (d: any) =>
         (entity && ENTITY_DECODED_CONTEXTS.has(d.context)) ||
@@ -1034,7 +1034,7 @@ function analyseProbe(
     let detections =
       encodedDetections ??
       detectPg.detect(
-        { console: (sdk as any).console },
+        { console: sdk.console },
         { context: contextInfo.context },
         m.pre,
         m.ch,
@@ -1265,10 +1265,10 @@ async function landedContext(
   }
   const marker = randomValue(COUNT_MARKER_LEN);
   const spec: any = request.toSpec();
-  mutateParamValue(spec, param, marker, sdk as any);
+  mutateParamValue(spec, param, marker, sdk);
   let probe: any;
   try {
-    probe = await (sdk as any).requests.send(spec);
+    probe = await sdk.requests.send(spec);
   } catch (e) {
     if (isScanAborted(e)) {
       throw e;
@@ -1634,7 +1634,7 @@ export async function runProbes(
       }
     } catch (e) {
       batchFailed = true;
-      (sdk as any).console.log(`[Reflector++] Probe error for ${param.key}: ${e}`);
+      sdk.console.log(`[Reflector++] Probe error for ${param.key}: ${e}`);
     }
   }
   contextInfo = await relocate(sdk, request, param, contextInfo, { state, batches });
@@ -1788,15 +1788,15 @@ export async function runCountProbe(
 ): Promise<CountProbeResult | undefined> {
   const marker = randomValue(COUNT_MARKER_LEN);
   const probeSpec: any = request.toSpec();
-  mutateParamValue(probeSpec, param, marker, sdk as any);
+  mutateParamValue(probeSpec, param, marker, sdk);
   sdk.console.log(`[Reflector++] Count probe for "${param.key}" with marker ${marker}`);
   try {
-    const probe = await (sdk as any).requests.send(probeSpec);
+    const probe = await sdk.requests.send(probeSpec);
     const result = countMarker(probe, marker, sdk);
     sdk.console.log(`[Reflector++] Count probe found ${result.matches.length} reflection(s)`);
     return result;
   } catch (e) {
-    (sdk as any).console.log(`[Reflector++] Count probe error for ${param.key}: ${e}`);
+    sdk.console.log(`[Reflector++] Count probe error for ${param.key}: ${e}`);
     return undefined;
   }
 }

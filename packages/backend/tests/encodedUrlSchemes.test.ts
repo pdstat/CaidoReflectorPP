@@ -6,7 +6,7 @@ const sdk = () => ({ console: { log: (): void => undefined, error: (): void => u
 describe("an encoded char in a data: URL", () => {
   const liveIn = (html: string): boolean =>
     new ResponseBodyPayloadGenerator(html)
-      .detect(sdk() as any, { context: ["dataUri"] }, "AAAAA", "<", "BBBBB")
+      .detect(sdk(), { context: ["dataUri"] }, "AAAAA", "<", "BBBBB")
       .some((d: any) => d.context === "dataUri");
 
   test.each([

@@ -15,7 +15,7 @@ interface SDKLike {
 export const sendProbe = async (sdk: SDKLike, requestSpec: any, params: RequestParameter[]) => {
   try {
     for (const param of params) {
-      mutateParamValue(requestSpec, param, param.value ?? "", sdk as any);
+      mutateParamValue(requestSpec, param, param.value ?? "", sdk);
     }
     sdk.console.log(`[Reflector++] Sending probe request...`);
     return await sdk.requests.send(requestSpec);

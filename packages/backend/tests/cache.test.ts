@@ -146,7 +146,7 @@ function server(render: Render, path: string) {
       getPath: () => path,
       getTls: () => false,
       getPort: () => 80,
-      getHeader: (n: string) => (s.headers[n] !== undefined ? [s.headers[n]!] : undefined),
+      getHeader: (n: string) => (s.headers[n] !== undefined ? [s.headers[n]] : undefined),
       getHeaders: () => s.headers,
       setHeader: (n: string, v: string) => {
         s.headers[n] = v;

@@ -198,8 +198,8 @@ export async function confirmHeaderReflection(
     let probeHeaders: Record<string, string | string[]> = {};
     let failed = false;
     try {
-      const newHeaders: Record<string, string | string[]> = (result.response as any).getHeaders
-        ? (result.response as any).getHeaders()
+      const newHeaders: Record<string, string | string[]> = result.response.getHeaders
+        ? result.response.getHeaders()
         : {};
       probeHeaders = newHeaders;
       const canaryLower = CANARY.toLowerCase();
@@ -590,8 +590,8 @@ export async function checkHeaderReflections(
   sdk.scan?.onAbort.push(() => headerParamsStore.get().release(track.endpoint, track.probed));
   const scheme = pageSchemeOf(request);
 
-  const hdrsRaw: Record<string, string | string[]> = (response as any).getHeaders
-    ? (response as any).getHeaders()
+  const hdrsRaw: Record<string, string | string[]> = response.getHeaders
+    ? response.getHeaders()
     : {};
   const hdrs = new Map<string, string[]>();
   for (const [k, v] of Object.entries(hdrsRaw)) {

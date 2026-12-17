@@ -62,7 +62,7 @@ describe("AngularJS expression sinks", () => {
     const f = await finding(fixture("parse-inert", PARSE_HOP, NO_EXPRESSION_CHARS));
     expect(f!.context).toBe("Script String into Code Sink ($parse)");
     expect(f!.severity).toBe("low");
-    expect(gadgetFor(f!)).toBe("sink-fed-string");
+    expect(gadgetFor(f)).toBe("sink-fed-string");
   });
 
   test("with only the value's data position, no sink is reported", async () => {
@@ -70,6 +70,6 @@ describe("AngularJS expression sinks", () => {
     const f = await finding(fixture("parse-value", script, NO_QUOTES));
     expect(f!.context).not.toMatch(/Sink/);
     expect(f!.severity).toBe("low");
-    expect(gadgetFor(f!)).toBeUndefined();
+    expect(gadgetFor(f)).toBeUndefined();
   });
 });

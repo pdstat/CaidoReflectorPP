@@ -171,7 +171,7 @@ describe("meta tags (Q22)", () => {
       fixture("referrer", head('<meta name="referrer" content="__REFLECT__">'), htmlEscape),
     );
     expect(f?.context).toBe("Meta Referrer Policy");
-    expect(gadgetFor(f!)).toBe("referrer-policy");
+    expect(gadgetFor(f)).toBe("referrer-policy");
   });
 
   test("a CSP value where ; arrives can add a report-uri: medium", async () => {
@@ -195,7 +195,7 @@ describe("meta tags (Q22)", () => {
       ),
     );
     expect(f?.context).toBe("Meta CSP");
-    expect(gadgetFor(f!)).toBe("meta-csp");
+    expect(gadgetFor(f)).toBe("meta-csp");
   });
 
   test("a meta charset is a charset-control gadget alone, high with another reflection", async () => {
@@ -207,7 +207,7 @@ describe("meta tags (Q22)", () => {
       ),
     );
     expect(alone[0]?.context).toBe("Meta Charset Control");
-    expect(gadgetFor(alone[0]!)).toBe("charset-control");
+    expect(gadgetFor(alone[0])).toBe("charset-control");
     const twice = await body(
       fixture(
         "mc2",

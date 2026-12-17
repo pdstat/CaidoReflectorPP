@@ -151,7 +151,7 @@ describe("URL host control", () => {
     const f = await finding(fixture("img", page(`<img src="__REFLECT__">`)));
     expect(f!.context).toBe("URL Host Control (media/resource)");
     expect(f!.severity).toBe("low");
-    expect(gadgetFor(f!)).toBe("external-resource-host");
+    expect(gadgetFor(f)).toBe("external-resource-host");
   });
 
   test("a link href is medium when javascript: is blocked", async () => {

@@ -541,7 +541,7 @@ describe("confirmHeaderReflection (direct)", () => {
     };
     const buildSpy = vi
       .spyOn(ResponseHeaderPayloadGenerator, "buildPlan")
-      .mockReturnValue(mockPlan as any);
+      .mockReturnValue(mockPlan);
     const detectSpy = vi
       .spyOn(ResponseHeaderPayloadGenerator, "detect")
       .mockImplementation((_headers, markers) => {

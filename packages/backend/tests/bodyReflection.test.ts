@@ -115,7 +115,7 @@ describe("checkBodyReflections (expanded)", () => {
     const input: any = { request: baseRequest(`p=${raw}`), response: makeResponse(html) };
     const out = await checkBodyReflections(input, sdk);
     expect(out.length).toBe(0);
-    const signals = (input as any).__encodedSignals;
+    const signals = input.__encodedSignals;
     if (signals) {
       expect(signals.some((s: any) => s.name === "p")).toBe(true);
     }

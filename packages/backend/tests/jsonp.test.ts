@@ -232,8 +232,8 @@ describe("JSONP callbacks in the body scan", () => {
     expect(f?.context).toBe("JSONP Callback");
     expect(f?.severity).toBe("low");
     expect(f?.aggressive).toEqual(["."]);
-    expect(gadgetFor(f!)).toBe("jsonp-callback");
-    expect(generateReport(f!)).toContain("same-origin method execution");
+    expect(gadgetFor(f)).toBe("jsonp-callback");
+    expect(generateReport(f)).toContain("same-origin method execution");
   });
 
   test("without . it is still a gadget, with no chars", async () => {
@@ -253,7 +253,7 @@ describe("JSONP callbacks in the body scan", () => {
     expect(f?.context).toBe("JSONP Callback");
     expect(f?.severity).toBe("low");
     expect(f?.aggressive).toEqual(["."]);
-    expect(gadgetFor(f!)).toBe("jsonp-callback");
+    expect(gadgetFor(f)).toBe("jsonp-callback");
   });
 
   test("an unfiltered callback stays a Script finding", async () => {

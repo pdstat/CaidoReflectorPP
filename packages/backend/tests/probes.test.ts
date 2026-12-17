@@ -81,7 +81,7 @@ describe("sendProbe", () => {
     const snap = sent[0];
     expect(snap.query).toBe("a=NEW");
     // Cookie order preserved except replaced value
-    expect((snap.cookie as any)[0]).toContain("sid=SESSION");
+    expect(snap.cookie[0]).toContain("sid=SESSION");
     expect(snap.body).toContain("foo=ZZ");
   });
 });
