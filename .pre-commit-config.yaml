@@ -10,6 +10,11 @@ repos:
       - id: zizmor
   - repo: local
     hooks:
+      - id: prettier
+        name: prettier
+        entry: pnpm exec prettier --write --ignore-unknown
+        language: system
+        types: [text]
       - id: check-adrs
         name: ADR format
         entry: node scripts/check-adrs.ts
