@@ -13,7 +13,7 @@ rules of our own.
 
 ## Decision
 
-ESLint 9 with a flat config, typescript-eslint with type-aware rules, `eslint-plugin-sonarjs`,
+ESLint 10 with a flat config, typescript-eslint with type-aware rules, `eslint-plugin-sonarjs`,
 `eslint-plugin-vue` and a local plugin for project rules. Formatting is left to the formatter
 (ADR-0013).
 
