@@ -3053,7 +3053,21 @@ const ResponseBodyPayloadGenerator = class {
         }
       }
     }
-    return this._commentTexts.some((text) => text.includes(marker));
+    return this._commentTexts.some((text) => text.includes(marker)) || this.inOpenComment(marker);
+  }
+
+  // A comment never closed reaches no comment node (see applyMarkupFallback); the tokenizer
+  // still reads the marker as comment text.
+  private inOpenComment(marker: string): boolean {
+    const positions = this._tagPositions();
+    let pos = this.body.indexOf(marker);
+    while (pos !== -1) {
+      if (positions.markupAt(pos) === "comment") {
+        return true;
+      }
+      pos = this.body.indexOf(marker, pos + 1);
+    }
+    return false;
   }
 
   private _handleCommentNode(
@@ -3260,29 +3274,7 @@ const ResponseBodyPayloadGenerator = class {
         return;
       }
       if (raw.value.includes(reflectedValue)) {
-        if (raw.quote === '"' || raw.quote === "'") {
-          payloadSet.add(raw.quote);
-          for (const q of ["'", '"']) {
-            if (q !== raw.quote) {
-              payloadSet.add(q);
-            }
-          }
-          payloadSet.add("<");
-          payloadSet.add(">");
-          payloadSet.add("&");
-          contextSet.add("attributeInQuote");
-          contextSet.add(raw.quote === '"' ? "attrInDQuote" : "attrInSQuote");
-        } else {
-          payloadSet.add("");
-          payloadSet.add(" ");
-          payloadSet.add('"');
-          payloadSet.add("'");
-          payloadSet.add(">");
-          payloadSet.add("<");
-          payloadSet.add(";");
-          payloadSet.add("=");
-          contextSet.add("attribute");
-        }
+        this.addAttrValueContext(raw.quote, payloadSet, contextSet);
       } else {
         contextSet.add("attributeEscaped");
       }
@@ -3343,12 +3335,85 @@ const ResponseBodyPayloadGenerator = class {
     return false;
   }
 
+  // A value in an attribute of no special kind, quoted or not.
+  private addAttrValueContext(
+    quote: '"' | "'" | "",
+    payloadSet: Set<string>,
+    contextSet: Set<string>,
+  ): void {
+    if (quote) {
+      for (const char of [quote, quote === '"' ? "'" : '"', "<", ">", "&"]) {
+        payloadSet.add(char);
+      }
+      contextSet.add("attributeInQuote");
+      contextSet.add(quote === '"' ? "attrInDQuote" : "attrInSQuote");
+      return;
+    }
+    for (const char of ["", " ", '"', "'", ">", "<", ";", "="]) {
+      payloadSet.add(char);
+    }
+    contextSet.add("attribute");
+  }
+
+  // Where node-html-parser misreads the markup around the value (a comment, bogus comment, raw
+  // text element or attribute value left open, or a "<" inside an unquoted value), no node
+  // holds it; the tokenizer still places it.
+  private applyMarkupFallback(
+    markers: string[],
+    payloadSet: Set<string>,
+    contextSet: Set<string>,
+  ): void {
+    for (const marker of markers) {
+      const pos = marker ? this.body.indexOf(marker) : -1;
+      if (pos !== -1 && this.labelMarkupAt(pos, payloadSet, contextSet)) {
+        return;
+      }
+    }
+  }
+
+  // Labels body[pos] by the tokenizer's reading; false when it is in text or a script/style.
+  private labelMarkupAt(pos: number, payloadSet: Set<string>, contextSet: Set<string>): boolean {
+    const positions = this._tagPositions();
+    const markup = positions.markupAt(pos);
+    if (markup === "comment") {
+      for (const char of ["<", ">", "-", '"', "'"]) {
+        payloadSet.add(char);
+      }
+      contextSet.add("htmlComment");
+      return true;
+    }
+    // A bogus comment ends at the first ">", as a tag does: "<" after it opens a tag.
+    if (markup === "bogusComment") {
+      payloadSet.add("<");
+      payloadSet.add(">");
+      contextSet.add("html");
+      return true;
+    }
+    if (markup === "script" || markup === "style") {
+      return false;
+    }
+    if (markup) {
+      contextSet.add("rawtextElement");
+      this._addRawtextProbes(payloadSet, `</${markup}>`);
+      return true;
+    }
+    const quote = positions.valueQuoteAt(pos);
+    if (quote === undefined) {
+      return false;
+    }
+    this.addAttrValueContext(quote, payloadSet, contextSet);
+    return true;
+  }
+
   private _applyHtmlFallbackIfNeeded(
     reflectedValue: string,
     payloadSet: Set<string>,
     contextSet: Set<string>,
   ) {
     const markers = this._variantsOf(reflectedValue);
+    if (contextSet.size === 0) {
+      this.applyMarkupFallback(markers, payloadSet, contextSet);
+    }
     if (contextSet.size === 0 && markers.some((m) => this._containsTextOutsideTags(m))) {
       contextSet.add("html");
       payloadSet.add("<");

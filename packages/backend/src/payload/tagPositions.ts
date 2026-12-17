@@ -5,6 +5,18 @@
 
 export type TagPosition = "quoted" | "unquoted" | "tag" | "text";
 
+/**
+ * Text no tag starts in: a comment ("<!--" to "-->"), a bogus comment ("<!x", "<?x" or "</"
+ * and no letter, to ">"; a doctype reads the same way) or a raw text element's content.
+ */
+export type Markup = "comment" | "bogusComment" | RawTextName;
+
+interface MarkupSpan {
+  start: number;
+  end: number;
+  kind: Markup;
+}
+
 type Quote = '"' | "'" | "" | null;
 
 // The reading of one start tag so far. `at`/`state` record where the state changes:
@@ -26,7 +38,7 @@ const EXCL = 33; // "!"
 const QUESTION = 63; // "?"
 
 // Elements whose content is text up to their end tag: a "<" inside opens no tag.
-const RAW_TEXT = new Set([
+const RAW_TEXT = [
   "script",
   "style",
   "textarea",
@@ -35,7 +47,8 @@ const RAW_TEXT = new Set([
   "iframe",
   "noembed",
   "noframes",
-]);
+] as const;
+type RawTextName = (typeof RAW_TEXT)[number];
 
 /** True for the characters a JS regex `\s` matches. */
 export function isJsSpace(c: number): boolean {
@@ -65,6 +78,7 @@ function isAsciiLetter(c: number): boolean {
 export class TagPositions {
   private readonly body: string;
   private tagStartOffsets?: number[];
+  private readonly markupSpans: MarkupSpan[] = [];
   private readonly scans = new Map<number, TagScan>();
   private lower?: string;
   private nextGt = -2;
@@ -162,6 +176,29 @@ export class TagPositions {
     return true;
   }
 
+  /**
+   * The comment or raw text element body[pos] sits in, read the way the HTML tokenizer reads
+   * it: one left open runs to the end of the body.
+   */
+  markupAt(pos: number): Markup | undefined {
+    this.tagStarts();
+    const spans = this.markupSpans;
+    let low = 0;
+    let high = spans.length - 1;
+    while (low <= high) {
+      const mid = (low + high) >> 1;
+      const span = spans[mid] as MarkupSpan;
+      if (pos < span.start) {
+        high = mid - 1;
+      } else if (pos >= span.end) {
+        low = mid + 1;
+      } else {
+        return span.kind;
+      }
+    }
+    return undefined;
+  }
+
   // Every tag start in document order, read the way the HTML tokenizer reads them.
   private tagStarts(): number[] {
     if (this.tagStartOffsets) {
@@ -189,7 +226,16 @@ export class TagPositions {
         return -1;
       }
       const name = this.rawTextName(i + 1);
-      return name ? this.lowerBody().indexOf(`</${name}`, end + 1) : end + 1;
+      if (!name) {
+        return end + 1;
+      }
+      const close = this.lowerBody().indexOf(`</${name}`, end + 1);
+      this.markupSpans.push({
+        start: end + 1,
+        end: close === -1 ? this.body.length : close,
+        kind: name,
+      });
+      return close;
     }
     if (c === SLASH && isAsciiLetter(body.charCodeAt(i + 2))) {
       out.push(i);
@@ -206,14 +252,18 @@ export class TagPositions {
       return i + 1;
     }
     const close = comment ? body.indexOf("-->", i + 2) : body.indexOf(">", i + 1);
-    if (close === -1) {
-      return -1;
+    const closeLength = comment ? "-->".length : ">".length;
+    const after = close === -1 ? -1 : close + closeLength;
+    // "</" and a letter is an end tag; any other "<!", "<?" or "</" opens a bogus comment.
+    if (c !== SLASH || !isAsciiLetter(body.charCodeAt(i + 2))) {
+      const kind = comment ? "comment" : "bogusComment";
+      this.markupSpans.push({ start: i, end: after === -1 ? body.length : after, kind });
     }
-    return close + (comment ? 3 : 1);
+    return after;
   }
 
   // The raw text element whose name starts at `at`, if it is one.
-  private rawTextName(at: number): string | undefined {
+  private rawTextName(at: number): RawTextName | undefined {
     const lower = this.lowerBody();
     for (const name of RAW_TEXT) {
       if (!lower.startsWith(name, at)) {
@@ -271,7 +321,29 @@ export class TagPositions {
     return this.lower;
   }
 
+  /**
+   * The quote around the attribute value body[pos] sits in: '"' or "'", "" for an unquoted
+   * value, undefined outside any value.
+   */
+  valueQuoteAt(pos: number): '"' | "'" | "" | undefined {
+    const where = this.positionAt(pos);
+    if (where === "unquoted") {
+      return "";
+    }
+    const scan = this.scans.get(this.lastTagStart(pos));
+    if (where !== "quoted" || !scan) {
+      return undefined;
+    }
+    const opened = scan.at[TagPositions.changeIndexAt(scan, pos)] as number;
+    return this.body.charCodeAt(opened - 1) === SQ ? "'" : '"';
+  }
+
   private static stateAt(scan: TagScan, pos: number): TagPosition {
+    return scan.state[TagPositions.changeIndexAt(scan, pos)] as TagPosition;
+  }
+
+  // Index of the last state change at or before pos.
+  private static changeIndexAt(scan: TagScan, pos: number): number {
     let lo = 0;
     let hi = scan.at.length - 1;
     while (lo < hi) {
@@ -282,7 +354,7 @@ export class TagPositions {
         hi = mid - 1;
       }
     }
-    return scan.state[lo] as TagPosition;
+    return lo;
   }
 
   private static record(scan: TagScan, at: number, state: TagPosition): void {

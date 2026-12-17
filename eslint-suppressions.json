@@ -1147,13 +1147,13 @@
       "count": 5
     },
     "id-length": {
-      "count": 123
+      "count": 122
     },
     "local/no-literal-comparison": {
       "count": 221
     },
     "max-depth": {
-      "count": 9
+      "count": 8
     },
     "max-lines-per-function": {
       "count": 5
@@ -1199,7 +1199,7 @@
       "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
-      "count": 22
+      "count": 21
     },
     "complexity": {
       "count": 5
