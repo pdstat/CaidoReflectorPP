@@ -49,7 +49,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter backend test
+      - run: pnpm -r test
       - run: pnpm test:eslint-rules
 
   build:
