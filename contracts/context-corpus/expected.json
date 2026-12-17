@@ -1,0 +1,1269 @@
+{
+  "marker": "FUZZ_pAr1tY7q",
+  "cases": [
+    {
+      "name": "text in a paragraph",
+      "type": "html",
+      "body": "<html><body><p>Hello FUZZ_pAr1tY7q</p></body></html>",
+      "index": 21,
+      "labels": [
+        "html"
+      ],
+      "expected": "html"
+    },
+    {
+      "name": "text before a relative script",
+      "type": "html",
+      "body": "<p>FUZZ_pAr1tY7q</p><script src=\"app.js\"></script>",
+      "index": 3,
+      "labels": [
+        "html",
+        "htmlBaseInjection"
+      ],
+      "expected": "htmlBaseInjection"
+    },
+    {
+      "name": "text before a relative stylesheet",
+      "type": "html",
+      "body": "<p>FUZZ_pAr1tY7q</p><link rel=\"stylesheet\" href=\"site.css\">",
+      "index": 3,
+      "labels": [
+        "html",
+        "htmlBaseInjection"
+      ],
+      "expected": "htmlBaseInjection"
+    },
+    {
+      "name": "text before a relative form action",
+      "type": "html",
+      "body": "<p>FUZZ_pAr1tY7q</p><form action=\"submit\"></form>",
+      "index": 3,
+      "labels": [
+        "html",
+        "htmlBaseInjection"
+      ],
+      "expected": "htmlBaseInjection"
+    },
+    {
+      "name": "text between relative scripts",
+      "type": "html",
+      "body": "<script src=\"a.js\"></script><p>FUZZ_pAr1tY7q</p><script src=\"b.js\"></script>",
+      "index": 31,
+      "labels": [
+        "html"
+      ],
+      "expected": "html"
+    },
+    {
+      "name": "text before an absolute script",
+      "type": "html",
+      "body": "<p>FUZZ_pAr1tY7q</p><script src=\"https://cdn.example/a.js\"></script>",
+      "index": 3,
+      "labels": [
+        "html"
+      ],
+      "expected": "html"
+    },
+    {
+      "name": "text before a root-relative script",
+      "type": "html",
+      "body": "<p>FUZZ_pAr1tY7q</p><script src=\"/static/a.js\"></script>",
+      "index": 3,
+      "labels": [
+        "html"
+      ],
+      "expected": "html"
+    },
+    {
+      "name": "html comment",
+      "type": "html",
+      "body": "<div><!-- debug FUZZ_pAr1tY7q --></div>",
+      "index": 16,
+      "labels": [
+        "htmlComment"
+      ],
+      "expected": "htmlComment"
+    },
+    {
+      "name": "title",
+      "type": "html",
+      "body": "<html><head><title>FUZZ_pAr1tY7q | Shop</title></head><body></body></html>",
+      "index": 19,
+      "labels": [
+        "rawtextElement"
+      ],
+      "expected": "rawtextElement"
+    },
+    {
+      "name": "textarea",
+      "type": "html",
+      "body": "<form><textarea name=\"c\">FUZZ_pAr1tY7q</textarea></form>",
+      "index": 25,
+      "labels": [
+        "rawtextElement"
+      ],
+      "expected": "rawtextElement"
+    },
+    {
+      "name": "noscript",
+      "type": "html",
+      "body": "<body><noscript>FUZZ_pAr1tY7q</noscript></body>",
+      "index": 16,
+      "labels": [
+        "rawtextElement"
+      ],
+      "expected": "rawtextElement"
+    },
+    {
+      "name": "xmp",
+      "type": "html",
+      "body": "<body><xmp>FUZZ_pAr1tY7q</xmp></body>",
+      "index": 11,
+      "labels": [
+        "rawtextElement"
+      ],
+      "expected": "rawtextElement"
+    },
+    {
+      "name": "iframe content",
+      "type": "html",
+      "body": "<body><iframe>FUZZ_pAr1tY7q</iframe></body>",
+      "index": 14,
+      "labels": [
+        "rawtextElement"
+      ],
+      "expected": "rawtextElement"
+    },
+    {
+      "name": "svg text",
+      "type": "html",
+      "body": "<body><svg><text x=\"1\">FUZZ_pAr1tY7q</text></svg></body>",
+      "index": 23,
+      "labels": [
+        "svgContext"
+      ],
+      "expected": "svgContext"
+    },
+    {
+      "name": "math text",
+      "type": "html",
+      "body": "<body><math><mi>FUZZ_pAr1tY7q</mi></math></body>",
+      "index": 16,
+      "labels": [
+        "mathContext"
+      ],
+      "expected": "mathContext"
+    },
+    {
+      "name": "template text",
+      "type": "html",
+      "body": "<body><template><p>FUZZ_pAr1tY7q</p></template></body>",
+      "index": 19,
+      "labels": [
+        "templateHtml"
+      ],
+      "expected": "html"
+    },
+    {
+      "name": "script code",
+      "type": "html",
+      "body": "<script>var a = FUZZ_pAr1tY7q;</script>",
+      "index": 16,
+      "labels": [
+        "js"
+      ],
+      "expected": "js"
+    },
+    {
+      "name": "script double-quoted string",
+      "type": "html",
+      "body": "<script>var a = \"x FUZZ_pAr1tY7q\";</script>",
+      "index": 19,
+      "labels": [
+        "jsInDQuote",
+        "jsInQuote"
+      ],
+      "expected": "jsInQuote"
+    },
+    {
+      "name": "script single-quoted string",
+      "type": "html",
+      "body": "<script>var a = 'x FUZZ_pAr1tY7q';</script>",
+      "index": 19,
+      "labels": [
+        "jsInSQuote",
+        "jsInQuote"
+      ],
+      "expected": "jsInQuote"
+    },
+    {
+      "name": "script template literal",
+      "type": "html",
+      "body": "<script>var a = `x ${b} FUZZ_pAr1tY7q`;</script>",
+      "index": 24,
+      "labels": [
+        "jsTemplateLiteral"
+      ],
+      "expected": "jsTemplateLiteral"
+    },
+    {
+      "name": "script string with escaped quote",
+      "type": "html",
+      "body": "<script>var a = \"q\\\" FUZZ_pAr1tY7q\";</script>",
+      "index": 21,
+      "labels": [
+        "jsInDQuote",
+        "jsInQuote"
+      ],
+      "expected": "jsInQuote"
+    },
+    {
+      "name": "script code after a closed string",
+      "type": "html",
+      "body": "<script>var a = \"x\"; f(FUZZ_pAr1tY7q);</script>",
+      "index": 23,
+      "labels": [
+        "js"
+      ],
+      "expected": "js"
+    },
+    {
+      "name": "script type module",
+      "type": "html",
+      "body": "<script type=\"module\">import x from \"./FUZZ_pAr1tY7q.js\";</script>",
+      "index": 39,
+      "labels": [
+        "jsInDQuote",
+        "jsInQuote"
+      ],
+      "expected": "jsInQuote"
+    },
+    {
+      "name": "script type text/javascript code",
+      "type": "html",
+      "body": "<script type=\"text/javascript\">go(FUZZ_pAr1tY7q)</script>",
+      "index": 34,
+      "labels": [
+        "js"
+      ],
+      "expected": "js"
+    },
+    {
+      "name": "script unknown type with markup",
+      "type": "html",
+      "body": "<script type=\"text/x-template\"><div class=\"FUZZ_pAr1tY7q\"></div></script>",
+      "index": 43,
+      "labels": [
+        "scriptDataBlock",
+        "scriptDataBlockTemplate"
+      ],
+      "expected": "scriptDataBlock"
+    },
+    {
+      "name": "script unknown type plain",
+      "type": "html",
+      "body": "<script type=\"text/x-template\">hello FUZZ_pAr1tY7q</script>",
+      "index": 37,
+      "labels": [
+        "scriptDataBlock",
+        "scriptDataBlockTemplate"
+      ],
+      "expected": "scriptDataBlock"
+    },
+    {
+      "name": "import map string",
+      "type": "html",
+      "body": "<script type=\"importmap\">{\"imports\": {\"a\": \"/FUZZ_pAr1tY7q.js\"}}</script>",
+      "index": 45,
+      "labels": [
+        "importMapString"
+      ],
+      "expected": "importMapString"
+    },
+    {
+      "name": "import map structure",
+      "type": "html",
+      "body": "<script type=\"importmap\">{\"imports\": {}, \"n\": FUZZ_pAr1tY7q}</script>",
+      "index": 46,
+      "labels": [
+        "importMap"
+      ],
+      "expected": "importMap"
+    },
+    {
+      "name": "json script string",
+      "type": "html",
+      "body": "<script type=\"application/json\">{\"q\": \"FUZZ_pAr1tY7q\"}</script>",
+      "index": 39,
+      "labels": [
+        "jsonInQuote"
+      ],
+      "expected": "jsonString"
+    },
+    {
+      "name": "json script structure",
+      "type": "html",
+      "body": "<script type=\"application/json\">{\"q\": FUZZ_pAr1tY7q}</script>",
+      "index": 38,
+      "labels": [
+        "json"
+      ],
+      "expected": "jsonStructure"
+    },
+    {
+      "name": "ld+json script string",
+      "type": "html",
+      "body": "<script type=\"application/ld+json\">{\"@type\": \"Thing\", \"name\": \"FUZZ_pAr1tY7q\"}</script>",
+      "index": 63,
+      "labels": [
+        "jsonInQuote"
+      ],
+      "expected": "jsonString"
+    },
+    {
+      "name": "style code",
+      "type": "html",
+      "body": "<style>a { color: FUZZ_pAr1tY7q; }</style>",
+      "index": 18,
+      "labels": [
+        "css"
+      ],
+      "expected": "css"
+    },
+    {
+      "name": "style string",
+      "type": "html",
+      "body": "<style>a::after { content: \"FUZZ_pAr1tY7q\"; }</style>",
+      "index": 28,
+      "labels": [
+        "cssInQuote"
+      ],
+      "expected": "cssInQuote"
+    },
+    {
+      "name": "attribute double-quoted",
+      "type": "html",
+      "body": "<div class=\"a FUZZ_pAr1tY7q\">x</div>",
+      "index": 14,
+      "labels": [
+        "attributeInQuote",
+        "attrInDQuote"
+      ],
+      "expected": "attributeInQuote"
+    },
+    {
+      "name": "attribute single-quoted",
+      "type": "html",
+      "body": "<div class='a FUZZ_pAr1tY7q'>x</div>",
+      "index": 14,
+      "labels": [
+        "attributeInQuote",
+        "attrInSQuote"
+      ],
+      "expected": "attributeInQuote"
+    },
+    {
+      "name": "attribute unquoted",
+      "type": "html",
+      "body": "<div class=FUZZ_pAr1tY7q>x</div>",
+      "index": 11,
+      "labels": [
+        "attribute"
+      ],
+      "expected": "attribute"
+    },
+    {
+      "name": "id attribute quoted",
+      "type": "html",
+      "body": "<div id=\"FUZZ_pAr1tY7q\">x</div>",
+      "index": 9,
+      "labels": [
+        "domClobber",
+        "attributeInQuote",
+        "attrInDQuote"
+      ],
+      "expected": "attributeInQuote"
+    },
+    {
+      "name": "name attribute unquoted",
+      "type": "html",
+      "body": "<input name=FUZZ_pAr1tY7q>",
+      "index": 12,
+      "labels": [
+        "domClobber",
+        "attribute"
+      ],
+      "expected": "attribute"
+    },
+    {
+      "name": "attribute with entity before the value",
+      "type": "html",
+      "body": "<div title=\"&amp;FUZZ_pAr1tY7q\">x</div>",
+      "index": 17,
+      "labels": [
+        "attributeInQuote",
+        "attrInDQuote"
+      ],
+      "expected": "attributeInQuote"
+    },
+    {
+      "name": "event handler quoted",
+      "type": "html",
+      "body": "<button onclick=\"go('FUZZ_pAr1tY7q')\">x</button>",
+      "index": 21,
+      "labels": [
+        "eventHandlerAttrInQuote",
+        "eventHandlerNestedString:'\""
+      ],
+      "expected": "eventHandler"
+    },
+    {
+      "name": "event handler unquoted",
+      "type": "html",
+      "body": "<button onclick=go(FUZZ_pAr1tY7q)>x</button>",
+      "index": 19,
+      "labels": [
+        "eventHandlerAttr"
+      ],
+      "expected": "eventHandler"
+    },
+    {
+      "name": "style attribute quoted",
+      "type": "html",
+      "body": "<div style=\"color: FUZZ_pAr1tY7q\">x</div>",
+      "index": 19,
+      "labels": [
+        "styleAttrInQuote",
+        "attrInDQuote"
+      ],
+      "expected": "cssInQuote"
+    },
+    {
+      "name": "style attribute unquoted",
+      "type": "html",
+      "body": "<div style=color:FUZZ_pAr1tY7q>x</div>",
+      "index": 17,
+      "labels": [
+        "styleAttr"
+      ],
+      "expected": "css"
+    },
+    {
+      "name": "style attribute with url()",
+      "type": "html",
+      "body": "<div style=\"background: url(FUZZ_pAr1tY7q)\">x</div>",
+      "index": 28,
+      "labels": [
+        "styleAttrInQuote",
+        "attrInDQuote",
+        "cssUrl"
+      ],
+      "expected": "css"
+    },
+    {
+      "name": "href javascript scheme",
+      "type": "html",
+      "body": "<a href=\"javascript:go('FUZZ_pAr1tY7q')\">x</a>",
+      "index": 24,
+      "labels": [
+        "jsUri",
+        "jsUriNestedString:'\""
+      ],
+      "expected": "jsUri"
+    },
+    {
+      "name": "href data scheme",
+      "type": "html",
+      "body": "<a href=\"data:text/html,FUZZ_pAr1tY7q\">x</a>",
+      "index": 24,
+      "labels": [
+        "dataUri"
+      ],
+      "expected": "dataUri"
+    },
+    {
+      "name": "href quoted",
+      "type": "html",
+      "body": "<a href=\"/search?q=FUZZ_pAr1tY7q\">x</a>",
+      "index": 19,
+      "labels": [
+        "urlAttrInQuote",
+        "attrInDQuote"
+      ],
+      "expected": "attributeInQuote"
+    },
+    {
+      "name": "href unquoted",
+      "type": "html",
+      "body": "<a href=/search?q=FUZZ_pAr1tY7q>x</a>",
+      "index": 18,
+      "labels": [
+        "urlAttr"
+      ],
+      "expected": "attribute"
+    },
+    {
+      "name": "img src single-quoted",
+      "type": "html",
+      "body": "<img src='/i/FUZZ_pAr1tY7q.png'>",
+      "index": 13,
+      "labels": [
+        "urlAttrInQuote",
+        "attrInSQuote"
+      ],
+      "expected": "attributeInQuote"
+    },
+    {
+      "name": "form action quoted",
+      "type": "html",
+      "body": "<form action=\"/go/FUZZ_pAr1tY7q\"></form>",
+      "index": 18,
+      "labels": [
+        "urlAttrInQuote",
+        "attrInDQuote"
+      ],
+      "expected": "attributeInQuote"
+    },
+    {
+      "name": "srcset quoted",
+      "type": "html",
+      "body": "<img srcset=\"/a/FUZZ_pAr1tY7q.png 2x\">",
+      "index": 16,
+      "labels": [
+        "srcsetUrlInQuote",
+        "attrInDQuote"
+      ],
+      "expected": "attributeInQuote"
+    },
+    {
+      "name": "srcset unquoted",
+      "type": "html",
+      "body": "<img srcset=/a/FUZZ_pAr1tY7q.png>",
+      "index": 15,
+      "labels": [
+        "srcsetUrl"
+      ],
+      "expected": "attribute"
+    },
+    {
+      "name": "meta refresh url",
+      "type": "html",
+      "body": "<meta http-equiv=\"refresh\" content=\"0;url=/go/FUZZ_pAr1tY7q\">",
+      "index": 46,
+      "labels": [
+        "metaRefresh",
+        "attrInDQuote"
+      ],
+      "expected": "attributeInQuote"
+    },
+    {
+      "name": "meta content not refresh",
+      "type": "html",
+      "body": "<meta name=\"description\" content=\"FUZZ_pAr1tY7q\">",
+      "index": 34,
+      "labels": [
+        "attributeInQuote",
+        "attrInDQuote"
+      ],
+      "expected": "attributeInQuote"
+    },
+    {
+      "name": "iframe srcdoc",
+      "type": "html",
+      "body": "<iframe srcdoc=\"<p>FUZZ_pAr1tY7q</p>\"></iframe>",
+      "index": 19,
+      "labels": [
+        "srcdocHtmlInQuote",
+        "attrInDQuote"
+      ],
+      "expected": "html"
+    },
+    {
+      "name": "attribute name",
+      "type": "html",
+      "body": "<div data-FUZZ_pAr1tY7q=\"1\">x</div>",
+      "index": 10,
+      "labels": [
+        "attributeName",
+        "attrNamePartial",
+        "namePositionOnly"
+      ],
+      "expected": "attributeName"
+    },
+    {
+      "name": "tag name",
+      "type": "html",
+      "body": "<x-FUZZ_pAr1tY7q>x</x-FUZZ_pAr1tY7q>",
+      "index": 3,
+      "labels": [
+        "tagName",
+        "namePositionOnly"
+      ],
+      "expected": "tagName"
+    },
+    {
+      "name": "body with CRLF line endings",
+      "type": "html",
+      "body": "<html>\r\n<body>\r\n<p class=\"c\">\r\nFUZZ_pAr1tY7q\r\n</p>\r\n</body>\r\n</html>",
+      "index": 31,
+      "labels": [
+        "html"
+      ],
+      "expected": "html"
+    },
+    {
+      "name": "paragraph inside svg foreignObject",
+      "type": "html",
+      "body": "<svg><foreignObject><p>FUZZ_pAr1tY7q</p></foreignObject></svg>",
+      "index": 23,
+      "labels": [
+        "svgContext"
+      ],
+      "expected": "svgContext"
+    },
+    {
+      "name": "text after an unclosed attribute quote",
+      "type": "html",
+      "body": "<p class=\"a>FUZZ_pAr1tY7q</p><p>z</p>",
+      "index": 12,
+      "labels": [
+        "html"
+      ],
+      "expected": "html"
+    },
+    {
+      "name": "script inside template",
+      "type": "html",
+      "body": "<template><script>var t = \"FUZZ_pAr1tY7q\";</script></template>",
+      "index": 27,
+      "labels": [
+        "templateHtml",
+        "jsInDQuote",
+        "jsInQuote"
+      ],
+      "expected": "jsInQuote"
+    },
+    {
+      "name": "script text/plain type",
+      "type": "html",
+      "body": "<script type=\"text/plain\">FUZZ_pAr1tY7q</script>",
+      "index": 26,
+      "labels": [
+        "scriptDataBlock"
+      ],
+      "expected": "scriptDataBlock"
+    },
+    {
+      "name": "script templating type",
+      "type": "html",
+      "body": "<script type=\"text/x-handlebars-template\"><p>Hi FUZZ_pAr1tY7q</p></script>",
+      "index": 48,
+      "labels": [
+        "scriptDataBlock",
+        "scriptDataBlockTemplate"
+      ],
+      "expected": "scriptDataBlock"
+    },
+    {
+      "name": "script template expression string",
+      "type": "html",
+      "body": "<script>var a = `${ \"FUZZ_pAr1tY7q\" }`;</script>",
+      "index": 21,
+      "labels": [
+        "jsTemplateLiteral"
+      ],
+      "expected": "jsTemplateLiteral"
+    },
+    {
+      "name": "script code after an unclosed string line",
+      "type": "html",
+      "body": "<script>var a = 'x\nvar b = FUZZ_pAr1tY7q;</script>",
+      "index": 27,
+      "labels": [
+        "js"
+      ],
+      "expected": "js"
+    },
+    {
+      "name": "script string across an escaped line break",
+      "type": "html",
+      "body": "<script>var a = 'x\\\nFUZZ_pAr1tY7q';</script>",
+      "index": 20,
+      "labels": [
+        "jsInSQuote",
+        "jsInQuote"
+      ],
+      "expected": "jsInQuote"
+    },
+    {
+      "name": "noembed",
+      "type": "html",
+      "body": "<body><noembed>FUZZ_pAr1tY7q</noembed></body>",
+      "index": 15,
+      "labels": [
+        "rawtextElement"
+      ],
+      "expected": "rawtextElement"
+    },
+    {
+      "name": "noframes",
+      "type": "html",
+      "body": "<body><noframes>FUZZ_pAr1tY7q</noframes></body>",
+      "index": 16,
+      "labels": [
+        "rawtextElement"
+      ],
+      "expected": "rawtextElement"
+    },
+    {
+      "name": "text after plaintext",
+      "type": "html",
+      "body": "<body><p>a</p><plaintext>FUZZ_pAr1tY7q</body>",
+      "index": 25,
+      "labels": [
+        "rawtextElement"
+      ],
+      "expected": "rawtextElement"
+    },
+    {
+      "name": "markup after plaintext",
+      "type": "html",
+      "body": "<body><plaintext><b>FUZZ_pAr1tY7q</b></body>",
+      "index": 20,
+      "labels": [
+        "rawtextElement"
+      ],
+      "expected": "rawtextElement"
+    },
+    {
+      "name": "attribute after plaintext",
+      "type": "html",
+      "body": "<body><plaintext><a title=\"FUZZ_pAr1tY7q\">x</a></body>",
+      "index": 27,
+      "labels": [
+        "attributeInQuote",
+        "attrInDQuote"
+      ],
+      "expected": "attributeInQuote"
+    },
+    {
+      "name": "tag name start",
+      "type": "html",
+      "body": "<FUZZ_pAr1tY7q>x",
+      "index": 1,
+      "labels": [
+        "tagName",
+        "namePositionOnly"
+      ],
+      "expected": "tagName"
+    },
+    {
+      "name": "end tag name",
+      "type": "html",
+      "body": "<p>x</FUZZ_pAr1tY7q></p>",
+      "index": 6,
+      "labels": [
+        "tagName",
+        "namePositionOnly"
+      ],
+      "expected": "tagName"
+    },
+    {
+      "name": "custom element tag name with attribute",
+      "type": "html",
+      "body": "<x-FUZZ_pAr1tY7q id=\"a\">x</x-FUZZ_pAr1tY7q>",
+      "index": 3,
+      "labels": [
+        "tagName",
+        "namePositionOnly"
+      ],
+      "expected": "tagName"
+    },
+    {
+      "name": "attribute name start",
+      "type": "html",
+      "body": "<div FUZZ_pAr1tY7q>x</div>",
+      "index": 5,
+      "labels": [
+        "attributeName",
+        "namePositionOnly"
+      ],
+      "expected": "attributeName"
+    },
+    {
+      "name": "attribute name after a value",
+      "type": "html",
+      "body": "<a href=\"/x\" FUZZ_pAr1tY7q>x</a>",
+      "index": 13,
+      "labels": [
+        "attributeName",
+        "namePositionOnly"
+      ],
+      "expected": "attributeName"
+    },
+    {
+      "name": "attribute name with value",
+      "type": "html",
+      "body": "<div FUZZ_pAr1tY7q=\"1\">x</div>",
+      "index": 5,
+      "labels": [
+        "attributeName",
+        "namePositionOnly"
+      ],
+      "expected": "attributeName"
+    },
+    {
+      "name": "attribute name also in text",
+      "type": "html",
+      "body": "<div FUZZ_pAr1tY7q>x</div><p>FUZZ_pAr1tY7q</p>",
+      "index": 5,
+      "labels": [
+        "html",
+        "attributeName"
+      ],
+      "expected": "attributeName"
+    },
+    {
+      "name": "href starting with the value",
+      "type": "html",
+      "body": "<a href=\"FUZZ_pAr1tY7q\">x</a>",
+      "index": 9,
+      "labels": [
+        "schemeTarget:click",
+        "urlAttrInQuote",
+        "attrInDQuote"
+      ],
+      "expected": "attributeInQuote"
+    },
+    {
+      "name": "iframe src starting with the value",
+      "type": "html",
+      "body": "<iframe src=\"FUZZ_pAr1tY7q\"></iframe>",
+      "index": 13,
+      "labels": [
+        "schemeTarget:auto",
+        "urlAttrInQuote",
+        "attrInDQuote"
+      ],
+      "expected": "attributeInQuote"
+    },
+    {
+      "name": "frame in a frameset",
+      "type": "html",
+      "body": "<html><frameset><frame src=\"a\"><frame src=\"FUZZ_pAr1tY7q\"></frameset></html>",
+      "index": 43,
+      "labels": [
+        "schemeTarget:auto",
+        "urlAttrInQuote",
+        "attrInDQuote"
+      ],
+      "expected": "attributeInQuote"
+    },
+    {
+      "name": "attribute name in an unclosed tag",
+      "type": "html",
+      "body": "<p>a</p><div FUZZ_pAr1tY7q",
+      "index": 13,
+      "labels": [
+        "attributeName",
+        "namePositionOnly"
+      ],
+      "expected": "attributeName"
+    },
+    {
+      "name": "tag name after a comment with a tag",
+      "type": "html",
+      "body": "<!-- <a --><FUZZ_pAr1tY7q x>",
+      "index": 12,
+      "labels": [
+        "tagName",
+        "namePositionOnly"
+      ],
+      "expected": "tagName"
+    },
+    {
+      "name": "tag name of a tag inside textarea",
+      "type": "html",
+      "body": "<textarea><FUZZ_pAr1tY7q></textarea>",
+      "index": 11,
+      "labels": [
+        "html"
+      ],
+      "expected": "html"
+    },
+    {
+      "name": "attribute name after a slash",
+      "type": "html",
+      "body": "<img src=\"a\"/FUZZ_pAr1tY7q>",
+      "index": 13,
+      "labels": [
+        "attributeName",
+        "namePositionOnly"
+      ],
+      "expected": "attributeName"
+    },
+    {
+      "name": "js code",
+      "type": "js",
+      "body": "var a = FUZZ_pAr1tY7q;",
+      "index": 8,
+      "labels": [
+        "js"
+      ],
+      "expected": "js"
+    },
+    {
+      "name": "js double-quoted string",
+      "type": "js",
+      "body": "callback(\"FUZZ_pAr1tY7q\");",
+      "index": 10,
+      "labels": [
+        "jsInQuote"
+      ],
+      "expected": "jsInQuote"
+    },
+    {
+      "name": "js single-quoted string",
+      "type": "js",
+      "body": "callback('FUZZ_pAr1tY7q');",
+      "index": 10,
+      "labels": [
+        "jsInQuote",
+        "jsInSQuote"
+      ],
+      "expected": "jsInQuote"
+    },
+    {
+      "name": "js template literal",
+      "type": "js",
+      "body": "const s = `a ${b} FUZZ_pAr1tY7q`;",
+      "index": 18,
+      "labels": [
+        "jsTemplateLiteral"
+      ],
+      "expected": "jsTemplateLiteral"
+    },
+    {
+      "name": "js escaped quote in string",
+      "type": "js",
+      "body": "x(\"a\\\"FUZZ_pAr1tY7q\");",
+      "index": 6,
+      "labels": [
+        "jsInQuote"
+      ],
+      "expected": "jsInQuote"
+    },
+    {
+      "name": "js line comment",
+      "type": "js",
+      "body": "// FUZZ_pAr1tY7q\nvar a = 1;",
+      "index": 3,
+      "labels": [
+        "js"
+      ],
+      "expected": "js"
+    },
+    {
+      "name": "js block comment",
+      "type": "js",
+      "body": "/* FUZZ_pAr1tY7q */ var a = 1;",
+      "index": 3,
+      "labels": [
+        "js"
+      ],
+      "expected": "js"
+    },
+    {
+      "name": "js code after a comment",
+      "type": "js",
+      "body": "/* c */ go(FUZZ_pAr1tY7q);",
+      "index": 11,
+      "labels": [
+        "js"
+      ],
+      "expected": "js"
+    },
+    {
+      "name": "js string after escaped backslash",
+      "type": "js",
+      "body": "x(\"a\\\\\", FUZZ_pAr1tY7q);",
+      "index": 9,
+      "labels": [
+        "js"
+      ],
+      "expected": "js"
+    },
+    {
+      "name": "js string in a template expression",
+      "type": "js",
+      "body": "var a = `x${ f(\"FUZZ_pAr1tY7q\") }y`;",
+      "index": 16,
+      "labels": [
+        "jsInQuote"
+      ],
+      "expected": "jsInQuote"
+    },
+    {
+      "name": "js code in a template expression",
+      "type": "js",
+      "body": "var a = `x${ FUZZ_pAr1tY7q }y`;",
+      "index": 13,
+      "labels": [
+        "js"
+      ],
+      "expected": "js"
+    },
+    {
+      "name": "js string after a regex with a quote",
+      "type": "js",
+      "body": "var r = /a'b/; var s = 'FUZZ_pAr1tY7q';",
+      "index": 24,
+      "labels": [
+        "jsInQuote",
+        "jsInSQuote"
+      ],
+      "expected": "jsInQuote"
+    },
+    {
+      "name": "js code after a regex with a quote",
+      "type": "js",
+      "body": "var r = /\"/g; FUZZ_pAr1tY7q;",
+      "index": 14,
+      "labels": [
+        "js"
+      ],
+      "expected": "js"
+    },
+    {
+      "name": "js template literal text",
+      "type": "js",
+      "body": "var a = `x FUZZ_pAr1tY7q y`;",
+      "index": 11,
+      "labels": [
+        "jsTemplateLiteral"
+      ],
+      "expected": "jsTemplateLiteral"
+    },
+    {
+      "name": "js string after division",
+      "type": "js",
+      "body": "var a = b / 2; var s = \"FUZZ_pAr1tY7q\"; var c = d / 3;",
+      "index": 24,
+      "labels": [
+        "jsInQuote"
+      ],
+      "expected": "jsInQuote"
+    },
+    {
+      "name": "js inside a regex",
+      "type": "js",
+      "body": "var r = /aFUZZ_pAr1tY7qb/;",
+      "index": 10,
+      "labels": [
+        "js"
+      ],
+      "expected": "js"
+    },
+    {
+      "name": "js code after an unclosed string line",
+      "type": "js",
+      "body": "var a = 'x\nvar b = FUZZ_pAr1tY7q;",
+      "index": 19,
+      "labels": [
+        "js"
+      ],
+      "expected": "js"
+    },
+    {
+      "name": "js string across an escaped line break",
+      "type": "js",
+      "body": "var a = 'x\\\nFUZZ_pAr1tY7q';",
+      "index": 12,
+      "labels": [
+        "jsInQuote",
+        "jsInSQuote"
+      ],
+      "expected": "jsInQuote"
+    },
+    {
+      "name": "js template literal across a line break",
+      "type": "js",
+      "body": "var a = `x\nFUZZ_pAr1tY7q`;",
+      "index": 11,
+      "labels": [
+        "jsTemplateLiteral"
+      ],
+      "expected": "jsTemplateLiteral"
+    },
+    {
+      "name": "js unclosed template expression",
+      "type": "js",
+      "body": "var a = `${ FUZZ_pAr1tY7q",
+      "index": 12,
+      "labels": [
+        "js"
+      ],
+      "expected": "js"
+    },
+    {
+      "name": "js brace in a template expression",
+      "type": "js",
+      "body": "var a = `${ {b: 1}['FUZZ_pAr1tY7q'] }`;",
+      "index": 20,
+      "labels": [
+        "jsInQuote",
+        "jsInSQuote"
+      ],
+      "expected": "jsInQuote"
+    },
+    {
+      "name": "js code after a template expression",
+      "type": "js",
+      "body": "var a = `${b}`; c(FUZZ_pAr1tY7q);",
+      "index": 18,
+      "labels": [
+        "js"
+      ],
+      "expected": "js"
+    },
+    {
+      "name": "js string after a regex at the start",
+      "type": "js",
+      "body": "/x'/.test(a); var s = 'FUZZ_pAr1tY7q';",
+      "index": 23,
+      "labels": [
+        "jsInQuote",
+        "jsInSQuote"
+      ],
+      "expected": "jsInQuote"
+    },
+    {
+      "name": "js string after increment and division",
+      "type": "js",
+      "body": "a++ / 2; var s = 'FUZZ_pAr1tY7q';",
+      "index": 18,
+      "labels": [
+        "jsInQuote",
+        "jsInSQuote"
+      ],
+      "expected": "jsInQuote"
+    },
+    {
+      "name": "js string after a keyword regex",
+      "type": "js",
+      "body": "return /'/.test(a) ? 'FUZZ_pAr1tY7q' : b;",
+      "index": 22,
+      "labels": [
+        "jsInQuote",
+        "jsInSQuote"
+      ],
+      "expected": "jsInQuote"
+    },
+    {
+      "name": "js regex with a slash in a class",
+      "type": "js",
+      "body": "var r = /[/']/; f(FUZZ_pAr1tY7q);",
+      "index": 18,
+      "labels": [
+        "js"
+      ],
+      "expected": "js"
+    },
+    {
+      "name": "js unterminated block comment",
+      "type": "js",
+      "body": "/* FUZZ_pAr1tY7q",
+      "index": 3,
+      "labels": [
+        "js"
+      ],
+      "expected": "js"
+    },
+    {
+      "name": "xml text",
+      "type": "xml",
+      "body": "<?xml version=\"1.0\"?><r><q>FUZZ_pAr1tY7q</q></r>",
+      "index": 27,
+      "labels": [
+        "xmlText"
+      ],
+      "expected": "xml"
+    },
+    {
+      "name": "xml attribute",
+      "type": "xml",
+      "body": "<?xml version=\"1.0\"?><r q=\"FUZZ_pAr1tY7q\"/>",
+      "index": 27,
+      "labels": [
+        "xmlAttrDQuote"
+      ],
+      "expected": "xml"
+    },
+    {
+      "name": "xml cdata",
+      "type": "xml",
+      "body": "<r><![CDATA[FUZZ_pAr1tY7q]]></r>",
+      "index": 12,
+      "labels": [
+        "xmlCdata"
+      ],
+      "expected": "xml"
+    },
+    {
+      "name": "xml comment",
+      "type": "xml",
+      "body": "<r><!-- FUZZ_pAr1tY7q --></r>",
+      "index": 8,
+      "labels": [
+        "xmlComment"
+      ],
+      "expected": "xml"
+    },
+    {
+      "name": "xml processing instruction",
+      "type": "xml",
+      "body": "<?xml-stylesheet href=\"/s/FUZZ_pAr1tY7q.xsl\"?><r/>",
+      "index": 26,
+      "labels": [
+        "xmlPi"
+      ],
+      "expected": "xml"
+    },
+    {
+      "name": "xml doctype",
+      "type": "xml",
+      "body": "<!DOCTYPE r SYSTEM \"FUZZ_pAr1tY7q.dtd\"><r/>",
+      "index": 20,
+      "labels": [
+        "xmlText"
+      ],
+      "expected": "xml"
+    },
+    {
+      "name": "xml script-like markup",
+      "type": "xml",
+      "body": "<r><script>var a = \"FUZZ_pAr1tY7q\";</script></r>",
+      "index": 20,
+      "labels": [
+        "xmlText"
+      ],
+      "expected": "xml"
+    },
+    {
+      "name": "sse data field",
+      "type": "sse",
+      "body": "event: update\ndata: {\"q\":\"FUZZ_pAr1tY7q\"}\n\n",
+      "index": 26,
+      "labels": [],
+      "expected": "eventStream"
+    },
+    {
+      "name": "sse html-like data",
+      "type": "sse",
+      "body": "data: <p>FUZZ_pAr1tY7q</p>\n\n",
+      "index": 9,
+      "labels": [],
+      "expected": "eventStream"
+    }
+  ]
+}

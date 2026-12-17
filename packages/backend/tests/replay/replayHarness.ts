@@ -18,6 +18,7 @@ import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { checkSsti } from "#analysis/ssti";
 import { configStore } from "#stores/configStore";
+import { buildStructuredDataBlock } from "#analysis/reporting";
 import { SETTINGS } from "shared/settings";
 import { unescape as lenientUnescape } from "node:querystring";
 
@@ -346,5 +347,11 @@ export const runFixture = async (fixture: ReplayFixture): Promise<ReplayResult> 
   const body = await checkBodyReflections({ request, response }, sdk, false, reflected);
   const header = await checkHeaderReflections(request, response, sdk, reflected);
   const ssti = await checkSsti(request, response, sdk, reflected);
+  // The finding data run() would build from these, so tests/contracts/setup.ts checks every
+  // fixture's findings against the REFLECTOR_DATA contract.
+  const found = [...body, ...header, ...ssti];
+  if (found.length > 0) {
+    buildStructuredDataBlock(found);
+  }
   return { body, header, ssti };
 };
