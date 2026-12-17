@@ -46,7 +46,9 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  if (timer !== undefined) clearInterval(timer);
+  if (timer !== undefined) {
+    clearInterval(timer);
+  }
 });
 </script>
 

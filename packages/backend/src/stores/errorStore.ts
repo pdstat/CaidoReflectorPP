@@ -9,7 +9,9 @@ const errorParamsStore = class _errorParamsStore extends BaseTrackedParamStore {
   }
 
   static get(): _errorParamsStore {
-    if (!this._store) this._store = new _errorParamsStore();
+    if (!this._store) {
+      this._store = new _errorParamsStore();
+    }
     return this._store;
   }
 

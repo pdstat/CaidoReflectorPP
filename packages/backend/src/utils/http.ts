@@ -34,8 +34,11 @@ const JS_CONTENT_TYPES = new Set<string>([
 
 export const isJsContentType = (rawContentType: string | string[] | undefined): boolean => {
   let ct: string | undefined;
-  if (Array.isArray(rawContentType)) ct = rawContentType.find((v) => v && v.trim() !== "");
-  else if (typeof rawContentType === "string" && rawContentType.trim() !== "") ct = rawContentType;
+  if (Array.isArray(rawContentType)) {
+    ct = rawContentType.find((v) => v && v.trim() !== "");
+  } else if (typeof rawContentType === "string" && rawContentType.trim() !== "") {
+    ct = rawContentType;
+  }
   const base = ct?.split(";")[0]!.trim().toLowerCase();
   return !!base && JS_CONTENT_TYPES.has(base);
 };
@@ -78,17 +81,21 @@ export const passesContentTypeGating = (
   rawNoSniff: string | string[] | undefined,
 ): boolean => {
   let normalizedCT: string | undefined;
-  if (Array.isArray(rawContentType))
+  if (Array.isArray(rawContentType)) {
     normalizedCT = rawContentType.find((v) => v && v.trim() !== "");
-  else if (typeof rawContentType === "string" && rawContentType.trim() !== "")
+  } else if (typeof rawContentType === "string" && rawContentType.trim() !== "") {
     normalizedCT = rawContentType;
+  }
   const noSniffContentTypes = ConfigStore.getNoSniffContentTypes();
   const ctValue = normalizedCT?.split(";")[0]!.toLowerCase();
   const htmlLike = !!ctValue && noSniffContentTypes.has(ctValue);
 
   let nosniffLower: string | undefined;
-  if (Array.isArray(rawNoSniff)) nosniffLower = rawNoSniff.join(",").toLowerCase();
-  else if (typeof rawNoSniff === "string") nosniffLower = rawNoSniff.toLowerCase();
+  if (Array.isArray(rawNoSniff)) {
+    nosniffLower = rawNoSniff.join(",").toLowerCase();
+  } else if (typeof rawNoSniff === "string") {
+    nosniffLower = rawNoSniff.toLowerCase();
+  }
   const hasNoSniff = !!nosniffLower && nosniffLower.includes("nosniff");
   const missingCtAndNoNoSniff = !normalizedCT && !hasNoSniff;
   return htmlLike || missingCtAndNoNoSniff;

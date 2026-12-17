@@ -23,10 +23,16 @@ export function contentTypePosition(
 ): ContentTypePosition | undefined {
   const ct = contentType.toLowerCase();
   const v = value.toLowerCase();
-  if (!v || !ct.includes(v)) return undefined;
-  if (ct.trimStart().startsWith(v)) return "mime";
+  if (!v || !ct.includes(v)) {
+    return undefined;
+  }
+  if (ct.trimStart().startsWith(v)) {
+    return "mime";
+  }
   const charset = /charset\s*=\s*"?/.exec(ct);
-  if (charset && ct.startsWith(v, charset.index + charset[0].length)) return "charset";
+  if (charset && ct.startsWith(v, charset.index + charset[0].length)) {
+    return "charset";
+  }
   const semi = ct.indexOf(";");
   return semi !== -1 && ct.indexOf(v, semi) !== -1 ? "param" : undefined;
 }
@@ -56,7 +62,9 @@ async function probeContentType(
   baselineCt: string,
   position: "mime" | "charset",
 ): Promise<boolean> {
-  if (position === "mime" && mimeOf(baselineCt) === "text/html") return false;
+  if (position === "mime" && mimeOf(baselineCt) === "text/html") {
+    return false;
+  }
   const spec = request.toSpec();
   mutateParamValue(spec, param, encodeForSource(param, PROBES[position]), sdk);
   sdk.console.log(`[Reflector++] Content-Type ${position} probe for ${param.key}`);
@@ -64,7 +72,9 @@ async function probeContentType(
   try {
     ct = contentTypeOf((await sdk.requests.send(spec)).response);
   } catch (e) {
-    if (isScanAborted(e)) throw e;
+    if (isScanAborted(e)) {
+      throw e;
+    }
     sdk.console.log(`[Reflector++] Content-Type probe error for ${param.key}: ${e}`);
     return false;
   }
@@ -92,9 +102,13 @@ export async function contentTypeControl(
 ): Promise<string | undefined> {
   const position = contentTypePosition(baselineCt, param.value ?? "");
   if (position === "mime" || position === "charset") {
-    if (await probeContentType(sdk, request, param, baselineCt, position)) return LABEL[position];
+    if (await probeContentType(sdk, request, param, baselineCt, position)) {
+      return LABEL[position];
+    }
   }
-  if (position === "param" || chars.includes(";")) return LABEL.param;
+  if (position === "param" || chars.includes(";")) {
+    return LABEL.param;
+  }
   return undefined;
 }
 
@@ -131,14 +145,18 @@ async function markupWithHtmlMime(
   const needle = `${randomValue(6)}<${randomValue(6)}`;
   const spec = request.toSpec();
   mutateParamValue(spec, ctParam, encodeForSource(ctParam, PROBES.mime), sdk);
-  for (const o of others) mutateParamValue(spec, o, encodeForSource(o, needle), sdk);
+  for (const o of others) {
+    mutateParamValue(spec, o, encodeForSource(o, needle), sdk);
+  }
   sdk.console.log(`[Reflector++] Content-Type markup probe for ${ctParam.key}`);
   try {
     const res = (await sdk.requests.send(spec)).response;
     const body: string = res.getBody?.()?.toText?.() ?? "";
     return mimeOf(contentTypeOf(res)) === "text/html" && body.includes(needle);
   } catch (e) {
-    if (isScanAborted(e)) throw e;
+    if (isScanAborted(e)) {
+      throw e;
+    }
     sdk.console.log(`[Reflector++] Content-Type markup probe error for ${ctParam.key}: ${e}`);
     return false;
   }
@@ -178,7 +196,9 @@ export async function applyBodyContext(
     ) {
       context = LABEL.mimeMarkup;
     }
-    if (h.context === LABEL.charset && others.length > 0) context = LABEL.charsetBody;
+    if (h.context === LABEL.charset && others.length > 0) {
+      context = LABEL.charsetBody;
+    }
     out.push(context ? { ...h, context, severity: contentTypeSeverity(context) } : h);
   }
   return out;

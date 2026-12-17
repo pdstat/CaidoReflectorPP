@@ -34,15 +34,21 @@ const SCRIPT_CONTEXTS = new Set<string>([CONTEXT.JS, CONTEXT.JS_IN_QUOTE]);
 const CSS_CONTEXTS = new Set<string>([CONTEXT.CSS, CONTEXT.CSS_IN_QUOTE]);
 
 function enclosingQuote(context: string): string | undefined {
-  if (context.includes("(')")) return "'";
-  if (context.includes('(")')) return '"';
+  if (context.includes("(')")) {
+    return "'";
+  }
+  if (context.includes('(")')) {
+    return '"';
+  }
   return undefined;
 }
 
 function hasQuoteBreakout(chars: string[], context?: string): boolean {
   if (context) {
     const quote = enclosingQuote(context);
-    if (quote) return chars.includes(quote);
+    if (quote) {
+      return chars.includes(quote);
+    }
   }
   return chars.includes('"') || chars.includes("'");
 }
@@ -50,12 +56,20 @@ function hasQuoteBreakout(chars: string[], context?: string): boolean {
 // A raw "<" escapes a JS string only via "</script>" in an inline script; in a standalone
 // JS response the browser never parses HTML, so it is inert there.
 function hasStringEscape(chars: string[], context?: string, isJsResponse?: boolean): boolean {
-  if (hasQuoteBreakout(chars, context)) return true;
-  if (chars.includes("\\")) return true;
-  if (hasTagEscape(chars) && !isJsResponse) return true;
+  if (hasQuoteBreakout(chars, context)) {
+    return true;
+  }
+  if (chars.includes("\\")) {
+    return true;
+  }
+  if (hasTagEscape(chars) && !isJsResponse) {
+    return true;
+  }
   if (chars.includes("`")) {
     const quote = context ? enclosingQuote(context) : undefined;
-    if (!quote) return true;
+    if (!quote) {
+      return true;
+    }
   }
   return false;
 }
@@ -90,8 +104,12 @@ function hasExpressionHole(chars: string[]): boolean {
 // In a srcdoc or style attribute: the enclosing quote, or a space or ">" when unquoted.
 function attributeValueBreakout(context: string, chars: string[]): boolean {
   const label = context.toLowerCase();
-  if (!label.startsWith("iframe srcdoc") && !label.startsWith("style attribute")) return false;
-  if (label.includes("(unquoted)")) return chars.includes(" ") || chars.includes(">");
+  if (!label.startsWith("iframe srcdoc") && !label.startsWith("style attribute")) {
+    return false;
+  }
+  if (label.includes("(unquoted)")) {
+    return chars.includes(" ") || chars.includes(">");
+  }
   return hasQuoteBreakout(chars, context);
 }
 
@@ -102,12 +120,16 @@ const NAME_SEPARATORS = [" ", "/", "\t", "\n"];
 // only "=" ("onfocus=alert(1)"). A raw ">" plus "<" ends the tag and opens a new one.
 function nameBreakout(chars: string[], needsSeparator: boolean): boolean {
   const separator = NAME_SEPARATORS.some((c) => chars.includes(c));
-  if (chars.includes("=") && (separator || !needsSeparator)) return true;
+  if (chars.includes("=") && (separator || !needsSeparator)) {
+    return true;
+  }
   return chars.includes(">") && chars.includes("<");
 }
 
 export function classifySeverity(inp: SeverityInputs): SeverityTier {
-  if (!inp.confirmed) return "info";
+  if (!inp.confirmed) {
+    return "info";
+  }
 
   const chars = inp.allowedChars;
   const canonical = toCanonical(inp.context) ?? inp.context;
@@ -124,27 +146,51 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
     return inp.context.toLowerCase().includes("(hidden link)") ? "high" : "critical";
   }
   // Host, subdomain or path control of a body URL: the sink sets the tier (Q4).
-  if (canonical === CONTEXT.URL_CONTROL) return urlControlSeverity(inp.context);
+  if (canonical === CONTEXT.URL_CONTROL) {
+    return urlControlSeverity(inp.context);
+  }
   // A script string that reaches an HTML, code or navigation sink (Q17).
-  if (canonical === CONTEXT.JS_SINK) return jsSinkSeverity(inp.context, chars);
+  if (canonical === CONTEXT.JS_SINK) {
+    return jsSinkSeverity(inp.context, chars);
+  }
   // Client-side template injection, directives and library data attributes (Q6/Q21).
-  if (canonical === CONTEXT.CSTI) return cstiSeverity(inp.context);
+  if (canonical === CONTEXT.CSTI) {
+    return cstiSeverity(inp.context);
+  }
   // Template arithmetic evaluated by the server, or a template engine error (Q7).
-  if (canonical === CONTEXT.SSTI) return sstiSeverity(inp.context);
+  if (canonical === CONTEXT.SSTI) {
+    return sstiSeverity(inp.context);
+  }
   // Control of the response MIME type, charset or Content-Type parameters (Q10).
-  if (canonical === CONTEXT.CONTENT_TYPE) return contentTypeSeverity(inp.context);
+  if (canonical === CONTEXT.CONTENT_TYPE) {
+    return contentTypeSeverity(inp.context);
+  }
   // Content-Disposition type or filename control, by what the body carries (Q11).
-  if (canonical === CONTEXT.CONTENT_DISPOSITION) return dispositionSeverity(inp.context);
+  if (canonical === CONTEXT.CONTENT_DISPOSITION) {
+    return dispositionSeverity(inp.context);
+  }
   // ISO-2022-JP escapes on a page with no charset (Q13); a value in a <meta> tag (Q22).
-  if (canonical === CONTEXT.CHARSET_SNIFFING) return charsetSeverity(inp.context);
-  if (canonical === CONTEXT.META_TAG) return metaSeverity(inp.context);
+  if (canonical === CONTEXT.CHARSET_SNIFFING) {
+    return charsetSeverity(inp.context);
+  }
+  if (canonical === CONTEXT.META_TAG) {
+    return metaSeverity(inp.context);
+  }
   // An XML document or an event stream (Q16).
-  if (canonical === CONTEXT.XML) return xmlSeverity(inp.context, chars);
-  if (canonical === CONTEXT.EVENT_STREAM) return "low";
+  if (canonical === CONTEXT.XML) {
+    return xmlSeverity(inp.context, chars);
+  }
+  if (canonical === CONTEXT.EVENT_STREAM) {
+    return "low";
+  }
   // A JSONP callback name, medium where another origin's CSP allows the endpoint (Q20).
-  if (canonical === CONTEXT.JSONP_CALLBACK) return jsonpSeverity(inp.context);
+  if (canonical === CONTEXT.JSONP_CALLBACK) {
+    return jsonpSeverity(inp.context);
+  }
   // A value in target, rel, nonce, sandbox, ... cannot run script by itself (Q21).
-  if (canonical === CONTEXT.ATTRIBUTE_CONTROL) return "low";
+  if (canonical === CONTEXT.ATTRIBUTE_CONTROL) {
+    return "low";
+  }
   const tagEscapeCritical = hasScriptTagEscape(chars) && !inp.isJsResponse;
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
     if (hasExpressionHole(chars) || chars.includes("`") || tagEscapeCritical) {
@@ -156,7 +202,9 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
     if (isString && (hasQuoteBreakout(chars, inp.context) || tagEscapeCritical)) {
       return "critical";
     }
-    if (!isString && tagEscapeCritical) return "critical";
+    if (!isString && tagEscapeCritical) {
+      return "critical";
+    }
   }
   if (canonical === CONTEXT.EVENT_HANDLER && chars.length > 0) {
     return "critical";
@@ -177,29 +225,41 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
 
   // High tier
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
-    if (chars.includes("\\")) return "high";
+    if (chars.includes("\\")) {
+      return "high";
+    }
     return "low";
   }
   if (canonical === CONTEXT.JS_IN_QUOTE) {
-    if (hasStringEscape(chars, inp.context, inp.isJsResponse)) return "high";
+    if (hasStringEscape(chars, inp.context, inp.isJsResponse)) {
+      return "high";
+    }
     return "low";
   }
-  if (canonical === CONTEXT.JS) return "high";
-  if (canonical === CONTEXT.EVENT_HANDLER) return "high";
+  if (canonical === CONTEXT.JS) {
+    return "high";
+  }
+  if (canonical === CONTEXT.EVENT_HANDLER) {
+    return "high";
+  }
   if (canonical === CONTEXT.ATTRIBUTE_IN_QUOTE && hasQuoteBreakout(chars, inp.context)) {
     return "high";
   }
   if (canonical === CONTEXT.IMPORT_MAP || canonical === CONTEXT.IMPORT_MAP_STRING) {
     return "high";
   }
-  if (canonical === CONTEXT.TAG_NAME && nameBreakout(chars, true)) return "high";
+  if (canonical === CONTEXT.TAG_NAME && nameBreakout(chars, true)) {
+    return "high";
+  }
   if (
     canonical === CONTEXT.ATTRIBUTE_NAME &&
     nameBreakout(chars, inp.context.toLowerCase().includes("(partial)"))
   ) {
     return "high";
   }
-  if (canonical === CONTEXT.DATA_URI && chars.length > 0) return "high";
+  if (canonical === CONTEXT.DATA_URI && chars.length > 0) {
+    return "high";
+  }
   // A templating script type renders its body as HTML: "<" and ">" inject markup (Q8).
   if (
     canonical === CONTEXT.SCRIPT_DATA_BLOCK &&
@@ -219,7 +279,9 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
     return "high";
   }
   // A srcdoc or style value is also an attribute: ending it adds a handler to the element.
-  if (attributeValueBreakout(inp.context, chars)) return "high";
+  if (attributeValueBreakout(inp.context, chars)) {
+    return "high";
+  }
   // Closing a RAWTEXT/RCDATA element ("</title>") and opening a tag is markup injection.
   if (
     canonical === CONTEXT.RAWTEXT_ELEMENT &&
@@ -284,7 +346,9 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
     // behind the browser's credentials (critical) or, unconfirmed, credentials allowed but
     // not seen, or a private-network host (medium). Otherwise it reads what anyone can.
     if (names.has("access-control-allow-origin")) {
-      if (inp.corsExposure === "credentialed") return "critical";
+      if (inp.corsExposure === "credentialed") {
+        return "critical";
+      }
       return inp.corsExposure ? "medium" : "low";
     }
     // Link: "<", ">" or "," end the link and add another (preload, stylesheet, ...).
@@ -292,24 +356,40 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
       return LINK_BREAKOUT.some((c) => chars.includes(c)) ? "medium" : "low";
     }
     // Reporting endpoints send the page's CSP, crash and network reports to the URL (Q11).
-    if (REPORTING_HEADERS.some((h) => names.has(h))) return "medium";
+    if (REPORTING_HEADERS.some((h) => names.has(h))) {
+      return "medium";
+    }
   }
 
   // Medium tier
-  if (canonical === CONTEXT.HTML_BASE_INJECTION) return "medium";
-  if (CSS_CONTEXTS.has(canonical)) return "medium";
+  if (canonical === CONTEXT.HTML_BASE_INJECTION) {
+    return "medium";
+  }
+  if (CSS_CONTEXTS.has(canonical)) {
+    return "medium";
+  }
   // Unquoted attribute without a surviving space or ">": nothing can end the value, so the
   // reflection is sealed ("=", ";", quotes and "<" are inert inside it) -> low.
-  if (canonical === CONTEXT.ATTRIBUTE) return "low";
-  if (canonical === CONTEXT.JSON_STRUCTURE) return "medium";
-  if (canonical === CONTEXT.DATA_URI) return "medium";
-  if (canonical === CONTEXT.DOM_CLOBBER) return "medium";
+  if (canonical === CONTEXT.ATTRIBUTE) {
+    return "low";
+  }
+  if (canonical === CONTEXT.JSON_STRUCTURE) {
+    return "medium";
+  }
+  if (canonical === CONTEXT.DATA_URI) {
+    return "medium";
+  }
+  if (canonical === CONTEXT.DOM_CLOBBER) {
+    return "medium";
+  }
   // Generic (non-security) response headers: Location/Refresh/Set-Cookie/CSP/ACAO are scored
   // in their own branches above. Any other header (Timing-Allow-Origin, Nexturl,
   // Access-Control-Allow-Headers, vendor X-* headers, ...) is not an XSS or injection vector
   // on its own -- response splitting via CR/LF is handled separately as its own context -- so
   // a value echoed there is a low-severity reflection, not a medium one.
-  if (inp.header) return "low";
+  if (inp.header) {
+    return "low";
+  }
 
   return "low";
 }

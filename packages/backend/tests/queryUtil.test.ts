@@ -460,7 +460,9 @@ describe("query utilities", () => {
         _cookie: "sid=abc123; theme=light",
         getHeader: (name: string) => (name === "Cookie" ? [spec._cookie] : undefined),
         setHeader: (name: string, v: string) => {
-          if (name === "Cookie") spec._cookie = v;
+          if (name === "Cookie") {
+            spec._cookie = v;
+          }
         },
         getQuery: () => "",
         setQuery: (_: string) => {},

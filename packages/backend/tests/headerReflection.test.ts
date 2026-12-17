@@ -29,8 +29,12 @@ const makeRequest = (
       },
       getMethod: () => method,
       getHeader: (name: string) => {
-        if (name === "Cookie" && cookies) return [cookies];
-        if (name === "Content-Type" && contentType) return [contentType];
+        if (name === "Cookie" && cookies) {
+          return [cookies];
+        }
+        if (name === "Content-Type" && contentType) {
+          return [contentType];
+        }
         return undefined;
       },
       getBody: () => (body ? { toText: () => body } : undefined),
@@ -55,11 +59,15 @@ const makeSdk = (options?: { reflectQuery?: string[]; reflectBody?: string[] }) 
         const headers: Record<string, string> = {};
         // If CANARY in query, echo it back in the configured headers
         if (/(hdrcanary)/.test(query)) {
-          for (const h of options?.reflectQuery || []) headers[h] = `ref:${query}`;
+          for (const h of options?.reflectQuery || []) {
+            headers[h] = `ref:${query}`;
+          }
         }
         // If CANARY in body, echo similarly
         if (/(hdrcanary)/.test(body)) {
-          for (const h of options?.reflectBody || []) headers[h] = `bref:${body}`;
+          for (const h of options?.reflectBody || []) {
+            headers[h] = `bref:${body}`;
+          }
         }
         return {
           response: {
@@ -218,7 +226,9 @@ describe("checkHeaderReflections", () => {
     const headers: Record<string, string> = {
       "Access-Control-Allow-Origin": "https://val.example",
     };
-    if (opts.credentials) headers["Access-Control-Allow-Credentials"] = "true";
+    if (opts.credentials) {
+      headers["Access-Control-Allow-Credentials"] = "true";
+    }
     const body = '{"user":"v"}';
     const response = {
       getCode: () => 200,
@@ -446,7 +456,9 @@ describe("checkHeaderReflections", () => {
           // Extract CANARY inserted for p
           const m = /p=(hdrcanary[a-z0-9]+)/.exec(query);
           const headers: Record<string, string> = {};
-          if (m) headers["X-Ref-Case"] = `wrapper-${m[1]}-suffix`; // unchanged casing
+          if (m) {
+            headers["X-Ref-Case"] = `wrapper-${m[1]}-suffix`;
+          } // unchanged casing
           return { response: { getCode: () => 200, getHeaders: () => headers } };
         },
       },
@@ -505,7 +517,9 @@ function makeSdkConfirm(reflectHeaders: string[], transform?: (query: string) =>
         const query = spec.getQuery?.() || "";
         const reflected = transform ? transform(query) : query;
         const headers: Record<string, string> = {};
-        for (const h of reflectHeaders) headers[h] = `echo:${reflected}`;
+        for (const h of reflectHeaders) {
+          headers[h] = `echo:${reflected}`;
+        }
         return { response: { getCode: () => 200, getHeaders: () => headers } };
       },
     },

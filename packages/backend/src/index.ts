@@ -68,7 +68,9 @@ export function init(sdk: SDK<API>) {
   );
   sdk.api.register("getScanDrops", async () => scanRetries.stats());
   sdk.events.onInterceptResponse(async (sdk, request: Request, response: Response) => {
-    if (!ConfigStore.getEnabled()) return;
+    if (!ConfigStore.getEnabled()) {
+      return;
+    }
     if (ConfigStore.getProbeOutOfScopeRequests() || sdk.requests.inScope(request)) {
       // Awaited: Caido stops running this plugin's queued promise jobs once the handler
       // settles, so an unawaited scan stalls at its next await until another event arrives.

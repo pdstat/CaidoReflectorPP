@@ -117,7 +117,9 @@ describe("an encoded char in a style attribute", () => {
     const html = `<div style="color:PPPPP&#34;x AAAAA&quot;BBBBB">x</div>`;
     const detect = (probeStart?: string) => {
       const g = new ResponseBodyPayloadGenerator(html);
-      if (probeStart) g.probeStart = probeStart;
+      if (probeStart) {
+        g.probeStart = probeStart;
+      }
       return g.detect(sdk() as any, { context: ["styleAttrInQuote"] }, "AAAAA", '"', "BBBBB");
     };
     expect(detect()).not.toEqual([]);

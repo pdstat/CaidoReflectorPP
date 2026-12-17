@@ -165,8 +165,12 @@ const applyEscape = (value: string, escape?: EscapeSpec): string => {
   const map = escape?.map ?? {};
   const def: EscapeMode = escape?.default ?? "raw";
   let out = "";
-  for (const ch of value) out += transformChar(ch, map[ch] ?? def);
-  for (let i = 0; i < (escape?.jsonStringLayers ?? 0); i++) out = JSON.stringify(out).slice(1, -1);
+  for (const ch of value) {
+    out += transformChar(ch, map[ch] ?? def);
+  }
+  for (let i = 0; i < (escape?.jsonStringLayers ?? 0); i++) {
+    out = JSON.stringify(out).slice(1, -1);
+  }
   for (const [seq, replacement] of Object.entries(escape?.sequences ?? {})) {
     out = out.split(seq).join(replacement);
   }
@@ -185,20 +189,25 @@ const extractInjected = (spec: any, reflection: ReflectionSpec): string | undefi
       let target: any = JSON.parse(body);
       for (const seg of reflection.jsonPath ?? []) {
         target = target[/^\d+$/.test(seg) ? parseInt(seg, 10) : seg];
-        if (target == null) return undefined;
+        if (target == null) {
+          return undefined;
+        }
       }
       return typeof target === "string" ? target : undefined;
     } catch {
       return undefined;
     }
   }
-  if (reflection.source === "Header") return spec.getHeader?.(reflection.param)?.[0];
+  if (reflection.source === "Header") {
+    return spec.getHeader?.(reflection.param)?.[0];
+  }
   // A cookie parser URL-decodes the value but leaves "+"; a router decodes a path segment.
   if (reflection.source === "Cookie") {
     for (const pair of (spec.getHeader?.("Cookie")?.[0] ?? "").split(/;\s*/)) {
       const eq = pair.indexOf("=");
-      if (eq !== -1 && pair.slice(0, eq) === reflection.param)
+      if (eq !== -1 && pair.slice(0, eq) === reflection.param) {
         return lenientUnescape(pair.slice(eq + 1));
+      }
     }
     return undefined;
   }
@@ -210,8 +219,12 @@ const extractInjected = (spec: any, reflection: ReflectionSpec): string | undefi
     reflection.source === "Body" ? spec.getBody?.()?.toText?.() || "" : spec.getQuery?.() || "";
   for (const pair of raw.split("&")) {
     const eq = pair.indexOf("=");
-    if (eq === -1) continue;
-    if (pair.slice(0, eq) === reflection.param) return safeDecode(pair.slice(eq + 1));
+    if (eq === -1) {
+      continue;
+    }
+    if (pair.slice(0, eq) === reflection.param) {
+      return safeDecode(pair.slice(eq + 1));
+    }
   }
   return undefined;
 };
@@ -242,7 +255,9 @@ export const buildReplaySdk = (fixture: ReplayFixture) =>
             ? substitute(r.bodyTemplate, injected, r)
             : (fixture.baseline.body ?? ""));
         const headers: Record<string, string | string[]> = {};
-        for (const [k, v] of Object.entries(fixture.baseline.headers ?? {})) headers[k] = v;
+        for (const [k, v] of Object.entries(fixture.baseline.headers ?? {})) {
+          headers[k] = v;
+        }
         for (const [k, tpl] of Object.entries(r.headerTemplates ?? {})) {
           headers[k] = substitute(tpl, injected, r);
         }
@@ -253,7 +268,9 @@ export const buildReplaySdk = (fixture: ReplayFixture) =>
             getHeaders: () => headers,
             getHeader: (name: string) => {
               const h = headers[name];
-              if (h == null) return undefined;
+              if (h == null) {
+                return undefined;
+              }
               return Array.isArray(h) ? h : [h];
             },
           },
@@ -279,11 +296,19 @@ const buildRequest = (fixture: ReplayFixture) => ({
         headers[name] = value;
       },
       getHeader: (name: string) => {
-        if (headers[name] !== undefined) return [headers[name]];
-        if (name === "Cookie" && fixture.request.cookies) return [fixture.request.cookies];
+        if (headers[name] !== undefined) {
+          return [headers[name]];
+        }
+        if (name === "Cookie" && fixture.request.cookies) {
+          return [fixture.request.cookies];
+        }
         if (name === "Content-Type") {
-          if (fixture.request.contentType) return [fixture.request.contentType];
-          if (body) return ["application/x-www-form-urlencoded"];
+          if (fixture.request.contentType) {
+            return [fixture.request.contentType];
+          }
+          if (body) {
+            return ["application/x-www-form-urlencoded"];
+          }
         }
         return undefined;
       },
@@ -307,7 +332,9 @@ const buildBaselineResponse = (fixture: ReplayFixture) => ({
   getHeaders: () => fixture.baseline.headers ?? {},
   getHeader: (name: string) => {
     const h = fixture.baseline.headers?.[name];
-    if (h == null) return undefined;
+    if (h == null) {
+      return undefined;
+    }
     return Array.isArray(h) ? h : [h];
   },
 });

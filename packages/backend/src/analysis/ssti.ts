@@ -35,7 +35,9 @@ export interface SstiProbe {
 
 function syntaxAt(index: number): TemplateSyntax {
   const syntax = TEMPLATE_SYNTAXES[index];
-  if (!syntax) throw new Error(`No template syntax at index ${index}`);
+  if (!syntax) {
+    throw new Error(`No template syntax at index ${index}`);
+  }
   return syntax;
 }
 
@@ -57,12 +59,17 @@ export function buildSstiProbe(indices: number[], rand: () => number = Math.rand
   for (const i of indices) {
     let a = factor(rand);
     const b = factor(rand);
-    while ([...products.values()].includes(String(a * b))) a += 1;
+    while ([...products.values()].includes(String(a * b))) {
+      a += 1;
+    }
     products.set(i, String(a * b));
     const syntax = syntaxAt(i);
     const part = expression(syntax, a, b);
-    if (syntax.open === "@(") parts.unshift(part);
-    else parts.push(part);
+    if (syntax.open === "@(") {
+      parts.unshift(part);
+    } else {
+      parts.push(part);
+    }
   }
   return { value: parts.join("z"), products };
 }
@@ -76,7 +83,9 @@ function isDigitAt(text: string, i: number): boolean {
 function containsNumber(text: string, n: string): boolean {
   let at = text.indexOf(n);
   while (at !== -1) {
-    if (!isDigitAt(text, at - 1) && !isDigitAt(text, at + n.length)) return true;
+    if (!isDigitAt(text, at - 1) && !isDigitAt(text, at + n.length)) {
+      return true;
+    }
     at = text.indexOf(n, at + 1);
   }
   return false;
@@ -90,7 +99,9 @@ export function evaluatedSyntax(
   baseline: string,
 ): number | undefined {
   for (const [i, product] of [...probe.products].sort(([x], [y]) => x - y)) {
-    if (containsNumber(text, product) && !containsNumber(baseline, product)) return i;
+    if (containsNumber(text, product) && !containsNumber(baseline, product)) {
+      return i;
+    }
   }
   return undefined;
 }
@@ -145,8 +156,9 @@ function engineErrorIn(text: string, pattern: RegExp, literals: string[]): boole
 // The engine named by a template error in the probe response that the baseline lacks.
 export function templateErrorEngine(text: string, baseline: string): string | undefined {
   for (const [pattern, engine, literals] of ENGINE_ERRORS) {
-    if (engineErrorIn(text, pattern, literals) && !engineErrorIn(baseline, pattern, literals))
+    if (engineErrorIn(text, pattern, literals) && !engineErrorIn(baseline, pattern, literals)) {
       return engine;
+    }
   }
   return undefined;
 }
@@ -192,7 +204,9 @@ function responseText(response: any): string {
 
 function around(text: string, needle: RegExp): string {
   const m = needle.exec(text);
-  if (!m) return "";
+  if (!m) {
+    return "";
+  }
   const lo = Math.max(0, m.index - 40);
   return text
     .slice(lo, m.index + m[0].length + 40)
@@ -220,7 +234,9 @@ async function sendSstiProbe(
     text = responseText(res.response);
     code = res.response.getCode?.() ?? 0;
   } catch (e) {
-    if (isScanAborted(e)) throw e;
+    if (isScanAborted(e)) {
+      throw e;
+    }
     sdk.console.log(`[Reflector++] SSTI probe error for ${param.key}: ${e}`);
     return undefined;
   }
@@ -270,29 +286,39 @@ async function probeParam(
 ): Promise<AnalyzedReflectedParameter | undefined> {
   const poly = buildSstiProbe(ALL_SYNTAXES);
   const first = await sendSstiProbe(sdk, request, param, poly, base);
-  if (!first) return undefined;
+  if (!first) {
+    return undefined;
+  }
   if (first.syntax !== undefined) {
     return finding(param, sstiLabel(first.syntax), delimsOf([first.syntax]), first.evidence);
   }
-  if (!first.engine && !first.crashed) return undefined;
+  if (!first.engine && !first.crashed) {
+    return undefined;
+  }
   sdk.console.log(`[Reflector++] SSTI polyglot errored for ${param.key}; probing each syntax`);
   let engine = first.engine;
   let evidence = first.evidence;
   const failing: number[] = [];
   for (const i of ALL_SYNTAXES) {
     const one = await sendSstiProbe(sdk, request, param, buildSstiProbe([i]), base);
-    if (!one) return undefined;
+    if (!one) {
+      return undefined;
+    }
     if (one.syntax !== undefined) {
       return finding(param, sstiLabel(i), delimsOf([i]), one.evidence);
     }
-    if (!one.engine && !one.crashed) continue;
+    if (!one.engine && !one.crashed) {
+      continue;
+    }
     failing.push(i);
     if (!engine && one.engine) {
       engine = one.engine;
       evidence = one.evidence;
     }
   }
-  if (engine) return finding(param, `Template Error (${engine})`, delimsOf(failing), evidence);
+  if (engine) {
+    return finding(param, `Template Error (${engine})`, delimsOf(failing), evidence);
+  }
   if (failing.length > 0 && failing.length < ALL_SYNTAXES.length) {
     const syntaxes = failing.map((i) => `${syntaxAt(i).open} ${syntaxAt(i).close}`);
     return finding(
@@ -315,21 +341,29 @@ export async function checkSsti(
   sdk: any,
   reflected: RequestParameter[],
 ): Promise<AnalyzedReflectedParameter[]> {
-  if (!ConfigStore.getExtendedProbes() || reflected.length === 0) return [];
+  if (!ConfigStore.getExtendedProbes() || reflected.length === 0) {
+    return [];
+  }
   const endpoint = buildEndpoint(request);
   const base: Baseline = { text: responseText(response), code: response.getCode?.() ?? 0 };
   const mine: string[] = [];
   sdk.scan?.onAbort.push(() => {
-    for (const k of mine) probed.delete(k);
+    for (const k of mine) {
+      probed.delete(k);
+    }
   });
   const out: AnalyzedReflectedParameter[] = [];
   for (const param of reflected) {
     const key = `${endpoint}|${param.source}|${param.key}`;
-    if (probed.has(key)) continue;
+    if (probed.has(key)) {
+      continue;
+    }
     probed.add(key);
     mine.push(key);
     const found = await probeParam(sdk, request, param, base);
-    if (found) out.push(found);
+    if (found) {
+      out.push(found);
+    }
   }
   return out;
 }

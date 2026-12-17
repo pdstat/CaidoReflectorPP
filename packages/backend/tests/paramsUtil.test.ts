@@ -16,16 +16,28 @@ const makeSpec = (
   getQuery: () => opts.query,
   getMethod: () => opts.method || (opts.body ? "POST" : "GET"),
   getHeader: (name: string) => {
-    if (name === "Cookie" && opts.cookies) return [opts.cookies];
-    if (name === "Content-Type" && opts.contentType) return [opts.contentType];
-    if (opts.headers) return opts.headers[name];
+    if (name === "Cookie" && opts.cookies) {
+      return [opts.cookies];
+    }
+    if (name === "Content-Type" && opts.contentType) {
+      return [opts.contentType];
+    }
+    if (opts.headers) {
+      return opts.headers[name];
+    }
     return undefined;
   },
   getHeaders: () => {
     const h: Record<string, string[]> = {};
-    if (opts.cookies) h["Cookie"] = [opts.cookies];
-    if (opts.contentType) h["Content-Type"] = [opts.contentType];
-    if (opts.headers) Object.assign(h, opts.headers);
+    if (opts.cookies) {
+      h["Cookie"] = [opts.cookies];
+    }
+    if (opts.contentType) {
+      h["Content-Type"] = [opts.contentType];
+    }
+    if (opts.headers) {
+      Object.assign(h, opts.headers);
+    }
     return h;
   },
   getBody: () => (opts.body ? { toText: () => opts.body } : undefined),

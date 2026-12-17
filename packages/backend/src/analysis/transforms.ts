@@ -84,23 +84,30 @@ function hasForms(ch: string): boolean {
 
 // A Unicode compatibility char that NFKC folds to `code`.
 function fullwidth(code: number): string | undefined {
-  if (code === 0x20) return "\u3000";
+  if (code === 0x20) {
+    return "\u3000";
+  }
   return code >= 0x21 && code <= 0x7e ? String.fromCharCode(code + 0xfee0) : undefined;
 }
 
 function urlForms(code: number): Alternate[] {
   const out = [encoded("double-url", `%${hex(code)}`), encoded("triple-url", `%25${hex(code)}`)];
   const wide = fullwidth(code);
-  if (wide) out.push(encoded("fullwidth-nfkc", wide));
+  if (wide) {
+    out.push(encoded("fullwidth-nfkc", wide));
+  }
   return out;
 }
 
 function entityForms(ch: string, code: number): Alternate[] {
   const out: Alternate[] = [encoded("html-entity", `&#${code};`)];
   const named = NAMED_ENTITY[ch];
-  if (named) out.push(encoded("html-entity-named", `&${named};`));
-  if (named && LEGACY_NAMED.has(named))
+  if (named) {
+    out.push(encoded("html-entity-named", `&${named};`));
+  }
+  if (named && LEGACY_NAMED.has(named)) {
     out.push(unterminated("html-entity-named-nosemi", `&${named}`));
+  }
   const h = code.toString(16);
   out.push(
     encoded("html-entity-padded", `&#${String(code).padStart(4, "0")};`),
@@ -122,17 +129,23 @@ function escapeForms(code: number): Alternate[] {
     encoded("js-unicode", `\\u${h.padStart(4, "0")}`),
     encoded("js-unicode-braced", `\\u{${h}}`),
   ];
-  if (oct.length < 3) out.push(unterminated("js-octal", `\\${oct}`));
+  if (oct.length < 3) {
+    out.push(unterminated("js-octal", `\\${oct}`));
+  }
   out.push(encoded("js-octal3", `\\${oct.padStart(3, "0")}`), encoded("css-escape", `\\${h} `));
   return out;
 }
 
 // The alternates for one printable ASCII char, space, tab or line break; none for anything else.
 export function alternatesFor(ch: string): Alternate[] {
-  if (!hasForms(ch)) return [];
+  if (!hasForms(ch)) {
+    return [];
+  }
   const code = ch.charCodeAt(0);
   const out = [...urlForms(code), ...entityForms(ch, code), ...escapeForms(code)];
-  if (ch === " ") out.push({ via: "plus", wire: "+" });
+  if (ch === " ") {
+    out.push({ via: "plus", wire: "+" });
+  }
   out.push(
     {
       via: "percent-u",
@@ -166,6 +179,8 @@ export function alternateInjection(
   param: Pick<RequestParameter, "source">,
   alt: Alternate,
 ): string | undefined {
-  if (WIRE_SOURCES.has(param.source)) return alt.wire;
+  if (WIRE_SOURCES.has(param.source)) {
+    return alt.wire;
+  }
   return VALUE_SOURCES.has(param.source) ? alt.value : undefined;
 }

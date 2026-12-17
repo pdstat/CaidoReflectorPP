@@ -42,9 +42,12 @@ function discoveredParams(
     parentKey: name,
   };
   const params: RequestParameter[] = [];
-  if (found.paramName)
+  if (found.paramName) {
     params.push({ ...base, key: PARAM_NAME_KEY, value: name, source: "ParamName" });
-  if (found.rawQuery) params.push({ ...base, key: RAW_QUERY_KEY, value, source: "RawUrl" });
+  }
+  if (found.rawQuery) {
+    params.push({ ...base, key: RAW_QUERY_KEY, value, source: "RawUrl" });
+  }
   return params;
 }
 
@@ -79,7 +82,9 @@ async function discover(request: any, sdk: any): Promise<Discovery | undefined> 
     const params = discoveredParams(request, probe.response, name, value);
     return params.length ? { input: probe, params, name, value } : undefined;
   } catch (e) {
-    if (isScanAborted(e)) throw e;
+    if (isScanAborted(e)) {
+      throw e;
+    }
     sdk.console.log(
       `[Reflector++] Input source discovery failed for ${buildEndpoint(request)}: ${e}`,
     );
@@ -92,13 +97,19 @@ export async function checkInputSources(
   sdk: any,
   logUnconfirmed: boolean,
 ): Promise<AnalyzedReflectedParameter[]> {
-  if (!ConfigStore.getExtendedProbes()) return [];
+  if (!ConfigStore.getExtendedProbes()) {
+    return [];
+  }
   const endpoint = buildEndpoint(request);
-  if (discovered.has(endpoint)) return [];
+  if (discovered.has(endpoint)) {
+    return [];
+  }
   discovered.add(endpoint);
   sdk.scan?.onAbort.push(() => discovered.delete(endpoint));
   const found = await discover(request, sdk);
-  if (!found) return [];
+  if (!found) {
+    return [];
+  }
   sdk.console.log(
     `[Reflector++] ${endpoint} reflects ${found.params.map((p) => p.key).join(", ")}`,
   );

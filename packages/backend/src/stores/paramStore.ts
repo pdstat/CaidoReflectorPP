@@ -29,7 +29,9 @@ export class TestedParamStore {
 
   paramTested(endpoint: string, candidate: TrackedParam): boolean {
     const name = this.nameKey(endpoint, candidate);
-    if (this.confirmed.has(name)) return true;
+    if (this.confirmed.has(name)) {
+      return true;
+    }
     return this.values.get(name)?.has(candidate.value ?? "") ?? false;
   }
 
@@ -54,7 +56,9 @@ export class TestedParamStore {
   /** True when the param is confirmed, or capped for this exact set of contexts. */
   capped(endpoint: string, param: TrackedParam, contexts: string[]): boolean {
     const name = this.nameKey(endpoint, param);
-    if (this.confirmed.has(name)) return true;
+    if (this.confirmed.has(name)) {
+      return true;
+    }
     const values = this.unconfirmed.get(name)?.get(TestedParamStore.contextKey(contexts));
     return (values?.size ?? 0) >= UNCONFIRMED_VALUE_CAP;
   }
@@ -78,7 +82,9 @@ export class TestedParamStore {
       values = new Set();
       byContext.set(ctx, values);
     }
-    if (values.size >= UNCONFIRMED_VALUE_CAP || values.has(param.value ?? "")) return false;
+    if (values.size >= UNCONFIRMED_VALUE_CAP || values.has(param.value ?? "")) {
+      return false;
+    }
     values.add(param.value ?? "");
     return values.size === UNCONFIRMED_VALUE_CAP;
   }
@@ -93,9 +99,13 @@ export class TestedParamStore {
       const value = p.value ?? "";
       const seen = this.values.get(name);
       seen?.delete(value);
-      if (seen?.size === 0) this.values.delete(name);
+      if (seen?.size === 0) {
+        this.values.delete(name);
+      }
       this.confirmed.delete(name);
-      for (const values of this.unconfirmed.get(name)?.values() ?? []) values.delete(value);
+      for (const values of this.unconfirmed.get(name)?.values() ?? []) {
+        values.delete(value);
+      }
     }
   }
 }
@@ -105,7 +115,9 @@ type StoreHolder = { _store: TestedParamStore | undefined; get(): TestedParamSto
 const holder = (): StoreHolder => ({
   _store: undefined,
   get() {
-    if (!this._store) this._store = new TestedParamStore();
+    if (!this._store) {
+      this._store = new TestedParamStore();
+    }
     return this._store;
   },
 });

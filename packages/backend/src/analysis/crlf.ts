@@ -39,7 +39,9 @@ export interface CrlfResult {
 
 // A request header cannot carry a raw line break: the request itself would split.
 function variantsFor(param: RequestParameter): CrlfVariant[] {
-  if (param.source !== "Header") return CRLF_VARIANTS;
+  if (param.source !== "Header") {
+    return CRLF_VARIANTS;
+  }
   return CRLF_VARIANTS.filter((v) => !/[\r\n]/.test(v.decoded));
 }
 
@@ -54,7 +56,9 @@ async function send(
   try {
     return (await sdk.requests.send(spec)).response;
   } catch (e) {
-    if (isScanAborted(e)) throw e;
+    if (isScanAborted(e)) {
+      throw e;
+    }
     sdk.console.log(`[Reflector++] CRLF probe error for ${param.key}: ${e}`);
     return undefined;
   }
@@ -70,7 +74,9 @@ function hasHeader(response: any, name: string): boolean {
 // (the value opened the header) is not followed, so its body still renders.
 function isFollowedRedirect(response: any): boolean {
   const code: number = response?.getCode?.() ?? 0;
-  if (code < 300 || code > 399) return false;
+  if (code < 300 || code > 399) {
+    return false;
+  }
   const headers: Record<string, unknown> = response?.getHeaders?.() ?? {};
   const key = Object.keys(headers).find((k) => k.toLowerCase() === "location");
   const location = key === undefined ? "" : [headers[key]].flat().join("").trim();
@@ -88,7 +94,9 @@ async function bodyRendered(
   const marker = randomValue(8);
   const res = await send(sdk, request, param, `${prefix}${lineBreak}${lineBreak}<b>${marker}</b>`);
   const bodyText: string = res?.getBody?.()?.toText?.() ?? "";
-  if (!bodyText.includes(`<b>${marker}</b>`)) return "absent";
+  if (!bodyText.includes(`<b>${marker}</b>`)) {
+    return "absent";
+  }
   return isFollowedRedirect(res) ? "redirect" : "rendered";
 }
 
@@ -104,8 +112,12 @@ export async function runCrlfLadder(
     const name = `X-Rfl-${randomValue(8)}`;
     sdk.console.log(`[Reflector++] CRLF probe ${variant.label} for ${param.key}`);
     const res = await send(sdk, request, param, `${prefix}${variant.decoded}${name}: 1`);
-    if (!res) return undefined;
-    if (!hasHeader(res, name)) continue;
+    if (!res) {
+      return undefined;
+    }
+    if (!hasHeader(res, name)) {
+      continue;
+    }
     let body = await bodyRendered(sdk, request, param, prefix, variant.decoded);
     // A redirect may still be emptied when the value opens its Location: try without the value.
     if (body === "redirect" && prefix) {

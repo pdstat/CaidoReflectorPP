@@ -180,7 +180,9 @@ const SCRIPT_TAG_ESCAPE_CONTEXTS = new Set<string>([
 ]);
 
 function needsScriptCloseProbe(bestContext: string, chars: Set<string>): boolean {
-  if (!chars.has("<")) return false;
+  if (!chars.has("<")) {
+    return false;
+  }
   const canonical = toCanonical(bestContext) ?? bestContext;
   return SCRIPT_TAG_ESCAPE_CONTEXTS.has(canonical);
 }
@@ -208,8 +210,12 @@ async function backslashQuoteCombo(
     const pg = isJsContentType(probe.response.getHeader("Content-Type"))
       ? new JsResponseBodyPayloadGenerator(body)
       : new ResponseBodyPayloadGenerator(body);
-    if (pg instanceof JsResponseBodyPayloadGenerator && body.includes(suf)) await pg.prepare();
-    if (pg.isInScriptOutsideString(suf)) return "breakout";
+    if (pg instanceof JsResponseBodyPayloadGenerator && body.includes(suf)) {
+      await pg.prepare();
+    }
+    if (pg.isInScriptOutsideString(suf)) {
+      return "breakout";
+    }
     return body.includes(pre) && body.includes(suf) ? "sealed" : "inconclusive";
   } catch (e) {
     sdk.console.log(`[Reflector++] Combo probe error: ${e}`);
@@ -236,9 +242,13 @@ async function scriptCloseOutcome(sdk: SDK, request: any, param: any): Promise<S
     const probe = await sdk.requests.send(probeSpec);
     const body: string = probe.response.getBody()?.toText() || "";
     const survived = (i: number) => body.includes(markers[i]! + forms[i]! + markers[i + 1]!);
-    if (survived(0)) return "live";
+    if (survived(0)) {
+      return "live";
+    }
     const other = SCRIPT_CLOSE_FORMS.find((_, i) => survived(i + 1));
-    if (other) return other;
+    if (other) {
+      return other;
+    }
     return markers.every((m) => body.includes(m)) ? "escaped" : "inconclusive";
   } catch (e) {
     sdk.console.log(`[Reflector++] Script-close combo probe error for ${param.key}: ${e}`);
@@ -278,7 +288,9 @@ async function runSchemeLadder(sdk: SDK, request: any, param: any): Promise<Sche
       if (new ResponseBodyPayloadGenerator(body).schemeExecutesAt(marker)) {
         const layer = body.includes(variant + marker) ? "browser" : "server";
         hits.push({ variant, layer });
-        if (variant === SCHEME_VARIANTS[0]) break;
+        if (variant === SCHEME_VARIANTS[0]) {
+          break;
+        }
       }
     } catch (e) {
       sdk.console.log(`[Reflector++] Scheme probe error for ${param.key}: ${e}`);
@@ -306,13 +318,19 @@ async function applySchemeLadder(
   const target = schemeTargetOf(ctxArr);
   // A request header never starts with a scheme the attacker chose: a Referer starts with
   // their http(s) origin, and a victim's browser sends no other header they pick.
-  if (!target || !ConfigStore.getExtendedProbes() || param.source === "Header") return;
+  if (!target || !ConfigStore.getExtendedProbes() || param.source === "Header") {
+    return;
+  }
   const hits = await runSchemeLadder(sdk, request, param);
   const variant = hits[0]?.variant;
-  if (!variant) return;
+  if (!variant) {
+    return;
+  }
   const label = target === "clickHidden" ? "JavaScript URI (hidden link)" : "JavaScript URI";
   const rank = SEVERITY_RANK[severityOf(label, new Set([variant]))];
-  if (state.confirmed && rank <= SEVERITY_RANK[severityOf(state.bestContext, state.chars)]) return;
+  if (state.confirmed && rank <= SEVERITY_RANK[severityOf(state.bestContext, state.chars)]) {
+    return;
+  }
   sdk.console.log(
     `[Reflector++] ${param.key}: ${JSON.stringify(variant)} runs as javascript: (${target})`,
   );
@@ -322,10 +340,14 @@ async function applySchemeLadder(
   state.chars.add(variant);
   const forms: EncodingVariant[] = [];
   for (const { variant: form, layer } of hits) {
-    if (form === SCHEME_VARIANTS[0]) continue;
+    if (form === SCHEME_VARIANTS[0]) {
+      continue;
+    }
     forms.push({ form, via: SCHEME_VARIANT_NAMES[form] ?? "scheme", layer });
   }
-  if (forms.length) state.schemeForms = forms;
+  if (forms.length) {
+    state.schemeForms = forms;
+  }
 }
 
 // Contexts whose reflection sits in a URL the browser may load or navigate to.
@@ -361,7 +383,9 @@ async function runUrlControlProbe(sdk: SDK, request: any, param: any): Promise<s
   const found: Array<{ position: UrlControlPosition; sink: UrlSink }> = [];
   for (const { url, sink } of new ResponseBodyPayloadGenerator(body).urlSinksWith(marker)) {
     const position = urlControlPosition(url, marker);
-    if (position) found.push({ position, sink });
+    if (position) {
+      found.push({ position, sink });
+    }
   }
   return bestUrlLabel(found);
 }
@@ -374,7 +398,9 @@ function bestUrlLabel(
   for (const { position, sink } of found) {
     const label = urlControlLabel(position, sink);
     const rank = SEVERITY_RANK[urlControlSeverity(label)] * 2 + (position === "host" ? 1 : 0);
-    if (!best || rank > best.rank) best = { label, rank };
+    if (!best || rank > best.rank) {
+      best = { label, rank };
+    }
   }
   return best?.label;
 }
@@ -390,7 +416,9 @@ function passiveUrlHost(
   marker: string | undefined,
 ): string | undefined {
   const baseline: Array<{ url: string; sink: UrlSink }> = contextInfo?.hostSinks ?? [];
-  if (baseline.length === 0 || !firstProbe || !marker) return undefined;
+  if (baseline.length === 0 || !firstProbe || !marker) {
+    return undefined;
+  }
   const body = firstProbe.response.getBody()?.toText() || "";
   const probed = new Set(
     htmlPageOf(firstProbe.response, body)
@@ -401,7 +429,9 @@ function passiveUrlHost(
   const found: Array<{ position: UrlControlPosition; sink: UrlSink }> = [];
   for (const { url, sink } of baseline) {
     const position = hostPositionIn(url, param.value);
-    if (position && probed.has(sink)) found.push({ position, sink });
+    if (position && probed.has(sink)) {
+      found.push({ position, sink });
+    }
   }
   return bestUrlLabel(found);
 }
@@ -422,7 +452,9 @@ async function applyUrlControl(
     urlHost: string | undefined;
   },
 ): Promise<void> {
-  if (!URL_SINK_CONTEXTS.some((c) => ctxArr.includes(c))) return;
+  if (!URL_SINK_CONTEXTS.some((c) => ctxArr.includes(c))) {
+    return;
+  }
   const probed = ConfigStore.getExtendedProbes()
     ? await runUrlControlProbe(sdk, request, param)
     : undefined;
@@ -431,11 +463,14 @@ async function applyUrlControl(
   const label = [probed, state.urlHost]
     .filter((l): l is string => !!l)
     .sort((a, b) => rankOf(b) - rankOf(a))[0];
-  if (!label) return;
+  if (!label) {
+    return;
+  }
   const rank = SEVERITY_RANK[urlControlSeverity(label)];
   const current = SEVERITY_RANK[severityOf(state.bestContext, state.chars)];
-  if (state.confirmed && (rank < current || (rank === current && current > SEVERITY_RANK.low)))
+  if (state.confirmed && (rank < current || (rank === current && current > SEVERITY_RANK.low))) {
     return;
+  }
   sdk.console.log(`[Reflector++] ${param.key}: ${label}`);
   state.confirmed = true;
   state.bestContext = label;
@@ -451,7 +486,9 @@ const JS_STRING_CONTEXTS = ["jsInQuote", "jsTemplateLiteral"];
 // executable scripts.
 function scriptsOf(probe: any): string[] {
   const body: string = probe.response.getBody()?.toText() || "";
-  if (isJsContentType(probe.response.getHeader("Content-Type"))) return [body];
+  if (isJsContentType(probe.response.getHeader("Content-Type"))) {
+    return [body];
+  }
   return new ResponseBodyPayloadGenerator(body).executableScriptTexts();
 }
 
@@ -495,7 +532,9 @@ async function runSinkProbe(
   const found = await scriptsWith(sdk, request, param, `${pre}<${mid}'${mid2}"${suf}`, pre);
   for (const { script, index } of found ?? []) {
     const sink = jsSinkAt(script, index);
-    if (!sink) continue;
+    if (!sink) {
+      continue;
+    }
     const rest = script.slice(index);
     const returned = [between(rest, pre, mid), between(rest, mid, mid2), between(rest, mid2, suf)];
     return { sink, returned: returned.filter((r): r is string => r !== undefined && r !== "") };
@@ -509,12 +548,16 @@ async function runJsUrlProbes(sdk: SDK, request: any, param: any): Promise<strin
   for (const variant of SCHEME_VARIANTS) {
     const marker = randomValue(8);
     const found = await scriptsWith(sdk, request, param, variant + marker, marker);
-    if (!found) return undefined;
+    if (!found) {
+      return undefined;
+    }
     const hit = found.some(({ script, index }) => {
       const lit = literalAround(script, index);
       return lit !== undefined && urlSchemeIsJavascript(decodeJsString(lit.before));
     });
-    if (hit) return variant;
+    if (hit) {
+      return variant;
+    }
   }
   const marker = randomValue(8);
   const found = await scriptsWith(
@@ -538,7 +581,9 @@ async function runAccessProbe(sdk: SDK, request: any, param: any): Promise<strin
   sdk.console.log(`[Reflector++] AngularJS expression probe for ${param.key}`);
   const found = await scriptsWith(sdk, request, param, `${pre}.${mid}[${mid2}]${suf}`, pre);
   const first = found?.[0];
-  if (!first) return [];
+  if (!first) {
+    return [];
+  }
   const rest = first.script.slice(first.index);
   const returned = [between(rest, pre, mid), between(rest, mid, mid2), between(rest, mid2, suf)];
   return returned.filter((r): r is string => r !== undefined && r !== "");
@@ -586,7 +631,9 @@ async function jsSinkFinding(
     };
   }
   const url = sink.atStart ? await runJsUrlProbes(sdk, request, param) : undefined;
-  if (url === "host") return { label: jsSinkLabel(sink, { host: true }), chars: ["//"] };
+  if (url === "host") {
+    return { label: jsSinkLabel(sink, { host: true }), chars: ["//"] };
+  }
   return { label: jsSinkLabel(sink), chars: url ? [url] : [] };
 }
 
@@ -600,10 +647,13 @@ async function applyJsSink(
   ctxArr: string[],
   state: { confirmed: boolean; bestContext: string; chars: Set<string> },
 ): Promise<void> {
-  if (!ConfigStore.getExtendedProbes() || !JS_STRING_CONTEXTS.some((c) => ctxArr.includes(c)))
+  if (!ConfigStore.getExtendedProbes() || !JS_STRING_CONTEXTS.some((c) => ctxArr.includes(c))) {
     return;
+  }
   const probed = await runSinkProbe(sdk, request, param);
-  if (!probed) return;
+  if (!probed) {
+    return;
+  }
   const { label, chars } = await jsSinkFinding(
     sdk,
     request,
@@ -614,13 +664,16 @@ async function applyJsSink(
   );
   const rank = SEVERITY_RANK[jsSinkSeverity(label, chars)];
   const current = SEVERITY_RANK[severityOf(state.bestContext, state.chars)];
-  if (state.confirmed && (rank < current || (rank === current && current > SEVERITY_RANK.low)))
+  if (state.confirmed && (rank < current || (rank === current && current > SEVERITY_RANK.low))) {
     return;
+  }
   sdk.console.log(`[Reflector++] ${param.key}: ${label}`);
   state.confirmed = true;
   state.bestContext = label;
   state.chars.clear();
-  for (const c of chars) state.chars.add(c);
+  for (const c of chars) {
+    state.chars.add(c);
+  }
 }
 
 // Contexts where a framework may read the value as a template: HTML text, attribute
@@ -646,7 +699,9 @@ async function applyCsti(
   ctxArr: string[],
   state: { confirmed: boolean; bestContext: string; chars: Set<string> },
 ): Promise<void> {
-  if (!TEMPLATE_CONTEXTS.some((c) => ctxArr.includes(c))) return;
+  if (!TEMPLATE_CONTEXTS.some((c) => ctxArr.includes(c))) {
+    return;
+  }
   const m = {
     p: randomValue(6),
     a: randomValue(6),
@@ -672,29 +727,40 @@ async function applyCsti(
   }
   const page = new ResponseBodyPayloadGenerator(body);
   const found = cstiFinding(page.templateProbeHits(m), page.pageLibraries());
-  if (!found) return;
+  if (!found) {
+    return;
+  }
   const rank = SEVERITY_RANK[cstiSeverity(found.label)];
   const current = SEVERITY_RANK[severityOf(state.bestContext, state.chars)];
   const sealed = SEALED_WITHOUT_BREAKOUT.has(toCanonical(state.bestContext) ?? "");
   if (
     state.confirmed &&
     (rank < current || (rank === current && !(current === SEVERITY_RANK.low && sealed)))
-  )
+  ) {
     return;
+  }
   sdk.console.log(`[Reflector++] ${param.key}: ${found.label}`);
   state.confirmed = true;
   state.bestContext = found.label;
   state.chars.clear();
-  for (const c of found.chars) state.chars.add(c);
+  for (const c of found.chars) {
+    state.chars.add(c);
+  }
 }
 
 export function orderPayloadBreakoutFirst(payload: string[]): string[] {
   return [...payload].sort((a, b) => {
     const ia = BREAKOUT_FIRST.indexOf(a);
     const ib = BREAKOUT_FIRST.indexOf(b);
-    if (ia === ib) return 0; // both absent (-1) or same char: preserve order (stable)
-    if (ia === -1) return 1;
-    if (ib === -1) return -1;
+    if (ia === ib) {
+      return 0;
+    } // both absent (-1) or same char: preserve order (stable)
+    if (ia === -1) {
+      return 1;
+    }
+    if (ib === -1) {
+      return -1;
+    }
     return ia - ib;
   });
 }
@@ -799,11 +865,18 @@ function newDetector(probe: any): any {
       ? ctHeader
       : "";
   const contentType = normalizedContentType.toLowerCase();
-  if (contentType.startsWith("application/json"))
+  if (contentType.startsWith("application/json")) {
     return new JsonResponseBodyPayloadGenerator(probeBody);
-  if (isJsContentType(contentType)) return new JsResponseBodyPayloadGenerator(probeBody);
-  if (isXmlContentType(contentType)) return new XmlResponseBodyPayloadGenerator(probeBody);
-  if (isEventStream(contentType)) return new SseResponseBodyPayloadGenerator(probeBody);
+  }
+  if (isJsContentType(contentType)) {
+    return new JsResponseBodyPayloadGenerator(probeBody);
+  }
+  if (isXmlContentType(contentType)) {
+    return new XmlResponseBodyPayloadGenerator(probeBody);
+  }
+  if (isEventStream(contentType)) {
+    return new SseResponseBodyPayloadGenerator(probeBody);
+  }
   return htmlPageOf(probe.response, probeBody);
 }
 
@@ -833,13 +906,18 @@ async function readyToAnalyse(probe: any, markers: Marker[]): Promise<void> {
       probe.response.getHeader("Content-Type"),
       probe.response.getHeader("X-Content-Type-Options"),
     )
-  )
+  ) {
     return;
+  }
   const detector = detectorFor(probe);
   await yieldToHost();
-  if (typeof detector.prepare !== "function" || !markers[0]) return;
+  if (typeof detector.prepare !== "function" || !markers[0]) {
+    return;
+  }
   const body: string = probe.response.getBody()?.toText() || "";
-  if (body.includes(markers[0].pre)) await detector.prepare();
+  if (body.includes(markers[0].pre)) {
+    await detector.prepare();
+  }
 }
 
 // A char that arrived only encoded is live only where the browser decodes it before running
@@ -854,7 +932,9 @@ function liveEncodedDetections(
 ): any[] {
   const entity = body.includes(m.pre + "&");
   const percent = body.includes(m.pre + "%");
-  if (!entity && !percent) return [];
+  if (!entity && !percent) {
+    return [];
+  }
   const out = detectPg
     .detect({ console: (sdk as any).console }, { context: contextInfo.context }, m.pre, m.ch, m.suf)
     .filter(
@@ -866,7 +946,9 @@ function liveEncodedDetections(
     entity && typeof detectPg.svgScriptContextOf === "function"
       ? detectPg.svgScriptContextOf(m.pre + m.ch + m.suf)
       : undefined;
-  if (svgScript) out.push({ char: m.ch, context: svgScript });
+  if (svgScript) {
+    out.push({ char: m.ch, context: svgScript });
+  }
   return out;
 }
 
@@ -883,8 +965,12 @@ interface Hit {
 // decoded the form and wrote its own encoding back (%u003B in, %3b out) did the decoding,
 // though the browser then decodes that encoding.
 function hitLayer(body: string, m: Marker, foundDecoded: boolean): EncodingVariant["layer"] {
-  if (foundDecoded) return "server";
-  if (!m.via) return "browser";
+  if (foundDecoded) {
+    return "server";
+  }
+  if (!m.via) {
+    return "browser";
+  }
   const form = alternateText(m.ch, m.via);
   return form !== undefined && body.includes(m.pre + form) ? "browser" : "server";
 }
@@ -920,7 +1006,9 @@ function analyseProbe(
   for (const m of markers) {
     // Both needles start with the marker's random prefix: when it is absent, one scan
     // of the body settles both (a scan of a large script is tens of ms in QuickJS).
-    if (!probeBody.includes(m.pre)) continue;
+    if (!probeBody.includes(m.pre)) {
+      continue;
+    }
     const encodedNeedle = m.pre + encodeURIComponent(m.ch) + m.suf;
     const decodedNeedle = m.pre + m.ch + m.suf;
     const foundEncoded = probeBody.includes(encodedNeedle);
@@ -929,14 +1017,20 @@ function analyseProbe(
     if (!foundDecoded) {
       encodedDetections = liveEncodedDetections(sdk, detectPg, contextInfo, m, probeBody);
       if (encodedDetections.length === 0) {
-        if (!foundEncoded) continue;
+        if (!foundEncoded) {
+          continue;
+        }
         encodedDetections = undefined;
       }
     }
     state.reflected = true;
-    if (foundDecoded) state.literalChars.add(m.ch);
+    if (foundDecoded) {
+      state.literalChars.add(m.ch);
+    }
     // Only whether an escape arrives matters (Q13); it confirms nothing by itself.
-    if (CHARSET_ESCAPES.includes(m.ch) || sealedInString) continue;
+    if (CHARSET_ESCAPES.includes(m.ch) || sealedInString) {
+      continue;
+    }
     let detections =
       encodedDetections ??
       detectPg.detect(
@@ -956,7 +1050,9 @@ function analyseProbe(
       );
       detections = detections.filter((d: any) => !JS_STRING_DETECTIONS.has(d.context));
     }
-    if (detections.length === 0) continue;
+    if (detections.length === 0) {
+      continue;
+    }
     state.confirmed = true;
     const acceptedCtx = allowedDetectionContextsFor(state.bestContext);
     noteLanding(state, detections, acceptedCtx, m.ch);
@@ -965,7 +1061,9 @@ function analyseProbe(
         isLiteralContext(d.context) && (acceptedCtx.size === 0 || acceptedCtx.has(d.context)),
     );
     let hit = literalInContext;
-    if (literalInContext) state.successfulChars.add(m.ch);
+    if (literalInContext) {
+      state.successfulChars.add(m.ch);
+    }
     for (const d of detections) {
       if (isLiteralContext(d.context) && HTML_FAMILY_CONTEXTS.has(d.context)) {
         addLive(state, prettyPrintContext(d.context) ?? d.context, m.ch);
@@ -977,10 +1075,14 @@ function analyseProbe(
       addLive(state, attrLabel, m.ch);
       hit = true;
     }
-    if (hit) hits.push({ marker: m, layer: hitLayer(probeBody, m, foundDecoded) });
+    if (hit) {
+      hits.push({ marker: m, layer: hitLayer(probeBody, m, foundDecoded) });
+    }
     if (/^html$/i.test(state.bestContext) || /^body$/i.test(state.bestContext)) {
       const preferred = detections.find((d: any) => isLiteralContext(d.context));
-      if (preferred) state.bestContext = preferred.context;
+      if (preferred) {
+        state.bestContext = preferred.context;
+      }
     }
   }
   return hits;
@@ -1001,13 +1103,19 @@ function jsTrapLeavesExploitable(ctxArr: string[], successfulChars: Set<string>)
   let gated = false;
   for (const c of ctxArr) {
     const trap = typeof c === "string" ? JS_TRAP.exec(c) : null;
-    if (!trap) continue;
+    if (!trap) {
+      continue;
+    }
     const inString = trap[1] === "NestedString";
     const escape = inString ? trap[2]![0]! : "\n";
     const attrBreaker = inString ? trap[2]![1] : trap[2]![0];
-    if (successfulChars.has(escape)) continue;
+    if (successfulChars.has(escape)) {
+      continue;
+    }
     for (const sc of JS_TRAPPED_CHARS) {
-      if (sc !== attrBreaker) successfulChars.delete(sc);
+      if (sc !== attrBreaker) {
+        successfulChars.delete(sc);
+      }
     }
     gated = true;
   }
@@ -1023,13 +1131,21 @@ function jsTrapOf(ctxArr: string[], bestContext: string): JsTrap | undefined {
       : canonical === CONTEXT.EVENT_HANDLER
         ? "eventHandler"
         : undefined;
-  if (!kind) return undefined;
+  if (!kind) {
+    return undefined;
+  }
   for (const c of ctxArr) {
     const trap = typeof c === "string" ? JS_TRAP.exec(c) : null;
-    if (!trap || !c.startsWith(kind)) continue;
-    if (trap[1] === "LineComment") return "comment";
+    if (!trap || !c.startsWith(kind)) {
+      continue;
+    }
+    if (trap[1] === "LineComment") {
+      return "comment";
+    }
     const delim = trap[2]![0];
-    if (delim === "'" || delim === '"' || delim === "`") return delim;
+    if (delim === "'" || delim === '"' || delim === "`") {
+      return delim;
+    }
   }
   return undefined;
 }
@@ -1047,10 +1163,14 @@ async function runParenFreeProbe(sdk: SDK, request: any, param: any): Promise<st
     const probe = await sdk.requests.send(probeSpec);
     const body: string = probe.response.getBody()?.toText() || "";
     const src = new ResponseBodyPayloadGenerator(body).attributeJsSources(marks[0]!)[0];
-    if (!src) return [];
+    if (!src) {
+      return [];
+    }
     return PAREN_FREE_CHARS.filter((c, i) => between(src, marks[i]!, marks[i + 1]!) === c);
   } catch (e) {
-    if (isScanAborted(e)) throw e;
+    if (isScanAborted(e)) {
+      throw e;
+    }
     sdk.console.log(`[Reflector++] Paren-free call probe error for ${param.key}: ${e}`);
     return [];
   }
@@ -1066,10 +1186,14 @@ async function applyJsTrap(
   state: { confirmed: boolean; bestContext: string; chars: Set<string> },
 ): Promise<JsTrap | undefined> {
   const trap = state.confirmed ? jsTrapOf(ctxArr, state.bestContext) : undefined;
-  if (!trap) return undefined;
+  if (!trap) {
+    return undefined;
+  }
   const escape = trap === "comment" ? "\n" : trap;
   if (state.chars.has(escape) && !state.chars.has("(")) {
-    for (const c of await runParenFreeProbe(sdk, request, param)) state.chars.add(c);
+    for (const c of await runParenFreeProbe(sdk, request, param)) {
+      state.chars.add(c);
+    }
   }
   return trap;
 }
@@ -1082,10 +1206,14 @@ function srcdocNestedLabel(
   bestContext: string,
   successfulChars: Set<string>,
 ): string {
-  if (!/^iframe srcdoc/i.test(bestContext)) return bestContext;
+  if (!/^iframe srcdoc/i.test(bestContext)) {
+    return bestContext;
+  }
   const flag = ctxArr.find((c) => typeof c === "string" && c.startsWith("srcdocNestedAttr:"));
   const quote = flag?.slice("srcdocNestedAttr:".length);
-  if (!quote || !successfulChars.has(quote)) return bestContext;
+  if (!quote || !successfulChars.has(quote)) {
+    return bestContext;
+  }
   return `Iframe Srcdoc nested attribute (${quote})`;
 }
 
@@ -1111,9 +1239,14 @@ function noteLanding(
   ch: string,
 ): void {
   for (const d of detections) {
-    if (!isLiteralContext(d.context)) continue;
-    if (acceptedCtx.size === 0 || acceptedCtx.has(d.context)) state.inChosen = true;
-    else addTo(state.landed, d.context, ch);
+    if (!isLiteralContext(d.context)) {
+      continue;
+    }
+    if (acceptedCtx.size === 0 || acceptedCtx.has(d.context)) {
+      state.inChosen = true;
+    } else {
+      addTo(state.landed, d.context, ch);
+    }
   }
 }
 
@@ -1127,7 +1260,9 @@ async function landedContext(
   param: any,
   state: ProbeState,
 ): Promise<{ label: string; context: string[] } | undefined> {
-  if (!state.confirmed || state.inChosen || state.landed.size === 0) return undefined;
+  if (!state.confirmed || state.inChosen || state.landed.size === 0) {
+    return undefined;
+  }
   const marker = randomValue(COUNT_MARKER_LEN);
   const spec: any = request.toSpec();
   mutateParamValue(spec, param, marker, sdk as any);
@@ -1135,13 +1270,17 @@ async function landedContext(
   try {
     probe = await (sdk as any).requests.send(spec);
   } catch (e) {
-    if (isScanAborted(e)) throw e;
+    if (isScanAborted(e)) {
+      throw e;
+    }
     sdk.console.log(`[Reflector++] Context probe for ${param.key} failed: ${e}`);
     return undefined;
   }
   const body = probe.response.getBody()?.toText() || "";
   const matches = findMatches(body, marker, true, sdk);
-  if (matches.length === 0) return undefined;
+  if (matches.length === 0) {
+    return undefined;
+  }
   const info = detectorFor(probe).generate?.(sdk, marker);
   const label = resolveBestContext(matches, body, getTags(body), info);
   return { label, context: info?.context ?? [] };
@@ -1173,7 +1312,9 @@ async function relocate(
 ): Promise<any> {
   const { state, batches } = probed;
   const landed = await landedContext(sdk, request, param, state);
-  if (!landed) return contextInfo;
+  if (!landed) {
+    return contextInfo;
+  }
   sdk.console.log(
     `[Reflector++] ${param.key} markers came back only in ${landed.label}, ` +
       `not in ${state.bestContext} (a baseline match where the param never reaches)`,
@@ -1182,7 +1323,9 @@ async function relocate(
   const relocated = { ...contextInfo, context: landed.context };
   for (const { markers, outcome } of batches) {
     const settled = await outcome;
-    if ("error" in settled) continue;
+    if ("error" in settled) {
+      continue;
+    }
     analyseProbe(sdk, param, relocated, state, markers, settled.probe);
   }
   return relocated;
@@ -1197,17 +1340,27 @@ function attributeQuoteBreakout(
   acceptedCtx: Set<string>,
   m: Marker,
 ): string | undefined {
-  if (acceptedCtx.size === 0 || acceptedCtx.has(CONTEXT.ATTRIBUTE_IN_QUOTE)) return undefined;
-  if (!detections.some((d: any) => d.context === CONTEXT.ATTRIBUTE_IN_QUOTE)) return undefined;
-  if (typeof detectPg.quoteEndingAttrAt !== "function") return undefined;
-  if (detectPg.quoteEndingAttrAt(m.pre) !== m.ch) return undefined;
+  if (acceptedCtx.size === 0 || acceptedCtx.has(CONTEXT.ATTRIBUTE_IN_QUOTE)) {
+    return undefined;
+  }
+  if (!detections.some((d: any) => d.context === CONTEXT.ATTRIBUTE_IN_QUOTE)) {
+    return undefined;
+  }
+  if (typeof detectPg.quoteEndingAttrAt !== "function") {
+    return undefined;
+  }
+  if (detectPg.quoteEndingAttrAt(m.pre) !== m.ch) {
+    return undefined;
+  }
   return `Tag Attribute (${m.ch}) Value`;
 }
 
 // Whether an ISO-2022-JP escape sent in the normal batch came back raw; undefined when none
 // was sent.
 function takeCharsetEscapes(state: ProbeState, payload: string[]): boolean | undefined {
-  if (!CHARSET_ESCAPES.some((e) => payload.includes(e))) return undefined;
+  if (!CHARSET_ESCAPES.some((e) => payload.includes(e))) {
+    return undefined;
+  }
   return CHARSET_ESCAPES.some((e) => state.literalChars.has(e));
 }
 
@@ -1220,7 +1373,9 @@ const BISECT_SINGLES = 3;
 
 // A group of a refused request re-sent: halves, or one form at a time once three or fewer.
 const bisected = (group: Marker[]): Marker[][] => {
-  if (group.length <= BISECT_SINGLES) return group.map((m) => [m]);
+  if (group.length <= BISECT_SINGLES) {
+    return group.map((m) => [m]);
+  }
   const half = Math.ceil(group.length / 2);
   return [group.slice(0, half), group.slice(half)];
 };
@@ -1242,7 +1397,9 @@ async function bisectBlocked(
   const plain: Marker = { ch: "", pre: randomValue(8), suf: "" };
   const [check] = sendMarkerBatches(sdk, request, param, [plain]);
   const settled = await check!.outcome;
-  if ("error" in settled || !markersIn(settled.probe, [plain])) return { live, refused };
+  if ("error" in settled || !markersIn(settled.probe, [plain])) {
+    return { live, refused };
+  }
   sdk.console.log(
     `[Reflector++] ${param.key}: a request was refused; splitting it to find what passes`,
   );
@@ -1255,12 +1412,19 @@ async function bisectBlocked(
     pending = [];
     for (const { markers, outcome } of sent) {
       const one = await outcome;
-      if ("error" in one) continue;
+      if ("error" in one) {
+        continue;
+      }
       await readyToAnalyse(one.probe, markers);
       live.push(...analyseProbe(sdk, param, contextInfo, state, markers, one.probe));
-      if (markersIn(one.probe, markers)) continue;
-      if (markers.length > 1) pending.push(markers);
-      else refused.push(markers[0]!);
+      if (markersIn(one.probe, markers)) {
+        continue;
+      }
+      if (markers.length > 1) {
+        pending.push(markers);
+      } else {
+        refused.push(markers[0]!);
+      }
     }
   }
   return { live, refused };
@@ -1271,10 +1435,16 @@ async function bisectBlocked(
 function trapEscapes(ctxArr: string[]): Set<string> {
   const out = new Set<string>();
   for (const c of ctxArr) {
-    if (typeof c !== "string") continue;
+    if (typeof c !== "string") {
+      continue;
+    }
     const nested = /^(?:(?:eventHandler|jsUri)NestedString|srcdocNestedAttr):(.)/s.exec(c);
-    if (nested) out.add(nested[1]!);
-    if (/^(?:eventHandler|jsUri)LineComment:/.test(c)) out.add("\n");
+    if (nested) {
+      out.add(nested[1]!);
+    }
+    if (/^(?:eventHandler|jsUri)LineComment:/.test(c)) {
+      out.add("\n");
+    }
   }
   return out;
 }
@@ -1288,7 +1458,9 @@ function sweepChars(
   state: ProbeState,
   payload: string[],
 ): string[] {
-  if (!probeLimiter.isBacklogged(String(request.getHost?.() ?? ""))) return payload;
+  if (!probeLimiter.isBacklogged(String(request.getHost?.() ?? ""))) {
+    return payload;
+  }
   const escapes = trapEscapes(contextInfo.context ?? []);
   const base = SEVERITY_RANK[severityOf(state.bestContext, state.successfulChars)];
   return payload.filter(
@@ -1306,7 +1478,9 @@ function alternateMarkers(param: any, state: ProbeState, payload: string[]): Mar
     .flatMap((ch) =>
       alternatesFor(ch).flatMap((a) => {
         const wire = alternateInjection(param, a);
-        if (wire === undefined) return [];
+        if (wire === undefined) {
+          return [];
+        }
         const suf = (a.unterminated ? "-" : "") + randomValue(5);
         return [{ ch, pre: randomValue(5), suf, wire, via: a.via }];
       }),
@@ -1318,7 +1492,9 @@ function alternateMarkers(param: any, state: ProbeState, payload: string[]): Mar
 function alternateRequests(markers: Marker[]): Marker[][] {
   const unsafe = new Set<string>(PARSER_UNSAFE_FORMS);
   const groups = [markers.filter((m) => !unsafe.has(m.via!))];
-  for (const form of PARSER_UNSAFE_FORMS) groups.push(markers.filter((m) => m.via === form));
+  for (const form of PARSER_UNSAFE_FORMS) {
+    groups.push(markers.filter((m) => m.via === form));
+  }
   return groups.filter((g) => g.length > 0);
 }
 
@@ -1338,8 +1514,9 @@ async function runAlternates(
   state: ProbeState,
   payload: string[],
 ): Promise<AlternatesOutcome | undefined> {
-  if (!state.reflected || !ConfigStore.getExtendedProbes() || !takesAlternates(param))
+  if (!state.reflected || !ConfigStore.getExtendedProbes() || !takesAlternates(param)) {
     return undefined;
+  }
   const chars = sweepChars(request, contextInfo, state, payload);
   if (chars.length < payload.length) {
     sdk.console.log(
@@ -1360,17 +1537,25 @@ async function runAlternates(
     }
     await readyToAnalyse(settled.probe, batch);
     const hits = analyseProbe(sdk, param, contextInfo, state, batch, settled.probe);
-    for (const h of hits) live.set(h.marker, h.layer);
-    if (!markersIn(settled.probe, batch)) blocked.push(batch);
+    for (const h of hits) {
+      live.set(h.marker, h.layer);
+    }
+    if (!markersIn(settled.probe, batch)) {
+      blocked.push(batch);
+    }
   }
   const split = blocked.length
     ? await bisectBlocked(sdk, request, param, contextInfo, state, blocked)
     : { live: [], refused: [] };
-  for (const h of split.live) live.set(h.marker, h.layer);
+  for (const h of split.live) {
+    live.set(h.marker, h.layer);
+  }
   const variants: Record<string, EncodingVariant[]> = {};
   for (const m of markers) {
     const layer = live.get(m);
-    if (!layer) continue;
+    if (!layer) {
+      continue;
+    }
     const form = alternateText(m.ch, m.via!) ?? m.wire!;
     (variants[m.ch] ??= []).push({ form, via: m.via!, layer });
   }
@@ -1394,7 +1579,9 @@ function escalateToLive(
   let best: { label: string; chars: Set<string>; rank: number; pref: number } | undefined;
   for (const [label, chars] of live) {
     const rank = SEVERITY_RANK[severityOf(label, chars)];
-    if (rank <= chosenRank) continue;
+    if (rank <= chosenRank) {
+      continue;
+    }
     const known = LIVE_PREFERENCE.indexOf(label);
     const pref = known === -1 ? LIVE_PREFERENCE.length : known;
     if (!best || rank > best.rank || (rank === best.rank && pref < best.pref)) {
@@ -1433,14 +1620,18 @@ export async function runProbes(
   for (const { i, markers, outcome } of batches) {
     try {
       const settled = await outcome;
-      if ("error" in settled) throw settled.error;
+      if ("error" in settled) {
+        throw settled.error;
+      }
       await readyToAnalyse(settled.probe, markers);
       if (i === 0) {
         firstBatchCount = countMarker(settled.probe, markers[0]!.pre, sdk);
         firstProbe = settled.probe;
       }
       analyseProbe(sdk, param, contextInfo, state, markers, settled.probe);
-      if (markers.length > 1 && !markersIn(settled.probe, markers)) blocked.push(markers);
+      if (markers.length > 1 && !markersIn(settled.probe, markers)) {
+        blocked.push(markers);
+      }
     } catch (e) {
       batchFailed = true;
       (sdk as any).console.log(`[Reflector++] Probe error for ${param.key}: ${e}`);
@@ -1448,7 +1639,9 @@ export async function runProbes(
   }
   contextInfo = await relocate(sdk, request, param, contextInfo, { state, batches });
   const { successfulChars, liveElsewhere } = state;
-  if (blocked.length) await bisectBlocked(sdk, request, param, contextInfo, state, blocked);
+  if (blocked.length) {
+    await bisectBlocked(sdk, request, param, contextInfo, state, blocked);
+  }
   const charsetEscapes = takeCharsetEscapes(state, orderedPayload);
   const breakoutPayload = orderedPayload.filter((c) => !CHARSET_ESCAPES.includes(c));
   const alternates = batchFailed
@@ -1468,8 +1661,12 @@ export async function runProbes(
     !successfulChars.has(enclosingQuote)
   ) {
     const outcome = await backslashQuoteCombo(sdk, request, param, enclosingQuote);
-    if (outcome === "breakout") successfulChars.add(enclosingQuote);
-    if (outcome === "sealed") successfulChars.delete("\\");
+    if (outcome === "breakout") {
+      successfulChars.add(enclosingQuote);
+    }
+    if (outcome === "sealed") {
+      successfulChars.delete("\\");
+    }
     sdk.console.log(`[Reflector++] Combo \\${enclosingQuote} for ${param.key}: ${outcome}`);
   }
   const scriptClose =
@@ -1505,27 +1702,43 @@ export async function runProbes(
     const quoteBreakable = successfulChars.has('"') || successfulChars.has("\\");
     const scriptBreakable = ctxArr.includes("jsonInQuote") && successfulChars.has("<");
     if (!quoteBreakable && !scriptBreakable) {
-      for (const sc of [",", "}", "]", ":", "/"]) successfulChars.delete(sc);
+      for (const sc of [",", "}", "]", ":", "/"]) {
+        successfulChars.delete(sc);
+      }
       const hasExploitable = [...successfulChars].some((c) => c !== "");
-      if (!hasExploitable) confirmed = false;
+      if (!hasExploitable) {
+        confirmed = false;
+      }
     }
   }
-  if (confirmed && !jsTrapLeavesExploitable(ctxArr, successfulChars)) confirmed = false;
-  if (confirmed) bestContext = srcdocNestedLabel(ctxArr, bestContext, successfulChars);
+  if (confirmed && !jsTrapLeavesExploitable(ctxArr, successfulChars)) {
+    confirmed = false;
+  }
+  if (confirmed) {
+    bestContext = srcdocNestedLabel(ctxArr, bestContext, successfulChars);
+  }
   // A Referer carries only what a browser leaves raw in a URL: drop the rest before any
   // context is chosen, so a quote that never arrives cannot outrank what does (host control).
   if (isRefererParam(param)) {
     for (const set of [successfulChars, ...liveElsewhere.values()]) {
-      for (const c of [...set]) if (refererDrops(c)) set.delete(c);
+      for (const c of [...set]) {
+        if (refererDrops(c)) {
+          set.delete(c);
+        }
+      }
     }
-    if (successfulChars.size === 0) confirmed = false;
+    if (successfulChars.size === 0) {
+      confirmed = false;
+    }
   }
   if (confirmed) {
     const escalated = escalateToLive(bestContext, successfulChars, liveElsewhere);
     if (escalated) {
       bestContext = escalated.label;
       successfulChars.clear();
-      for (const c of escalated.chars) successfulChars.add(c);
+      for (const c of escalated.chars) {
+        successfulChars.add(c);
+      }
     }
   }
   const urlHost = passiveUrlHost(param, contextInfo, firstProbe, batches[0]?.markers[0]?.pre);
@@ -1544,7 +1757,9 @@ export async function runProbes(
   confirmed = scheme.confirmed;
   bestContext = scheme.bestContext;
   const kept = Object.entries(variants).filter(([c]) => successfulChars.has(c));
-  if (scheme.schemeForms) kept.push([SCHEME_VARIANTS[0]!, scheme.schemeForms]);
+  if (scheme.schemeForms) {
+    kept.push([SCHEME_VARIANTS[0]!, scheme.schemeForms]);
+  }
   return {
     confirmed,
     reflected,

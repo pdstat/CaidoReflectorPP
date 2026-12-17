@@ -35,7 +35,9 @@ export class ScanRetryStore {
     const label = `${request.getMethod?.() ?? "GET"} ${request.getUrl?.() ?? request.getPath?.() ?? ""}`;
     const host = String(request.getHost?.() ?? "");
     // The same request already waiting covers this one.
-    if (attempt === 0 && this.pending.some((d) => d.label === label)) return "pending";
+    if (attempt === 0 && this.pending.some((d) => d.label === label)) {
+      return "pending";
+    }
     if (attempt > 0 || this.pending.length >= MAX_PENDING || this.domainFull(host)) {
       this.missed++;
       this.missedRequests = [label, ...this.missedRequests].slice(0, MAX_MISSED_LISTED);
@@ -48,7 +50,11 @@ export class ScanRetryStore {
   private domainFull(host: string): boolean {
     const key = hostKey(host);
     let count = 0;
-    for (const d of this.pending) if (hostKey(d.host) === key) count++;
+    for (const d of this.pending) {
+      if (hostKey(d.host) === key) {
+        count++;
+      }
+    }
     return count >= MAX_PENDING_PER_DOMAIN;
   }
 
@@ -57,7 +63,9 @@ export class ScanRetryStore {
     const ready: DroppedScan[] = [];
     const hosts = new Set<string>();
     this.pending = this.pending.filter((d) => {
-      if (hosts.has(d.host) || !isIdle(d.host)) return true;
+      if (hosts.has(d.host) || !isIdle(d.host)) {
+        return true;
+      }
       hosts.add(d.host);
       ready.push(d);
       return false;

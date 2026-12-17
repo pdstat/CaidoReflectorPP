@@ -31,7 +31,9 @@ function startsTarget(
   scheme: PageScheme,
 ): boolean {
   const at = target.value.toLowerCase().indexOf(name.toLowerCase());
-  if (at < 0 || !NAME_END.test(target.value.slice(at + name.length))) return false;
+  if (at < 0 || !NAME_END.test(target.value.slice(at + name.length))) {
+    return false;
+  }
   return LEAVES_SITE.has(detectRedirectPosition(target.value, name, target.header, scheme));
 }
 
@@ -39,9 +41,13 @@ function redirectTargets(response: any): Array<{ header: string; value: string }
   const headers: Record<string, string | string[]> = response?.getHeaders?.() ?? {};
   const targets: Array<{ header: string; value: string }> = [];
   for (const [header, raw] of Object.entries(headers)) {
-    if (!REDIRECT_HEADER.test(header)) continue;
+    if (!REDIRECT_HEADER.test(header)) {
+      continue;
+    }
     for (const value of [raw].flat()) {
-      if (typeof value === "string") targets.push({ header, value });
+      if (typeof value === "string") {
+        targets.push({ header, value });
+      }
     }
   }
   return targets;
@@ -51,14 +57,18 @@ export function redirectNameParams(request: any, response: any): RequestParamete
   const spec = typeof request?.toSpec === "function" ? request.toSpec() : request;
   const query: string = spec?.getQuery?.() ?? "";
   const targets = redirectTargets(response);
-  if (!query || targets.length === 0) return [];
+  if (!query || targets.length === 0) {
+    return [];
+  }
   const scheme = pageSchemeOf(spec);
   const base = { method: spec.getMethod?.() ?? "GET", code: response.getCode?.() ?? 0 };
   const params: RequestParameter[] = [];
   for (const pair of query.split("&")) {
     const eq = pair.indexOf("=");
     const name = eq === -1 ? pair : pair.slice(0, eq);
-    if (name.length < MIN_NAME_LEN || params.some((p) => p.parentKey === name)) continue;
+    if (name.length < MIN_NAME_LEN || params.some((p) => p.parentKey === name)) {
+      continue;
+    }
     const decoded = safeDecodeURIComponent(name.replace(/\+/g, " "));
     if (targets.some((t) => startsTarget(t, decoded, scheme))) {
       params.push({

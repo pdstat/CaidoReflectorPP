@@ -243,7 +243,9 @@ function withMetaBody(r: ReflectedParameter, reflectedOut: RequestParameter[]): 
   const other =
     (r.reflectionCount ?? r.matches.length) > 1 || reflectedOut.some((p) => p.key !== r.name);
   const context = metaWithBody(r.context, other);
-  if (context === r.context) return r;
+  if (context === r.context) {
+    return r;
+  }
   return {
     ...r,
     context,
@@ -253,7 +255,9 @@ function withMetaBody(r: ReflectedParameter, reflectedOut: RequestParameter[]): 
 
 async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedParameter | undefined> {
   const { sdk, bodyText, endpoint } = scan;
-  if (!param.value) return undefined;
+  if (!param.value) {
+    return undefined;
+  }
   if (errorParamsStore.get().paramErrored(endpoint, param)) {
     sdk.console.log(
       `[Reflector++] Skipping parameter "${param.key}" due to previous error tracking`,
@@ -271,8 +275,9 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
   if (baseline.matches.length === 0) {
     // An encoded echo matters where the browser decodes it (HTML); in a script or JSON
     // response it is only the value passed along, usually in another URL.
-    if (!scan.scriptLike)
+    if (!scan.scriptLike) {
       detectEncodedOnly(sdk, scan.input, param.key, param.source, param.value, bodyText);
+    }
     return undefined; // strict: no literal echo
   }
   // Probe markers are lowercase: where the server upper-cases the value, read probes folded.
@@ -318,7 +323,9 @@ async function probeReflection(
     contextInfo?.context?.length > 0 ? contextInfo.context : [bestContext];
   // Reflected without confirming for several values in these same contexts already:
   // a rotating value (token, nonce) that is safely encoded. Not worth re-probing.
-  if (reqParamsStore.get().capped(endpoint, param, reflectedIn)) return undefined;
+  if (reqParamsStore.get().capped(endpoint, param, reflectedIn)) {
+    return undefined;
+  }
 
   const {
     probes,
@@ -359,7 +366,9 @@ async function probeReflection(
   }
 
   // Echoed for the probes too, confirmed or not: worth the server-side template probe.
-  if (confirmed || reflected) scan.reflectedOut.push(param);
+  if (confirmed || reflected) {
+    scan.reflectedOut.push(param);
+  }
   const allowedChars = confirmed ? Array.from(probeChars) : [];
   // A value that sets an <?xml-stylesheet?> host outranks its processing-instruction position.
   const resolvedCtx =
@@ -412,12 +421,16 @@ async function probeReflection(
         useFirstBatch && firstBatchCount
           ? firstBatchCount
           : await runCountProbe(sdk, request, param);
-      if (countResult && countResult.matches.length > 0) markerCount = countResult.matches.length;
+      if (countResult && countResult.matches.length > 0) {
+        markerCount = countResult.matches.length;
+      }
     }
     const reflectionCount =
       markerCount !== undefined && markerCount !== baselineMatches.length ? markerCount : undefined;
     // An aborted scan creates no finding, so it must not dedupe the param either.
-    if (sdk.scan?.abortReason) return undefined;
+    if (sdk.scan?.abortReason) {
+      return undefined;
+    }
     // Reflection confirmed here: dedupe this param by name from now on, so
     // later values are not re-probed now that a finding exists for it.
     reqParamsStore.get().markConfirmed(endpoint, param as any);
@@ -527,7 +540,9 @@ async function probeOrRetry(
     PREFIXABLE.has(param.source) &&
     !param.valuePrefix &&
     !sdk.scan?.abortReason;
-  if (!retry) return { probes, param };
+  if (!retry) {
+    return { probes, param };
+  }
   sdk.console.log(
     `[Reflector++] Probing "${param.key}" again after its value ` +
       `(${probes.reflected ? "fewer copies came back" : "no marker came back"})`,
@@ -542,7 +557,9 @@ async function probeOrRetry(
 
 // How strong a probe round is, as the finding it would make is graded (lower is stronger).
 function rankOf(scan: BodyScan, probes: ProbeResult): number {
-  if (!probes.confirmed) return Infinity;
+  if (!probes.confirmed) {
+    return Infinity;
+  }
   const grade = gradeConfirmed(scan, probes.bestContext, [...probes.successfulChars]);
   return grade.isConfirmed ? SEVERITY_ORDER[grade.severity] : Infinity;
 }
@@ -560,7 +577,9 @@ function metaChars(
 }
 
 function withExtraPayload(generated: any, extra: string[]): any {
-  if (!generated?.payload || extra.length === 0) return generated;
+  if (!generated?.payload || extra.length === 0) {
+    return generated;
+  }
   const add = extra.filter((c) => !generated.payload.includes(c));
   return add.length ? { ...generated, payload: [...generated.payload, ...add] } : generated;
 }
@@ -574,7 +593,9 @@ function noteCharset(
   escapes: boolean,
   resolvedCtx: string,
 ): void {
-  if (!escapes && scan.extra.some((r) => r.context === charsetLabel(false, ""))) return;
+  if (!escapes && scan.extra.some((r) => r.context === charsetLabel(false, ""))) {
+    return;
+  }
   const context = charsetLabel(escapes, resolvedCtx);
   scan.extra.push({
     name: param.key,
@@ -600,7 +621,9 @@ async function probedAttributeControl(
   baselineMatches: Array<[number, number]>,
 ): Promise<string | undefined> {
   const attr = attributeControlAt(scan.bodyText, baselineMatches);
-  if (!attr) return undefined;
+  if (!attr) {
+    return undefined;
+  }
   const count = await runCountProbe(scan.sdk, scan.request, param);
   if (!count || attributeControlAt(count.body, count.matches) !== attr) {
     scan.sdk.console.log(
@@ -620,8 +643,9 @@ function overridingFinding(
   grade: { isConfirmed: boolean; severity: ReturnType<typeof classifySeverity> },
 ): ReflectedParameter | undefined {
   const severity = classifySeverity({ confirmed: true, context, allowedChars, header: false });
-  if (grade.isConfirmed && SEVERITY_ORDER[grade.severity] < SEVERITY_ORDER[severity])
+  if (grade.isConfirmed && SEVERITY_ORDER[grade.severity] < SEVERITY_ORDER[severity]) {
     return undefined;
+  }
   return {
     name: param.key,
     matches,
@@ -646,7 +670,9 @@ function noteUnconfirmed(
   reflectedIn: string[],
   batchFailed: boolean,
 ): undefined {
-  if (batchFailed || scan.sdk.scan?.abortReason) return undefined;
+  if (batchFailed || scan.sdk.scan?.abortReason) {
+    return undefined;
+  }
   if (reqParamsStore.get().recordUnconfirmed(scan.endpoint, param, reflectedIn)) {
     scan.sdk.console.log(
       `[Reflector++] "${param.key}" on ${scan.endpoint} capped after ` +

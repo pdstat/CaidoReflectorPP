@@ -32,14 +32,24 @@ function directiveFramework(
   if (/^(?:data-|x-)?ng-/.test(name) && name !== "ng-non-bindable") {
     return scopes.includes("AngularJS") ? "AngularJS" : "";
   }
-  if (/^x-/.test(name)) return scopes.includes("Alpine") ? "Alpine" : "";
+  if (/^x-/.test(name)) {
+    return scopes.includes("Alpine") ? "Alpine" : "";
+  }
   if (/^(?:v-|@|:)/.test(name)) {
-    if (scopes.includes("petite-vue") || libs.vue) return "Vue";
-    if (/^[@:]/.test(name) && scopes.includes("Alpine")) return "Alpine";
+    if (scopes.includes("petite-vue") || libs.vue) {
+      return "Vue";
+    }
+    if (/^[@:]/.test(name) && scopes.includes("Alpine")) {
+      return "Alpine";
+    }
     return "";
   }
-  if (/^hx-on/.test(name) || name === "hx-vals") return libs.htmx ? "htmx" : "";
-  if (name === "data-bind") return libs.knockout ? "Knockout" : "";
+  if (/^hx-on/.test(name) || name === "hx-vals") {
+    return libs.htmx ? "htmx" : "";
+  }
+  if (name === "data-bind") {
+    return libs.knockout ? "Knockout" : "";
+  }
   return undefined;
 }
 
@@ -57,7 +67,9 @@ function scriptFinding(hit: TemplateHit, libs: PageLibraries): CstiFinding | und
       chars: ["<%"],
     };
   }
-  if (!hit.braces) return undefined;
+  if (!hit.braces) {
+    return undefined;
+  }
   if (hit.name === NG_TEMPLATE && hit.scopes.includes("AngularJS")) {
     return {
       label: "Client-Side Template Injection (AngularJS ng-template)",
@@ -80,14 +92,19 @@ function scriptFinding(hit: TemplateHit, libs: PageLibraries): CstiFinding | und
 // delimiters with no scope are a gadget only in HTML text; in attribute values they are
 // too common to report.
 function interpolation(hit: TemplateHit): CstiFinding | undefined {
-  if (!hit.braces) return undefined;
+  if (!hit.braces) {
+    return undefined;
+  }
   const scope = hit.scopes.find((s) => s === "AngularJS" || s === "petite-vue");
-  if (scope)
+  if (scope) {
     return {
       label: `Client-Side Template Injection (${scope})`,
       chars: braceChars(hit),
     };
-  if (hit.where !== "text") return undefined;
+  }
+  if (hit.where !== "text") {
+    return undefined;
+  }
   return {
     label: "Template Delimiters (no framework scope)",
     chars: braceChars(hit),
@@ -104,17 +121,21 @@ function attrFinding(hit: TemplateHit, libs: PageLibraries): CstiFinding | undef
         }
       : undefined;
   }
-  if (framework === "") return { label: `Library Data Attribute (${hit.name})`, chars: [] };
+  if (framework === "") {
+    return { label: `Library Data Attribute (${hit.name})`, chars: [] };
+  }
   if (BOOTSTRAP_HTML_ATTRS.test(hit.name)) {
-    if (hit.lt && hit.dataHtml)
+    if (hit.lt && hit.dataHtml) {
       return {
         label: `Bootstrap HTML Data Attribute (${hit.name})`,
         chars: ["<"],
       };
+    }
     return { label: `Library Data Attribute (${hit.name})`, chars: [] };
   }
-  if (BOOTSTRAP_TARGET.test(hit.name))
+  if (BOOTSTRAP_TARGET.test(hit.name)) {
     return { label: `Library Data Attribute (${hit.name})`, chars: [] };
+  }
   return interpolation(hit);
 }
 
@@ -128,8 +149,9 @@ export function cstiFinding(hits: TemplateHit[], libs: PageLibraries): CstiFindi
         : hit.where === "attr"
           ? attrFinding(hit, libs)
           : interpolation(hit);
-    if (found && (!best || rank(cstiSeverity(found.label)) > rank(cstiSeverity(best.label))))
+    if (found && (!best || rank(cstiSeverity(found.label)) > rank(cstiSeverity(best.label)))) {
       best = found;
+    }
   }
   return best;
 }
@@ -147,9 +169,12 @@ const rank = (s: SeverityTier): number => RANK[s];
 // attributes inject HTML (high); bare delimiters and library attributes are gadgets (low).
 export function cstiSeverity(label: string): SeverityTier {
   const l = label.trim().toLowerCase();
-  if (l.startsWith("client-side template injection") || l.startsWith("framework directive"))
+  if (l.startsWith("client-side template injection") || l.startsWith("framework directive")) {
     return "critical";
-  if (l.startsWith("bootstrap html data attribute")) return "high";
+  }
+  if (l.startsWith("bootstrap html data attribute")) {
+    return "high";
+  }
   return "low";
 }
 

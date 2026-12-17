@@ -62,8 +62,9 @@ describe("reqParamsStore", () => {
 
   test(`keeps only the ${TESTED_VALUE_WINDOW} most recent values per param`, () => {
     const store = reqParamsStore.get();
-    for (let i = 0; i <= TESTED_VALUE_WINDOW; i++)
+    for (let i = 0; i <= TESTED_VALUE_WINDOW; i++) {
       store.addParam(EP, makeParam({ value: `v${i}` }));
+    }
     expect(store.paramTested(EP, makeParam({ value: "v0" }))).toBe(false);
     expect(store.paramTested(EP, makeParam({ value: "v1" }))).toBe(true);
     expect(store.paramTested(EP, makeParam({ value: `v${TESTED_VALUE_WINDOW}` }))).toBe(true);

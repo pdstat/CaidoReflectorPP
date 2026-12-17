@@ -172,7 +172,9 @@ describe("checkSsti", () => {
     expect(sends).toBe(1);
     await checkSsti(request, response, sdk, params);
     expect(sends).toBe(1);
-    for (const undo of scan.onAbort) undo();
+    for (const undo of scan.onAbort) {
+      undo();
+    }
     await checkSsti(request, response, sdk, params);
     expect(sends).toBe(2);
   });

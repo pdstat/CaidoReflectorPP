@@ -16,7 +16,9 @@ describe("text utilities", () => {
     });
 
     test("always starts with a letter, so a marker in a tag-name position opens a tag", () => {
-      for (let i = 0; i < 200; i++) expect(/^[a-z]/.test(randomValue(5))).toBe(true);
+      for (let i = 0; i < 200; i++) {
+        expect(/^[a-z]/.test(randomValue(5))).toBe(true);
+      }
     });
 
     test("different calls are likely different (statistical)", () => {

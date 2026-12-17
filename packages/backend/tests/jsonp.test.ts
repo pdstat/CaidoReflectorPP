@@ -40,7 +40,9 @@ describe("callback position", () => {
     for (let n = 0; n < 300; n++) {
       let body = "";
       const length = Math.floor(next() * 14);
-      for (let i = 0; i < length; i++) body += alphabet[Math.floor(next() * alphabet.length)];
+      for (let i = 0; i < length; i++) {
+        body += alphabet[Math.floor(next() * alphabet.length)];
+      }
       for (let start = 0; start <= body.length; start++) {
         for (let end = start; end <= body.length; end++) {
           expect([body, start, end, inCallbackPosition(body, [[start, end]])]).toEqual([

@@ -55,16 +55,22 @@ function headerText(response: any, name: string): string | undefined {
 
 function freshFor(cacheControl: string): boolean | undefined {
   const shared = /s-maxage\s*=\s*(\d+)/.exec(cacheControl);
-  if (shared) return Number(shared[1]) > 0;
+  if (shared) {
+    return Number(shared[1]) > 0;
+  }
   const max = /max-age\s*=\s*(\d+)/.exec(cacheControl);
-  if (max) return Number(max[1]) > 0;
+  if (max) {
+    return Number(max[1]) > 0;
+  }
   return /\bpublic\b/.test(cacheControl) ? true : undefined;
 }
 
 // The cache nearest the client served this response from storage: the last entry of each
 // status header (Fastly lists shield then edge: "HIT, MISS" is an edge miss) or a non-zero Age.
 function servedFromCache(response: any): boolean {
-  if (Number(headerText(response, "age")) > 0) return true;
+  if (Number(headerText(response, "age")) > 0) {
+    return true;
+  }
   return CACHE_STATUS_HEADERS.some((h) => {
     const last = headerText(response, h)?.split(",").pop() ?? "";
     return /hit|stale/.test(last);
@@ -75,16 +81,26 @@ function servedFromCache(response: any): boolean {
 // or the response's own headers let a shared cache keep it. A response marked private or
 // no-store counts only when a cache demonstrably served it anyway.
 export function isCacheable(response: any): boolean {
-  if (headerText(response, "vary")?.includes("*")) return false;
+  if (headerText(response, "vary")?.includes("*")) {
+    return false;
+  }
   const cc = headerText(response, "cache-control") ?? "";
-  if (/no-store|private/.test(cc)) return servedFromCache(response);
-  if (headerText(response, "age") !== undefined) return true;
+  if (/no-store|private/.test(cc)) {
+    return servedFromCache(response);
+  }
+  if (headerText(response, "age") !== undefined) {
+    return true;
+  }
   const status = CACHE_STATUS_HEADERS.map((h) => headerText(response, h))
     .filter(Boolean)
     .join(" ");
-  if (/hit|miss|stale|expired|revalidated|updating/.test(status)) return true;
+  if (/hit|miss|stale|expired|revalidated|updating/.test(status)) {
+    return true;
+  }
   const fresh = freshFor(cc);
-  if (fresh !== undefined) return fresh;
+  if (fresh !== undefined) {
+    return fresh;
+  }
   const expires = Date.parse(headerText(response, "expires") ?? "");
   const now = Date.parse(headerText(response, "date") ?? "") || Date.now();
   return !Number.isNaN(expires) && expires > now;
@@ -100,8 +116,12 @@ function onlyCacheInert(p: AnalyzedReflectedParameter): boolean {
 
 // The request header (or "cookie") a reflection's value comes from.
 function inputHeader(p: AnalyzedReflectedParameter): string | undefined {
-  if (p.source === "Cookie") return "cookie";
-  if (p.source === "Header") return p.name.replace(/^header:/i, "").toLowerCase();
+  if (p.source === "Cookie") {
+    return "cookie";
+  }
+  if (p.source === "Header") {
+    return p.name.replace(/^header:/i, "").toLowerCase();
+  }
   return undefined;
 }
 
@@ -110,11 +130,15 @@ export function applyCacheability(
   request: any,
   response: any,
 ): AnalyzedReflectedParameter[] {
-  if ((request?.getMethod?.() ?? "GET") !== "GET" || !isCacheable(response)) return reflections;
+  if ((request?.getMethod?.() ?? "GET") !== "GET" || !isCacheable(response)) {
+    return reflections;
+  }
   const vary = (headerText(response, "vary") ?? "").split(",").map((h) => h.trim());
   return reflections.map((p) => {
     const header = inputHeader(p);
-    if (!p.confirmed || !header || vary.includes(header) || onlyCacheInert(p)) return p;
+    if (!p.confirmed || !header || vary.includes(header) || onlyCacheInert(p)) {
+      return p;
+    }
     return { ...p, gadget: "cache-poison-candidate" };
   });
 }
@@ -150,7 +174,9 @@ export async function containsIgnoringCase(body: string, needles: string[]): Pro
     await yieldToHost();
     const lower = body.slice(Math.max(0, at - overlap), at + LOWERCASE_SLICE).toLowerCase();
     needles.forEach((n, i) => {
-      if (!found[i] && lower.includes(n)) found[i] = true;
+      if (!found[i] && lower.includes(n)) {
+        found[i] = true;
+      }
     });
   }
   return found;
@@ -173,7 +199,9 @@ async function discover(
 ): Promise<Discovery | undefined> {
   const carried = new Set(Object.keys(request.getHeaders?.() ?? {}).map((h) => h.toLowerCase()));
   const headers = group.filter((h) => !carried.has(h.name.toLowerCase()));
-  if (!headers.length) return undefined;
+  if (!headers.length) {
+    return undefined;
+  }
   const spec = request.toSpec();
   const buster = randomValue();
   addPair(spec, buster, randomValue());
@@ -190,7 +218,9 @@ async function discover(
     const hits = found.map((h) => ({ ...h, param: { ...h.param, code } }));
     return hits.length ? { input: probe, hits } : undefined;
   } catch (e) {
-    if (isScanAborted(e)) throw e;
+    if (isScanAborted(e)) {
+      throw e;
+    }
     sdk.console.log(`[Reflector++] Cache header probe failed for ${buildEndpoint(request)}: ${e}`);
     return undefined;
   }
@@ -205,7 +235,9 @@ function evidenceOf(found: Discovery, p: AnalyzedReflectedParameter): string {
     const all: Record<string, string | string[]> = found.input.response?.getHeaders?.() ?? {};
     for (const [name, v] of Object.entries(all)) {
       const value = [v].flat().find((s) => s.toLowerCase().includes(marker));
-      if (value) return `sent ${sent}: ${name}: ${value}`;
+      if (value) {
+        return `sent ${sent}: ${name}: ${value}`;
+      }
     }
   }
   const body: string = found.input.response?.getBody?.()?.toText?.() ?? "";
@@ -238,17 +270,24 @@ export async function checkCacheHeaders(
   logUnconfirmed: boolean,
   scan: { body: boolean; headers: boolean },
 ): Promise<AnalyzedReflectedParameter[]> {
-  if (!ConfigStore.getExtendedProbes() || !ConfigStore.getCheckRequestHeaderReflections())
+  if (!ConfigStore.getExtendedProbes() || !ConfigStore.getCheckRequestHeaderReflections()) {
     return [];
-  if (request.getMethod?.() !== "GET" || (!scan.body && !scan.headers)) return [];
+  }
+  if (request.getMethod?.() !== "GET" || (!scan.body && !scan.headers)) {
+    return [];
+  }
   const endpoint = buildEndpoint(request);
-  if (probed.has(endpoint)) return [];
+  if (probed.has(endpoint)) {
+    return [];
+  }
   probed.add(endpoint);
   sdk.scan?.onAbort.push(() => probed.delete(endpoint));
   const out: AnalyzedReflectedParameter[] = [];
   for (const group of CACHE_PROBE_GROUPS) {
     const found = await discover(request, sdk, group);
-    if (!found) continue;
+    if (!found) {
+      continue;
+    }
     sdk.console.log(
       `[Reflector++] ${endpoint} reflects ${found.hits.map((h) => h.param.key).join(", ")}`,
     );

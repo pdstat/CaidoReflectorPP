@@ -26,8 +26,12 @@ function contentTypeOf(response: any): string {
 // browser guesses one, and escape sequences in reflected text can make it pick ISO-2022-JP.
 export function lacksCharset(response: any, body: string): boolean {
   const ct = contentTypeOf(response).toLowerCase();
-  if (!ct.startsWith("text/html")) return false;
-  if (/charset\s*=/.test(ct) || body.startsWith("\uFEFF")) return false;
+  if (!ct.startsWith("text/html")) {
+    return false;
+  }
+  if (/charset\s*=/.test(ct) || body.startsWith("\uFEFF")) {
+    return false;
+  }
   return !/<meta\b[^>]*charset\s*=/i.test(body);
 }
 
@@ -46,8 +50,12 @@ const FORM_BODY_TYPES = new Set([
 export function loadableAsPage(request: any): boolean {
   const spec = typeof request?.toSpec === "function" ? request.toSpec() : request;
   const method = String(spec?.getMethod?.() ?? "GET").toUpperCase();
-  if (method === "GET" || method === "HEAD") return true;
-  if (method !== "POST") return false;
+  if (method === "GET" || method === "HEAD") {
+    return true;
+  }
+  if (method !== "POST") {
+    return false;
+  }
   const ct = spec?.getHeader?.("Content-Type");
   const base = String((Array.isArray(ct) ? ct[0] : ct) ?? "")
     .split(";")[0]!
@@ -59,13 +67,19 @@ export function loadableAsPage(request: any): boolean {
 // `escapes`: whether either escape came back raw. A quoted attribute or JS string is where a
 // swallowed quote or a dead backslash breaks out.
 export function charsetLabel(escapes: boolean, context: string): string {
-  if (!escapes) return CHARSET.none;
+  if (!escapes) {
+    return CHARSET.none;
+  }
   return /\((["'])\)/.test(context) ? CHARSET.quoted : CHARSET.other;
 }
 
 export function charsetSeverity(label: string): SeverityTier {
-  if (label === CHARSET.quoted) return "high";
-  if (label === CHARSET.other) return "medium";
+  if (label === CHARSET.quoted) {
+    return "high";
+  }
+  if (label === CHARSET.other) {
+    return "medium";
+  }
   return "low";
 }
 
@@ -98,15 +112,21 @@ export function metaTagAt(
   for (const m of matchTags(body, "meta", META_TAG)) {
     const start = m.index ?? 0;
     const end = start + m[0].length;
-    if (!matches.some(([s]) => s >= start && s < end)) continue;
+    if (!matches.some(([s]) => s >= start && s < end)) {
+      continue;
+    }
     const tag = m[0];
     const equiv = attr(tag, "http-equiv")?.toLowerCase();
     const content = attr(tag, "content") ?? "";
-    if (attr(tag, "charset")?.includes(value)) return { kind: "charset", reportUri: false };
-    if (equiv === "content-type" && /charset\s*=/i.test(content))
+    if (attr(tag, "charset")?.includes(value)) {
       return { kind: "charset", reportUri: false };
-    if (attr(tag, "name")?.toLowerCase() === "referrer")
+    }
+    if (equiv === "content-type" && /charset\s*=/i.test(content)) {
+      return { kind: "charset", reportUri: false };
+    }
+    if (attr(tag, "name")?.toLowerCase() === "referrer") {
       return { kind: "referrer", reportUri: false };
+    }
     if (equiv === "content-security-policy") {
       const directive = content.split(";").find((d) => d.includes(value)) ?? "";
       return { kind: "csp", reportUri: /^\s*report-(?:uri|to)\b/i.test(directive) };
@@ -117,8 +137,12 @@ export function metaTagAt(
 
 // `chars` are the breakout chars that arrived: ";" lets a CSP value add its own report-uri.
 export function metaLabel(found: { kind: MetaKind; reportUri: boolean }, chars: string[]): string {
-  if (found.kind === "charset") return META.charset;
-  if (found.kind === "referrer") return META.referrer;
+  if (found.kind === "charset") {
+    return META.charset;
+  }
+  if (found.kind === "referrer") {
+    return META.referrer;
+  }
   return found.reportUri || chars.includes(";") ? META.cspReport : META.csp;
 }
 
@@ -128,16 +152,28 @@ export function metaWithBody(label: string, otherReflection: boolean): string {
 }
 
 export function metaSeverity(label: string): SeverityTier {
-  if (label === META.charsetBody) return "high";
-  if (label === META.cspReport) return "medium";
+  if (label === META.charsetBody) {
+    return "high";
+  }
+  if (label === META.cspReport) {
+    return "medium";
+  }
   return "low";
 }
 
 export function charsetMetaGadget(label: string): GadgetType | undefined {
-  if (label === CHARSET.none) return "no-charset";
-  if (label === META.charset) return "charset-control";
-  if (label === META.referrer) return "referrer-policy";
-  if (label === META.csp) return "meta-csp";
+  if (label === CHARSET.none) {
+    return "no-charset";
+  }
+  if (label === META.charset) {
+    return "charset-control";
+  }
+  if (label === META.referrer) {
+    return "referrer-policy";
+  }
+  if (label === META.csp) {
+    return "meta-csp";
+  }
   return undefined;
 }
 

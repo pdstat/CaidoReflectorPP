@@ -21,37 +21,51 @@ function referenceTagStarts(body: string): number[] {
       for (; j < body.length; j++) {
         const ch = body[j] as string;
         if (quote) {
-          if (ch === quote) quote = "";
+          if (ch === quote) {
+            quote = "";
+          }
           continue;
         }
-        if (afterEq && /\s/.test(ch)) continue;
+        if (afterEq && /\s/.test(ch)) {
+          continue;
+        }
         if (afterEq && (ch === '"' || ch === "'")) {
           quote = ch;
           afterEq = false;
           continue;
         }
         afterEq = ch === "=";
-        if (ch === ">") break;
+        if (ch === ">") {
+          break;
+        }
       }
-      if (j >= body.length) return out;
+      if (j >= body.length) {
+        return out;
+      }
       const name = (/^[a-z][^\s/>]*/i.exec(rest)?.[0] ?? "").toLowerCase();
       if (!RAW_TEXT.includes(name)) {
         i = j + 1;
         continue;
       }
       const close = body.toLowerCase().indexOf(`</${name}`, j + 1);
-      if (close === -1) return out;
+      if (close === -1) {
+        return out;
+      }
       i = close;
       continue;
     }
-    if (/^\/[a-z]/i.test(rest)) out.push(i);
+    if (/^\/[a-z]/i.test(rest)) {
+      out.push(i);
+    }
     const end = rest.startsWith("!--") ? "-->" : /^[/!?]/.test(rest) ? ">" : "";
     if (!end) {
       i++;
       continue;
     }
     const close = body.indexOf(end, end === "-->" ? i + 2 : i + 1);
-    if (close === -1) return out;
+    if (close === -1) {
+      return out;
+    }
     i = close + end.length;
   }
   return out;
@@ -68,19 +82,27 @@ function referenceTagStart(body: string, pos: number): number {
 // The per-offset rescans TagPositions replaces, kept as the reference its answers must match.
 function referencePositionAt(body: string, pos: number): string {
   const tagStart = referenceTagStart(body, pos);
-  if (tagStart === -1 || !/[a-z]/i.test(body[tagStart + 1] ?? "")) return "text";
+  if (tagStart === -1 || !/[a-z]/i.test(body[tagStart + 1] ?? "")) {
+    return "text";
+  }
   let quote: '"' | "'" | "" | null = null;
   for (let i = tagStart + 1; i < pos; i++) {
     const ch = body[i] as string;
     if (quote === '"' || quote === "'") {
-      if (ch === quote) quote = null;
+      if (ch === quote) {
+        quote = null;
+      }
     } else if (ch === ">") {
       return "text";
     } else if (quote === "") {
-      if (/\s/.test(ch)) quote = null;
+      if (/\s/.test(ch)) {
+        quote = null;
+      }
     } else if (ch === "=") {
       let j = i + 1;
-      while (j < pos && /\s/.test(body[j] as string)) j++;
+      while (j < pos && /\s/.test(body[j] as string)) {
+        j++;
+      }
       const q = body[j];
       if (j < pos && (q === '"' || q === "'")) {
         quote = q;
@@ -91,7 +113,9 @@ function referencePositionAt(body: string, pos: number): string {
       }
     }
   }
-  if (quote === null) return "tag";
+  if (quote === null) {
+    return "tag";
+  }
   return quote === "" ? "unquoted" : "quoted";
 }
 
@@ -104,9 +128,13 @@ function referenceNamePositionAt(body: string, pos: number): string | undefined 
   ) {
     return "tagName";
   }
-  if (referencePositionAt(body, pos) !== "tag") return undefined;
+  if (referencePositionAt(body, pos) !== "tag") {
+    return undefined;
+  }
   const before = body.slice(tagStart + 1, pos);
-  if (/^[^\s/>]*$/.test(before)) return "tagName";
+  if (/^[^\s/>]*$/.test(before)) {
+    return "tagName";
+  }
   return /[\s/]$/.test(before) ? "attrNameStart" : "attrNamePartial";
 }
 
@@ -146,7 +174,9 @@ const ALPHABET = [
 
 function randomBody(next: () => number, length: number): string {
   let out = "";
-  for (let i = 0; i < length; i++) out += ALPHABET[Math.floor(next() * ALPHABET.length)];
+  for (let i = 0; i < length; i++) {
+    out += ALPHABET[Math.floor(next() * ALPHABET.length)];
+  }
   return out;
 }
 
@@ -208,7 +238,9 @@ describe("TagPositions", () => {
     const body = `<div data-x="${value}">` + "<b>".repeat(1000);
     const index = new TagPositions(body);
     const started = Date.now();
-    for (let pos = 14; pos < 200_000; pos += 100) expect(index.positionAt(pos)).toBe("quoted");
+    for (let pos = 14; pos < 200_000; pos += 100) {
+      expect(index.positionAt(pos)).toBe("quoted");
+    }
     expect(Date.now() - started).toBeLessThan(1000);
   });
 

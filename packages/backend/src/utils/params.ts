@@ -106,7 +106,9 @@ interface JsonSubParam {
 
 function buildJsonPathDisplay(path: string[]): string {
   return path.reduce((acc, p) => {
-    if (/^\d+$/.test(p)) return `${acc}[${p}]`;
+    if (/^\d+$/.test(p)) {
+      return `${acc}[${p}]`;
+    }
     return acc ? `${acc}.${p}` : p;
   }, "");
 }
@@ -119,14 +121,18 @@ function extractJsonStringValues(parentKey: string, rawValue: string): JsonSubPa
     return [];
   }
   const first = decoded.trimStart()[0];
-  if (first !== "{" && first !== "[") return [];
+  if (first !== "{" && first !== "[") {
+    return [];
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(decoded);
   } catch {
     return [];
   }
-  if (typeof parsed !== "object" || parsed === null) return [];
+  if (typeof parsed !== "object" || parsed === null) {
+    return [];
+  }
   return collectJsonStringLeaves(parsed).map((leaf) => ({
     key: `${parentKey}.${leaf.display}`,
     value: leaf.value,
@@ -150,7 +156,9 @@ function extractWrappedValues(parentKey: string, rawValue: string): WrappedSubPa
     return [];
   }
   const found = unwrap(decoded);
-  if (!found) return [];
+  if (!found) {
+    return [];
+  }
   const tag = `${parentKey}[${found.wrapping === "jwt" ? "jwt" : "b64"}]`;
   const first = found.text.trimStart()[0];
   if (first === "{" || first === "[") {
@@ -170,7 +178,9 @@ function extractWrappedValues(parentKey: string, rawValue: string): WrappedSubPa
       }));
     }
   }
-  if (found.wrapping === "jwt" || found.text.length < MIN_JSON_STRING_LEN) return [];
+  if (found.wrapping === "jwt" || found.text.length < MIN_JSON_STRING_LEN) {
+    return [];
+  }
   return [{ key: tag, value: found.text, parentKey, jsonPath: [], wrapping: found.wrapping }];
 }
 
@@ -186,8 +196,12 @@ interface JsonLeaf {
 function collectJsonStringLeaves(parsed: unknown): JsonLeaf[] {
   const results: JsonLeaf[] = [];
   function walk(obj: unknown, path: string[], depth: number) {
-    if (depth > MAX_JSON_DEPTH) return;
-    if (results.length >= MAX_JSON_PARAMS) return;
+    if (depth > MAX_JSON_DEPTH) {
+      return;
+    }
+    if (results.length >= MAX_JSON_PARAMS) {
+      return;
+    }
     if (typeof obj === "string") {
       if (obj.length >= MIN_JSON_STRING_LEN) {
         results.push({ display: buildJsonPathDisplay(path), value: obj, jsonPath: [...path] });
@@ -195,11 +209,15 @@ function collectJsonStringLeaves(parsed: unknown): JsonLeaf[] {
       return;
     }
     if (Array.isArray(obj)) {
-      for (let i = 0; i < obj.length; i++) walk(obj[i], [...path, String(i)], depth + 1);
+      for (let i = 0; i < obj.length; i++) {
+        walk(obj[i], [...path, String(i)], depth + 1);
+      }
       return;
     }
     if (typeof obj === "object" && obj !== null) {
-      for (const [k, v] of Object.entries(obj)) walk(v, [...path, k], depth + 1);
+      for (const [k, v] of Object.entries(obj)) {
+        walk(v, [...path, k], depth + 1);
+      }
     }
   }
   walk(parsed, [], 0);
@@ -215,7 +233,9 @@ export function enumerateRequestParameters(
   track: boolean = true,
 ): RequestParameter[] {
   const spec = typeof requestOrSpec?.toSpec === "function" ? requestOrSpec.toSpec() : requestOrSpec;
-  if (!spec) return [];
+  if (!spec) {
+    return [];
+  }
   const params: RequestParameter[] = [];
   const endpoint = buildEndpoint(spec);
   const respCode = typeof responseCode === "number" ? responseCode : 0;
@@ -224,7 +244,9 @@ export function enumerateRequestParameters(
 
   const push = (candidate: TrackedParam) => {
     if (track) {
-      if (!candidate.key || store.paramTested(endpoint, candidate)) return;
+      if (!candidate.key || store.paramTested(endpoint, candidate)) {
+        return;
+      }
       store.addParam(endpoint, candidate);
     }
     params.push({
@@ -246,7 +268,9 @@ export function enumerateRequestParameters(
         code: respCode,
       };
       if (track) {
-        if (store.paramTested(endpoint, candidate)) continue;
+        if (store.paramTested(endpoint, candidate)) {
+          continue;
+        }
         store.addParam(endpoint, candidate);
       }
       params.push({
@@ -266,9 +290,13 @@ export function enumerateRequestParameters(
   const rawQuery = spec.getQuery?.();
   if (rawQuery) {
     for (const pair of rawQuery.split("&")) {
-      if (!pair) continue;
+      if (!pair) {
+        continue;
+      }
       const eq = pair.indexOf("=");
-      if (eq === -1) continue;
+      if (eq === -1) {
+        continue;
+      }
       const key = pair.slice(0, eq);
       const value = pair.slice(eq + 1);
       push({ key, value, source: "URL", method, code: respCode });
@@ -284,7 +312,9 @@ export function enumerateRequestParameters(
           code: respCode,
         };
         if (track) {
-          if (!candidate.key || store.paramTested(endpoint, candidate)) continue;
+          if (!candidate.key || store.paramTested(endpoint, candidate)) {
+            continue;
+          }
           store.addParam(endpoint, candidate);
         }
         params.push({
@@ -305,7 +335,9 @@ export function enumerateRequestParameters(
   if (cookiesHeader) {
     for (const cookie of cookiesHeader.split(";")) {
       const eq = cookie.indexOf("=");
-      if (eq === -1) continue;
+      if (eq === -1) {
+        continue;
+      }
       const key = cookie.slice(0, eq).trim();
       const value = cookie.slice(eq + 1).trim();
       push({ key, value, source: "Cookie", method, code: respCode });
@@ -338,7 +370,9 @@ export function enumerateRequestParameters(
               code: respCode,
             };
             if (track) {
-              if (!candidate.key || store.paramTested(endpoint, candidate)) continue;
+              if (!candidate.key || store.paramTested(endpoint, candidate)) {
+                continue;
+              }
               store.addParam(endpoint, candidate);
             }
             params.push({
@@ -355,9 +389,13 @@ export function enumerateRequestParameters(
     }
     if (ct && ct[0]?.includes("application/x-www-form-urlencoded")) {
       for (const pair of bodyObj.toText().split("&")) {
-        if (!pair) continue;
+        if (!pair) {
+          continue;
+        }
         const eq = pair.indexOf("=");
-        if (eq === -1) continue;
+        if (eq === -1) {
+          continue;
+        }
         const key = pair.slice(0, eq).trim();
         const value = pair.slice(eq + 1);
         push({ key, value, source: "Body", method, code: respCode });
@@ -373,7 +411,9 @@ export function enumerateRequestParameters(
             code: respCode,
           };
           if (track) {
-            if (!candidate.key || store.paramTested(endpoint, candidate)) continue;
+            if (!candidate.key || store.paramTested(endpoint, candidate)) {
+              continue;
+            }
             store.addParam(endpoint, candidate);
           }
           params.push({
@@ -396,10 +436,14 @@ export function enumerateRequestParameters(
 
     const tryHeader = (name: string) => {
       const lower = name.toLowerCase();
-      if (seenHeaders.has(lower)) return;
+      if (seenHeaders.has(lower)) {
+        return;
+      }
       const vals = spec.getHeader?.(name);
       const value = Array.isArray(vals) ? vals[0] : vals;
-      if (!value || value.length < MIN_HEADER_VALUE_LEN) return;
+      if (!value || value.length < MIN_HEADER_VALUE_LEN) {
+        return;
+      }
       seenHeaders.add(lower);
       push({
         key: `header:${name}`,
@@ -419,8 +463,12 @@ export function enumerateRequestParameters(
       typeof spec.getHeaders === "function" ? spec.getHeaders() : {};
     for (const name of Object.keys(allHeaders)) {
       const lower = name.toLowerCase();
-      if (SKIP_REQUEST_HEADERS.has(lower)) continue;
-      if (lower.startsWith("sec-")) continue;
+      if (SKIP_REQUEST_HEADERS.has(lower)) {
+        continue;
+      }
+      if (lower.startsWith("sec-")) {
+        continue;
+      }
       tryHeader(name);
     }
   }
@@ -431,9 +479,15 @@ export function enumerateRequestParameters(
     const segments = path.split("/").filter(Boolean);
     for (let i = 0; i < segments.length; i++) {
       const seg = decodeURIComponent(segments[i]);
-      if (seg.length < MIN_PATH_SEGMENT_LEN) continue;
-      if (COMMON_PATH_SEGMENTS.has(seg.toLowerCase())) continue;
-      if (/^\d+$/.test(seg)) continue;
+      if (seg.length < MIN_PATH_SEGMENT_LEN) {
+        continue;
+      }
+      if (COMMON_PATH_SEGMENTS.has(seg.toLowerCase())) {
+        continue;
+      }
+      if (/^\d+$/.test(seg)) {
+        continue;
+      }
       push({
         key: `path:${i}:${seg}`,
         value: seg,
@@ -444,6 +498,8 @@ export function enumerateRequestParameters(
     }
   }
 
-  if (params.length === 0) sdk?.console?.log?.("[Reflector++] No (new) parameters found");
+  if (params.length === 0) {
+    sdk?.console?.log?.("[Reflector++] No (new) parameters found");
+  }
   return params;
 }

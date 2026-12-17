@@ -8,15 +8,21 @@ function makeRequestSpec(opts: { query?: string; cookie?: string; body?: string 
   let cookie = opts.cookie ?? "";
   let bodyText = opts.body ?? "";
   const headers: Record<string, string> = {};
-  if (cookie) headers["Cookie"] = cookie;
+  if (cookie) {
+    headers["Cookie"] = cookie;
+  }
   return {
     getQuery: () => q,
     setQuery: (nv: string) => {
       q = nv;
     },
     getHeader: (name: string) => {
-      if (name === "Cookie") return [headers["Cookie"]].filter(Boolean);
-      if (name === "Content-Type") return ["application/x-www-form-urlencoded"];
+      if (name === "Cookie") {
+        return [headers["Cookie"]].filter(Boolean);
+      }
+      if (name === "Content-Type") {
+        return ["application/x-www-form-urlencoded"];
+      }
       return undefined;
     },
     setHeader: (name: string, value: string) => {

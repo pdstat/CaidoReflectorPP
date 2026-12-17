@@ -106,8 +106,12 @@ function buildRequestWrapper(spec = buildRequestSpec()) {
 function buildResponse(body: string, code = 200, ct = "text/html") {
   return {
     getHeader: (name: string) => {
-      if (name.toLowerCase() === "content-type") return ct;
-      if (name.toLowerCase() === "x-content-type-options") return undefined;
+      if (name.toLowerCase() === "content-type") {
+        return ct;
+      }
+      if (name.toLowerCase() === "x-content-type-options") {
+        return undefined;
+      }
       return undefined;
     },
     getCode: () => code,
@@ -238,7 +242,9 @@ describe("runProbes()", () => {
     expect(result.confirmed).toBe(true);
     expect(result.successfulChars.size).toBe(8); // only first batch
     expect(new Set(firstBatch).size).toBe(8);
-    for (const ch of firstBatch) expect(result.successfulChars.has(ch)).toBe(true);
+    for (const ch of firstBatch) {
+      expect(result.successfulChars.has(ch)).toBe(true);
+    }
     expect(result.successfulChars.has("i")).toBe(false);
   });
 
@@ -268,8 +274,12 @@ describe("runProbes()", () => {
     // A param reflected in a fully-escaped JS string (sealed) AND raw in HTML text.
     // The ladder picks the JS string first; the live "<" in HTML must win.
     mockDetectImpl.mockImplementation((pre, ch, suf, body) => {
-      if (!body.includes(pre + ch + suf)) return [];
-      if (ch === "<") return [{ context: "html", char: ch }];
+      if (!body.includes(pre + ch + suf)) {
+        return [];
+      }
+      if (ch === "<") {
+        return [{ context: "html", char: ch }];
+      }
       return [{ context: "jsInQuote", char: ch }];
     });
     const baselineBody = "abc";
@@ -297,8 +307,12 @@ describe("runProbes()", () => {
     // the live "<" in HTML must still out-rank it. Guards against re-prettifying the
     // chosen label (which would drop the quote and misread the backtick as a breakout).
     mockDetectImpl.mockImplementation((pre, ch, suf, body) => {
-      if (!body.includes(pre + ch + suf)) return [];
-      if (ch === "<") return [{ context: "html", char: ch }];
+      if (!body.includes(pre + ch + suf)) {
+        return [];
+      }
+      if (ch === "<") {
+        return [{ context: "html", char: ch }];
+      }
       return [{ context: "jsInQuote", char: ch }];
     });
     const baselineBody = "abc";
@@ -324,8 +338,12 @@ describe("runProbes()", () => {
     // "<" only reflects inside a rawtext element where it cannot open a tag (low),
     // while the chosen JS (non-string) context is high -> no escalation.
     mockDetectImpl.mockImplementation((pre, ch, suf, body) => {
-      if (!body.includes(pre + ch + suf)) return [];
-      if (ch === "<") return [{ context: "rawtextElement", char: ch }];
+      if (!body.includes(pre + ch + suf)) {
+        return [];
+      }
+      if (ch === "<") {
+        return [{ context: "rawtextElement", char: ch }];
+      }
       return [{ context: "js", char: ch }];
     });
     const baselineBody = "abc";
@@ -350,9 +368,12 @@ describe("runProbes()", () => {
     const responseBodyNeedle = (ch: string) =>
       "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
     jsonDetectImpl.mockImplementation((pre, ch, suf, body) => {
-      if (ch === '"' || ch === "\\") return []; // escaped by server
-      if (body.includes(pre + encodeURIComponent(ch) + suf))
+      if (ch === '"' || ch === "\\") {
+        return [];
+      } // escaped by server
+      if (body.includes(pre + encodeURIComponent(ch) + suf)) {
         return [{ context: "jsonString", char: ch }];
+      }
       return [];
     });
     const baselineBody = "abc";
@@ -387,8 +408,9 @@ describe("runProbes()", () => {
     const responseBodyNeedle = (ch: string) =>
       "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
     jsonDetectImpl.mockImplementation((pre, ch, suf, body) => {
-      if (body.includes(pre + encodeURIComponent(ch) + suf))
+      if (body.includes(pre + encodeURIComponent(ch) + suf)) {
         return [{ context: "jsonString", char: ch }];
+      }
       return [];
     });
     const baselineBody = "abc";
@@ -415,9 +437,12 @@ describe("runProbes()", () => {
     const responseBodyNeedle = (ch: string) =>
       "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
     jsonDetectImpl.mockImplementation((pre, ch, suf, body) => {
-      if (ch === '"' || ch === "\\") return []; // even if escaped
-      if (body.includes(pre + encodeURIComponent(ch) + suf))
+      if (ch === '"' || ch === "\\") {
+        return [];
+      } // even if escaped
+      if (body.includes(pre + encodeURIComponent(ch) + suf)) {
         return [{ context: "jsonStructure", char: ch }];
+      }
       return [];
     });
     const baselineBody = "abc";
@@ -445,9 +470,12 @@ describe("runProbes()", () => {
     const responseBodyNeedle = (ch: string) =>
       "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
     mockDetectImpl.mockImplementation((pre, ch, suf, body) => {
-      if (ch === '"' || ch === "\\" || ch === "<") return []; // all escaped
-      if (body.includes(pre + encodeURIComponent(ch) + suf))
+      if (ch === '"' || ch === "\\" || ch === "<") {
+        return [];
+      } // all escaped
+      if (body.includes(pre + encodeURIComponent(ch) + suf)) {
         return [{ context: "jsonInQuote", char: ch }];
+      }
       return [];
     });
     const baselineBody = "abc";
@@ -593,7 +621,9 @@ describe("runProbes()", () => {
     function scriptSdk(transform: (v: string) => string, fail?: (v: string) => boolean) {
       return buildSdk(async (spec: any) => {
         const v = decodeURIComponent((spec.getQuery() as string).replace(/^p=/, ""));
-        if (fail?.(v)) throw new Error("network");
+        if (fail?.(v)) {
+          throw new Error("network");
+        }
         return { response: buildResponse(`abc<script>var x="${transform(v)}";</script>`) };
       });
     }
@@ -736,7 +766,9 @@ describe("runProbes()", () => {
     test("keeps < when the combo probe throws", async () => {
       const sdk = buildSdk(async (spec: any) => {
         const raw = decodeURIComponent((spec.getQuery() as string).replace(/^p=/, ""));
-        if (raw.includes("</script>")) throw new Error("network");
+        if (raw.includes("</script>")) {
+          throw new Error("network");
+        }
         return { response: buildResponse("abc" + raw) };
       });
       const result = await probeScriptString(sdk);

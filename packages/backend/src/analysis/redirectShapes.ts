@@ -44,7 +44,9 @@ export function redirectShapes(
   if (param.source === "Path") {
     return https ? [{ value: `/${canary}`, end: canary, test: "/evil%2ecom", raw: true }] : [];
   }
-  if (original.length < MIN_TARGET_LEN && !/[/:]/.test(original)) return [];
+  if (original.length < MIN_TARGET_LEN && !/[/:]/.test(original)) {
+    return [];
+  }
   const host = `${canary}.invalid/`;
   const relative = original.startsWith("/") && !original.startsWith("//");
   // A scheme and one "/" names a host when the scheme is not the page's own ("http:/host" on

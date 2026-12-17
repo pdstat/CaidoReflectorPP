@@ -156,7 +156,9 @@ describe("no declared charset (Q13)", () => {
 
   test("the escapes are not reported as reflected chars", async () => {
     const found = await body(fixture("chars", "<html><body><p>__REFLECT__</p></body></html>", {}));
-    for (const p of found) expect(p.aggressive ?? []).not.toContain("\u001b$B");
+    for (const p of found) {
+      expect(p.aggressive ?? []).not.toContain("\u001b$B");
+    }
   });
 });
 

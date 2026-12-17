@@ -26,20 +26,26 @@ export function detectRedirectPosition(
   headerName: string,
   pageScheme: PageScheme,
 ): RedirectPosition {
-  if (!paramValue || !headerValue) return "unknown";
+  if (!paramValue || !headerValue) {
+    return "unknown";
+  }
 
   const url = extractUrl(headerValue, headerName);
   const valueLower = paramValue.toLowerCase();
   const urlLower = url.toLowerCase();
 
   const idx = urlLower.indexOf(valueLower);
-  if (idx === -1) return "unknown";
+  if (idx === -1) {
+    return "unknown";
+  }
 
   const prefix = url.substring(0, idx);
   const suffix = url.substring(idx + paramValue.length);
 
   if (!prefix.trim()) {
-    if (suffix.startsWith("://")) return "scheme";
+    if (suffix.startsWith("://")) {
+      return "scheme";
+    }
     return "full-url";
   }
 
@@ -61,22 +67,34 @@ export function detectRedirectPosition(
 // `rest` follows a scheme the page already has ("https:" on an https page): the URL is
 // relative to the page, as if the scheme were not there.
 function classifySameSiteRelative(rest: string): RedirectPosition {
-  if (/^[/\\]?$/.test(rest)) return "path-root";
+  if (/^[/\\]?$/.test(rest)) {
+    return "path-root";
+  }
   const position = classifyRelative(rest.replace(/^\\/, "/"));
   return position === "unknown" ? "path" : position;
 }
 
 function classifyRelative(prefix: string): RedirectPosition {
   // Right after the leading "/": a "/" or a backslash in the value makes a protocol-relative "//host".
-  if (prefix === "/") return "path-root";
+  if (prefix === "/") {
+    return "path-root";
+  }
   if (prefix.startsWith("/")) {
-    if (prefix.includes("#")) return "fragment";
-    if (prefix.includes("?")) return "query";
+    if (prefix.includes("#")) {
+      return "fragment";
+    }
+    if (prefix.includes("?")) {
+      return "query";
+    }
     return "path";
   }
 
-  if (prefix.includes("#")) return "fragment";
-  if (prefix.includes("?")) return "query";
+  if (prefix.includes("#")) {
+    return "fragment";
+  }
+  if (prefix.includes("?")) {
+    return "query";
+  }
   return "unknown";
 }
 
@@ -86,21 +104,33 @@ function classifyRelative(prefix: string): RedirectPosition {
 // ("https://VAL%5C@site.com/": an encoded backslash ends nothing).
 function classifyAuthorityOrPath(afterAuth: string, suffix: string): RedirectPosition {
   if (/[/\\?#]/.test(afterAuth)) {
-    if (afterAuth.includes("#")) return "fragment";
-    if (afterAuth.includes("?")) return "query";
+    if (afterAuth.includes("#")) {
+      return "fragment";
+    }
+    if (afterAuth.includes("?")) {
+      return "query";
+    }
     return "path";
   }
-  if (/^[^/\\?#]*@/.test(suffix)) return "userinfo";
+  if (/^[^/\\?#]*@/.test(suffix)) {
+    return "userinfo";
+  }
 
   if (!afterAuth || afterAuth.endsWith("@")) {
-    if (/^\.[a-z0-9]/i.test(suffix)) return "subdomain";
+    if (/^\.[a-z0-9]/i.test(suffix)) {
+      return "subdomain";
+    }
     return "host";
   }
 
-  if (afterAuth.endsWith(":")) return "unknown";
+  if (afterAuth.endsWith(":")) {
+    return "unknown";
+  }
   // The value ends the host ("https://site.comVAL/"): ".attacker.example" makes the host
   // site.com.attacker.example with no breakout char at all.
-  if (/^(?:[/?#:\\]|$)/.test(suffix)) return "host-suffix";
+  if (/^(?:[/?#:\\]|$)/.test(suffix)) {
+    return "host-suffix";
+  }
   return "subdomain";
 }
 
@@ -115,7 +145,9 @@ export function classifyRedirectSeverity(
     case "scheme":
       return "high";
     case "subdomain":
-      if (getSubdomainBreakoutChars(allowedChars).length > 0) return "high";
+      if (getSubdomainBreakoutChars(allowedChars).length > 0) {
+        return "high";
+      }
       return "medium";
     // A user name before a fixed host: only a char that ends the authority first leaves it.
     case "userinfo":

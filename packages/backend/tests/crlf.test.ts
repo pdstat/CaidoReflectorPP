@@ -24,9 +24,13 @@ function server(filter: (v: string) => string, opts: ServerOpts = {}) {
     let i = 0;
     for (; i < lines.length && lines[i] !== ""; i++) {
       const colon = lines[i]!.indexOf(":");
-      if (colon > 0) headers[lines[i]!.slice(0, colon)] = lines[i]!.slice(colon + 1).trim();
+      if (colon > 0) {
+        headers[lines[i]!.slice(0, colon)] = lines[i]!.slice(colon + 1).trim();
+      }
     }
-    if (i < lines.length && !opts.noBody) body = lines.slice(i + 1).join("\n") + body;
+    if (i < lines.length && !opts.noBody) {
+      body = lines.slice(i + 1).join("\n") + body;
+    }
     return {
       getCode: () => opts.code ?? 200,
       getHeaders: () => headers,

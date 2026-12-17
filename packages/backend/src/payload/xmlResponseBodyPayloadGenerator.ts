@@ -57,7 +57,9 @@ export const XmlResponseBodyPayloadGenerator = class {
 
   // The lexer state before every body position, in one pass.
   private _states(): Uint8Array {
-    if (this._table) return this._table;
+    if (this._table) {
+      return this._table;
+    }
     const body = this.body;
     const table = new Uint8Array(body.length + 1);
     let state = TEXT;
@@ -76,16 +78,22 @@ export const XmlResponseBodyPayloadGenerator = class {
           state = TAG;
         }
       } else if (state === TAG) {
-        if (ch === '"') state = DQ;
-        else if (ch === "'") state = SQ;
-        else if (ch === ">") state = TEXT;
+        if (ch === '"') {
+          state = DQ;
+        } else if (ch === "'") {
+          state = SQ;
+        } else if (ch === ">") {
+          state = TEXT;
+        }
       } else if ((state === DQ && ch === '"') || (state === SQ && ch === "'")) {
         state = TAG;
       } else if (state >= CDATA && body.startsWith(closer, i)) {
         state = TEXT;
         step = closer.length;
       }
-      for (let k = 1; k < step && i + k < body.length; k++) table[i + k] = table[i]!;
+      for (let k = 1; k < step && i + k < body.length; k++) {
+        table[i + k] = table[i]!;
+      }
       i += step;
     }
     table[body.length] = state;
@@ -101,11 +109,15 @@ export const XmlResponseBodyPayloadGenerator = class {
 
   private _contextsOf(needle: string, offset: number): Set<XmlContext> {
     const out = new Set<XmlContext>();
-    if (!needle) return out;
+    if (!needle) {
+      return out;
+    }
     let idx = -1;
     while ((idx = this.body.indexOf(needle, idx + 1)) !== -1) {
       const ctx = this.contextAt(idx + offset);
-      if (ctx) out.add(ctx);
+      if (ctx) {
+        out.add(ctx);
+      }
     }
     return out;
   }
@@ -116,9 +128,15 @@ export const XmlResponseBodyPayloadGenerator = class {
       ...this._contextsOf(reflectedValue, 0),
       ...this._contextsOf(decoded, 0),
     ]);
-    if (contexts.size === 0) contexts.add("xmlText");
+    if (contexts.size === 0) {
+      contexts.add("xmlText");
+    }
     const payload = new Set(["<", ">", "=", '"', "'", "/", ":"]);
-    for (const c of contexts) for (const ch of XML_CLOSERS[c]) payload.add(ch);
+    for (const c of contexts) {
+      for (const ch of XML_CLOSERS[c]) {
+        payload.add(ch);
+      }
+    }
     sdk.console.log?.(`[Reflector++] XML payload generation contexts: ${[...contexts].join(", ")}`);
     return { payload: [...payload], context: [...contexts] };
   }

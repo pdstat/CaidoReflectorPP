@@ -265,35 +265,69 @@ const URL_CONTROL_LABEL = /^url (?:host|subdomain|path) control \(.+\)$/;
 const JS_SINK_LABEL = /^script string into (?:html|code|url) sink(?:, host)? \(.+\)$/;
 
 export function toCanonical(raw?: string): CanonicalContext | undefined {
-  if (!raw) return undefined;
+  if (!raw) {
+    return undefined;
+  }
   const norm = raw.trim().toLowerCase();
-  if ((ALIASES as any)[norm]) return ALIASES[norm];
-  if (URL_CONTROL_LABEL.test(norm)) return "urlControl";
-  if (JS_SINK_LABEL.test(norm)) return "jsSink";
-  if (CSTI_LABEL.test(norm)) return "csti";
-  if (SSTI_LABEL.test(norm)) return "ssti";
-  if (CONTENT_TYPE_LABEL.test(norm)) return "contentType";
-  if (DISPOSITION_LABEL.test(norm)) return "contentDisposition";
-  if (CHARSET_LABEL.test(norm)) return "charsetSniffing";
-  if (META_LABEL.test(norm)) return "metaTag";
-  if (XML_LABEL.test(norm)) return "xml";
-  if (EVENT_STREAM_LABEL.test(norm)) return "eventStream";
-  if (JSONP_LABEL.test(norm)) return "jsonpCallback";
-  if (ATTRIBUTE_CONTROL_LABEL.test(norm)) return "attributeControl";
+  if ((ALIASES as any)[norm]) {
+    return ALIASES[norm];
+  }
+  if (URL_CONTROL_LABEL.test(norm)) {
+    return "urlControl";
+  }
+  if (JS_SINK_LABEL.test(norm)) {
+    return "jsSink";
+  }
+  if (CSTI_LABEL.test(norm)) {
+    return "csti";
+  }
+  if (SSTI_LABEL.test(norm)) {
+    return "ssti";
+  }
+  if (CONTENT_TYPE_LABEL.test(norm)) {
+    return "contentType";
+  }
+  if (DISPOSITION_LABEL.test(norm)) {
+    return "contentDisposition";
+  }
+  if (CHARSET_LABEL.test(norm)) {
+    return "charsetSniffing";
+  }
+  if (META_LABEL.test(norm)) {
+    return "metaTag";
+  }
+  if (XML_LABEL.test(norm)) {
+    return "xml";
+  }
+  if (EVENT_STREAM_LABEL.test(norm)) {
+    return "eventStream";
+  }
+  if (JSONP_LABEL.test(norm)) {
+    return "jsonpCallback";
+  }
+  if (ATTRIBUTE_CONTROL_LABEL.test(norm)) {
+    return "attributeControl";
+  }
   // remove common decoration words
   const simplified = norm.replace(/\s+value$/, "").replace(/\s*\(quoted\)/, "");
   // Direct lowercase canonical match (case-insensitive for camelCase entries)
   for (const c of CANONICAL_SET) {
-    if (c.toLowerCase() === simplified) return c;
+    if (c.toLowerCase() === simplified) {
+      return c;
+    }
   }
   return undefined; // unknown / leave as-is at call site if needed
 }
 
 // Human readable label (used in reporting)
 export function prettyPrintContext(raw?: string): string | undefined {
-  if (!raw) return undefined;
+  if (!raw) {
+    return undefined;
+  }
   const lower = raw.toLowerCase();
-  if (lower === "htmlcomment") return "HTML Comment";
+  if (lower === "htmlcomment") {
+    return "HTML Comment";
+  }
   const canonical = toCanonical(raw) ?? raw; // fallback to raw
   switch (canonical) {
     case "js":

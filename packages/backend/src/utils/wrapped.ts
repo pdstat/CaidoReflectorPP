@@ -21,20 +21,28 @@ function base64Text(value: string): string | undefined {
 
 // An alphanumeric value fits either alphabet: padded-length ones are read as standard.
 function base64Wrapping(value: string): Wrapping | undefined {
-  if (URL_B64.test(value) && (/[-_]/.test(value) || value.length % 4 !== 0)) return "base64url";
-  if (STD_B64.test(value) && value.length % 4 === 0) return "base64";
+  if (URL_B64.test(value) && (/[-_]/.test(value) || value.length % 4 !== 0)) {
+    return "base64url";
+  }
+  if (STD_B64.test(value) && value.length % 4 === 0) {
+    return "base64";
+  }
   return undefined;
 }
 
 function jwtPayload(value: string): string | undefined {
   const [header, payload] = value.split(".");
   const head = base64Text(header!);
-  if (!head || !/"alg"\s*:/.test(head)) return undefined;
+  if (!head || !/"alg"\s*:/.test(head)) {
+    return undefined;
+  }
   return base64Text(payload!);
 }
 
 export function unwrap(value: string): { wrapping: Wrapping; text: string } | undefined {
-  if (value.length < MIN_WRAPPED_LEN) return undefined;
+  if (value.length < MIN_WRAPPED_LEN) {
+    return undefined;
+  }
   if (JWT.test(value)) {
     const text = jwtPayload(value);
     return text === undefined ? undefined : { wrapping: "jwt", text };
@@ -48,7 +56,9 @@ export function unwrap(value: string): { wrapping: Wrapping; text: string } | un
 // that reflects a claim of the changed token did not verify its signature.
 export function rewrap(wrapping: Wrapping, original: string, text: string): string {
   const bytes = encodeUtf8(text);
-  if (wrapping !== "jwt") return encodeBase64(bytes, wrapping === "base64url");
+  if (wrapping !== "jwt") {
+    return encodeBase64(bytes, wrapping === "base64url");
+  }
   const [header, , signature] = original.split(".");
   return `${header}.${encodeBase64(bytes, true)}.${signature}`;
 }

@@ -6,7 +6,9 @@
 function withMember<T extends object>(target: T, key: string, value: unknown): T {
   return new Proxy(target, {
     get(t, k) {
-      if (k === key) return value;
+      if (k === key) {
+        return value;
+      }
       const v = Reflect.get(t, k);
       return typeof v === "function" ? v.bind(t) : v;
     },
@@ -15,7 +17,9 @@ function withMember<T extends object>(target: T, key: string, value: unknown): T
 
 function lowerCasedProbe(probe: any): any {
   const body = probe?.response?.getBody?.();
-  if (!body) return probe;
+  if (!body) {
+    return probe;
+  }
   const text = (body.toText() ?? "").toLowerCase();
   const folded = { toText: () => text };
   return withMember(
