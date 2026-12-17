@@ -37,22 +37,32 @@ export function inCallbackPosition(body: string, matches: Array<[number, number]
 }
 
 function skipSpaceFrom(body: string, at: number): number {
-  while (at < body.length && isJsSpace(body.charCodeAt(at))) at++;
+  while (at < body.length && isJsSpace(body.charCodeAt(at))) {
+    at++;
+  }
   return at;
 }
 
 function calledAfter(body: string, start: number): boolean {
   let at = start;
-  while (at > 0 && isJsSpace(body.charCodeAt(at - 1))) at--;
-  if (at === 0) return true;
-  if (CALL_AFTER.has(body[at - 1] as string)) return true;
+  while (at > 0 && isJsSpace(body.charCodeAt(at - 1))) {
+    at--;
+  }
+  if (at === 0) {
+    return true;
+  }
+  if (CALL_AFTER.has(body[at - 1] as string)) {
+    return true;
+  }
   return at >= 2 && CALL_AFTER_PAIRS.has(body.slice(at - 2, at));
 }
 
 function calledAt(body: string, name: string): boolean {
   let at = -1;
   while ((at = body.indexOf(name, at + 1)) !== -1) {
-    if (inCallbackPosition(body, [[at, at + name.length]])) return true;
+    if (inCallbackPosition(body, [[at, at + name.length]])) {
+      return true;
+    }
   }
   return false;
 }
@@ -71,11 +81,17 @@ export async function probeCallback(
   try {
     const probe = await sdk.requests.send(spec);
     const body: string = probe.response?.getBody?.()?.toText?.() ?? "";
-    if (calledAt(body, `${a}.${b}`)) return { dot: true };
-    if (calledAt(body, `${a}${b}`)) return { dot: false };
+    if (calledAt(body, `${a}.${b}`)) {
+      return { dot: true };
+    }
+    if (calledAt(body, `${a}${b}`)) {
+      return { dot: false };
+    }
     return undefined;
   } catch (e) {
-    if (isScanAborted(e)) throw e;
+    if (isScanAborted(e)) {
+      throw e;
+    }
     sdk.console.log(`[Reflector++] JSONP callback probe failed for ${param.key}: ${e}`);
     return undefined;
   }
@@ -113,15 +129,21 @@ export function scriptHosts(csp: string): Source[] {
   const found =
     directives.find((d) => d[0]?.toLowerCase() === "script-src") ??
     directives.find((d) => d[0]?.toLowerCase() === "default-src");
-  if (!found) return [];
+  if (!found) {
+    return [];
+  }
   const tokens = found.slice(1);
-  if (tokens.some((t) => t.toLowerCase() === "'strict-dynamic'")) return [];
+  if (tokens.some((t) => t.toLowerCase() === "'strict-dynamic'")) {
+    return [];
+  }
   const out: Source[] = [];
   for (const token of tokens) {
     const m = /^(?:([a-z][a-z0-9+.-]*):\/\/)?(\*\.[^/:]+|[^/:*']+)(?::(\d+|\*))?(\/.*)?$/i.exec(
       token,
     );
-    if (!m) continue;
+    if (!m) {
+      continue;
+    }
     out.push({ scheme: m[1]?.toLowerCase(), host: m[2]!.toLowerCase(), port: m[3], path: m[4] });
   }
   return out;
@@ -132,7 +154,9 @@ const DEFAULT_PORT: Record<string, string> = { "http:": "80", "https:": "443" };
 function allows(src: Source, url: URL): boolean {
   const host = url.hostname.toLowerCase();
   const hostOk = src.host.startsWith("*.") ? host.endsWith(src.host.slice(1)) : host === src.host;
-  if (!hostOk) return false;
+  if (!hostOk) {
+    return false;
+  }
   // An http: source also allows https: (CSP's scheme upgrade).
   if (
     src.scheme &&
@@ -143,8 +167,12 @@ function allows(src: Source, url: URL): boolean {
   }
   // A source with no port allows only the URL scheme's default port.
   const port = url.port || DEFAULT_PORT[url.protocol];
-  if (src.port !== "*" && (src.port ?? DEFAULT_PORT[url.protocol]) !== port) return false;
-  if (!src.path) return true;
+  if (src.port !== "*" && (src.port ?? DEFAULT_PORT[url.protocol]) !== port) {
+    return false;
+  }
+  if (!src.path) {
+    return true;
+  }
   return src.path.endsWith("/") ? url.pathname.startsWith(src.path) : url.pathname === src.path;
 }
 
@@ -191,17 +219,25 @@ export function observeCsp(
   header: string | string[] | undefined,
 ): Array<{ entry: JsonpEntry; origins: string[] }> {
   const csp = (Array.isArray(header) ? header : header ? [header] : []).join(";");
-  if (!csp) return [];
+  if (!csp) {
+    return [];
+  }
   const sources = scriptHosts(csp);
-  if (!sources.length) return [];
+  if (!sources.length) {
+    return [];
+  }
   const known = policies.get(origin) ?? [];
   const seen = new Set(known.map((s) => JSON.stringify(s)));
   policies.set(origin, [...known, ...sources.filter((s) => !seen.has(JSON.stringify(s)))]);
   const out: Array<{ entry: JsonpEntry; origins: string[] }> = [];
   for (const entry of callbacks.values()) {
     const origins = allowingOrigins(entry);
-    if (entry.reportedTo.has(origin) || !origins.includes(origin)) continue;
-    for (const o of origins) entry.reportedTo.add(o);
+    if (entry.reportedTo.has(origin) || !origins.includes(origin)) {
+      continue;
+    }
+    for (const o of origins) {
+      entry.reportedTo.add(o);
+    }
     out.push({ entry, origins });
   }
   return out;
@@ -226,7 +262,9 @@ export function registerJsonp(
   };
   callbacks.set(key, entry);
   const origins = allowingOrigins(entry);
-  for (const o of origins) entry.reportedTo.add(o);
+  for (const o of origins) {
+    entry.reportedTo.add(o);
+  }
   return origins.length ? withCspBypass(p, origins) : p;
 }
 

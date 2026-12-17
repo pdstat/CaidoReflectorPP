@@ -51,7 +51,9 @@ const analyticsEndpointsSet = COMMON_ANALYTICS_ENDPOINTS_SET;
  */
 // An aborted scan's partial results are discarded; it runs once more when its domain is idle.
 function dropAbortedScan(scan: Scan, sdk: SDK, input: HttpInput, attempt: number): void {
-  for (const release of scan.onAbort) release();
+  for (const release of scan.onAbort) {
+    release();
+  }
   const outcome = scanRetries.dropped(input, attempt);
   sdk.console.log(
     `[Reflector++] Scan ${scan.id} dropped (${scan.abortReason}); ` +
@@ -68,12 +70,16 @@ function dropAbortedScan(scan: Scan, sdk: SDK, input: HttpInput, attempt: number
  */
 let retrying = false;
 export async function retryDroppedScans(sdk: SDK): Promise<void> {
-  if (retrying) return;
+  if (retrying) {
+    return;
+  }
   retrying = true;
   try {
     for (;;) {
       const ready = scanRetries.takeReady((host) => probeLimiter.isIdle(host));
-      if (ready.length === 0) return;
+      if (ready.length === 0) {
+        return;
+      }
       await Promise.all(
         ready.map((d) => {
           sdk.console.log(`[Reflector++] Retrying dropped scan of ${d.label}`);
@@ -156,12 +162,22 @@ export async function run(input: HttpInput, sdk: SDK, attempt = 0): Promise<Data
   const rawContentType = response.getHeader("Content-Type");
   const rawNoSniff = response.getHeader("X-Content-Type-Options");
   const proceedBody = (() => {
-    if (!bodyScannable(rawContentType, rawNoSniff)) return false;
+    if (!bodyScannable(rawContentType, rawNoSniff)) {
+      return false;
+    }
     const reqMethod = request.getMethod();
-    if (reqMethod !== "GET" && reqMethod !== "POST") return false;
-    if (analyticsHostsSet.has(request.getHost())) return false;
-    if (analyticsEndpointsSet.has(request.getPath())) return false;
-    if (response.getBody()?.toText() === "") return false;
+    if (reqMethod !== "GET" && reqMethod !== "POST") {
+      return false;
+    }
+    if (analyticsHostsSet.has(request.getHost())) {
+      return false;
+    }
+    if (analyticsEndpointsSet.has(request.getPath())) {
+      return false;
+    }
+    if (response.getBody()?.toText() === "") {
+      return false;
+    }
     return true;
   })();
 
@@ -208,7 +224,9 @@ export async function run(input: HttpInput, sdk: SDK, attempt = 0): Promise<Data
     ]);
     results = [headerFound, bodyFound, sstiFound, inputFound, cacheFound];
   } catch (e) {
-    if (!isScanAborted(e)) throw e;
+    if (!isScanAborted(e)) {
+      throw e;
+    }
   }
   // A probe failure can be swallowed inside the checks, so the scan's own flag is the
   // authority: an aborted scan's results are partial and must not become a finding.

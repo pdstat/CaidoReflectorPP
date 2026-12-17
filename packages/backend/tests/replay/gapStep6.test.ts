@@ -78,7 +78,7 @@ describe("interpolation", () => {
     );
     expect(f!.context).toBe("Template Delimiters (no framework scope)");
     expect(f!.severity).toBe("low");
-    expect(gadgetFor(f!)).toBe("template-delimiter");
+    expect(gadgetFor(f)).toBe("template-delimiter");
   });
 
   test("{{ }} in text with no framework scope is a delimiter gadget", async () => {
@@ -115,7 +115,7 @@ describe("directives", () => {
       fixture("ng-click-off", page(`<button ng-click="__REFLECT__">go</button>`)),
     );
     expect(f!.context).toBe("Library Data Attribute (ng-click)");
-    expect(gadgetFor(f!)).toBe("library-data-attr");
+    expect(gadgetFor(f)).toBe("library-data-attr");
   });
 
   test("Alpine x-on:click inside x-data is critical", async () => {
@@ -165,7 +165,7 @@ describe("Bootstrap data attributes", () => {
       fixture("bs-text", page(`<a data-bs-toggle="popover" data-bs-content="__REFLECT__">i</a>`)),
     );
     expect(f!.context).toBe("Library Data Attribute (data-bs-content)");
-    expect(gadgetFor(f!)).toBe("library-data-attr");
+    expect(gadgetFor(f)).toBe("library-data-attr");
   });
 });
 

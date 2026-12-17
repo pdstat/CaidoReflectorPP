@@ -17,7 +17,9 @@ const JsonResponseBodyPayloadGenerator = class {
   // For every body position, whether it is inside a JSON string: each '"' not preceded by
   // an odd run of backslashes toggles the state. Computed once per body.
   private _inStringStates(): Uint8Array {
-    if (this._inStringTable) return this._inStringTable;
+    if (this._inStringTable) {
+      return this._inStringTable;
+    }
     const body = this.body;
     const table = new Uint8Array(body.length + 1);
     let inString = 0;
@@ -25,7 +27,9 @@ const JsonResponseBodyPayloadGenerator = class {
     for (let i = 0; i < body.length; i += 1) {
       table[i] = inString;
       const ch = body[i];
-      if (ch === '"' && backslashes % 2 === 0) inString ^= 1;
+      if (ch === '"' && backslashes % 2 === 0) {
+        inString ^= 1;
+      }
       backslashes = ch === "\\" ? backslashes + 1 : 0;
     }
     table[body.length] = inString;
@@ -39,11 +43,15 @@ const JsonResponseBodyPayloadGenerator = class {
 
   // Whether `text` occurs in the body and every occurrence sits inside a JSON string.
   public isOnlyInsideString(text: string): boolean {
-    if (!text) return false;
+    if (!text) {
+      return false;
+    }
     let found = false;
     let idx = -1;
     while ((idx = this.body.indexOf(text, idx + 1)) !== -1) {
-      if (!this._isInsideJsonString(idx)) return false;
+      if (!this._isInsideJsonString(idx)) {
+        return false;
+      }
       found = true;
     }
     return found;
@@ -83,7 +91,9 @@ const JsonResponseBodyPayloadGenerator = class {
     const contextSet = new Set<string>();
     const markerBase = safeDecodeURIComponent(safeDecodeURIComponent(reflectedValue));
     for (const marker of this._variantsOf(markerBase)) {
-      if (!marker) continue;
+      if (!marker) {
+        continue;
+      }
       let idx = -1;
       while ((idx = this.body.indexOf(marker, idx + 1)) !== -1) {
         this._recordContext(idx, contextSet);
@@ -126,7 +136,9 @@ const JsonResponseBodyPayloadGenerator = class {
       return [];
     }
     for (const variant of this._variantsOf(marker)) {
-      if (!variant) continue;
+      if (!variant) {
+        continue;
+      }
       let idx = -1;
       while ((idx = this.body.indexOf(variant, idx + 1)) !== -1) {
         const ctx = this._isInsideJsonString(idx) ? "jsonString" : "jsonStructure";

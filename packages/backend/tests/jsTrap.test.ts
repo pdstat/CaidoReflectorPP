@@ -3,7 +3,7 @@ import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 
 const sdk = () => ({ console: { log: (): void => undefined, error: (): void => undefined } });
 const generated = (html: string, v = "VAL") =>
-  new ResponseBodyPayloadGenerator(html).generate(sdk() as any, v);
+  new ResponseBodyPayloadGenerator(html).generate(sdk(), v);
 
 describe("where JS run from an attribute traps the value", () => {
   test("a javascript: URL string flags its delimiter and the attribute quote", () => {
@@ -55,7 +55,7 @@ describe("where JS run from an attribute traps the value", () => {
   test("an encoded quote is live in a javascript: URL, not in another URL", () => {
     const jsUriAt = (html: string) =>
       new ResponseBodyPayloadGenerator(html)
-        .detect(sdk() as any, { context: ["jsUri"] }, "AAAAA", "'", "BBBBB")
+        .detect(sdk(), { context: ["jsUri"] }, "AAAAA", "'", "BBBBB")
         .some((d: any) => d.context === "jsUri");
     expect(jsUriAt(`<a href="javascript:f('AAAAA%27BBBBB')">x</a>`)).toBe(true);
     expect(jsUriAt(`<a href="/search?q=AAAAA%27BBBBB">x</a>`)).toBe(false);

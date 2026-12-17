@@ -59,10 +59,14 @@ const makeRequest = (host: string, query: string): any => ({
 
 function makeSdk(target: Target, failSends = false) {
   const send = vi.fn(async (spec: any, _options?: unknown) => {
-    if (failSends) throw new Error("connection reset");
+    if (failSends) {
+      throw new Error("connection reset");
+    }
     const value = decodeQ(String(spec.getQuery()));
     const delayMs = target(value).delayMs ?? 0;
-    if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
+    if (delayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
     return { response: makeResponse(target, value) };
   });
   return {
@@ -129,7 +133,9 @@ describe("body: unconfirmed-value cap", () => {
     for (let i = 0; i < UNCONFIRMED_VALUE_CAP + 2; i++) {
       const { probes, sdk } = await scan("cap.test", encodedAttr, `tok${i}abcdef`);
       counts.push(probes);
-      if (capLogged(sdk)) logged++;
+      if (capLogged(sdk)) {
+        logged++;
+      }
     }
     expect(counts.slice(0, UNCONFIRMED_VALUE_CAP).every((n) => n > 0)).toBe(true);
     expect(counts.slice(UNCONFIRMED_VALUE_CAP)).toEqual([0, 0]);
@@ -138,8 +144,9 @@ describe("body: unconfirmed-value cap", () => {
 
   test("after the cap, a quote that lands in a new context (200 error page) is still probed and reported", async () => {
     sqlErrors.on = false;
-    for (let i = 0; i < UNCONFIRMED_VALUE_CAP; i++)
+    for (let i = 0; i < UNCONFIRMED_VALUE_CAP; i++) {
       await scan("sqli.test", sqlError200, `money${i}x`);
+    }
     sqlErrors.on = true;
     expect((await scan("sqli.test", sqlError200, "plainval")).probes).toBe(0);
     const { probes, sdk } = await scan("sqli.test", sqlError200, "money'");
@@ -204,9 +211,12 @@ describe("header check: dedupe and cap", () => {
     // The header probe confirms (200); the body probes get a later 429, so the scan is
     // dropped after the header check has already recorded its confirmation.
     const throttledBody: Target = (v) => {
-      if (v.startsWith("first"))
+      if (v.startsWith("first")) {
         return { body: `<html><body><p>${v}</p></body></html>`, headers: { "X-Echo": v } };
-      if (v.includes("hdrcanary")) return { body: "ok", headers: { "X-Echo": v } };
+      }
+      if (v.includes("hdrcanary")) {
+        return { body: "ok", headers: { "X-Echo": v } };
+      }
       return { body: "busy", headers: { "Retry-After": "0" }, code: 429, delayMs: 20 };
     };
     const dropped = await scan("hdrdrop.test", throttledBody, "first1");

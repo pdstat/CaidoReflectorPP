@@ -114,7 +114,7 @@ describe("XML responses", () => {
     const f = await finding(fixture(`raw-${name}`, template));
     expect(f?.context).toBe(label);
     expect(f?.severity).toBe("high");
-    expect(generateReport(f!)).toContain(payload);
+    expect(generateReport(f)).toContain(payload);
   });
 
   test("RSS is read as XML", async () => {
@@ -172,15 +172,15 @@ describe("event streams", () => {
     expect(f?.context).toBe("Event Stream");
     expect(f?.severity).toBe("low");
     expect(f?.aggressive).toEqual(expect.arrayContaining(["\n", "\r"]));
-    expect(gadgetFor(f!)).toBe("sse-injection");
-    expect(generateReport(f!)).toContain("%0Aevent: x");
+    expect(gadgetFor(f)).toBe("sse-injection");
+    expect(generateReport(f)).toContain("%0Aevent: x");
   });
 
   test("CR alone is enough", async () => {
     const f = await finding(
       fixture("sse-cr", stream, { map: { "\n": "drop" } }, "text/event-stream"),
     );
-    expect(gadgetFor(f!)).toBe("sse-injection");
+    expect(gadgetFor(f)).toBe("sse-injection");
   });
 
   test("no raw line break: no confirmed finding", async () => {

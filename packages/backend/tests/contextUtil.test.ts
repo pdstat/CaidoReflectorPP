@@ -3,7 +3,9 @@ import { getTags, inQuotes, getReflectionContext } from "#analysis/bodyReflectio
 // Helper to locate first occurrence of substring and return match tuple
 const locate = (body: string, substr: string): [number, number] => {
   const idx = body.indexOf(substr);
-  if (idx === -1) throw new Error(`substring ${substr} not found in test body`);
+  if (idx === -1) {
+    throw new Error(`substring ${substr} not found in test body`);
+  }
   return [idx, idx + substr.length];
 };
 
@@ -101,9 +103,13 @@ describe("getTags matches the split-based tag name reading", () => {
     let start = 0;
     for (;;) {
       start = body.indexOf("<", start);
-      if (start === -1) break;
+      if (start === -1) {
+        break;
+      }
       const end = body.indexOf(">", start);
-      if (end === -1) break;
+      if (end === -1) {
+        break;
+      }
       tags.push({
         start,
         end: end + 1,

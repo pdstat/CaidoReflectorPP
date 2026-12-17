@@ -33,7 +33,9 @@ describe("base64 and UTF-8 codecs", () => {
     for (let n = 0; n < 500; n++) {
       let s = "";
       const len = Math.floor(rand() * 20);
-      for (let i = 0; i < len; i++) s += SAMPLE[Math.floor(rand() * SAMPLE.length)];
+      for (let i = 0; i < len; i++) {
+        s += SAMPLE[Math.floor(rand() * SAMPLE.length)];
+      }
       const bytes = encodeUtf8(s);
       expect(Buffer.from(bytes).toString("utf8")).toBe(s);
       expect(decodeUtf8(bytes)).toBe(s);

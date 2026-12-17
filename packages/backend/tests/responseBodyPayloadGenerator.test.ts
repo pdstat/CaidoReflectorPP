@@ -1458,7 +1458,7 @@ describe("isQuoteInertInScript", () => {
 
 describe("event handler nested-string flag", () => {
   const ctxOf = (html: string, v = "VAL"): string[] =>
-    new ResponseBodyPayloadGenerator(html).generate(sdk() as any, v).context;
+    new ResponseBodyPayloadGenerator(html).generate(sdk(), v).context;
 
   test("a value inside a nested single-quoted string flags the delimiter", () => {
     const c = ctxOf(`<button onclick="doSomething('VAL')">x</button>`);

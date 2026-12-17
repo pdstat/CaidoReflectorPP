@@ -14,8 +14,12 @@ export function dispositionPosition(
 ): DispositionPosition | undefined {
   const h = header.toLowerCase();
   const v = value.toLowerCase();
-  if (!v || !h.includes(v)) return undefined;
-  if (h.trimStart().startsWith(v)) return "type";
+  if (!v || !h.includes(v)) {
+    return undefined;
+  }
+  if (h.trimStart().startsWith(v)) {
+    return "type";
+  }
   const name = /filename\*?\s*=\s*(?:utf-8'[^']*')?"?/.exec(h);
   return name && h.indexOf(v, name.index) !== -1 ? "filename" : undefined;
 }
@@ -34,8 +38,12 @@ export function dispositionLabel(position: DispositionPosition): string {
 }
 
 export function dispositionSeverity(label: string): SeverityTier {
-  if (label === LABEL.typeMarkup) return "high";
-  if (label === LABEL.filenameBody) return "medium";
+  if (label === LABEL.typeMarkup) {
+    return "high";
+  }
+  if (label === LABEL.filenameBody) {
+    return "medium";
+  }
   return "low";
 }
 
@@ -46,14 +54,22 @@ export function dispositionWithBody(
   bodyMarkup: boolean,
   bodyEchoes: boolean,
 ): string {
-  if (label === LABEL.type && bodyMarkup) return LABEL.typeMarkup;
-  if (label === LABEL.filename && bodyEchoes) return LABEL.filenameBody;
+  if (label === LABEL.type && bodyMarkup) {
+    return LABEL.typeMarkup;
+  }
+  if (label === LABEL.filename && bodyEchoes) {
+    return LABEL.filenameBody;
+  }
   return label;
 }
 
 export function dispositionGadget(label: string): GadgetType | undefined {
-  if (label === LABEL.type) return "content-disposition";
-  if (label === LABEL.filename) return "rfd";
+  if (label === LABEL.type) {
+    return "content-disposition";
+  }
+  if (label === LABEL.filename) {
+    return "rfd";
+  }
   return undefined;
 }
 
@@ -93,7 +109,9 @@ const HEADER_GADGETS: Array<[string[], GadgetType]> = [
 export function responseHeaderGadget(headers: string[]): GadgetType | undefined {
   const names = new Set(headers.map((h) => h.toLowerCase()));
   for (const [list, gadget] of HEADER_GADGETS) {
-    if (list.some((h) => names.has(h))) return gadget;
+    if (list.some((h) => names.has(h))) {
+      return gadget;
+    }
   }
   if (names.has("access-control-allow-origin") && CORS_LISTS.some((h) => names.has(h))) {
     return "cors-allow-list";

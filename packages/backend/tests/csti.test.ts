@@ -153,10 +153,18 @@ describe("templateProbeHits scopes", () => {
     const scopes: string[] = [];
     for (let d = attrsByDepth.length - 1; d >= 0; d--) {
       const names = attrsByDepth[d]!.split(" ").filter(Boolean);
-      if (names.includes("ng-non-bindable") || names.includes("v-pre")) return [];
-      if (names.some((n) => ["ng-app", "data-ng-app"].includes(n))) scopes.push("AngularJS");
-      if (names.includes("v-scope")) scopes.push("petite-vue");
-      if (names.includes("x-data")) scopes.push("Alpine");
+      if (names.includes("ng-non-bindable") || names.includes("v-pre")) {
+        return [];
+      }
+      if (names.some((n) => ["ng-app", "data-ng-app"].includes(n))) {
+        scopes.push("AngularJS");
+      }
+      if (names.includes("v-scope")) {
+        scopes.push("petite-vue");
+      }
+      if (names.includes("x-data")) {
+        scopes.push("Alpine");
+      }
     }
     return scopes;
   }

@@ -14,11 +14,15 @@ interface SDKLike {
 
 export const sendProbe = async (sdk: SDKLike, requestSpec: any, params: RequestParameter[]) => {
   try {
-    for (const param of params) mutateParamValue(requestSpec, param, param.value ?? "", sdk as any);
+    for (const param of params) {
+      mutateParamValue(requestSpec, param, param.value ?? "", sdk);
+    }
     sdk.console.log(`[Reflector++] Sending probe request...`);
     return await sdk.requests.send(requestSpec);
   } catch (e) {
-    if (isScanAborted(e)) throw e;
+    if (isScanAborted(e)) {
+      throw e;
+    }
     throw `sendProbe threw error: ${e}`;
   }
 };
@@ -33,7 +37,9 @@ export interface OwnBaseline {
 const echoes = (probe: any, value: string): boolean => {
   const response = probe.response;
   const type = response.getHeader("Content-Type");
-  if (!bodyScannable(type, response.getHeader("X-Content-Type-Options"))) return false;
+  if (!bodyScannable(type, response.getHeader("X-Content-Type-Options"))) {
+    return false;
+  }
   return (response.getBody()?.toText() || "").includes(value);
 };
 
@@ -45,9 +51,13 @@ export const modifyAmbiguousParameters = async (
   const own: OwnBaseline[] = [];
   const ambIdx: number[] = [];
   params.forEach((p, i) => {
-    if ((p.value || "").length <= 2) ambIdx.push(i);
+    if ((p.value || "").length <= 2) {
+      ambIdx.push(i);
+    }
   });
-  if (ambIdx.length === 0) return [input, params, own];
+  if (ambIdx.length === 0) {
+    return [input, params, own];
+  }
 
   const baselineBody = input.response.getBody()?.toText() || "";
   const baselineCode = input.response.getCode?.() ?? input.response.getCode?.() ?? 0;
@@ -56,12 +66,20 @@ export const modifyAmbiguousParameters = async (
   const isStableLikeBaseline = (probe: any): boolean => {
     const ctHeader = probe.response.getHeader("Content-Type");
     const nosniffHeader = probe.response.getHeader("X-Content-Type-Options");
-    if (!bodyScannable(ctHeader, nosniffHeader)) return false;
+    if (!bodyScannable(ctHeader, nosniffHeader)) {
+      return false;
+    }
     const codeEqual = (probe.response.getCode?.() ?? 0) === baselineCode;
-    if (!codeEqual) return false;
+    if (!codeEqual) {
+      return false;
+    }
     const body = probe.response.getBody()?.toText() || "";
     const sig = computeKeywordCounts(body, KEY_WORDS);
-    for (let i = 0; i < sig.length; i++) if (sig[i] !== baselineSig[i]) return false;
+    for (let i = 0; i < sig.length; i++) {
+      if (sig[i] !== baselineSig[i]) {
+        return false;
+      }
+    }
     return true;
   };
 
@@ -75,7 +93,9 @@ export const modifyAmbiguousParameters = async (
     );
     const bulkProbe = await sendProbe(sdk, input.request.toSpec(), bulkParams);
     if (isStableLikeBaseline(bulkProbe)) {
-      for (const i of ambIdx) params[i]!.value = bulkParams[i]!.value!;
+      for (const i of ambIdx) {
+        params[i]!.value = bulkParams[i]!.value!;
+      }
       input = bulkProbe;
       sdk.console.log(
         "[Reflector++] Bulk stabilisation successful; adopted randomised values for all ambiguous params.",
@@ -86,7 +106,9 @@ export const modifyAmbiguousParameters = async (
       "[Reflector++] Bulk stabilisation not stable; falling back to per-parameter refinement.",
     );
   } catch (e) {
-    if (isScanAborted(e)) throw e;
+    if (isScanAborted(e)) {
+      throw e;
+    }
     sdk.console.log(
       `[Reflector++] Bulk stabilisation probe failed (${e}); falling back to per-parameter refinement.`,
     );
@@ -97,7 +119,9 @@ export const modifyAmbiguousParameters = async (
 
   for (const i of ambIdx) {
     const param = params[i]!;
-    if (errStore.paramErrored(endpoint, param)) continue;
+    if (errStore.paramErrored(endpoint, param)) {
+      continue;
+    }
     const mutated = params.map((p, idx) => (idx === i ? { ...p, value: randomValue() } : p));
     try {
       const probe = await sendProbe(sdk, input.request.toSpec(), mutated);
@@ -115,7 +139,9 @@ export const modifyAmbiguousParameters = async (
       }
     } catch (e) {
       // An aborted scan says nothing about the param itself; don't blocklist it.
-      if (isScanAborted(e)) throw e;
+      if (isScanAborted(e)) {
+        throw e;
+      }
       errStore.addParam(endpoint, param);
     }
   }

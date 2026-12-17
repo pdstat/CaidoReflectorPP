@@ -63,12 +63,18 @@ export function collapseSlashes(url: string): string {
 // else, in the userinfo, or beside whitespace (no host holds it).
 export function hostPositionIn(url: string, value: string): "host" | "subdomain" | undefined {
   const at = url.indexOf(value);
-  if (at < 0 || !value) return undefined;
+  if (at < 0 || !value) {
+    return undefined;
+  }
   const authority = /^\s*(?:https?:)?[\\/]{2,}/i.exec(url);
-  if (!authority || at < authority[0].length) return undefined;
+  if (!authority || at < authority[0].length) {
+    return undefined;
+  }
   const before = url.slice(authority[0].length, at).replace(/^[^/\\?#@]*@/, "");
   const after = /^[^/\\?#]*/.exec(url.slice(at + value.length))?.[0] ?? "";
-  if (/[\s/\\?#@]/.test(before) || /[\s@]/.test(after)) return undefined;
+  if (/[\s/\\?#@]/.test(before) || /[\s@]/.test(after)) {
+    return undefined;
+  }
   return !before && /^(?::\d*)?$/.test(after) ? "host" : "subdomain";
 }
 
@@ -81,15 +87,21 @@ const RESOLVE_BASE = "https://base.reflector.invalid/dir/page";
 export function urlControlPosition(url: string, marker: string): UrlControlPosition | undefined {
   const host = `${marker}.invalid`.toLowerCase();
   try {
-    if (new URL(collapseSlashes(url), RESOLVE_BASE).hostname === host) return "host";
+    if (new URL(collapseSlashes(url), RESOLVE_BASE).hostname === host) {
+      return "host";
+    }
   } catch {
     // Not a valid URL (e.g. an encoded "/" left in the authority): classify the text below.
   }
   const position = detectRedirectPosition(url, marker, "", "https");
-  if (position === "subdomain") return "subdomain";
+  if (position === "subdomain") {
+    return "subdomain";
+  }
   // A value at the start that does not resolve to the marker host lost its "//": it is a
   // relative path on the page's own origin.
-  if (position === "path" || position === "path-root" || position === "full-url") return "path";
+  if (position === "path" || position === "path-root" || position === "full-url") {
+    return "path";
+  }
   return undefined;
 }
 
@@ -103,12 +115,16 @@ export function parseUrlControlLabel(
   label: string,
 ): { position: UrlControlPosition; sink: UrlSink } | undefined {
   const m = LABEL_RE.exec(label.trim());
-  if (!m?.[1] || !m[2]) return undefined;
+  if (!m?.[1] || !m[2]) {
+    return undefined;
+  }
   const sinkText = m[2].toLowerCase();
   const sink = (Object.keys(SINK_LABEL) as UrlSink[]).find(
     (s) => SINK_LABEL[s].toLowerCase() === sinkText,
   );
-  if (!sink) return undefined;
+  if (!sink) {
+    return undefined;
+  }
   return { position: m[1].toLowerCase() as UrlControlPosition, sink };
 }
 
@@ -116,7 +132,9 @@ export function parseUrlControlLabel(
 // in a script source stays high (a CSPT / same-origin JSONP or upload gadget).
 export function urlControlSeverity(label: string): SeverityTier {
   const parsed = parseUrlControlLabel(label);
-  if (!parsed) return "low";
+  if (!parsed) {
+    return "low";
+  }
   const tier = SINK_TIER[parsed.sink];
   return parsed.position === "host" ? tier : ONE_TIER_LOWER[tier];
 }

@@ -24,7 +24,9 @@ const makeSdk = (
             getBody: () => ({ toText: () => bodyText }),
             getHeader: (name: string) => {
               const h = r?.headers?.[name];
-              if (!h) return undefined;
+              if (!h) {
+                return undefined;
+              }
               return Array.isArray(h) ? h : [h];
             },
           },
@@ -48,8 +50,12 @@ const baseRequest = (
       },
       getMethod: () => opts?.method ?? "GET",
       getHeader: (name: string) => {
-        if (name === "Cookie" && opts?.cookies) return [opts.cookies];
-        if (name === "Content-Type" && opts?.body) return ["application/x-www-form-urlencoded"];
+        if (name === "Cookie" && opts?.cookies) {
+          return [opts.cookies];
+        }
+        if (name === "Content-Type" && opts?.body) {
+          return ["application/x-www-form-urlencoded"];
+        }
         return undefined;
       },
       getBody: () => (opts?.body ? { toText: () => opts.body } : undefined),
@@ -72,7 +78,9 @@ const makeResponse = (
   getBody: () => ({ toText: () => html }),
   getHeader: (name: string) => {
     const h = extra?.headers?.[name];
-    if (!h) return undefined;
+    if (!h) {
+      return undefined;
+    }
     return Array.isArray(h) ? h : [h];
   },
 });
@@ -107,7 +115,7 @@ describe("checkBodyReflections (expanded)", () => {
     const input: any = { request: baseRequest(`p=${raw}`), response: makeResponse(html) };
     const out = await checkBodyReflections(input, sdk);
     expect(out.length).toBe(0);
-    const signals = (input as any).__encodedSignals;
+    const signals = input.__encodedSignals;
     if (signals) {
       expect(signals.some((s: any) => s.name === "p")).toBe(true);
     }
@@ -461,7 +469,9 @@ describe("reflection count from the first probe batch", () => {
           } catch {
             decoded = m?.[1] ?? "";
           }
-          if (/^[a-z0-9]{12}$/.test(decoded)) countProbeValues.push(decoded);
+          if (/^[a-z0-9]{12}$/.test(decoded)) {
+            countProbeValues.push(decoded);
+          }
           const body = `<html><body>${decoded} | ${decoded}</body></html>`;
           return {
             response: {

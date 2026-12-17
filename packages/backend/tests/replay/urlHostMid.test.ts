@@ -120,7 +120,7 @@ describe("with Extended probes off", () => {
     const f = await finding(
       fixture("off-report", page(`<script src="//__REFLECT__/app.js"></script>`)),
     );
-    expect(generateReport(f!)).toContain("2130706433");
+    expect(generateReport(f)).toContain("2130706433");
   });
 });
 

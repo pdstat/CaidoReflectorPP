@@ -5,18 +5,24 @@ import { ConfigStore } from "#stores/configStore";
 // Helper to craft a minimal request spec with mutable query/cookie/body
 function makeRequestSpec(opts: { query?: string; cookie?: string; body?: string }) {
   let q = opts.query ?? "";
-  let cookie = opts.cookie ?? "";
+  const cookie = opts.cookie ?? "";
   let bodyText = opts.body ?? "";
   const headers: Record<string, string> = {};
-  if (cookie) headers["Cookie"] = cookie;
+  if (cookie) {
+    headers["Cookie"] = cookie;
+  }
   return {
     getQuery: () => q,
     setQuery: (nv: string) => {
       q = nv;
     },
     getHeader: (name: string) => {
-      if (name === "Cookie") return [headers["Cookie"]].filter(Boolean);
-      if (name === "Content-Type") return ["application/x-www-form-urlencoded"];
+      if (name === "Cookie") {
+        return [headers["Cookie"]].filter(Boolean);
+      }
+      if (name === "Content-Type") {
+        return ["application/x-www-form-urlencoded"];
+      }
       return undefined;
     },
     setHeader: (name: string, value: string) => {
@@ -75,7 +81,7 @@ describe("sendProbe", () => {
     const snap = sent[0];
     expect(snap.query).toBe("a=NEW");
     // Cookie order preserved except replaced value
-    expect((snap.cookie as any)[0]).toContain("sid=SESSION");
+    expect(snap.cookie[0]).toContain("sid=SESSION");
     expect(snap.body).toContain("foo=ZZ");
   });
 });

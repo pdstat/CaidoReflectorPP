@@ -21,7 +21,9 @@ export function mergeEncodedSignals(
   signals: EncodedSignalEntry[] | undefined,
 ): Map<string, MergedEncodedSignal> {
   const out = new Map<string, MergedEncodedSignal>();
-  if (!signals) return out;
+  if (!signals) {
+    return out;
+  }
   for (const s of signals) {
     const existing = out.get(s.name);
     if (existing) {

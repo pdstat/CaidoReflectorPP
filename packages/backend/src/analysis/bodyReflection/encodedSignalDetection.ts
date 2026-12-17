@@ -35,7 +35,9 @@ export function detectEncodedOnly(
     // in the unescaped JSON is an echo that went through at least one \uXXXX escape.
     const txt = m[1] || "";
     const decoded = decodeJsonUnicodeEscapes(txt);
-    if (decoded !== txt) jsonUniHitCount += findMatches(decoded, paramValue, false, sdk).length;
+    if (decoded !== txt) {
+      jsonUniHitCount += findMatches(decoded, paramValue, false, sdk).length;
+    }
   }
   if (urlHitCount || htmlHitCount || jsonUniHitCount) {
     const contexts: string[] = [];

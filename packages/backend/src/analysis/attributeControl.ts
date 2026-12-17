@@ -101,8 +101,11 @@ function anyIn(sorted: number[], from: number, to: number): boolean {
   let hi = sorted.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if ((sorted[mid] as number) < from) lo = mid + 1;
-    else hi = mid;
+    if ((sorted[mid] as number) < from) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
   }
   return lo < sorted.length && (sorted[lo] as number) < to;
 }
@@ -113,20 +116,32 @@ export function attributeControlAt(
   body: string,
   matches: Array<[number, number]>,
 ): string | undefined {
-  if (matches.length === 0) return undefined;
+  if (matches.length === 0) {
+    return undefined;
+  }
   const starts = matches.map(([s]) => s).sort((a, b) => a - b);
   for (const m of body.matchAll(TAG)) {
     const tagAt = m.index ?? 0;
-    if (!anyIn(starts, tagAt, tagAt + m[0].length)) continue;
+    if (!anyIn(starts, tagAt, tagAt + m[0].length)) {
+      continue;
+    }
     const tag = m[1]!.toLowerCase();
     const attrsAt = tagAt + 1 + m[1]!.length;
     for (const a of m[2]!.matchAll(ATTR)) {
-      if (a[2] === undefined) continue;
+      if (a[2] === undefined) {
+        continue;
+      }
       const attr = a[1]!.toLowerCase();
-      if (!GADGET_ATTRS.has(attr)) continue;
+      if (!GADGET_ATTRS.has(attr)) {
+        continue;
+      }
       const valueEnd = attrsAt + (a.index ?? 0) + a[0].length;
-      if (!anyIn(starts, valueEnd - a[2].length, valueEnd)) continue;
-      if (rowFor(attr, tag)) return attr;
+      if (!anyIn(starts, valueEnd - a[2].length, valueEnd)) {
+        continue;
+      }
+      if (rowFor(attr, tag)) {
+        return attr;
+      }
     }
   }
   return undefined;

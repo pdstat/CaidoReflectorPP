@@ -39,9 +39,13 @@ export function xmlLabel(contexts: string[]): string {
 // An element in the XHTML namespace (<x:script xmlns:x="...">) needs "<", ">", "=" and a
 // quote, after whatever closes the position the value sits in.
 export function xmlSeverity(label: string, chars: string[]): SeverityTier {
-  if (label === STYLESHEET) return "high";
+  if (label === STYLESHEET) {
+    return "high";
+  }
   const ctx = (Object.keys(XML) as XmlContext[]).find((c) => XML[c] === label);
-  if (!ctx) return "low";
+  if (!ctx) {
+    return "low";
+  }
   const needed = ["<", ">", "=", ...XML_CLOSERS[ctx]];
   const quote = chars.includes('"') || chars.includes("'");
   return quote && needed.every((c) => chars.includes(c)) ? "high" : "low";
@@ -58,12 +62,18 @@ export function stylesheetControl(
   const { chars, scheme } = page;
   for (const m of body.matchAll(/<\?xml-stylesheet\b[^?]*\?>/gi)) {
     const start = m.index ?? 0;
-    if (!matches.some(([s]) => s >= start && s < start + m[0].length)) continue;
+    if (!matches.some(([s]) => s >= start && s < start + m[0].length)) {
+      continue;
+    }
     const href = /\bhref\s*=\s*(["'])(.*?)\1/i.exec(m[0])?.[2];
-    if (!href?.includes(value)) continue;
+    if (!href?.includes(value)) {
+      continue;
+    }
     const position = detectRedirectPosition(href, value, "location", scheme);
     const host = position === "host" || position === "host-suffix";
-    if (host || (position === "full-url" && chars.includes("/"))) return STYLESHEET;
+    if (host || (position === "full-url" && chars.includes("/"))) {
+      return STYLESHEET;
+    }
   }
   return undefined;
 }
@@ -103,8 +113,12 @@ export function xmlSseAssessment(label: string): string | undefined {
 }
 
 export function xmlSsePayload(label: string): string | undefined {
-  if (label === STYLESHEET) return "//attacker.example/x.xsl";
-  if (label === EVENT_STREAM) return "%0Aevent: x%0Adata: injected";
+  if (label === STYLESHEET) {
+    return "//attacker.example/x.xsl";
+  }
+  if (label === EVENT_STREAM) {
+    return "%0Aevent: x%0Adata: injected";
+  }
   const prefix = PREFIX[label];
   return prefix === undefined ? undefined : prefix + XHTML_SCRIPT;
 }

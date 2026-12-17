@@ -35,7 +35,9 @@ export class ResponseHeaderPayloadGenerator {
     const needed = new Set<string>();
     for (const h of headerNames) {
       const cs = HEADER_CHARSETS[h.toLowerCase()];
-      if (cs) cs.forEach((c) => needed.add(c));
+      if (cs) {
+        cs.forEach((c) => needed.add(c));
+      }
     }
     extraChars.forEach((c) => needed.add(c));
     // Deterministic order
@@ -59,8 +61,11 @@ export class ResponseHeaderPayloadGenerator {
     // Normalize header values to array of raw strings
     const norm: Array<string> = [];
     for (const v of Object.values(headers)) {
-      if (Array.isArray(v)) v.forEach((x) => typeof x === "string" && norm.push(x));
-      else if (typeof v === "string") norm.push(v);
+      if (Array.isArray(v)) {
+        v.forEach((x) => typeof x === "string" && norm.push(x));
+      } else if (typeof v === "string") {
+        norm.push(v);
+      }
     }
     const joined = norm.join("\n");
     const lowerJoined = joined.toLowerCase();
@@ -72,7 +77,9 @@ export class ResponseHeaderPayloadGenerator {
       // Check case-insensitive for alphabetic chars that might have transformed case
       if (/^[a-z]$/i.test(m.ch)) {
         const alt = m.pre + m.ch.toLowerCase() + m.suf;
-        if (lowerJoined.includes(alt.toLowerCase())) allowed.add(m.ch.toLowerCase());
+        if (lowerJoined.includes(alt.toLowerCase())) {
+          allowed.add(m.ch.toLowerCase());
+        }
       }
     }
     return { allowedChars: Array.from(allowed.values()) };

@@ -36,7 +36,9 @@ class FakeClock implements Clock {
       const due = [...this.timers.entries()]
         .filter(([, v]) => v.at <= end)
         .sort((a, b) => a[1].at - b[1].at)[0];
-      if (!due) break;
+      if (!due) {
+        break;
+      }
       this.timers.delete(due[0]);
       this.t = due[1].at;
       due[1].fn();
@@ -47,7 +49,9 @@ class FakeClock implements Clock {
 }
 
 const flush = async () => {
-  for (let i = 0; i < 10; i++) await Promise.resolve();
+  for (let i = 0; i < 10; i++) {
+    await Promise.resolve();
+  }
 };
 
 const spec = (host: string, label = "") => ({ getHost: () => host, label });
@@ -97,9 +101,13 @@ describe("ProbeLimiter concurrency and ordering", () => {
     calls[0]!.settle(response(200));
     await flush();
     expect(calls).toHaveLength(3);
-    for (const c of calls.slice(1)) c.settle(response(200));
+    for (const c of calls.slice(1)) {
+      c.settle(response(200));
+    }
     await flush();
-    for (const c of calls.slice(3)) c.settle(response(200));
+    for (const c of calls.slice(3)) {
+      c.settle(response(200));
+    }
     await Promise.all(results);
     expect(calls).toHaveLength(5);
   });
@@ -135,7 +143,9 @@ describe("ProbeLimiter concurrency and ordering", () => {
     const { clock, limiter, log } = setup({ concurrency: 10, rps: 5 });
     const { send, calls } = controllableSend();
     const scan = limiter.beginScan(log);
-    for (let i = 0; i < 3; i++) void limiter.send(send, spec("x.com"), scan);
+    for (let i = 0; i < 3; i++) {
+      void limiter.send(send, spec("x.com"), scan);
+    }
     await flush();
     expect(calls).toHaveLength(1);
     await clock.advance(199);
@@ -150,7 +160,9 @@ describe("ProbeLimiter concurrency and ordering", () => {
     const { limiter, log } = setup({ concurrency: 4, rps: 0 });
     const { send, calls } = controllableSend();
     const scan = limiter.beginScan(log);
-    for (let i = 0; i < 4; i++) void limiter.send(send, spec("x.com"), scan);
+    for (let i = 0; i < 4; i++) {
+      void limiter.send(send, spec("x.com"), scan);
+    }
     await flush();
     expect(calls).toHaveLength(4);
   });
@@ -249,12 +261,15 @@ describe("ProbeLimiter block handling", () => {
   test("3 blocks within 2 minutes open the circuit breaker for 15 minutes", async () => {
     const { clock, limiter, log } = setup({ concurrency: 3, rps: 0 });
     const { send, calls } = controllableSend();
-    for (let i = 0; i < 3; i++)
+    for (let i = 0; i < 3; i++) {
       void limiter.send(send, spec("x.com"), limiter.beginScan(log)).catch(() => {});
+    }
     const queuedScan = limiter.beginScan(log);
     const queued = limiter.send(send, spec("x.com"), queuedScan);
     await flush();
-    for (const c of calls) c.settle(response(429, { "Retry-After": "1" }));
+    for (const c of calls) {
+      c.settle(response(429, { "Retry-After": "1" }));
+    }
     await expect(queued).rejects.toBeInstanceOf(ScanAbortedError);
     expect(queuedScan.abortReason).toMatch(/circuit breaker open/);
     expect(limiter.throttledHosts()).toEqual([

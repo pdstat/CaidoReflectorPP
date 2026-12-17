@@ -2,7 +2,7 @@ import type { Caido } from "@caido/sdk-frontend";
 import type { API } from "backend";
 import { PluginSettings } from "#settings";
 
-export type FrontendSDK = Caido<API, Record<string, never>>;
+export type FrontendSDK = Caido<API>;
 
 export class Reflector {
   public static sdk: FrontendSDK;

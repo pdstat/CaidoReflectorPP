@@ -4,10 +4,10 @@ import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 
 const sdk = () => ({ console: { log: (): void => undefined, error: (): void => undefined } });
 const contextOf = (html: string): string[] =>
-  new ResponseBodyPayloadGenerator(html).generate(sdk() as any, "VAL").context;
+  new ResponseBodyPayloadGenerator(html).generate(sdk(), "VAL").context;
 const detected = (html: string, ctx: string[], ch: string): string[] =>
   new ResponseBodyPayloadGenerator(html)
-    .detect(sdk() as any, { context: ctx }, "AAAAA", ch, "BBBBB")
+    .detect(sdk(), { context: ctx }, "AAAAA", ch, "BBBBB")
     .map((d: any) => d.context);
 
 describe("a srcdoc value in a quoted attribute of the frame's document", () => {
@@ -34,7 +34,7 @@ describe("a srcdoc value in a quoted attribute of the frame's document", () => {
   test("an unquoted srcdoc probes the inner attribute's quote", () => {
     expect(
       new ResponseBodyPayloadGenerator(`<iframe srcdoc=<img&#32;alt='VAL'>></iframe>`).generate(
-        sdk() as any,
+        sdk(),
         "VAL",
       ).payload,
     ).toContain("'");
@@ -88,7 +88,7 @@ describe("a srcdoc value in a quoted attribute of the frame's document", () => {
 
   test("a nested attribute breakout scores high", () => {
     const sev = (context: string, chars: string[]) =>
-      classifySeverity({ confirmed: true, context, allowedChars: chars } as any);
+      classifySeverity({ confirmed: true, context, allowedChars: chars });
     expect(sev("Iframe Srcdoc nested attribute (')", ["'"])).toBe("high");
     expect(sev(`Iframe Srcdoc (")`, ["'"])).not.toBe("high");
   });
@@ -117,8 +117,10 @@ describe("an encoded char in a style attribute", () => {
     const html = `<div style="color:PPPPP&#34;x AAAAA&quot;BBBBB">x</div>`;
     const detect = (probeStart?: string) => {
       const g = new ResponseBodyPayloadGenerator(html);
-      if (probeStart) g.probeStart = probeStart;
-      return g.detect(sdk() as any, { context: ["styleAttrInQuote"] }, "AAAAA", '"', "BBBBB");
+      if (probeStart) {
+        g.probeStart = probeStart;
+      }
+      return g.detect(sdk(), { context: ["styleAttrInQuote"] }, "AAAAA", '"', "BBBBB");
     };
     expect(detect()).not.toEqual([]);
     expect(detect("PPPPP")).toEqual([]);

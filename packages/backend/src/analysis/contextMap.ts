@@ -55,47 +55,47 @@ export type CanonicalContext =
 
 // Centralized constant references to avoid string literal drift across modules.
 export const CONTEXT = Object.freeze({
-  JS: "js" as CanonicalContext,
-  JS_IN_QUOTE: "jsInQuote" as CanonicalContext,
-  JS_TEMPLATE_LITERAL: "jsTemplateLiteral" as CanonicalContext,
-  JS_URI: "jsUri" as CanonicalContext,
-  DATA_URI: "dataUri" as CanonicalContext,
-  CSS: "css" as CanonicalContext,
-  CSS_IN_QUOTE: "cssInQuote" as CanonicalContext,
-  EVENT_HANDLER: "eventHandler" as CanonicalContext,
-  EVENT_HANDLER_ESCAPED: "eventHandlerEscaped" as CanonicalContext,
-  ATTRIBUTE: "attribute" as CanonicalContext,
-  ATTRIBUTE_IN_QUOTE: "attributeInQuote" as CanonicalContext,
-  ATTRIBUTE_ESCAPED: "attributeEscaped" as CanonicalContext,
-  HTML: "html" as CanonicalContext,
-  HTML_COMMENT: "htmlComment" as CanonicalContext,
-  HTML_BASE_INJECTION: "htmlBaseInjection" as CanonicalContext,
-  RAWTEXT_ELEMENT: "rawtextElement" as CanonicalContext,
-  SVG_CONTEXT: "svgContext" as CanonicalContext,
-  MATH_CONTEXT: "mathContext" as CanonicalContext,
-  DOM_CLOBBER: "domClobber" as CanonicalContext,
-  IMPORT_MAP: "importMap" as CanonicalContext,
-  IMPORT_MAP_STRING: "importMapString" as CanonicalContext,
-  JSON_STRING: "jsonString" as CanonicalContext,
-  JSON_STRUCTURE: "jsonStructure" as CanonicalContext,
-  JSON_ESCAPED: "jsonEscaped" as CanonicalContext,
-  SCRIPT_DATA_BLOCK: "scriptDataBlock" as CanonicalContext,
-  TAG_NAME: "tagName" as CanonicalContext,
-  ATTRIBUTE_NAME: "attributeName" as CanonicalContext,
-  URL_CONTROL: "urlControl" as CanonicalContext,
-  JS_SINK: "jsSink" as CanonicalContext,
-  CSTI: "csti" as CanonicalContext,
-  SSTI: "ssti" as CanonicalContext,
-  CONTENT_TYPE: "contentType" as CanonicalContext,
-  XML: "xml" as CanonicalContext,
-  EVENT_STREAM: "eventStream" as CanonicalContext,
-  JSONP_CALLBACK: "jsonpCallback" as CanonicalContext,
-  ATTRIBUTE_CONTROL: "attributeControl" as CanonicalContext,
-  CONTENT_DISPOSITION: "contentDisposition" as CanonicalContext,
-  CHARSET_SNIFFING: "charsetSniffing" as CanonicalContext,
-  META_TAG: "metaTag" as CanonicalContext,
-  RESPONSE_HEADER: "responseHeader" as CanonicalContext,
-  RESPONSE_SPLITTING: "responseSplitting" as CanonicalContext,
+  JS: "js",
+  JS_IN_QUOTE: "jsInQuote",
+  JS_TEMPLATE_LITERAL: "jsTemplateLiteral",
+  JS_URI: "jsUri",
+  DATA_URI: "dataUri",
+  CSS: "css",
+  CSS_IN_QUOTE: "cssInQuote",
+  EVENT_HANDLER: "eventHandler",
+  EVENT_HANDLER_ESCAPED: "eventHandlerEscaped",
+  ATTRIBUTE: "attribute",
+  ATTRIBUTE_IN_QUOTE: "attributeInQuote",
+  ATTRIBUTE_ESCAPED: "attributeEscaped",
+  HTML: "html",
+  HTML_COMMENT: "htmlComment",
+  HTML_BASE_INJECTION: "htmlBaseInjection",
+  RAWTEXT_ELEMENT: "rawtextElement",
+  SVG_CONTEXT: "svgContext",
+  MATH_CONTEXT: "mathContext",
+  DOM_CLOBBER: "domClobber",
+  IMPORT_MAP: "importMap",
+  IMPORT_MAP_STRING: "importMapString",
+  JSON_STRING: "jsonString",
+  JSON_STRUCTURE: "jsonStructure",
+  JSON_ESCAPED: "jsonEscaped",
+  SCRIPT_DATA_BLOCK: "scriptDataBlock",
+  TAG_NAME: "tagName",
+  ATTRIBUTE_NAME: "attributeName",
+  URL_CONTROL: "urlControl",
+  JS_SINK: "jsSink",
+  CSTI: "csti",
+  SSTI: "ssti",
+  CONTENT_TYPE: "contentType",
+  XML: "xml",
+  EVENT_STREAM: "eventStream",
+  JSONP_CALLBACK: "jsonpCallback",
+  ATTRIBUTE_CONTROL: "attributeControl",
+  CONTENT_DISPOSITION: "contentDisposition",
+  CHARSET_SNIFFING: "charsetSniffing",
+  META_TAG: "metaTag",
+  RESPONSE_HEADER: "responseHeader",
+  RESPONSE_SPLITTING: "responseSplitting",
 });
 
 // Alias (input) -> canonical context mapping.
@@ -265,35 +265,69 @@ const URL_CONTROL_LABEL = /^url (?:host|subdomain|path) control \(.+\)$/;
 const JS_SINK_LABEL = /^script string into (?:html|code|url) sink(?:, host)? \(.+\)$/;
 
 export function toCanonical(raw?: string): CanonicalContext | undefined {
-  if (!raw) return undefined;
+  if (!raw) {
+    return undefined;
+  }
   const norm = raw.trim().toLowerCase();
-  if ((ALIASES as any)[norm]) return ALIASES[norm];
-  if (URL_CONTROL_LABEL.test(norm)) return "urlControl";
-  if (JS_SINK_LABEL.test(norm)) return "jsSink";
-  if (CSTI_LABEL.test(norm)) return "csti";
-  if (SSTI_LABEL.test(norm)) return "ssti";
-  if (CONTENT_TYPE_LABEL.test(norm)) return "contentType";
-  if (DISPOSITION_LABEL.test(norm)) return "contentDisposition";
-  if (CHARSET_LABEL.test(norm)) return "charsetSniffing";
-  if (META_LABEL.test(norm)) return "metaTag";
-  if (XML_LABEL.test(norm)) return "xml";
-  if (EVENT_STREAM_LABEL.test(norm)) return "eventStream";
-  if (JSONP_LABEL.test(norm)) return "jsonpCallback";
-  if (ATTRIBUTE_CONTROL_LABEL.test(norm)) return "attributeControl";
+  if ((ALIASES as any)[norm]) {
+    return ALIASES[norm];
+  }
+  if (URL_CONTROL_LABEL.test(norm)) {
+    return "urlControl";
+  }
+  if (JS_SINK_LABEL.test(norm)) {
+    return "jsSink";
+  }
+  if (CSTI_LABEL.test(norm)) {
+    return "csti";
+  }
+  if (SSTI_LABEL.test(norm)) {
+    return "ssti";
+  }
+  if (CONTENT_TYPE_LABEL.test(norm)) {
+    return "contentType";
+  }
+  if (DISPOSITION_LABEL.test(norm)) {
+    return "contentDisposition";
+  }
+  if (CHARSET_LABEL.test(norm)) {
+    return "charsetSniffing";
+  }
+  if (META_LABEL.test(norm)) {
+    return "metaTag";
+  }
+  if (XML_LABEL.test(norm)) {
+    return "xml";
+  }
+  if (EVENT_STREAM_LABEL.test(norm)) {
+    return "eventStream";
+  }
+  if (JSONP_LABEL.test(norm)) {
+    return "jsonpCallback";
+  }
+  if (ATTRIBUTE_CONTROL_LABEL.test(norm)) {
+    return "attributeControl";
+  }
   // remove common decoration words
   const simplified = norm.replace(/\s+value$/, "").replace(/\s*\(quoted\)/, "");
   // Direct lowercase canonical match (case-insensitive for camelCase entries)
   for (const c of CANONICAL_SET) {
-    if (c.toLowerCase() === simplified) return c;
+    if (c.toLowerCase() === simplified) {
+      return c;
+    }
   }
   return undefined; // unknown / leave as-is at call site if needed
 }
 
 // Human readable label (used in reporting)
 export function prettyPrintContext(raw?: string): string | undefined {
-  if (!raw) return undefined;
+  if (!raw) {
+    return undefined;
+  }
   const lower = raw.toLowerCase();
-  if (lower === "htmlcomment") return "HTML Comment";
+  if (lower === "htmlcomment") {
+    return "HTML Comment";
+  }
   const canonical = toCanonical(raw) ?? raw; // fallback to raw
   switch (canonical) {
     case "js":

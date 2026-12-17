@@ -40,7 +40,9 @@ describe("callback position", () => {
     for (let n = 0; n < 300; n++) {
       let body = "";
       const length = Math.floor(next() * 14);
-      for (let i = 0; i < length; i++) body += alphabet[Math.floor(next() * alphabet.length)];
+      for (let i = 0; i < length; i++) {
+        body += alphabet[Math.floor(next() * alphabet.length)];
+      }
       for (let start = 0; start <= body.length; start++) {
         for (let end = start; end <= body.length; end++) {
           expect([body, start, end, inCallbackPosition(body, [[start, end]])]).toEqual([
@@ -230,8 +232,8 @@ describe("JSONP callbacks in the body scan", () => {
     expect(f?.context).toBe("JSONP Callback");
     expect(f?.severity).toBe("low");
     expect(f?.aggressive).toEqual(["."]);
-    expect(gadgetFor(f!)).toBe("jsonp-callback");
-    expect(generateReport(f!)).toContain("same-origin method execution");
+    expect(gadgetFor(f)).toBe("jsonp-callback");
+    expect(generateReport(f)).toContain("same-origin method execution");
   });
 
   test("without . it is still a gadget, with no chars", async () => {
@@ -251,7 +253,7 @@ describe("JSONP callbacks in the body scan", () => {
     expect(f?.context).toBe("JSONP Callback");
     expect(f?.severity).toBe("low");
     expect(f?.aggressive).toEqual(["."]);
-    expect(gadgetFor(f!)).toBe("jsonp-callback");
+    expect(gadgetFor(f)).toBe("jsonp-callback");
   });
 
   test("an unfiltered callback stays a Script finding", async () => {

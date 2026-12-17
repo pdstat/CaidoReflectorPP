@@ -21,8 +21,12 @@ export function decodeHtmlEntitiesOnce(value: string): string {
   return value.replace(
     /&(?:#(\d+);?|#x([0-9a-f]+);?|(lt|gt|amp|quot);?|(apos);)/gi,
     (m: string, dec?: string, hex?: string, legacy?: string, apos?: string) => {
-      if (dec) return String.fromCharCode(parseInt(dec, 10));
-      if (hex) return String.fromCharCode(parseInt(hex, 16));
+      if (dec) {
+        return String.fromCharCode(parseInt(dec, 10));
+      }
+      if (hex) {
+        return String.fromCharCode(parseInt(hex, 16));
+      }
       return ONCE_NAMED[(legacy ?? apos ?? "").toLowerCase()] ?? m;
     },
   );

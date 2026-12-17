@@ -114,10 +114,14 @@ const configLimits = (): LimitSettings => ({
  */
 export function parseRetryAfter(value: unknown, now: number): number | undefined {
   const raw = Array.isArray(value) ? value[0] : value;
-  if (typeof raw !== "string" || raw.trim() === "") return undefined;
+  if (typeof raw !== "string" || raw.trim() === "") {
+    return undefined;
+  }
   const trimmed = raw.trim();
   const ms = /^\d+$/.test(trimmed) ? Number(trimmed) * 1000 : Date.parse(trimmed) - now;
-  if (Number.isNaN(ms)) return undefined;
+  if (Number.isNaN(ms)) {
+    return undefined;
+  }
   return Math.min(Math.max(ms, 0), LIMITS.retryAfterCapMs);
 }
 
@@ -130,8 +134,12 @@ function blockSignal(result: any, now: number): BlockSignal | undefined {
   const code = result?.response?.getCode?.() ?? 0;
   const retryAfter = result?.response?.getHeader?.("Retry-After");
   const retryAfterMs = parseRetryAfter(retryAfter, now);
-  if (code === 429) return { code, retryAfterMs };
-  if (code === 503 && retryAfterMs !== undefined) return { code, retryAfterMs };
+  if (code === 429) {
+    return { code, retryAfterMs };
+  }
+  if (code === 503 && retryAfterMs !== undefined) {
+    return { code, retryAfterMs };
+  }
   return undefined;
 }
 
@@ -157,7 +165,9 @@ export class ProbeLimiter {
    *     breaker is open, or this probe was answered with a block signal.
    */
   send(rawSend: RawSend, spec: any, scan: Scan): Promise<any> {
-    if (scan.abortReason) return Promise.reject(new ScanAbortedError(scan.abortReason));
+    if (scan.abortReason) {
+      return Promise.reject(new ScanAbortedError(scan.abortReason));
+    }
     const state = this.stateFor(hostKey(String(spec.getHost?.() ?? "")));
     if (state.breakerUntil > this.clock.now()) {
       return Promise.reject(this.abort(state, scan, `circuit breaker open for ${state.key}`));
@@ -183,7 +193,9 @@ export class ProbeLimiter {
     const out: ThrottledHost[] = [];
     for (const s of this.hosts.values()) {
       const open = s.breakerUntil > now;
-      if (!open && s.cooldownUntil <= now) continue;
+      if (!open && s.cooldownUntil <= now) {
+        continue;
+      }
       out.push({
         host: s.key,
         state: open ? "circuit-open" : "cooldown",
@@ -199,7 +211,9 @@ export class ProbeLimiter {
   /** Whether a probe queued for `host`'s domain has waited longer than LIMITS.backlogMs. */
   isBacklogged(host: string): boolean {
     const state = this.hosts.get(hostKey(host));
-    if (!state) return false;
+    if (!state) {
+      return false;
+    }
     const now = this.clock.now();
     return state.queue.some((q) => now - q.queuedAt > LIMITS.backlogMs);
   }
@@ -207,7 +221,9 @@ export class ProbeLimiter {
   /** Whether `host`'s domain has no probe queued or in flight and is not throttled. */
   isIdle(host: string): boolean {
     const state = this.hosts.get(hostKey(host));
-    if (!state) return true;
+    if (!state) {
+      return true;
+    }
     const now = this.clock.now();
     return (
       state.queue.length === 0 &&
@@ -220,7 +236,9 @@ export class ProbeLimiter {
   /** Clears a domain's cooldown, circuit breaker and block history. */
   resetHost(host: string): boolean {
     const state = this.hosts.get(hostKey(host));
-    if (!state) return false;
+    if (!state) {
+      return false;
+    }
     state.cooldownUntil = 0;
     state.breakerUntil = 0;
     state.blockTimes = [];
@@ -255,8 +273,11 @@ export class ProbeLimiter {
 
   private enqueue(state: HostState, entry: Pending): void {
     const at = state.queue.findIndex((q) => q.scan.id > entry.scan.id);
-    if (at === -1) state.queue.push(entry);
-    else state.queue.splice(at, 0, entry);
+    if (at === -1) {
+      state.queue.push(entry);
+    } else {
+      state.queue.splice(at, 0, entry);
+    }
     this.armDeadline(state, entry);
   }
 
@@ -281,21 +302,28 @@ export class ProbeLimiter {
     const err = new ScanAbortedError(scan.abortReason);
     const kept: Pending[] = [];
     for (const q of state.queue) {
-      if (q.scan === scan) this.settle(q, () => q.reject(err));
-      else kept.push(q);
+      if (q.scan === scan) {
+        this.settle(q, () => q.reject(err));
+      } else {
+        kept.push(q);
+      }
     }
     state.queue = kept;
     return err;
   }
 
   private settle(entry: Pending, finish: () => void): void {
-    if (entry.timer !== undefined) this.clock.clearTimeout(entry.timer);
+    if (entry.timer !== undefined) {
+      this.clock.clearTimeout(entry.timer);
+    }
     entry.timer = undefined;
     finish();
   }
 
   private pump(state: HostState): void {
-    if (state.wakeTimer !== undefined) this.clock.clearTimeout(state.wakeTimer);
+    if (state.wakeTimer !== undefined) {
+      this.clock.clearTimeout(state.wakeTimer);
+    }
     state.wakeTimer = undefined;
     const { concurrency, rps } = this.limits();
     while (state.queue.length > 0 && state.inFlight < Math.max(concurrency, 1)) {
@@ -317,11 +345,17 @@ export class ProbeLimiter {
   }
 
   private dispatch(state: HostState, entry: Pending, now: number, rps: number): void {
-    if (entry.timer !== undefined) this.clock.clearTimeout(entry.timer);
+    if (entry.timer !== undefined) {
+      this.clock.clearTimeout(entry.timer);
+    }
     entry.timer = undefined;
     state.inFlight++;
-    if (entry.scan.firstDispatchAt === undefined) entry.scan.firstDispatchAt = now;
-    if (rps > 0) state.nextDispatchAt = now + 1000 / rps;
+    if (entry.scan.firstDispatchAt === undefined) {
+      entry.scan.firstDispatchAt = now;
+    }
+    if (rps > 0) {
+      state.nextDispatchAt = now + 1000 / rps;
+    }
     entry.rawSend(entry.spec, { timeouts: SEND_TIMEOUTS }).then(
       (result) => this.onResult(state, entry, result),
       (error) => {
@@ -383,7 +417,9 @@ export class ProbeLimiter {
       state.breakerUntil <= now &&
       state.nextDispatchAt <= now &&
       state.blockTimes.every((t) => now - t >= LIMITS.breakerWindowMs);
-    if (idle) this.hosts.delete(state.key);
+    if (idle) {
+      this.hosts.delete(state.key);
+    }
   }
 }
 

@@ -3,7 +3,9 @@ import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator"
 // The unanchored search the sticky candidate scan replaced.
 function referenceIsEarly(body: string, value: string): boolean {
   const refIdx = body.indexOf(value);
-  if (refIdx < 0) return false;
+  if (refIdx < 0) {
+    return false;
+  }
   const before = body.substring(0, refIdx);
   const after = body.substring(refIdx);
   const script = /<script[^>]+src\s*=\s*["'](?!(?:https?:)?\/\/|\/[^/])/i;

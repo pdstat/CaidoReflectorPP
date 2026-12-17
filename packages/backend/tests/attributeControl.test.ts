@@ -88,7 +88,7 @@ describe("attribute gadgets in the body scan", () => {
     expect(f?.severity).toBe("low");
     expect(f?.confirmed).toBe(true);
     expect(f?.aggressive).toBeUndefined();
-    expect(gadgetFor(f!)).toBe(gadget);
+    expect(gadgetFor(f)).toBe(gadget);
   });
 
   test("the report says what the attribute controls", async () => {
@@ -101,8 +101,8 @@ describe("attribute gadgets in the body scan", () => {
         ),
       )
     ).body;
-    expect(generateReport(f!)).toContain("sandbox or permissions policy");
-    expect(generateReport(f!)).toContain("allow-scripts allow-same-origin");
+    expect(generateReport(f)).toContain("sandbox or permissions policy");
+    expect(generateReport(f)).toContain("allow-scripts allow-same-origin");
   });
 
   test("a quote that breaks out keeps the attribute finding", async () => {

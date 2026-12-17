@@ -56,8 +56,12 @@ const JsResponseBodyPayloadGenerator = class {
     while (!lexer.done) {
       const until = Date.now() + LEX_MS_PER_TURN;
       let finished = lexer.advance(LEX_STEPS);
-      while (!finished && Date.now() < until) finished = lexer.advance(LEX_STEPS);
-      if (!finished) await yieldToHost();
+      while (!finished && Date.now() < until) {
+        finished = lexer.advance(LEX_STEPS);
+      }
+      if (!finished) {
+        await yieldToHost();
+      }
     }
   }
 
@@ -70,10 +74,18 @@ const JsResponseBodyPayloadGenerator = class {
   // A comment or regex literal yields no context of its own: see _TERMINATORS.
   private _contextAt(index: number): string[] {
     const quote = this._lexStateAt(index);
-    if (quote in JsResponseBodyPayloadGenerator._TERMINATORS) return [];
-    if (quote === "`") return ["jsTemplateLiteral"];
-    if (quote === "'") return ["jsInQuote", "jsInSQuote"];
-    if (quote === '"') return ["jsInQuote"];
+    if (quote in JsResponseBodyPayloadGenerator._TERMINATORS) {
+      return [];
+    }
+    if (quote === "`") {
+      return ["jsTemplateLiteral"];
+    }
+    if (quote === "'") {
+      return ["jsInQuote", "jsInSQuote"];
+    }
+    if (quote === '"') {
+      return ["jsInQuote"];
+    }
     return ["js"];
   }
 
@@ -116,15 +128,23 @@ const JsResponseBodyPayloadGenerator = class {
       encodeURIComponent(markerBase),
     ]);
     for (const marker of candidates) {
-      if (!marker) continue;
+      if (!marker) {
+        continue;
+      }
       let idx = -1;
       while ((idx = this.body.indexOf(marker, idx + 1)) !== -1) {
-        for (const c of this._contextAt(idx)) contextSet.add(c);
+        for (const c of this._contextAt(idx)) {
+          contextSet.add(c);
+        }
         const ends = JsResponseBodyPayloadGenerator._TERMINATORS[this._lexStateAt(idx)];
-        for (const t of ends ?? []) payloadSet.add(t);
+        for (const t of ends ?? []) {
+          payloadSet.add(t);
+        }
       }
     }
-    if (contextSet.size === 0) contextSet.add("js");
+    if (contextSet.size === 0) {
+      contextSet.add("js");
+    }
     sdk.console.log?.(
       `[Reflector++] JS payload generation contexts: ${Array.from(contextSet).join(", ")}`,
     );
@@ -140,13 +160,19 @@ const JsResponseBodyPayloadGenerator = class {
   ): Array<{ char: string; context: string }> {
     const resultContexts = new Set<string>();
     const marker = `${prefix}${payload}${suffix}`;
-    if (!marker) return [];
+    if (!marker) {
+      return [];
+    }
     for (const variant of this._variantsOf(marker)) {
-      if (!variant) continue;
+      if (!variant) {
+        continue;
+      }
       let idx = -1;
       while ((idx = this.body.indexOf(variant, idx + 1)) !== -1) {
         // Classify at the payload char itself, not the prefix.
-        for (const c of this._contextAt(idx + prefix.length)) resultContexts.add(c);
+        for (const c of this._contextAt(idx + prefix.length)) {
+          resultContexts.add(c);
+        }
         if (this._endsInertAt(idx + prefix.length, idx + variant.length - suffix.length)) {
           resultContexts.add("js");
         }
@@ -171,7 +197,9 @@ const JsResponseBodyPayloadGenerator = class {
   // position (outside any string)?
   public isInScriptOutsideString(marker: string): boolean {
     const idx = this.body.indexOf(marker);
-    if (idx === -1) return false;
+    if (idx === -1) {
+      return false;
+    }
     return this._lexStateAt(idx) === "";
   }
 };

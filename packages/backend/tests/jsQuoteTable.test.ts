@@ -11,7 +11,9 @@ function reference(src: string): Int32Array {
     const ch = src[i];
     if (escaped) {
       escaped = false;
-      if (ch === "\r" && src[i + 1] === "\n") table[++i] = open;
+      if (ch === "\r" && src[i + 1] === "\n") {
+        table[++i] = open;
+      }
       continue;
     }
     if (open !== -1) {
@@ -19,8 +21,11 @@ function reference(src: string): Int32Array {
         escaped = true;
         continue;
       }
-      if (ch === src[open]) open = -1;
-      else if (src[open] !== "`" && (ch === "\n" || ch === "\r")) open = -1;
+      if (ch === src[open]) {
+        open = -1;
+      } else if (src[open] !== "`" && (ch === "\n" || ch === "\r")) {
+        open = -1;
+      }
     } else if (ch === '"' || ch === "'" || ch === "`") {
       open = i;
     }
@@ -80,7 +85,9 @@ function referenceLexStates(body: string): Uint8Array {
     const escaped = backslashes % 2 === 1;
     let pair = false;
     if (state === 4) {
-      if (ch === "\n" || ch === "\r" || ch === "\u2028" || ch === "\u2029") state = 0;
+      if (ch === "\n" || ch === "\r" || ch === "\u2028" || ch === "\u2029") {
+        state = 0;
+      }
     } else if (state === 5) {
       if (ch === "*" && next === "/") {
         state = 0;
@@ -94,10 +101,15 @@ function referenceLexStates(body: string): Uint8Array {
       i += 2;
       continue;
     } else if (state !== 0) {
-      if (escaped && ch === "\r" && next === "\n") pair = true;
-      else if (ch === STATES[state] && !escaped) state = 0;
+      if (escaped && ch === "\r" && next === "\n") {
+        pair = true;
+      } else if (ch === STATES[state] && !escaped) {
+        state = 0;
+      }
       // A "..." or '...' string cannot hold a raw line break: it ends there.
-      else if (state < 3 && (ch === "\n" || ch === "\r") && !escaped) state = 0;
+      else if (state < 3 && (ch === "\n" || ch === "\r") && !escaped) {
+        state = 0;
+      }
     } else if (escaped) {
       // An escaped char in code opens nothing.
     } else if (ch === '"' || ch === "'" || ch === "`") {
@@ -114,8 +126,9 @@ function referenceLexStates(body: string): Uint8Array {
     } else if (ch === "{" && braces.length) {
       braces[braces.length - 1]! += 1;
     } else if (ch === "}" && braces.length) {
-      if (braces[braces.length - 1]! > 0) braces[braces.length - 1]! -= 1;
-      else {
+      if (braces[braces.length - 1]! > 0) {
+        braces[braces.length - 1]! -= 1;
+      } else {
         braces.pop();
         state = 3;
       }
@@ -231,7 +244,9 @@ describe("JsLexer", () => {
       const lexer = new JsLexer(src);
       const steps = 1 + Math.floor(next() * 3);
       let rounds = 0;
-      while (!lexer.advance(steps)) rounds++;
+      while (!lexer.advance(steps)) {
+        rounds++;
+      }
       expect(rounds).toBeLessThanOrEqual(src.length);
       expect(lexer.done).toBe(true);
       expect([src, Array.from(lexer.table)]).toEqual([src, Array.from(referenceLexStates(src))]);

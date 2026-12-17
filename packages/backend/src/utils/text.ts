@@ -14,24 +14,32 @@ export const randomValue = (length = 8): string => {
   const letters = "abcdefghijklmnopqrstuvwxyz";
   const chars = letters + "0123456789";
   let out = length > 0 ? letters.charAt(Math.floor(Math.random() * letters.length)) : "";
-  for (let i = 1; i < length; i++) out += chars.charAt(Math.floor(Math.random() * chars.length));
+  for (let i = 1; i < length; i++) {
+    out += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
   return out;
 };
 
 const containsUrlEncodedValues = (str: unknown): boolean => {
-  if (typeof str !== "string" || str.length === 0) return false;
+  if (typeof str !== "string" || str.length === 0) {
+    return false;
+  }
   // case-insensitive: handles %2a, %2A, etc.
   return /%[0-9A-F]{2}/i.test(str);
 };
 
 const findAll = (text: string, needle: string): Array<[number, number]> => {
   const out: Array<[number, number]> = [];
-  if (needle.length === 0) return out;
+  if (needle.length === 0) {
+    return out;
+  }
 
   let startIndex = 0;
   while (true) {
     const start = text.indexOf(needle, startIndex);
-    if (start === -1) break;
+    if (start === -1) {
+      break;
+    }
     const end = start + needle.length;
     out.push([start, end]);
     startIndex = end; // non-overlapping, same behavior as your original
@@ -42,7 +50,9 @@ const findAll = (text: string, needle: string): Array<[number, number]> => {
 // Whether `name` (lowercase ASCII) follows the "<" at body[at], ASCII case-insensitively.
 const opensTag = (body: string, at: number, name: string): boolean => {
   for (let i = 0; i < name.length; i++) {
-    if ((body.charCodeAt(at + 1 + i) | 0x20) !== name.charCodeAt(i)) return false;
+    if ((body.charCodeAt(at + 1 + i) | 0x20) !== name.charCodeAt(i)) {
+      return false;
+    }
   }
   return true;
 };
@@ -82,17 +92,25 @@ export const findMatches = (
   fromProbe = false,
   sdk?: LogSdk,
 ): Array<[number, number]> => {
-  if (!text) return [];
+  if (!text) {
+    return [];
+  }
 
   // 1) literal match
   const literalMatches = findAll(text, substring);
-  if (literalMatches.length > 0) return literalMatches;
+  if (literalMatches.length > 0) {
+    return literalMatches;
+  }
 
   // If trying to find matches from a probe, no need to try decoding
-  if (fromProbe) return [];
+  if (fromProbe) {
+    return [];
+  }
 
   // If it doesn't look URL-encoded at all, we're done.
-  if (!containsUrlEncodedValues(substring)) return [];
+  if (!containsUrlEncodedValues(substring)) {
+    return [];
+  }
 
   if (sdk) {
     sdk.console.log(
@@ -110,13 +128,17 @@ export const findMatches = (
   }
 
   const onceDecodedMatches = findAll(text, onceDecoded);
-  if (onceDecodedMatches.length > 0) return onceDecodedMatches;
+  if (onceDecodedMatches.length > 0) {
+    return onceDecodedMatches;
+  }
 
   // 3) decode twice (handle double-encoded inputs), try again
   try {
     const twiceDecoded = decodeURIComponent(onceDecoded);
     const twiceDecodedMatches = findAll(text, twiceDecoded);
-    if (twiceDecodedMatches.length > 0) return twiceDecodedMatches;
+    if (twiceDecodedMatches.length > 0) {
+      return twiceDecodedMatches;
+    }
   } catch {
     // second decode failed; fall through to empty result
   }
@@ -155,25 +177,36 @@ function serverDecodedForms(value: string, source: ParamSource): DecodedForm[] {
   const wire = WIRE_SOURCES.has(source);
   const plusAsSpace = safeDecodeURIComponent(value.replace(/\+/g, " "));
   let base = value;
-  if (wire) base = PLUS_SPACE_SOURCES.has(source) ? plusAsSpace : safeDecodeURIComponent(value);
+  if (wire) {
+    base = PLUS_SPACE_SOURCES.has(source) ? plusAsSpace : safeDecodeURIComponent(value);
+  }
   const forms: DecodedForm[] = [];
-  if (wire && value.includes("+")) forms.push({ needle: plusAsSpace, decodedBy: "plus" });
+  if (wire && value.includes("+")) {
+    forms.push({ needle: plusAsSpace, decodedBy: "plus" });
+  }
   if (wire && /%25/i.test(value)) {
     forms.push({ needle: safeDecodeURIComponent(safeDecodeURIComponent(base)), decodedBy: "url3" });
   }
-  if (base.includes("&")) forms.push({ needle: decodeHtmlEntitiesOnce(base), decodedBy: "entity" });
+  if (base.includes("&")) {
+    forms.push({ needle: decodeHtmlEntitiesOnce(base), decodedBy: "entity" });
+  }
   if (base.includes("\\")) {
     forms.push({ needle: decodeJsEscapes(base), decodedBy: "js" });
     forms.push({ needle: decodeCssEscapes(base), decodedBy: "css" });
   }
-  if (/[^\x00-\x7f]/.test(base)) forms.push({ needle: base.normalize("NFKC"), decodedBy: "nfkc" });
-  if (/%u[0-9a-f]{4}/i.test(base))
+  if (/[^\x00-\x7f]/.test(base)) {
+    forms.push({ needle: base.normalize("NFKC"), decodedBy: "nfkc" });
+  }
+  if (/%u[0-9a-f]{4}/i.test(base)) {
     forms.push({ needle: decodePercentU(base), decodedBy: "percentU" });
+  }
   forms.push({ needle: base.toUpperCase(), decodedBy: "upper" });
   forms.push({ needle: base.toLowerCase(), decodedBy: "lower" });
   const seen = new Set([value, wire ? safeDecodeURIComponent(value) : value]);
   return forms.filter((f) => {
-    if (f.needle.length < MIN_DECODED_LEN || seen.has(f.needle)) return false;
+    if (f.needle.length < MIN_DECODED_LEN || seen.has(f.needle)) {
+      return false;
+    }
     seen.add(f.needle);
     return true;
   });
@@ -204,7 +237,9 @@ export function findBaselineMatches(
   }
   for (const form of serverDecodedForms(value, source)) {
     const found = findAll(text, form.needle);
-    if (found.length === 0) continue;
+    if (found.length === 0) {
+      continue;
+    }
     sdk?.console.log(`[Reflector++] "${value}" reflects after server ${form.decodedBy} decoding`);
     return { matches: found, ...form };
   }

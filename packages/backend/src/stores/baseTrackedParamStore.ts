@@ -14,7 +14,9 @@ export class BaseTrackedParamStore {
   // every new value.
   protected has(endpoint: string, candidate: TrackedParam, valueSensitive: boolean): boolean {
     const params = this.reqParams.get(endpoint);
-    if (!params) return false;
+    if (!params) {
+      return false;
+    }
     return params.some(
       (param) =>
         param.key === candidate.key &&

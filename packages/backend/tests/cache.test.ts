@@ -146,7 +146,7 @@ function server(render: Render, path: string) {
       getPath: () => path,
       getTls: () => false,
       getPort: () => 80,
-      getHeader: (n: string) => (s.headers[n] !== undefined ? [s.headers[n]!] : undefined),
+      getHeader: (n: string) => (s.headers[n] !== undefined ? [s.headers[n]] : undefined),
       getHeaders: () => s.headers,
       setHeader: (n: string, v: string) => {
         s.headers[n] = v;
@@ -349,7 +349,9 @@ describe("each endpoint is probed once per session", () => {
     expect(first).toBeGreaterThan(0);
     await checkCacheHeaders(srv.request, sdk, false, { body: true, headers: true });
     expect(srv.sent.length).toBe(first);
-    for (const undo of scan.onAbort) undo();
+    for (const undo of scan.onAbort) {
+      undo();
+    }
     await checkCacheHeaders(srv.request, sdk, false, { body: true, headers: true });
     expect(srv.sent.length).toBe(2 * first);
   });
