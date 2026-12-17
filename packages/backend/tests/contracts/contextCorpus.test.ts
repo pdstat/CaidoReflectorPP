@@ -1,62 +1,24 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { resolveBestContext } from "#analysis/bodyReflection/contextResolution";
-import { toCanonical } from "#analysis/contextMap";
-import { EVENT_STREAM, xmlLabel } from "#analysis/xmlSse";
-import type { LogSdk } from "#core/types";
-import JsResponseBodyPayloadGenerator from "#payload/jsResponseBodyPayloadGenerator";
-import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
-import { XmlResponseBodyPayloadGenerator } from "#payload/xmlResponseBodyPayloadGenerator";
+import { MARKER, detectContext, type ResponseKind } from "./detectContext";
 
 // The golden context corpus (docs/adr/0011-contract-tests.md), shared with param-repeater's
 // Java port. When detection output changes, `pnpm --filter backend test -u` rewrites
 // expected.json, and its diff is what param-repeater is told.
 const CORPUS = new URL("../../../../contracts/context-corpus/", import.meta.url);
-const MARKER = "FUZZ_pAr1tY7q";
-const SILENT: LogSdk = { console: { log: () => undefined } };
 
 interface CorpusCase {
   name: string;
-  type: "html" | "js" | "xml" | "sse";
+  type: ResponseKind;
   body: string;
 }
 
-/** The labels and best context of one case, picked as bodyReflection.ts picks them. */
 function detect(corpusCase: CorpusCase): Record<string, unknown> {
   const body = corpusCase.body.split("{{M}}").join(MARKER);
   const index = body.indexOf(MARKER);
-  let labels: string[] = [];
-  let best: string;
-  switch (corpusCase.type) {
-    case "xml":
-      labels = new XmlResponseBodyPayloadGenerator(body).generate(SILENT, MARKER).context;
-      best = xmlLabel(labels);
-      break;
-    case "sse":
-      best = EVENT_STREAM;
-      break;
-    case "html":
-    case "js": {
-      const generator =
-        corpusCase.type === "js"
-          ? new JsResponseBodyPayloadGenerator(body)
-          : new ResponseBodyPayloadGenerator(body);
-      labels = generator.generate(SILENT, MARKER).context;
-      best = resolveBestContext([[index, index + MARKER.length]], body, undefined, {
-        context: labels,
-      });
-      break;
-    }
-  }
-  return {
-    name: corpusCase.name,
-    type: corpusCase.type,
-    body,
-    index,
-    labels,
-    expected: toCanonical(best) ?? null,
-  };
+  const { labels, expected } = detectContext(corpusCase.type, body, index);
+  return { name: corpusCase.name, type: corpusCase.type, body, index, labels, expected };
 }
 
 test("context detection matches the golden corpus", async () => {

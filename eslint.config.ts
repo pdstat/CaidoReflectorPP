@@ -239,6 +239,8 @@ export default defineConfig(
       "vitest/no-focused-tests": "error",
       "vitest/no-disabled-tests": "error",
       "vitest/expect-expect": ["error", { assertFunctionNames: ["expect*"] }],
+      // Property tests (docs/adr/0010) are declared with @fast-check/vitest's test.prop.
+      "vitest/no-standalone-expect": ["error", { additionalTestBlockFunctions: ["test.prop"] }],
       // Test inputs are the URLs and hosts of the traffic under analysis.
       "sonarjs/no-clear-text-protocols": "off",
       "sonarjs/no-hardcoded-ip": "off",

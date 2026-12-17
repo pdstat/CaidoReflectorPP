@@ -36,6 +36,9 @@ cd packages/backend && pnpm test
 # Run the gitignored real-traffic replay fixtures
 cd packages/backend && pnpm test:real
 
+# Run the property tests (*.property.test.ts) with random seeds, as the weekly job does
+cd packages/backend && FC_SEED=random FC_NUM_RUNS=10000 pnpm test:properties
+
 # Run a single test file
 cd packages/backend && npx vitest run tests/<filename>.test.ts
 
@@ -91,6 +94,8 @@ Source and tests import a package's source through Node subpath imports declared
 ## Testing
 
 Vitest, configured in `packages/backend/vitest.config.ts` with two projects: `unit` (every committed test) and `real` (the gitignored fixtures under `tests/replay/fixtures/real/`). `describe`/`it`/`expect`/`vi` are globals. Backend tests live in `packages/backend/tests/`; `packages/shared` and `packages/frontend` have their own `tests/`. Tests cover analysis logic, stores, utilities, and payload generation — no integration tests against Caido SDK (SDK types are mocked or typed as `any`).
+
+Property tests (`docs/adr/0010-property-based-testing.md`, `tests/*.property.test.ts`) run with one fixed seed in every run of the `unit` project, set in `tests/fastCheckSetup.ts`; `.github/workflows/properties.yml` runs them weekly with random seeds. A failure prints a seed and path: replay it with `FC_SEED=<seed> FC_PATH=<path> pnpm test:properties`, then keep the shrunk input as an example test next to the fix.
 
 Contract tests (`docs/adr/0011-contract-tests.md`) guard the outputs other programs read:
 
