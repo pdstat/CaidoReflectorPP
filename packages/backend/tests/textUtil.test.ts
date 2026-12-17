@@ -149,6 +149,16 @@ describe("findBaselineMatches (server-decoded values, gap plan E6)", () => {
     expect(r.decodedBy).toBeUndefined();
   });
 
+  // Found by tests/textMatches.property.test.ts: the needle stayed "%22" while the body held '"'.
+  test.each([
+    ["URL", "#1<3#%22C", '#1<3#"C'],
+    ["Header", "a%2522b", 'a"b'],
+  ] as const)("a %s value matched URL-decoded has the decoded needle", (source, value, echo) => {
+    const found = findBaselineMatches(page(echo), value, source);
+    expect(found.matches).toHaveLength(1);
+    expect(found.needle).toBe(echo);
+  });
+
   test('"+" reflected as a space', () => {
     const r = findBaselineMatches(page("two words"), "two+words", "URL");
     expect(r).toMatchObject({ needle: "two words", decodedBy: "plus" });

@@ -212,6 +212,12 @@ function serverDecodedForms(value: string, source: ParamSource): DecodedForm[] {
   });
 }
 
+// findMatches may have matched the value URL-decoded once or twice: the needle is the text that
+// matched, so payload generation finds it in the body.
+function matchedText(text: string | undefined, [start, end]: [number, number]): string {
+  return text?.slice(start, end) ?? "";
+}
+
 /**
  * Where a param value reflects in a response body: literally or URL-decoded (findMatches),
  * else as the server would reflect it after decoding one more layer (gap plan E6): "+" as a
@@ -232,7 +238,11 @@ export function findBaselineMatches(
   sdk?: LogSdk,
 ): BaselineMatch {
   const matches = findMatches(text, value, false, sdk);
-  if (matches.length > 0 || !text || !source || !DECODED_SOURCES.has(source)) {
+  const first = matches[0];
+  if (first) {
+    return { matches, needle: matchedText(text, first) };
+  }
+  if (!text || !source || !DECODED_SOURCES.has(source)) {
     return { matches, needle: value };
   }
   for (const form of serverDecodedForms(value, source)) {
