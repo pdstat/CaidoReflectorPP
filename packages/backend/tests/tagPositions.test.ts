@@ -267,3 +267,46 @@ describe("TagPositions: a < that starts no tag", () => {
     expect(at('<i title="<b"><a VAL>', "VAL")).toBe("attrNameStart");
   });
 });
+
+describe("TagPositions.markupAt", () => {
+  function markupOf(body: string): string | undefined {
+    return new TagPositions(body).markupAt(body.indexOf("M"));
+  }
+
+  test.each([
+    ["<!--a M-->", "comment"],
+    ["<!--<Mscript>", "comment"],
+    ["</${<scriptM>", "bogusComment"],
+    ["<!DOCTYPE M>", "bogusComment"],
+    ["<?xml M?>", "bogusComment"],
+    ["<title><scriptM>", "title"],
+    ["<textarea>a M</textarea>", "textarea"],
+  ])("%s is in a %s", (body, kind) => {
+    expect(markupOf(body)).toBe(kind);
+  });
+
+  test.each(["<p>M</p>", "<!--a-->M", "<a href=M>", "</aM>", "<title>x</title>M"])(
+    "%s is in no markup",
+    (body) => {
+      expect(markupOf(body)).toBeUndefined();
+    },
+  );
+});
+
+describe("TagPositions.valueQuoteAt", () => {
+  function quoteOf(body: string): string | undefined {
+    return new TagPositions(body).valueQuoteAt(body.indexOf("M"));
+  }
+
+  test.each([
+    ['<a href="x M">', '"'],
+    ["<a href='M", "'"],
+    ["<a href=xM>", ""],
+  ])("%s is in a value quoted with [%s]", (body, quote) => {
+    expect(quoteOf(body)).toBe(quote);
+  });
+
+  test.each(["<a M>", "<aM>", "M"])("%s is in no value", (body) => {
+    expect(quoteOf(body)).toBeUndefined();
+  });
+});

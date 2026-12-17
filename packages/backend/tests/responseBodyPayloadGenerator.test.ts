@@ -1530,6 +1530,21 @@ describe("a reflection no element holds", () => {
     expect(g.context).toEqual(["html"]);
     expect(g.payload).toContain("<");
   });
+
+  // Found by tests/contextDetection.property.test.ts: the parser misreads markup left open,
+  // so no node held the value and the generator returned no context.
+  test.each([
+    ["<!--<Mscript>", ["htmlComment"]],
+    ["<p><!--<Mb>", ["htmlComment"]],
+    ["</${<scriptM>", ["html"]],
+    ["<title><scriptM>", ["rawtextElement"]],
+    ["<textarea><M></textarea>", ["rawtextElement"]],
+    ['<a href="<script></Mtextarea>', ["attributeInQuote", "attrInDQuote"]],
+    ["<input value= <!--M</p>", ["attribute"]],
+  ])("%s left open reads as the tokenizer reads it", (body, expected) => {
+    const generated = new ResponseBodyPayloadGenerator(body).generate(sdk(), "M");
+    expect(generated.context).toEqual(expected);
+  });
 });
 
 describe("javascript: links and URL sinks", () => {

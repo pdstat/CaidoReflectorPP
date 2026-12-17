@@ -887,9 +887,9 @@
       "body": "<textarea><FUZZ_pAr1tY7q></textarea>",
       "index": 11,
       "labels": [
-        "html"
+        "rawtextElement"
       ],
-      "expected": "html"
+      "expected": "rawtextElement"
     },
     {
       "name": "attribute name after a slash",
