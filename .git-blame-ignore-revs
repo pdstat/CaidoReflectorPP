@@ -5,3 +5,18 @@ a2691882751e8ca00cebd5afb9b776eb854047a2
 
 # Import source through package subpath imports
 ad172f863806008afc07cba07eb958a040bd20cd
+
+# Brace every control statement body (curly sweep)
+b53d33849ec1e233b8a56dd2a6d2182e40c07c47
+
+# Drop type assertions the compiler already implies
+eb5573d0530e3674f1b89206356a5fe0f36fc445
+
+# Declare never-reassigned bindings with const (prefer-const sweep)
+e46de75858c786d4f042f44bbdc403c2d6ae7762
+
+# Drop type arguments equal to their defaults
+3a8bd4bfa5e921a9505ad89a4262427c811a683e
+
+# Import node-html-parser types with import type
+4257824e105b83e4269a4bdb5e7ac18bf3904e5a
