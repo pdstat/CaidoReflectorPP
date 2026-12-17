@@ -1,0 +1,4 @@
+# Mechanical sweeps. Use with: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Format the codebase with Prettier
+a2691882751e8ca00cebd5afb9b776eb854047a2

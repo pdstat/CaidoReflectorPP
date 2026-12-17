@@ -5,7 +5,8 @@ function run(name: string, template: string, escape: EscapeSpec) {
     name,
     request: { host: `${name}.sev.example.com`, path: "/p", query: "q=refval123" },
     baseline: {
-      code: 200, headers: { "Content-Type": "text/html; charset=utf-8" },
+      code: 200,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
       body: template.replace(/__REFLECT__/g, "refval123"),
     },
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
@@ -16,8 +17,10 @@ const body = async (name: string, template: string, escape: EscapeSpec): Promise
 
 const strip = (re: RegExp): EscapeSpec => ({ custom: (v) => v.replace(re, "") });
 // PHP htmlspecialchars ENT_COMPAT: ' stays raw.
-const ENT_COMPAT: EscapeSpec = { custom: (v) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;")
-  .replace(/>/g, "&gt;").replace(/"/g, "&quot;") };
+const ENT_COMPAT: EscapeSpec = {
+  custom: (v) =>
+    v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
+};
 const JSON_ESCAPED: EscapeSpec = { custom: (v) => v.replace(/\\/g, "\\\\").replace(/"/g, '\\"') };
 
 describe("style attribute breakout", () => {
@@ -59,19 +62,25 @@ describe("import map", () => {
   });
 
   test("an escaped </ (<\\/) leaves a lone < inert -> not critical", async () => {
-    const p = await body("importmapesc", MAP,
-      { custom: (v) => (JSON_ESCAPED.custom as (s: string) => string)(v).replace(/<\//g, "<\\/") });
+    const p = await body("importmapesc", MAP, {
+      custom: (v) => (JSON_ESCAPED.custom as (s: string) => string)(v).replace(/<\//g, "<\\/"),
+    });
     expect(p?.severity).not.toBe("critical");
   });
 });
 
 describe("Location header", () => {
-  const redirect = (name: string, location: string) => runFixture({
-    name,
-    request: { host: `${name}.sev.example.com`, path: "/login", query: "next=dashboard123" },
-    baseline: { code: 302, body: "", headers: { Location: location.replace("__REFLECT__", "dashboard123") } },
-    reflection: { source: "URL", param: "next", headerTemplates: { Location: location } },
-  }).then((r) => r.header[0]);
+  const redirect = (name: string, location: string) =>
+    runFixture({
+      name,
+      request: { host: `${name}.sev.example.com`, path: "/login", query: "next=dashboard123" },
+      baseline: {
+        code: 302,
+        body: "",
+        headers: { Location: location.replace("__REFLECT__", "dashboard123") },
+      },
+      reflection: { source: "URL", param: "next", headerTemplates: { Location: location } },
+    }).then((r) => r.header[0]);
 
   test("a value right after the leading / -> //evil.com is host control -> high", async () => {
     expect((await redirect("locroot", "/__REFLECT__"))?.severity).toBe("high");
@@ -90,10 +99,20 @@ describe("Location header", () => {
   test("a host filtered to [a-z0-9.-] still confirms and is host-suffix", async () => {
     const f = await runFixture({
       name: "lochostfilter",
-      request: { host: "lochostfilter.sev.example.com", path: "/login", query: "next=dashboard123" },
-      baseline: { code: 302, body: "", headers: { Location: "https://shop.example.comdashboard123/home" } },
+      request: {
+        host: "lochostfilter.sev.example.com",
+        path: "/login",
+        query: "next=dashboard123",
+      },
+      baseline: {
+        code: 302,
+        body: "",
+        headers: { Location: "https://shop.example.comdashboard123/home" },
+      },
       reflection: {
-        source: "URL", param: "next", headerTemplates: { Location: "https://shop.example.com__REFLECT__/home" },
+        source: "URL",
+        param: "next",
+        headerTemplates: { Location: "https://shop.example.com__REFLECT__/home" },
         escape: { custom: (v) => v.toLowerCase().replace(/[^a-z0-9.-]/g, "") },
       },
     }).then((r) => r.header[0]);
@@ -103,34 +122,46 @@ describe("Location header", () => {
 
   // Audit 2026-12-11 (barker-social /go): the target must start with the site's own origin,
   // else 403. A probe that replaces the value is refused; one appended to it gets through.
-  const allowlisted = (name: string, original: string, allow: (v: string) => boolean) => runFixture({
-    name,
-    request: { host: `${name}.sev.example.com`, path: "/go", query: `target=${encodeURIComponent(original)}` },
-    baseline: { code: 302, body: "", headers: { Location: original } },
-    reflection: {
-      source: "URL", param: "target", headerTemplates: { Location: "__REFLECT__" },
-      escape: { custom: (v) => (allow(v) ? v : "") },
-    },
-  }).then((r) => r.header[0]);
+  const allowlisted = (name: string, original: string, allow: (v: string) => boolean) =>
+    runFixture({
+      name,
+      request: {
+        host: `${name}.sev.example.com`,
+        path: "/go",
+        query: `target=${encodeURIComponent(original)}`,
+      },
+      baseline: { code: 302, body: "", headers: { Location: original } },
+      reflection: {
+        source: "URL",
+        param: "target",
+        headerTemplates: { Location: "__REFLECT__" },
+        escape: { custom: (v) => (allow(v) ? v : "") },
+      },
+    }).then((r) => r.header[0]);
 
   test("a prefix-checked redirect target is found by appending to the value -> high", async () => {
-    const f = await allowlisted("prefixallow", "https://site.example",
-      (v) => v.startsWith("https://site.example"));
+    const f = await allowlisted("prefixallow", "https://site.example", (v) =>
+      v.startsWith("https://site.example"),
+    );
     expect(f?.confirmed).toBe(true);
     expect(f?.redirectPosition).toBe("host-suffix");
     expect(f?.severity).toBe("high");
   });
 
   test("a prefix-checked target ending in a path stays on the site -> low", async () => {
-    const f = await allowlisted("prefixpath", "https://site.example/home",
-      (v) => v.startsWith("https://site.example/"));
+    const f = await allowlisted("prefixpath", "https://site.example/home", (v) =>
+      v.startsWith("https://site.example/"),
+    );
     expect(f?.redirectPosition).toBe("path");
     expect(f?.severity).toBe("low");
   });
 
   test("an exact-match allowlist refuses the appended probe too: no finding", async () => {
-    const f = await allowlisted("exactallow", "https://site.example",
-      (v) => v === "https://site.example");
+    const f = await allowlisted(
+      "exactallow",
+      "https://site.example",
+      (v) => v === "https://site.example",
+    );
     expect(f).toBeUndefined();
   });
 

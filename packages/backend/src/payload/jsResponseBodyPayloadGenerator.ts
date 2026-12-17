@@ -15,147 +15,165 @@ const LEX_STEPS = 2_000;
 // executable code. Mirrors JsonResponseBodyPayloadGenerator's generate()/detect()
 // contract so probeRunner can swap it in by content-type.
 const JsResponseBodyPayloadGenerator = class {
-    body: string;
-    private _lexer?: JsLexer;
+  body: string;
+  private _lexer?: JsLexer;
 
-    constructor(body: string) {
-        this.body = body;
+  constructor(body: string) {
+    this.body = body;
+  }
+
+  // Lexer states, indexed by the codes stored in the table.
+  private static readonly _STATES = ["", '"', "'", "`", "//", "/*", "regex"];
+
+  // Inert positions, with the chars that end them: a value there runs only when one of
+  // them arrives and puts what follows back in code.
+  private static readonly _TERMINATORS: Record<string, string[]> = {
+    "//": ["\n", "\u2028"],
+    "/*": ["*/"],
+    regex: ["/"],
+  };
+
+  // Lexical state before every body position (JsLexer), built once per body: by prepare()
+  // a turn at a time, or here in one go when nothing prepared it.
+  private _lexStates(): Uint8Array {
+    const lexer = this._lexerOf();
+    lexer.advance(Infinity);
+    return lexer.table;
+  }
+
+  private _lexerOf(): JsLexer {
+    this._lexer ??= new JsLexer(this.body);
+    return this._lexer;
+  }
+
+  /**
+   * Builds the lexer table over several turns, yielding between them: a dense
+   * multi-megabyte bundle takes seconds to lex in QuickJS. Await it before generate(),
+   * detect() or isInScriptOutsideString() on a large body.
+   */
+  public async prepare(): Promise<void> {
+    const lexer = this._lexerOf();
+    while (!lexer.done) {
+      const until = Date.now() + LEX_MS_PER_TURN;
+      let finished = lexer.advance(LEX_STEPS);
+      while (!finished && Date.now() < until) finished = lexer.advance(LEX_STEPS);
+      if (!finished) await yieldToHost();
     }
+  }
 
-    // Lexer states, indexed by the codes stored in the table.
-    private static readonly _STATES = ["", '"', "'", "`", "//", "/*", "regex"];
+  // Lexical state at `index`: the enclosing quote char, "//", "/*", "regex", or "" in code.
+  private _lexStateAt(index: number): string {
+    const code = this._lexStates()[Math.max(0, Math.min(index, this.body.length))]!;
+    return JsResponseBodyPayloadGenerator._STATES[code]!;
+  }
 
-    // Inert positions, with the chars that end them: a value there runs only when one of
-    // them arrives and puts what follows back in code.
-    private static readonly _TERMINATORS: Record<string, string[]> = {
-        "//": ["\n", "\u2028"],
-        "/*": ["*/"],
-        regex: ["/"],
-    };
+  // A comment or regex literal yields no context of its own: see _TERMINATORS.
+  private _contextAt(index: number): string[] {
+    const quote = this._lexStateAt(index);
+    if (quote in JsResponseBodyPayloadGenerator._TERMINATORS) return [];
+    if (quote === "`") return ["jsTemplateLiteral"];
+    if (quote === "'") return ["jsInQuote", "jsInSQuote"];
+    if (quote === '"') return ["jsInQuote"];
+    return ["js"];
+  }
 
-    // Lexical state before every body position (JsLexer), built once per body: by prepare()
-    // a turn at a time, or here in one go when nothing prepared it.
-    private _lexStates(): Uint8Array {
-        const lexer = this._lexerOf();
-        lexer.advance(Infinity);
-        return lexer.table;
+  private _variantsOf(value: string): string[] {
+    const set = new Set<string>();
+    const once = safeDecodeURIComponent(value);
+    const twice = safeDecodeURIComponent(once);
+    const jsEscaped = decodeJsHexUnicodeEscapes(twice);
+    [value, once, twice, jsEscaped].forEach((variant) => set.add(variant));
+    return Array.from(set);
+  }
+
+  public generate(sdk: LogSdk, reflectedValue: string): { payload: string[]; context: string[] } {
+    // Dangerous-only probe set: string/template breakout, code injection, and the
+    // "<" + "/" pair used to detect a "</script>" escape (scored high, not critical,
+    // for an external script). No benign chars -- any survivor is a real breakout, so
+    // the confirmed-breakout gate stays meaningful on noisy ad traffic.
+    const payloadSet = new Set<string>([
+      '"',
+      "'",
+      "`",
+      "\\",
+      "(",
+      ")",
+      ";",
+      "<",
+      "/",
+      "{",
+      "}",
+      "$",
+    ]);
+    const contextSet = new Set<string>();
+    const markerBase = safeDecodeURIComponent(safeDecodeURIComponent(reflectedValue));
+    // Servers often echo the value still percent-encoded (e.g. "%2C" inside a URL in a
+    // string); without the encoded forms nothing matches and the context falls back to
+    // code position ("js") -- the most severe one -- with no evidence for it.
+    const candidates = new Set([
+      ...this._variantsOf(markerBase),
+      reflectedValue,
+      encodeURIComponent(markerBase),
+    ]);
+    for (const marker of candidates) {
+      if (!marker) continue;
+      let idx = -1;
+      while ((idx = this.body.indexOf(marker, idx + 1)) !== -1) {
+        for (const c of this._contextAt(idx)) contextSet.add(c);
+        const ends = JsResponseBodyPayloadGenerator._TERMINATORS[this._lexStateAt(idx)];
+        for (const t of ends ?? []) payloadSet.add(t);
+      }
     }
+    if (contextSet.size === 0) contextSet.add("js");
+    sdk.console.log?.(
+      `[Reflector++] JS payload generation contexts: ${Array.from(contextSet).join(", ")}`,
+    );
+    return { payload: Array.from(payloadSet), context: Array.from(contextSet) };
+  }
 
-    private _lexerOf(): JsLexer {
-        this._lexer ??= new JsLexer(this.body);
-        return this._lexer;
-    }
-
-    /**
-     * Builds the lexer table over several turns, yielding between them: a dense
-     * multi-megabyte bundle takes seconds to lex in QuickJS. Await it before generate(),
-     * detect() or isInScriptOutsideString() on a large body.
-     */
-    public async prepare(): Promise<void> {
-        const lexer = this._lexerOf();
-        while (!lexer.done) {
-            const until = Date.now() + LEX_MS_PER_TURN;
-            let finished = lexer.advance(LEX_STEPS);
-            while (!finished && Date.now() < until) finished = lexer.advance(LEX_STEPS);
-            if (!finished) await yieldToHost();
+  public detect(
+    sdk: LogSdk,
+    _context: { context: string[] },
+    prefix: string,
+    payload: string,
+    suffix: string,
+  ): Array<{ char: string; context: string }> {
+    const resultContexts = new Set<string>();
+    const marker = `${prefix}${payload}${suffix}`;
+    if (!marker) return [];
+    for (const variant of this._variantsOf(marker)) {
+      if (!variant) continue;
+      let idx = -1;
+      while ((idx = this.body.indexOf(variant, idx + 1)) !== -1) {
+        // Classify at the payload char itself, not the prefix.
+        for (const c of this._contextAt(idx + prefix.length)) resultContexts.add(c);
+        if (this._endsInertAt(idx + prefix.length, idx + variant.length - suffix.length)) {
+          resultContexts.add("js");
         }
+      }
     }
+    sdk.console.log?.(
+      `[Reflector++] JS detect payload=${payload} contexts=${Array.from(resultContexts).join(", ")}`,
+    );
+    return Array.from(resultContexts).map((ctx) => ({ char: payload, context: ctx }));
+  }
 
-    // Lexical state at `index`: the enclosing quote char, "//", "/*", "regex", or "" in code.
-    private _lexStateAt(index: number): string {
-        const code = this._lexStates()[Math.max(0, Math.min(index, this.body.length))]!;
-        return JsResponseBodyPayloadGenerator._STATES[code]!;
-    }
+  // The payload char at `at` sits in a comment or regex literal and the suffix at
+  // `suffixAt` is back in code: the char ended it.
+  private _endsInertAt(at: number, suffixAt: number): boolean {
+    return (
+      this._lexStateAt(at) in JsResponseBodyPayloadGenerator._TERMINATORS &&
+      this._lexStateAt(suffixAt) === ""
+    );
+  }
 
-    // A comment or regex literal yields no context of its own: see _TERMINATORS.
-    private _contextAt(index: number): string[] {
-        const quote = this._lexStateAt(index);
-        if (quote in JsResponseBodyPayloadGenerator._TERMINATORS) return [];
-        if (quote === "`") return ["jsTemplateLiteral"];
-        if (quote === "'") return ["jsInQuote", "jsInSQuote"];
-        if (quote === '"') return ["jsInQuote"];
-        return ["js"];
-    }
-
-    private _variantsOf(value: string): string[] {
-        const set = new Set<string>();
-        const once = safeDecodeURIComponent(value);
-        const twice = safeDecodeURIComponent(once);
-        const jsEscaped = decodeJsHexUnicodeEscapes(twice);
-        [value, once, twice, jsEscaped].forEach((variant) => set.add(variant));
-        return Array.from(set);
-    }
-
-    public generate(
-        sdk: LogSdk,
-        reflectedValue: string
-    ): { payload: string[]; context: string[] } {
-        // Dangerous-only probe set: string/template breakout, code injection, and the
-        // "<" + "/" pair used to detect a "</script>" escape (scored high, not critical,
-        // for an external script). No benign chars -- any survivor is a real breakout, so
-        // the confirmed-breakout gate stays meaningful on noisy ad traffic.
-        const payloadSet = new Set<string>(['"', "'", "`", "\\", "(", ")", ";", "<", "/", "{", "}", "$"]);
-        const contextSet = new Set<string>();
-        const markerBase = safeDecodeURIComponent(safeDecodeURIComponent(reflectedValue));
-        // Servers often echo the value still percent-encoded (e.g. "%2C" inside a URL in a
-        // string); without the encoded forms nothing matches and the context falls back to
-        // code position ("js") -- the most severe one -- with no evidence for it.
-        const candidates = new Set([
-            ...this._variantsOf(markerBase), reflectedValue, encodeURIComponent(markerBase),
-        ]);
-        for (const marker of candidates) {
-            if (!marker) continue;
-            let idx = -1;
-            while ((idx = this.body.indexOf(marker, idx + 1)) !== -1) {
-                for (const c of this._contextAt(idx)) contextSet.add(c);
-                const ends = JsResponseBodyPayloadGenerator._TERMINATORS[this._lexStateAt(idx)];
-                for (const t of ends ?? []) payloadSet.add(t);
-            }
-        }
-        if (contextSet.size === 0) contextSet.add("js");
-        sdk.console.log?.(`[Reflector++] JS payload generation contexts: ${Array.from(contextSet).join(", ")}`);
-        return { payload: Array.from(payloadSet), context: Array.from(contextSet) };
-    }
-
-    public detect(
-        sdk: LogSdk,
-        _context: { context: string[] },
-        prefix: string,
-        payload: string,
-        suffix: string
-    ): Array<{ char: string; context: string }> {
-        const resultContexts = new Set<string>();
-        const marker = `${prefix}${payload}${suffix}`;
-        if (!marker) return [];
-        for (const variant of this._variantsOf(marker)) {
-            if (!variant) continue;
-            let idx = -1;
-            while ((idx = this.body.indexOf(variant, idx + 1)) !== -1) {
-                // Classify at the payload char itself, not the prefix.
-                for (const c of this._contextAt(idx + prefix.length)) resultContexts.add(c);
-                if (this._endsInertAt(idx + prefix.length, idx + variant.length - suffix.length)) {
-                    resultContexts.add("js");
-                }
-            }
-        }
-        sdk.console.log?.(`[Reflector++] JS detect payload=${payload} contexts=${Array.from(resultContexts).join(", ")}`);
-        return Array.from(resultContexts).map((ctx) => ({ char: payload, context: ctx }));
-    }
-
-    // The payload char at `at` sits in a comment or regex literal and the suffix at
-    // `suffixAt` is back in code: the char ended it.
-    private _endsInertAt(at: number, suffixAt: number): boolean {
-        return this._lexStateAt(at) in JsResponseBodyPayloadGenerator._TERMINATORS
-            && this._lexStateAt(suffixAt) === "";
-    }
-
-    // Used by the combo (\ + quote) escalation probe: did the marker land in code
-    // position (outside any string)?
-    public isInScriptOutsideString(marker: string): boolean {
-        const idx = this.body.indexOf(marker);
-        if (idx === -1) return false;
-        return this._lexStateAt(idx) === "";
-    }
+  // Used by the combo (\ + quote) escalation probe: did the marker land in code
+  // position (outside any string)?
+  public isInScriptOutsideString(marker: string): boolean {
+    const idx = this.body.indexOf(marker);
+    if (idx === -1) return false;
+    return this._lexStateAt(idx) === "";
+  }
 };
 
 export default JsResponseBodyPayloadGenerator;

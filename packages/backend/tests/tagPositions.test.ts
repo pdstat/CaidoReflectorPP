@@ -8,7 +8,10 @@ function referenceTagStarts(body: string): number[] {
   const out: number[] = [];
   let i = 0;
   while (i < body.length) {
-    if (body[i] !== "<") { i++; continue; }
+    if (body[i] !== "<") {
+      i++;
+      continue;
+    }
     const rest = body.slice(i + 1);
     if (/^[a-z]/i.test(rest)) {
       out.push(i);
@@ -17,15 +20,25 @@ function referenceTagStarts(body: string): number[] {
       let afterEq = false;
       for (; j < body.length; j++) {
         const ch = body[j] as string;
-        if (quote) { if (ch === quote) quote = ""; continue; }
+        if (quote) {
+          if (ch === quote) quote = "";
+          continue;
+        }
         if (afterEq && /\s/.test(ch)) continue;
-        if (afterEq && (ch === '"' || ch === "'")) { quote = ch; afterEq = false; continue; }
+        if (afterEq && (ch === '"' || ch === "'")) {
+          quote = ch;
+          afterEq = false;
+          continue;
+        }
         afterEq = ch === "=";
         if (ch === ">") break;
       }
       if (j >= body.length) return out;
       const name = (/^[a-z][^\s/>]*/i.exec(rest)?.[0] ?? "").toLowerCase();
-      if (!RAW_TEXT.includes(name)) { i = j + 1; continue; }
+      if (!RAW_TEXT.includes(name)) {
+        i = j + 1;
+        continue;
+      }
       const close = body.toLowerCase().indexOf(`</${name}`, j + 1);
       if (close === -1) return out;
       i = close;
@@ -33,7 +46,10 @@ function referenceTagStarts(body: string): number[] {
     }
     if (/^\/[a-z]/i.test(rest)) out.push(i);
     const end = rest.startsWith("!--") ? "-->" : /^[/!?]/.test(rest) ? ">" : "";
-    if (!end) { i++; continue; }
+    if (!end) {
+      i++;
+      continue;
+    }
     const close = body.indexOf(end, end === "-->" ? i + 2 : i + 1);
     if (close === -1) return out;
     i = close + end.length;
@@ -42,7 +58,11 @@ function referenceTagStarts(body: string): number[] {
 }
 
 function referenceTagStart(body: string, pos: number): number {
-  return referenceTagStarts(body).filter((s) => s <= pos).pop() ?? -1;
+  return (
+    referenceTagStarts(body)
+      .filter((s) => s <= pos)
+      .pop() ?? -1
+  );
 }
 
 // The per-offset rescans TagPositions replaces, kept as the reference its answers must match.
@@ -62,8 +82,13 @@ function referencePositionAt(body: string, pos: number): string {
       let j = i + 1;
       while (j < pos && /\s/.test(body[j] as string)) j++;
       const q = body[j];
-      if (j < pos && (q === '"' || q === "'")) { quote = q; i = j; }
-      else { quote = ""; i = j - 1; }
+      if (j < pos && (q === '"' || q === "'")) {
+        quote = q;
+        i = j;
+      } else {
+        quote = "";
+        i = j - 1;
+      }
     }
   }
   if (quote === null) return "tag";
@@ -72,8 +97,11 @@ function referencePositionAt(body: string, pos: number): string {
 
 function referenceNamePositionAt(body: string, pos: number): string | undefined {
   const tagStart = referenceTagStart(body, pos);
-  if (tagStart !== -1 && body[tagStart + 1] === "/"
-    && /^[a-z][^\s/>]*$/i.test(body.slice(tagStart + 2, pos) || "a")) {
+  if (
+    tagStart !== -1 &&
+    body[tagStart + 1] === "/" &&
+    /^[a-z][^\s/>]*$/i.test(body.slice(tagStart + 2, pos) || "a")
+  ) {
     return "tagName";
   }
   if (referencePositionAt(body, pos) !== "tag") return undefined;
@@ -91,8 +119,30 @@ function rng(seed: number): () => number {
   };
 }
 
-const ALPHABET = ["<", ">", "=", '"', "'", " ", "\t", "\n", "/", "a", "b", "-", "1", "\u00a0", "x", "!", "?",
-  "<!--", "-->", "<script>", "</script>", "<title>"];
+const ALPHABET = [
+  "<",
+  ">",
+  "=",
+  '"',
+  "'",
+  " ",
+  "\t",
+  "\n",
+  "/",
+  "a",
+  "b",
+  "-",
+  "1",
+  "\u00a0",
+  "x",
+  "!",
+  "?",
+  "<!--",
+  "-->",
+  "<script>",
+  "</script>",
+  "<title>",
+];
 
 function randomBody(next: () => number, length: number): string {
   let out = "";
@@ -104,14 +154,18 @@ function expectMatchesReference(body: string, order: number[]): void {
   const index = new TagPositions(body);
   for (const pos of order) {
     expect([body, pos, index.positionAt(pos)]).toEqual([body, pos, referencePositionAt(body, pos)]);
-    expect([body, pos, index.namePositionAt(pos)]).toEqual([body, pos, referenceNamePositionAt(body, pos)]);
+    expect([body, pos, index.namePositionAt(pos)]).toEqual([
+      body,
+      pos,
+      referenceNamePositionAt(body, pos),
+    ]);
   }
 }
 
 describe("TagPositions", () => {
   test.each([
     ['<a href="x y" b=c d>t', "quoted, unquoted and name offsets"],
-    ["<a b= \"c\">", "whitespace between = and the quote"],
+    ['<a b= "c">', "whitespace between = and the quote"],
     ["<a b=   ", "whitespace to the end of the body"],
     ['<a b="never closed', "an unterminated quoted value"],
     ["</ab cd>", "an end tag"],
@@ -131,7 +185,10 @@ describe("TagPositions", () => {
     const next = rng(1);
     for (let n = 0; n < 400; n++) {
       const body = randomBody(next, 1 + Math.floor(next() * 40));
-      expectMatchesReference(body, Array.from({ length: body.length + 1 }, (_, i) => i));
+      expectMatchesReference(
+        body,
+        Array.from({ length: body.length + 1 }, (_, i) => i),
+      );
     }
   });
 
@@ -139,7 +196,9 @@ describe("TagPositions", () => {
     const next = rng(2);
     for (let n = 0; n < 400; n++) {
       const body = randomBody(next, 1 + Math.floor(next() * 40));
-      const order = Array.from({ length: body.length * 2 }, () => Math.floor(next() * (body.length + 1)));
+      const order = Array.from({ length: body.length * 2 }, () =>
+        Math.floor(next() * (body.length + 1)),
+      );
       expectMatchesReference(body, order);
     }
   });
@@ -161,7 +220,8 @@ describe("TagPositions", () => {
 });
 
 describe("TagPositions: a < that starts no tag", () => {
-  const at = (body: string, mark: string) => new TagPositions(body).namePositionAt(body.indexOf(mark));
+  const at = (body: string, mark: string) =>
+    new TagPositions(body).namePositionAt(body.indexOf(mark));
   test.each([
     ['<input title="<b VAL">', "a quoted attribute value"],
     ["<!-- <b VAL -->", "a comment"],

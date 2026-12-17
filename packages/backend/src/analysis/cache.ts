@@ -36,8 +36,15 @@ const CACHE_PROBE_GROUPS: Array<Array<{ name: string; prefix: string }>> = [
 ];
 
 const CACHE_STATUS_HEADERS = [
-  "x-cache", "x-cache-status", "cf-cache-status", "cache-status", "x-proxy-cache",
-  "x-vercel-cache", "x-nextjs-cache", "x-drupal-cache", "akamai-cache-status",
+  "x-cache",
+  "x-cache-status",
+  "cf-cache-status",
+  "cache-status",
+  "x-proxy-cache",
+  "x-vercel-cache",
+  "x-nextjs-cache",
+  "x-drupal-cache",
+  "akamai-cache-status",
 ];
 
 function headerText(response: any, name: string): string | undefined {
@@ -72,7 +79,9 @@ export function isCacheable(response: any): boolean {
   const cc = headerText(response, "cache-control") ?? "";
   if (/no-store|private/.test(cc)) return servedFromCache(response);
   if (headerText(response, "age") !== undefined) return true;
-  const status = CACHE_STATUS_HEADERS.map((h) => headerText(response, h)).filter(Boolean).join(" ");
+  const status = CACHE_STATUS_HEADERS.map((h) => headerText(response, h))
+    .filter(Boolean)
+    .join(" ");
   if (/hit|miss|stale|expired|revalidated|updating/.test(status)) return true;
   const fresh = freshFor(cc);
   if (fresh !== undefined) return fresh;
@@ -97,7 +106,9 @@ function inputHeader(p: AnalyzedReflectedParameter): string | undefined {
 }
 
 export function applyCacheability(
-  reflections: AnalyzedReflectedParameter[], request: any, response: any,
+  reflections: AnalyzedReflectedParameter[],
+  request: any,
+  response: any,
 ): AnalyzedReflectedParameter[] {
   if ((request?.getMethod?.() ?? "GET") !== "GET" || !isCacheable(response)) return reflections;
   const vary = (headerText(response, "vary") ?? "").split(",").map((h) => h.trim());
@@ -110,8 +121,15 @@ export function applyCacheability(
 
 const probed = new Set<string>();
 
-interface Hit { param: RequestParameter; inBody: boolean; inHeaders: boolean }
-interface Discovery { input: any; hits: Hit[] }
+interface Hit {
+  param: RequestParameter;
+  inBody: boolean;
+  inHeaders: boolean;
+}
+interface Discovery {
+  input: any;
+  hits: Hit[];
+}
 
 function headerValues(response: any): string {
   const all: Record<string, string | string[]> = response?.getHeaders?.() ?? {};
@@ -148,7 +166,11 @@ async function hitsIn(response: any, params: RequestParameter[]): Promise<Hit[]>
     .filter((h) => h.inBody || h.inHeaders);
 }
 
-async function discover(request: any, sdk: any, group: typeof CACHE_PROBE_GROUPS[number]): Promise<Discovery | undefined> {
+async function discover(
+  request: any,
+  sdk: any,
+  group: (typeof CACHE_PROBE_GROUPS)[number],
+): Promise<Discovery | undefined> {
   const carried = new Set(Object.keys(request.getHeaders?.() ?? {}).map((h) => h.toLowerCase()));
   const headers = group.filter((h) => !carried.has(h.name.toLowerCase()));
   if (!headers.length) return undefined;
@@ -193,7 +215,10 @@ function evidenceOf(found: Discovery, p: AnalyzedReflectedParameter): string {
 }
 
 async function probeFound(
-  found: Discovery, sdk: any, logUnconfirmed: boolean, scan: { body: boolean; headers: boolean },
+  found: Discovery,
+  sdk: any,
+  logUnconfirmed: boolean,
+  scan: { body: boolean; headers: boolean },
 ): Promise<AnalyzedReflectedParameter[]> {
   const inBody = found.hits.filter((h) => h.inBody).map((h) => h.param);
   const inHeaders = found.hits.filter((h) => h.inHeaders).map((h) => h.param);
@@ -208,9 +233,13 @@ async function probeFound(
 
 // `scan` says which of the probe response's body and headers to look at, as for the request.
 export async function checkCacheHeaders(
-  request: any, sdk: any, logUnconfirmed: boolean, scan: { body: boolean; headers: boolean },
+  request: any,
+  sdk: any,
+  logUnconfirmed: boolean,
+  scan: { body: boolean; headers: boolean },
 ): Promise<AnalyzedReflectedParameter[]> {
-  if (!ConfigStore.getExtendedProbes() || !ConfigStore.getCheckRequestHeaderReflections()) return [];
+  if (!ConfigStore.getExtendedProbes() || !ConfigStore.getCheckRequestHeaderReflections())
+    return [];
   if (request.getMethod?.() !== "GET" || (!scan.body && !scan.headers)) return [];
   const endpoint = buildEndpoint(request);
   if (probed.has(endpoint)) return [];
@@ -220,8 +249,10 @@ export async function checkCacheHeaders(
   for (const group of CACHE_PROBE_GROUPS) {
     const found = await discover(request, sdk, group);
     if (!found) continue;
-    sdk.console.log(`[Reflector++] ${endpoint} reflects ${found.hits.map((h) => h.param.key).join(", ")}`);
-    out.push(...await probeFound(found, sdk, logUnconfirmed, scan));
+    sdk.console.log(
+      `[Reflector++] ${endpoint} reflects ${found.hits.map((h) => h.param.key).join(", ")}`,
+    );
+    out.push(...(await probeFound(found, sdk, logUnconfirmed, scan)));
   }
   return out;
 }

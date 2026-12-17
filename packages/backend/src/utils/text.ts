@@ -1,21 +1,25 @@
 // Text & encoding related helpers
 import type { LogSdk, ParamSource, ServerDecoder } from "../core/types.js";
 import {
-  decodeCssEscapes, decodeHtmlEntitiesOnce, decodeJsEscapes, decodePercentU, safeDecodeURIComponent,
+  decodeCssEscapes,
+  decodeHtmlEntitiesOnce,
+  decodeJsEscapes,
+  decodePercentU,
+  safeDecodeURIComponent,
 } from "./decode.js";
 
 // Starts with a letter: a marker that lands in a tag-name position ("<VAL") must still
 // open a tag, and "<" followed by a digit is parsed as text.
 export const randomValue = (length = 8): string => {
-  const letters = 'abcdefghijklmnopqrstuvwxyz';
-  const chars = letters + '0123456789';
-  let out = length > 0 ? letters.charAt(Math.floor(Math.random() * letters.length)) : '';
+  const letters = "abcdefghijklmnopqrstuvwxyz";
+  const chars = letters + "0123456789";
+  let out = length > 0 ? letters.charAt(Math.floor(Math.random() * letters.length)) : "";
   for (let i = 1; i < length; i++) out += chars.charAt(Math.floor(Math.random() * chars.length));
   return out;
 };
 
 const containsUrlEncodedValues = (str: unknown): boolean => {
-  if (typeof str !== 'string' || str.length === 0) return false;
+  if (typeof str !== "string" || str.length === 0) return false;
   // case-insensitive: handles %2a, %2A, etc.
   return /%[0-9A-F]{2}/i.test(str);
 };
@@ -72,7 +76,12 @@ export function matchTags(body: string, name: string, sticky: RegExp): RegExpExe
   return out;
 }
 
-export const findMatches = (text: string | undefined, substring: string, fromProbe=false, sdk?: LogSdk): Array<[number, number]> => {
+export const findMatches = (
+  text: string | undefined,
+  substring: string,
+  fromProbe = false,
+  sdk?: LogSdk,
+): Array<[number, number]> => {
   if (!text) return [];
 
   // 1) literal match
@@ -86,9 +95,11 @@ export const findMatches = (text: string | undefined, substring: string, fromPro
   if (!containsUrlEncodedValues(substring)) return [];
 
   if (sdk) {
-    sdk.console.log(`[Reflector++] No literal matches for "${substring}", trying URL-decoded variants`);
+    sdk.console.log(
+      `[Reflector++] No literal matches for "${substring}", trying URL-decoded variants`,
+    );
   }
-  
+
   // 2) decode once, try again
   let onceDecoded: string | null = null;
   try {
@@ -113,7 +124,6 @@ export const findMatches = (text: string | undefined, substring: string, fromPro
   return [];
 };
 
-
 export interface BaselineMatch {
   matches: Array<[number, number]>;
   // The text that was found: the value itself, or the value as the server decoded it.
@@ -127,7 +137,11 @@ export interface BaselineMatch {
 const PLUS_SPACE_SOURCES = new Set<ParamSource>(["URL", "Body", "ParamName"]);
 const WIRE_SOURCES = new Set<ParamSource>([...PLUS_SPACE_SOURCES, "Cookie"]);
 const DECODED_SOURCES = new Set<ParamSource>([
-  ...WIRE_SOURCES, "UrlJson", "BodyJson", "BodyJsonRaw", "Path",
+  ...WIRE_SOURCES,
+  "UrlJson",
+  "BodyJson",
+  "BodyJsonRaw",
+  "Path",
 ]);
 // As short a decoded text as a JSON leaf may be: shorter ones match by chance.
 const MIN_DECODED_LEN = 4;
@@ -153,7 +167,8 @@ function serverDecodedForms(value: string, source: ParamSource): DecodedForm[] {
     forms.push({ needle: decodeCssEscapes(base), decodedBy: "css" });
   }
   if (/[^\x00-\x7f]/.test(base)) forms.push({ needle: base.normalize("NFKC"), decodedBy: "nfkc" });
-  if (/%u[0-9a-f]{4}/i.test(base)) forms.push({ needle: decodePercentU(base), decodedBy: "percentU" });
+  if (/%u[0-9a-f]{4}/i.test(base))
+    forms.push({ needle: decodePercentU(base), decodedBy: "percentU" });
   forms.push({ needle: base.toUpperCase(), decodedBy: "upper" });
   forms.push({ needle: base.toLowerCase(), decodedBy: "lower" });
   const seen = new Set([value, wire ? safeDecodeURIComponent(value) : value]);
@@ -178,7 +193,10 @@ function serverDecodedForms(value: string, source: ParamSource): DecodedForm[] {
  *   sdk: for logging.
  */
 export function findBaselineMatches(
-  text: string | undefined, value: string, source: ParamSource | undefined, sdk?: LogSdk
+  text: string | undefined,
+  value: string,
+  source: ParamSource | undefined,
+  sdk?: LogSdk,
 ): BaselineMatch {
   const matches = findMatches(text, value, false, sdk);
   if (matches.length > 0 || !text || !source || !DECODED_SOURCES.has(source)) {
@@ -196,15 +214,15 @@ export function findBaselineMatches(
 export function encVariants(raw: string): { url: string; html: string } {
   const url = encodeURIComponent(raw);
   const html = raw
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
   return { url, html };
 }
 
 // Count occurrences of each keyword string in given text using findMatches logic.
 export function computeKeywordCounts(text: string, keywords: string[]): number[] {
-  return keywords.map(k => findMatches(text, k).length);
+  return keywords.map((k) => findMatches(text, k).length);
 }

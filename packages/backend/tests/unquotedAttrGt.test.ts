@@ -7,7 +7,8 @@ function found(name: string, template: string, escape: EscapeSpec): Promise<any[
     name,
     request: { host: `${name}.gt.example.com`, path: "/p", query: "q=refval123" },
     baseline: {
-      code: 200, headers: { "Content-Type": "text/html; charset=utf-8" },
+      code: 200,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
       body: template.replace(/__REFLECT__/g, "refval123"),
     },
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },

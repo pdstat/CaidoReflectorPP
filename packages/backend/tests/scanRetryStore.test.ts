@@ -10,7 +10,12 @@ describe("ScanRetryStore", () => {
     expect(store.dropped(input("a.com"), 0)).toBe("pending");
     expect(store.stats()).toEqual({ pending: 1, retried: 0, missed: 0, missedRequests: [] });
     expect(store.dropped(input("a.com", "/again", "POST"), 1)).toBe("missed");
-    expect(store.stats()).toEqual({ pending: 1, retried: 0, missed: 1, missedRequests: ["POST https://a.com/again"] });
+    expect(store.stats()).toEqual({
+      pending: 1,
+      retried: 0,
+      missed: 1,
+      missedRequests: ["POST https://a.com/again"],
+    });
   });
 
   test("takes the oldest pending scan of each idle domain, one per domain", () => {
@@ -22,7 +27,10 @@ describe("ScanRetryStore", () => {
     const ready = store.takeReady((h) => h !== "c.com");
     expect(ready.map((d) => d.label)).toEqual(["GET https://a.com/1", "GET https://b.com/1"]);
     expect(store.stats()).toMatchObject({ pending: 2, retried: 2 });
-    expect(store.takeReady(() => true).map((d) => d.label)).toEqual(["GET https://a.com/2", "GET https://c.com/1"]);
+    expect(store.takeReady(() => true).map((d) => d.label)).toEqual([
+      "GET https://a.com/2",
+      "GET https://c.com/1",
+    ]);
     expect(store.takeReady(() => true)).toEqual([]);
     expect(store.stats()).toMatchObject({ pending: 0, retried: 4 });
   });
@@ -31,16 +39,25 @@ describe("ScanRetryStore", () => {
     const store = new ScanRetryStore();
     for (let i = 0; i < 100; i++) expect(store.dropped(input(`h${i}.com`), 0)).toBe("pending");
     expect(store.dropped(input("over.com"), 0)).toBe("missed");
-    expect(store.stats()).toMatchObject({ pending: 100, missed: 1, missedRequests: ["GET https://over.com/p"] });
+    expect(store.stats()).toMatchObject({
+      pending: 100,
+      missed: 1,
+      missedRequests: ["GET https://over.com/p"],
+    });
   });
 
   test("one domain holds at most 10 pending scans, counting its subdomains", () => {
     const store = new ScanRetryStore();
     for (let i = 0; i < 5; i++) expect(store.dropped(input("a.com", `/${i}`), 0)).toBe("pending");
-    for (let i = 0; i < 5; i++) expect(store.dropped(input("cdn.a.com", `/${i}`), 0)).toBe("pending");
+    for (let i = 0; i < 5; i++)
+      expect(store.dropped(input("cdn.a.com", `/${i}`), 0)).toBe("pending");
     expect(store.dropped(input("www.a.com", "/over"), 0)).toBe("missed");
     expect(store.dropped(input("b.com"), 0)).toBe("pending");
-    expect(store.stats()).toMatchObject({ pending: 11, missed: 1, missedRequests: ["GET https://www.a.com/over"] });
+    expect(store.stats()).toMatchObject({
+      pending: 11,
+      missed: 1,
+      missedRequests: ["GET https://www.a.com/over"],
+    });
   });
 
   test("a request already pending is not queued twice", () => {

@@ -96,6 +96,7 @@ cd /mnt/d/hacking/vuln-reflector && node server.js
 ```
 
 This starts two servers:
+
 - **Port 4444** — Express HTTP server (~40 GET/POST endpoints)
 - **Port 4445** — Raw TCP server (CRLF injection testing)
 
@@ -105,19 +106,19 @@ Every endpoint accepts any query/body parameter name and reflects the first non-
 
 ### Endpoint categories
 
-| Category | Examples | Count |
-|----------|----------|-------|
-| HTML body | `/html`, `/attr-quoted`, `/js`, `/css`, `/event-handler`, `/template` | ~25 |
-| JSON response | `/json-string`, `/json-structure`, `/json-key`, `/json-multi` | 10 |
-| Header reflection | `/header-location`, `/header-set-cookie`, `/header-csp`, `/header-cors` | 7 |
-| Encoded-only | `/encoded-url`, `/encoded-html`, `/encoded-json-unicode` | 3 |
-| Escaped variants | `/srcset-escaped`, `/srcdoc-escaped`, `/json-script-escaped` | 7 |
-| Server decoding | `/decode[-strict]/<filter>/<decoder>/<context>` (see `docs/encoding-matrix.md`) | family |
-| Browser decoding | `/jsurl-entity`, `/svg-animate-scheme`, `/data-url-pct`, `/handler-quot-delim` | 15 |
-| Multi-context | `/multi` (6 contexts in one response) | 1 |
-| POST variants | `POST /html`, `POST /js-in-quote` | 2 |
-| Cookie reflection | `/cookie-reflect` (reflects `username` cookie) | 1 |
-| CRLF (port 4445) | `/header-crlf`, `/header-crlf-location` | 2 |
+| Category          | Examples                                                                        | Count  |
+| ----------------- | ------------------------------------------------------------------------------- | ------ |
+| HTML body         | `/html`, `/attr-quoted`, `/js`, `/css`, `/event-handler`, `/template`           | ~25    |
+| JSON response     | `/json-string`, `/json-structure`, `/json-key`, `/json-multi`                   | 10     |
+| Header reflection | `/header-location`, `/header-set-cookie`, `/header-csp`, `/header-cors`         | 7      |
+| Encoded-only      | `/encoded-url`, `/encoded-html`, `/encoded-json-unicode`                        | 3      |
+| Escaped variants  | `/srcset-escaped`, `/srcdoc-escaped`, `/json-script-escaped`                    | 7      |
+| Server decoding   | `/decode[-strict]/<filter>/<decoder>/<context>` (see `docs/encoding-matrix.md`) | family |
+| Browser decoding  | `/jsurl-entity`, `/svg-animate-scheme`, `/data-url-pct`, `/handler-quot-delim`  | 15     |
+| Multi-context     | `/multi` (6 contexts in one response)                                           | 1      |
+| POST variants     | `POST /html`, `POST /js-in-quote`                                               | 2      |
+| Cookie reflection | `/cookie-reflect` (reflects `username` cookie)                                  | 1      |
+| CRLF (port 4445)  | `/header-crlf`, `/header-crlf-location`                                         | 2      |
 
 ### Mandatory testing workflow for new features
 

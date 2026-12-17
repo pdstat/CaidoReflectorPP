@@ -4,7 +4,7 @@ import {
   buildEncodedSignalsSection,
   buildRequestContextLine,
   buildStructuredDataBlock,
-  buildFindingTitle
+  buildFindingTitle,
 } from "../src/analysis/reporting.js";
 
 describe("canonicalizeContext", () => {
@@ -22,7 +22,7 @@ describe("canonicalizeContext", () => {
     ["jsonEscaped", "Script (JSON block, \\uXXXX)"],
     ["attribute", "Tag Attribute (unquoted) Value"],
     ["html", "HTML"],
-    ["htmlcomment", "HTML Comment"]
+    ["htmlcomment", "HTML Comment"],
   ];
   test.each(cases)("%s → %s", (input, expected) => {
     expect(canonicalizeContext(input)).toBe(expected);
@@ -37,13 +37,16 @@ describe("generateReport", () => {
   test("confirmed param with chars, value, snippets", () => {
     const param: any = {
       name: "q",
-      matches: [[10, 14], [100, 104]],
+      matches: [
+        [10, 14],
+        [100, 104],
+      ],
       context: "jsInQuote",
-      aggressive: ['"', '<'],
+      aggressive: ['"', "<"],
       source: "URL",
       value: "test",
       severity: "critical",
-      confirmed: true
+      confirmed: true,
     };
     const body = " ".repeat(10) + "test" + " ".repeat(86) + "test" + " ".repeat(50);
     const out = generateReport(param, body);
@@ -68,7 +71,7 @@ describe("generateReport", () => {
       source: "URL",
       value: "42",
       severity: "info",
-      confirmed: false
+      confirmed: false,
     };
     const out = generateReport(param);
     expect(out).toContain("### id · HTML · Info");
@@ -86,7 +89,7 @@ describe("generateReport", () => {
       source: "URL",
       value: "https://example.com",
       severity: "high",
-      confirmed: true
+      confirmed: true,
     };
     const out = generateReport(param);
     expect(out).toContain("### redir · Response Header · High");
@@ -103,7 +106,7 @@ describe("generateReport", () => {
       headers: ["Set-Cookie"],
       source: "URL",
       severity: "high",
-      confirmed: true
+      confirmed: true,
     };
     const body = "<!DOCTYPE html><html><body>page</body></html>";
     const out = generateReport(param, body);
@@ -118,7 +121,7 @@ describe("generateReport", () => {
       otherContexts: { attributeInQuote: 3, html: 1 },
       source: "URL",
       severity: "high",
-      confirmed: true
+      confirmed: true,
     };
     const out = generateReport(param);
     expect(out).toContain("Also in: Tag Attribute (quoted) Value ×3, HTML");
@@ -132,7 +135,7 @@ describe("generateReport", () => {
       source: "URL",
       value: "a".repeat(100),
       severity: "low",
-      confirmed: true
+      confirmed: true,
     };
     const out = generateReport(param);
     expect(out).toMatch(/\*\*Value:\*\* `a{59}…`/);
@@ -140,7 +143,11 @@ describe("generateReport", () => {
 
   test("snippets capped at 3", () => {
     const matches: Array<[number, number]> = [
-      [10, 14], [100, 104], [200, 204], [300, 304], [400, 404]
+      [10, 14],
+      [100, 104],
+      [200, 204],
+      [300, 304],
+      [400, 404],
     ];
     const param: any = {
       name: "x",
@@ -149,11 +156,11 @@ describe("generateReport", () => {
       source: "URL",
       severity: "medium",
       confirmed: true,
-      aggressive: ['<']
+      aggressive: ["<"],
     };
     const body = " ".repeat(500);
     const out = generateReport(param, body);
-    const snippetLines = out.split("\n").filter(l => /^\d+\. /.test(l));
+    const snippetLines = out.split("\n").filter((l) => /^\d+\. /.test(l));
     expect(snippetLines.length).toBeLessThanOrEqual(3);
   });
 });
@@ -166,11 +173,9 @@ describe("buildRequestContextLine", () => {
       statusCode: 200,
       contentType: "text/html; charset=utf-8",
       csp: "script-src 'self'",
-      xcto: "nosniff"
+      xcto: "nosniff",
     });
-    expect(line).toBe(
-      "`GET` · `https://example.com/search` · `200` · `text/html`"
-    );
+    expect(line).toBe("`GET` · `https://example.com/search` · `200` · `text/html`");
   });
 
   test("missing CSP and XCTO noted", () => {
@@ -178,7 +183,7 @@ describe("buildRequestContextLine", () => {
       method: "POST",
       url: "https://example.com/api",
       statusCode: 302,
-      contentType: "text/html"
+      contentType: "text/html",
     });
     expect(line).toContain("No CSP");
     expect(line).toContain("No X-Content-Type-Options");
@@ -186,11 +191,17 @@ describe("buildRequestContextLine", () => {
 });
 
 describe("generateReport CORS exposure", () => {
-  const cors = (corsExposure?: string) => generateReport({
-    name: "header:Origin", source: "Header", context: "Response Header", severity: "medium",
-    confirmed: true, matches: [[0, 0]], headers: ["Access-Control-Allow-Origin"],
-    ...(corsExposure ? { corsExposure } : {}),
-  } as any);
+  const cors = (corsExposure?: string) =>
+    generateReport({
+      name: "header:Origin",
+      source: "Header",
+      context: "Response Header",
+      severity: "medium",
+      confirmed: true,
+      matches: [[0, 0]],
+      headers: ["Access-Control-Allow-Origin"],
+      ...(corsExposure ? { corsExposure } : {}),
+    } as any);
 
   test("says why each exposure matters", () => {
     expect(cors("credentialed")).toContain("reads this response as the victim");
@@ -204,11 +215,18 @@ describe("generateReport CORS exposure", () => {
 });
 
 describe("generateReport redirect test", () => {
-  const redirect = (source: string, redirectTest?: string) => generateReport({
-    name: source === "Path" ? "path:0:about" : "next", source, context: "Response Header",
-    severity: "high", confirmed: true, matches: [[0, 0]], headers: ["Location"],
-    redirectPosition: "host", ...(redirectTest ? { redirectTest } : {}),
-  } as any);
+  const redirect = (source: string, redirectTest?: string) =>
+    generateReport({
+      name: source === "Path" ? "path:0:about" : "next",
+      source,
+      context: "Response Header",
+      severity: "high",
+      confirmed: true,
+      matches: [[0, 0]],
+      headers: ["Location"],
+      redirectPosition: "host",
+      ...(redirectTest ? { redirectTest } : {}),
+    } as any);
 
   test("the target a probe proved is the test", () => {
     expect(redirect("URL", "/\\evil.com/")).toContain("Test: `/\\evil.com/`");
@@ -227,11 +245,18 @@ describe("generateReport redirect test", () => {
 });
 
 describe("generateReport probes kept after the value", () => {
-  const report = (probedAfterValue?: string) => generateReport({
-    name: "email", source: "URL", context: "Tag Attribute (\") Value", severity: "high",
-    confirmed: true, matches: [[0, 0]], aggressive: ['"', "<"], value: "a%40b.com",
-    ...(probedAfterValue !== undefined ? { probedAfterValue } : {}),
-  } as any);
+  const report = (probedAfterValue?: string) =>
+    generateReport({
+      name: "email",
+      source: "URL",
+      context: 'Tag Attribute (") Value',
+      severity: "high",
+      confirmed: true,
+      matches: [[0, 0]],
+      aggressive: ['"', "<"],
+      value: "a%40b.com",
+      ...(probedAfterValue !== undefined ? { probedAfterValue } : {}),
+    } as any);
 
   test("the test starts with the value's text, and the report says why", () => {
     const out = report("a@b.com");
@@ -247,10 +272,18 @@ describe("generateReport probes kept after the value", () => {
 });
 
 describe("generateReport for a value the server upper-cases", () => {
-  const report = (context: string, aggressive: string[]) => generateReport({
-    name: "q", source: "URL", context, severity: "critical", confirmed: true,
-    matches: [[0, 0]], aggressive, value: "x", serverDecodes: "upper",
-  } as any);
+  const report = (context: string, aggressive: string[]) =>
+    generateReport({
+      name: "q",
+      source: "URL",
+      context,
+      severity: "critical",
+      confirmed: true,
+      matches: [[0, 0]],
+      aggressive,
+      value: "x",
+      serverDecodes: "upper",
+    } as any);
 
   test("a javascript: URL test writes alert as character references", () => {
     const out = report("JavaScript URI", ["javascript:"]);
@@ -270,10 +303,18 @@ describe("generateReport for a value the server upper-cases", () => {
 });
 
 describe("generateReport for a redirect value in the user name", () => {
-  const report = (aggressive: string[], severity: string) => generateReport({
-    name: "next", source: "URL", context: "Response Header", severity, confirmed: true,
-    matches: [[0, 0]], headers: ["Location"], redirectPosition: "userinfo", aggressive,
-  } as any);
+  const report = (aggressive: string[], severity: string) =>
+    generateReport({
+      name: "next",
+      source: "URL",
+      context: "Response Header",
+      severity,
+      confirmed: true,
+      matches: [[0, 0]],
+      headers: ["Location"],
+      redirectPosition: "userinfo",
+      aggressive,
+    } as any);
 
   test("with a char that ends the authority it is an open redirect", () => {
     const out = report(["/"], "high");
@@ -290,10 +331,17 @@ describe("generateReport for a redirect value in the user name", () => {
 
 describe("generateReport encoded-only echo", () => {
   test("has no snippet, since its match has no position", () => {
-    const out = generateReport({
-      name: "p", source: "URL", context: "Tag Attribute (encoded)", severity: "info",
-      confirmed: false, matches: [[0, 0]],
-    } as any, "<html>a%3Cb</html>");
+    const out = generateReport(
+      {
+        name: "p",
+        source: "URL",
+        context: "Tag Attribute (encoded)",
+        severity: "info",
+        confirmed: false,
+        matches: [[0, 0]],
+      } as any,
+      "<html>a%3Cb</html>",
+    );
     expect(out).toContain("### p · Tag Attribute (encoded) · Info");
     expect(out).not.toContain("**Snippets:**");
   });
@@ -302,9 +350,21 @@ describe("generateReport encoded-only echo", () => {
 describe("buildEncodedSignalsSection", () => {
   test("merges duplicates, shows decoded pairs", () => {
     const section = buildEncodedSignalsSection([
-      { name: "p", source: "URL", contexts: ["attributeEscaped", "html"], evidence: ["%3C"], count: 2 },
-      { name: "p", source: "URL", contexts: ["eventHandlerEscaped"], evidence: ["%3C", "&lt;"], count: 1 },
-      { name: "q", source: "Cookie", contexts: ["jsonEscaped"], evidence: ["\\u003c"], count: 4 }
+      {
+        name: "p",
+        source: "URL",
+        contexts: ["attributeEscaped", "html"],
+        evidence: ["%3C"],
+        count: 2,
+      },
+      {
+        name: "p",
+        source: "URL",
+        contexts: ["eventHandlerEscaped"],
+        evidence: ["%3C", "&lt;"],
+        count: 1,
+      },
+      { name: "q", source: "Cookie", contexts: ["jsonEscaped"], evidence: ["\\u003c"], count: 4 },
     ]);
     expect(section).toContain("#### Encoded reflections (informational)");
     expect(section).toContain("**p**");
@@ -323,11 +383,20 @@ describe("buildEncodedSignalsSection", () => {
 
 describe("buildStructuredDataBlock", () => {
   test("produces HTML comment with JSON array", () => {
-    const params: any[] = [{
-      name: "q", source: "URL", context: "jsInQuote",
-      severity: "critical", confirmed: true,
-      aggressive: ['"', '<'], matches: [[0, 1], [2, 3]]
-    }];
+    const params: any[] = [
+      {
+        name: "q",
+        source: "URL",
+        context: "jsInQuote",
+        severity: "critical",
+        confirmed: true,
+        aggressive: ['"', "<"],
+        matches: [
+          [0, 1],
+          [2, 3],
+        ],
+      },
+    ];
     const block = buildStructuredDataBlock(params);
     expect(block).toMatch(/^<!-- REFLECTOR_DATA/);
     expect(block).toMatch(/-->$/);
@@ -337,7 +406,7 @@ describe("buildStructuredDataBlock", () => {
     expect(parsed[0].param).toBe("q");
     expect(parsed[0].severity).toBe("critical");
     expect(parsed[0].confirmed).toBe(true);
-    expect(parsed[0].chars).toEqual(['"', '<']);
+    expect(parsed[0].chars).toEqual(['"', "<"]);
     expect(parsed[0].reflections).toBe(2);
     expect(parsed[0].gadget).toBe(false);
     expect(parsed[0]).not.toHaveProperty("gadgetType");
@@ -345,31 +414,60 @@ describe("buildStructuredDataBlock", () => {
 
   test("a marker count stands for the reflections, in the data and the report", () => {
     const param: any = {
-      name: "q", source: "URL", context: "jsonString", severity: "low", confirmed: true,
-      value: "false", matches: [[0, 5], [10, 15], [20, 25]], reflectionCount: 1,
+      name: "q",
+      source: "URL",
+      context: "jsonString",
+      severity: "low",
+      confirmed: true,
+      value: "false",
+      matches: [
+        [0, 5],
+        [10, 15],
+        [20, 25],
+      ],
+      reflectionCount: 1,
     };
-    const parsed = JSON.parse(buildStructuredDataBlock([param])
-      .replace(/<!-- REFLECTOR_DATA\n/, "").replace(/\n-->/, ""));
+    const parsed = JSON.parse(
+      buildStructuredDataBlock([param])
+        .replace(/<!-- REFLECTOR_DATA\n/, "")
+        .replace(/\n-->/, ""),
+    );
     expect(parsed[0].reflections).toBe(1);
     expect(generateReport(param, "false")).toContain("· 1 reflection\n");
   });
 
-  test("the value-reflects probe (\"\") is not listed as a char", () => {
+  test('the value-reflects probe ("") is not listed as a char', () => {
     const param: any = {
-      name: "q", source: "URL", context: "Script String (')", severity: "high", confirmed: true,
-      aggressive: ["\\", "(", ""], matches: [[0, 1]],
+      name: "q",
+      source: "URL",
+      context: "Script String (')",
+      severity: "high",
+      confirmed: true,
+      aggressive: ["\\", "(", ""],
+      matches: [[0, 1]],
     };
-    const parsed = JSON.parse(buildStructuredDataBlock([param])
-      .replace(/<!-- REFLECTOR_DATA\n/, "").replace(/\n-->/, ""));
+    const parsed = JSON.parse(
+      buildStructuredDataBlock([param])
+        .replace(/<!-- REFLECTOR_DATA\n/, "")
+        .replace(/\n-->/, ""),
+    );
     expect(parsed[0].chars).toEqual(["\\", "("]);
     expect(generateReport(param, "x")).toMatch(/\*\*Reflected chars:\*\* `\\` `\(`\n/);
   });
 
   test("a gadget carries gadget:true and its gadgetType", () => {
-    const block = buildStructuredDataBlock([{
-      name: "q", source: "URL", context: "Tag Name", severity: "low", confirmed: true,
-      aggressive: [""], matches: [[0, 1]], gadget: "name-control"
-    }]);
+    const block = buildStructuredDataBlock([
+      {
+        name: "q",
+        source: "URL",
+        context: "Tag Name",
+        severity: "low",
+        confirmed: true,
+        aggressive: [""],
+        matches: [[0, 1]],
+        gadget: "name-control",
+      },
+    ]);
     const parsed = JSON.parse(block.replace(/<!-- REFLECTOR_DATA\n/, "").replace(/\n-->/, ""));
     expect(parsed[0].gadget).toBe(true);
     expect(parsed[0].gadgetType).toBe("name-control");
@@ -378,23 +476,43 @@ describe("buildStructuredDataBlock", () => {
 
 describe("generateReport scheme control", () => {
   test("names the working variant and uses it in the test payload", () => {
-    const out = generateReport({
-      name: "u", matches: [[0, 1]], context: "JavaScript URI", severity: "critical",
-      confirmed: true, source: "URL", aggressive: ["java\tscript:"],
-    } as any, "");
+    const out = generateReport(
+      {
+        name: "u",
+        matches: [[0, 1]],
+        context: "JavaScript URI",
+        severity: "critical",
+        confirmed: true,
+        source: "URL",
+        aggressive: ["java\tscript:"],
+      } as any,
+      "",
+    );
     expect(out).toContain("Scheme control: `java\\tscript:` runs as javascript:");
     expect(out).toContain("Test: `java\tscript:alert(1)`");
   });
 });
 
 describe("generateReport URL control", () => {
-  const report = (context: string, severity: string) => generateReport({
-    name: "u", matches: [[0, 1]], context, severity, confirmed: true, source: "URL", aggressive: ["//"],
-  } as any, "");
+  const report = (context: string, severity: string) =>
+    generateReport(
+      {
+        name: "u",
+        matches: [[0, 1]],
+        context,
+        severity,
+        confirmed: true,
+        source: "URL",
+        aggressive: ["//"],
+      } as any,
+      "",
+    );
 
   test("host control of a script source suggests an attacker script", () => {
     const out = report("URL Host Control (script source)", "critical");
-    expect(out).toContain("Host control: the value sets the host of the script source URL; a decimal IP host");
+    expect(out).toContain(
+      "Host control: the value sets the host of the script source URL; a decimal IP host",
+    );
     expect(out).toContain("Test: `//2130706433/x.js`");
   });
 
@@ -412,13 +530,25 @@ describe("generateReport URL control", () => {
 });
 
 describe("generateReport script string sinks", () => {
-  const report = (context: string, aggressive: string[]) => generateReport({
-    name: "q", matches: [[0, 1]], context, severity: "critical", confirmed: true, source: "URL", aggressive,
-  } as any, "");
+  const report = (context: string, aggressive: string[]) =>
+    generateReport(
+      {
+        name: "q",
+        matches: [[0, 1]],
+        context,
+        severity: "critical",
+        confirmed: true,
+        source: "URL",
+        aggressive,
+      } as any,
+      "",
+    );
 
   test("an HTML sink names how < arrives and suggests a tag", () => {
     const out = report("Script String into HTML Sink (innerHTML)", ["\\x3c"]);
-    expect(out).toContain("Script string reaches innerHTML; `<` arrives at runtime (as `\\\\x3c`): DOM XSS");
+    expect(out).toContain(
+      "Script string reaches innerHTML; `<` arrives at runtime (as `\\\\x3c`): DOM XSS",
+    );
     expect(out).toContain("Test: `<img src=x onerror=alert(1)>`");
   });
 
@@ -430,7 +560,9 @@ describe("generateReport script string sinks", () => {
 
   test("an HTML sink in a quoted attribute breaks out with that quote", () => {
     const out = report("Script String into HTML Sink (innerHTML, quoted)", ["'"]);
-    expect(out).toContain("inside a quoted attribute; its quote arrives (as `'`): attribute breakout");
+    expect(out).toContain(
+      "inside a quoted attribute; its quote arrives (as `'`): attribute breakout",
+    );
     expect(out).toContain("Test: `' tabindex=1 autofocus onfocus=alert(1) x='`");
   });
 
@@ -469,7 +601,9 @@ describe("generateReport script string sinks", () => {
 
   test("a URL sink names the working scheme variant", () => {
     const out = report("Script String into URL Sink (location.href)", ["java\tscript:"]);
-    expect(out).toContain("Script string starts the location.href URL: `java\\tscript:` runs as javascript:");
+    expect(out).toContain(
+      "Script string starts the location.href URL: `java\\tscript:` runs as javascript:",
+    );
     expect(out).toContain("Test: `java\tscript:alert(1)`");
   });
 
@@ -481,9 +615,19 @@ describe("generateReport script string sinks", () => {
 });
 
 describe("generateReport client-side templates", () => {
-  const report = (context: string, severity = "critical") => generateReport({
-    name: "q", matches: [[0, 1]], context, severity, confirmed: true, source: "URL", aggressive: ["{{", "}}"],
-  } as any, "");
+  const report = (context: string, severity = "critical") =>
+    generateReport(
+      {
+        name: "q",
+        matches: [[0, 1]],
+        context,
+        severity,
+        confirmed: true,
+        source: "URL",
+        aggressive: ["{{", "}}"],
+      } as any,
+      "",
+    );
 
   test("template injection suggests a constructor payload", () => {
     const out = report("Client-Side Template Injection (AngularJS)");
@@ -498,7 +642,9 @@ describe("generateReport client-side templates", () => {
   });
 
   test("an underscore template suggests an evaluate tag", () => {
-    expect(report("Client-Side Template Injection (underscore/EJS template)")).toContain("Test: `<% alert(1) %>`");
+    expect(report("Client-Side Template Injection (underscore/EJS template)")).toContain(
+      "Test: `<% alert(1) %>`",
+    );
   });
 
   test("a delimiter gadget has no test payload", () => {
@@ -508,10 +654,18 @@ describe("generateReport client-side templates", () => {
   });
 
   test("a templating script block with < and > suggests markup", () => {
-    const out = generateReport({
-      name: "q", matches: [[0, 1]], context: "Script Data Block (template)", severity: "high",
-      confirmed: true, source: "URL", aggressive: ["<", ">"],
-    } as any, "");
+    const out = generateReport(
+      {
+        name: "q",
+        matches: [[0, 1]],
+        context: "Script Data Block (template)",
+        severity: "high",
+        confirmed: true,
+        source: "URL",
+        aggressive: ["<", ">"],
+      } as any,
+      "",
+    );
     expect(out).toContain("Template script block: `<`/`>` inject markup");
     expect(out).toContain("Test: `<img src=x onerror=alert(1)>`");
   });
@@ -519,36 +673,90 @@ describe("generateReport client-side templates", () => {
 
 describe("buildFindingTitle", () => {
   test("a gadget with no vulnerability label is named in the title", () => {
-    const title = buildFindingTitle([{
-      name: "q", matches: [[0, 1]], context: "Tag Name",
-      severity: "low", confirmed: true, source: "URL", gadget: "name-control"
-    }], true);
+    const title = buildFindingTitle(
+      [
+        {
+          name: "q",
+          matches: [[0, 1]],
+          context: "Tag Name",
+          severity: "low",
+          confirmed: true,
+          source: "URL",
+          gadget: "name-control",
+        },
+      ],
+      true,
+    );
     expect(title).toBe('Reflected: (Low) "q" in Tag Name — Gadget (name-control)');
   });
 
   test("single confirmed param", () => {
-    const title = buildFindingTitle([{
-      name: "q", matches: [[0, 1]], context: "jsInQuote",
-      severity: "critical", confirmed: true, source: "URL"
-    }], true);
+    const title = buildFindingTitle(
+      [
+        {
+          name: "q",
+          matches: [[0, 1]],
+          context: "jsInQuote",
+          severity: "critical",
+          confirmed: true,
+          source: "URL",
+        },
+      ],
+      true,
+    );
     expect(title).toBe('Reflected: (Critical) "q" in Script String');
   });
 
   test("multiple params sorted by severity, max 2 names", () => {
-    const title = buildFindingTitle([
-      { name: "id", matches: [[0, 1]], context: "html", severity: "medium", confirmed: true, source: "URL", aggressive: ['<'] },
-      { name: "q", matches: [[0, 1]], context: "jsInQuote", severity: "critical", confirmed: true, source: "URL", aggressive: ['"'] },
-      { name: "z", matches: [[0, 1]], context: "css", severity: "medium", confirmed: true, source: "URL" }
-    ], true);
+    const title = buildFindingTitle(
+      [
+        {
+          name: "id",
+          matches: [[0, 1]],
+          context: "html",
+          severity: "medium",
+          confirmed: true,
+          source: "URL",
+          aggressive: ["<"],
+        },
+        {
+          name: "q",
+          matches: [[0, 1]],
+          context: "jsInQuote",
+          severity: "critical",
+          confirmed: true,
+          source: "URL",
+          aggressive: ['"'],
+        },
+        {
+          name: "z",
+          matches: [[0, 1]],
+          context: "css",
+          severity: "medium",
+          confirmed: true,
+          source: "URL",
+        },
+      ],
+      true,
+    );
     expect(title).toContain('"q"');
     expect(title).toContain("Critical");
   });
 
   test("encoded-only findings", () => {
-    const title = buildFindingTitle([{
-      name: "tok", matches: [[0, 0]], context: "jsonEscaped",
-      severity: "info", confirmed: false, source: "URL"
-    }], false);
+    const title = buildFindingTitle(
+      [
+        {
+          name: "tok",
+          matches: [[0, 0]],
+          context: "jsonEscaped",
+          severity: "info",
+          confirmed: false,
+          source: "URL",
+        },
+      ],
+      false,
+    );
     expect(title).toContain("Encoded reflections");
     expect(title).toContain("Info");
   });
@@ -570,100 +778,191 @@ describe("buildFindingTitle", () => {
       ["dataUri", "Data URI"],
     ];
     for (const [ctx, label] of cases) {
-      const title = buildFindingTitle([{
-        name: "x", matches: [[0, 1]], context: ctx,
-        severity: "high", confirmed: true, source: "URL"
-      }], true);
+      const title = buildFindingTitle(
+        [
+          {
+            name: "x",
+            matches: [[0, 1]],
+            context: ctx,
+            severity: "high",
+            confirmed: true,
+            source: "URL",
+          },
+        ],
+        true,
+      );
       expect(title).toContain(label);
     }
   });
 
   test("header reflection includes header name", () => {
-    const title = buildFindingTitle([{
-      name: "redir", matches: [[0, 1]], context: "Response Header",
-      severity: "medium", confirmed: true, source: "URL",
-      headers: ["X-Custom"]
-    }], true);
+    const title = buildFindingTitle(
+      [
+        {
+          name: "redir",
+          matches: [[0, 1]],
+          context: "Response Header",
+          severity: "medium",
+          confirmed: true,
+          source: "URL",
+          headers: ["X-Custom"],
+        },
+      ],
+      true,
+    );
     expect(title).toBe('Reflected: (Medium) "redir" in X-Custom Header');
   });
 
   test("location header with open redirect position", () => {
-    const title = buildFindingTitle([{
-      name: "url", matches: [[0, 1]], context: "Response Header",
-      severity: "high", confirmed: true, source: "URL",
-      headers: ["Location"], redirectPosition: "full-url"
-    }], true);
-    expect(title).toBe(
-      'Reflected: (High) "url" in Location Header — Open Redirect'
+    const title = buildFindingTitle(
+      [
+        {
+          name: "url",
+          matches: [[0, 1]],
+          context: "Response Header",
+          severity: "high",
+          confirmed: true,
+          source: "URL",
+          headers: ["Location"],
+          redirectPosition: "full-url",
+        },
+      ],
+      true,
     );
+    expect(title).toBe('Reflected: (High) "url" in Location Header — Open Redirect');
   });
 
   test("a value that ends the host of a Location is an open redirect", () => {
-    const title = buildFindingTitle([{
-      name: "target", matches: [[0, 1]], context: "Response Header",
-      severity: "high", confirmed: true, source: "URL",
-      headers: ["Location"], redirectPosition: "host-suffix"
-    }], true);
+    const title = buildFindingTitle(
+      [
+        {
+          name: "target",
+          matches: [[0, 1]],
+          context: "Response Header",
+          severity: "high",
+          confirmed: true,
+          source: "URL",
+          headers: ["Location"],
+          redirectPosition: "host-suffix",
+        },
+      ],
+      true,
+    );
     expect(title).toBe('Reflected: (High) "target" in Location Header — Open Redirect');
   });
 
   test("location header with path position has no vuln label", () => {
-    const title = buildFindingTitle([{
-      name: "next", matches: [[0, 1]], context: "Response Header",
-      severity: "medium", confirmed: true, source: "URL",
-      headers: ["Location"], redirectPosition: "path"
-    }], true);
+    const title = buildFindingTitle(
+      [
+        {
+          name: "next",
+          matches: [[0, 1]],
+          context: "Response Header",
+          severity: "medium",
+          confirmed: true,
+          source: "URL",
+          headers: ["Location"],
+          redirectPosition: "path",
+        },
+      ],
+      true,
+    );
     expect(title).toBe('Reflected: (Medium) "next" in Location Header');
   });
 
   test("set-cookie header with semicolon shows cookie injection", () => {
-    const title = buildFindingTitle([{
-      name: "lang", matches: [[0, 1]], context: "Response Header",
-      severity: "high", confirmed: true, source: "URL",
-      headers: ["Set-Cookie"], aggressive: [';']
-    }], true);
-    expect(title).toBe(
-      'Reflected: (High) "lang" in Set-Cookie Header — Cookie Injection'
+    const title = buildFindingTitle(
+      [
+        {
+          name: "lang",
+          matches: [[0, 1]],
+          context: "Response Header",
+          severity: "high",
+          confirmed: true,
+          source: "URL",
+          headers: ["Set-Cookie"],
+          aggressive: [";"],
+        },
+      ],
+      true,
     );
+    expect(title).toBe('Reflected: (High) "lang" in Set-Cookie Header — Cookie Injection');
   });
 
   test("set-cookie header without semicolon has no vuln label", () => {
-    const title = buildFindingTitle([{
-      name: "lang", matches: [[0, 1]], context: "Response Header",
-      severity: "medium", confirmed: true, source: "URL",
-      headers: ["Set-Cookie"], aggressive: ['<']
-    }], true);
-    expect(title).toBe(
-      'Reflected: (Medium) "lang" in Set-Cookie Header'
+    const title = buildFindingTitle(
+      [
+        {
+          name: "lang",
+          matches: [[0, 1]],
+          context: "Response Header",
+          severity: "medium",
+          confirmed: true,
+          source: "URL",
+          headers: ["Set-Cookie"],
+          aggressive: ["<"],
+        },
+      ],
+      true,
     );
+    expect(title).toBe('Reflected: (Medium) "lang" in Set-Cookie Header');
   });
 
   test("csp header with bypass chars shows CSP injection", () => {
-    const title = buildFindingTitle([{
-      name: "src", matches: [[0, 1]], context: "Response Header",
-      severity: "high", confirmed: true, source: "URL",
-      headers: ["Content-Security-Policy"], aggressive: [';']
-    }], true);
+    const title = buildFindingTitle(
+      [
+        {
+          name: "src",
+          matches: [[0, 1]],
+          context: "Response Header",
+          severity: "high",
+          confirmed: true,
+          source: "URL",
+          headers: ["Content-Security-Policy"],
+          aggressive: [";"],
+        },
+      ],
+      true,
+    );
     expect(title).toContain("Content-Security-Policy Header");
     expect(title).toContain("CSP Injection");
   });
 
   test("csp header without bypass chars has no vuln label", () => {
-    const title = buildFindingTitle([{
-      name: "src", matches: [[0, 1]], context: "Response Header",
-      severity: "medium", confirmed: true, source: "URL",
-      headers: ["Content-Security-Policy"], aggressive: ['<']
-    }], true);
+    const title = buildFindingTitle(
+      [
+        {
+          name: "src",
+          matches: [[0, 1]],
+          context: "Response Header",
+          severity: "medium",
+          confirmed: true,
+          source: "URL",
+          headers: ["Content-Security-Policy"],
+          aggressive: ["<"],
+        },
+      ],
+      true,
+    );
     expect(title).toContain("Content-Security-Policy Header");
     expect(title).not.toContain("CSP Injection");
   });
 
   test("multiple header names shown", () => {
-    const title = buildFindingTitle([{
-      name: "val", matches: [[0, 1]], context: "Response Header",
-      severity: "medium", confirmed: true, source: "URL",
-      headers: ["X-Foo", "X-Bar"]
-    }], true);
+    const title = buildFindingTitle(
+      [
+        {
+          name: "val",
+          matches: [[0, 1]],
+          context: "Response Header",
+          severity: "medium",
+          confirmed: true,
+          source: "URL",
+          headers: ["X-Foo", "X-Bar"],
+        },
+      ],
+      true,
+    );
     expect(title).toContain("X-Foo, X-Bar Header");
   });
 });
@@ -671,9 +970,14 @@ describe("buildFindingTitle", () => {
 describe("generateReport — new contexts", () => {
   test("jsUri report shows JavaScript URI assessment", () => {
     const param: any = {
-      name: "q", matches: [[0, 5]], context: "jsUri",
-      aggressive: ['(', ')'], source: "URL", value: "alert(1)",
-      severity: "critical", confirmed: true
+      name: "q",
+      matches: [[0, 5]],
+      context: "jsUri",
+      aggressive: ["(", ")"],
+      source: "URL",
+      value: "alert(1)",
+      severity: "critical",
+      confirmed: true,
     };
     const out = generateReport(param);
     expect(out).toContain("JavaScript URI");
@@ -683,9 +987,14 @@ describe("generateReport — new contexts", () => {
 
   test("responseSplitting report shows CRLF assessment", () => {
     const param: any = {
-      name: "redir", matches: [[0, 0]], context: "Response Splitting (CRLF)",
-      headers: ["Location"], aggressive: ['\r', '\n'], source: "URL",
-      severity: "critical", confirmed: true
+      name: "redir",
+      matches: [[0, 0]],
+      context: "Response Splitting (CRLF)",
+      headers: ["Location"],
+      aggressive: ["\r", "\n"],
+      source: "URL",
+      severity: "critical",
+      confirmed: true,
     };
     const out = generateReport(param);
     expect(out).toContain("Response Splitting (CRLF)");
@@ -694,9 +1003,14 @@ describe("generateReport — new contexts", () => {
 
   test("jsTemplateLiteral with $ and { shows expression hole", () => {
     const param: any = {
-      name: "t", matches: [[0, 1]], context: "jsTemplateLiteral",
-      aggressive: ['$', '{'], source: "URL", value: "x",
-      severity: "critical", confirmed: true
+      name: "t",
+      matches: [[0, 1]],
+      context: "jsTemplateLiteral",
+      aggressive: ["$", "{"],
+      source: "URL",
+      value: "x",
+      severity: "critical",
+      confirmed: true,
     };
     const out = generateReport(param);
     expect(out).toContain("expression hole");
@@ -705,8 +1019,13 @@ describe("generateReport — new contexts", () => {
 
   test("importMapString shows import map assessment", () => {
     const param: any = {
-      name: "mod", matches: [[0, 1]], context: "importMapString",
-      aggressive: ['"'], source: "URL", severity: "high", confirmed: true
+      name: "mod",
+      matches: [[0, 1]],
+      context: "importMapString",
+      aggressive: ['"'],
+      source: "URL",
+      severity: "high",
+      confirmed: true,
     };
     const out = generateReport(param);
     expect(out).toContain("Import map injection");
@@ -715,8 +1034,13 @@ describe("generateReport — new contexts", () => {
 
   test("dataUri shows data URI assessment", () => {
     const param: any = {
-      name: "src", matches: [[0, 1]], context: "dataUri",
-      aggressive: ['<'], source: "URL", severity: "high", confirmed: true
+      name: "src",
+      matches: [[0, 1]],
+      context: "dataUri",
+      aggressive: ["<"],
+      source: "URL",
+      severity: "high",
+      confirmed: true,
     };
     const out = generateReport(param);
     expect(out).toContain("Data URI injection");
@@ -725,8 +1049,13 @@ describe("generateReport — new contexts", () => {
 
   test("rawtextElement with closing tag shows escape payload", () => {
     const param: any = {
-      name: "q", matches: [[0, 1]], context: "rawtextElement",
-      aggressive: ['</textarea>', '<'], source: "URL", severity: "medium", confirmed: true
+      name: "q",
+      matches: [[0, 1]],
+      context: "rawtextElement",
+      aggressive: ["</textarea>", "<"],
+      source: "URL",
+      severity: "medium",
+      confirmed: true,
     };
     const out = generateReport(param);
     expect(out).toContain("Element escape");
@@ -735,8 +1064,13 @@ describe("generateReport — new contexts", () => {
 
   test("svgContext with < shows SVG assessment", () => {
     const param: any = {
-      name: "q", matches: [[0, 1]], context: "svgContext",
-      aggressive: ['<'], source: "URL", severity: "medium", confirmed: true
+      name: "q",
+      matches: [[0, 1]],
+      context: "svgContext",
+      aggressive: ["<"],
+      source: "URL",
+      severity: "medium",
+      confirmed: true,
     };
     const out = generateReport(param);
     expect(out).toContain("SVG namespace");
@@ -745,8 +1079,13 @@ describe("generateReport — new contexts", () => {
 
   test("htmlBaseInjection with < shows base tag payload", () => {
     const param: any = {
-      name: "q", matches: [[0, 1]], context: "htmlBaseInjection",
-      aggressive: ['<'], source: "URL", severity: "high", confirmed: true
+      name: "q",
+      matches: [[0, 1]],
+      context: "htmlBaseInjection",
+      aggressive: ["<"],
+      source: "URL",
+      severity: "high",
+      confirmed: true,
     };
     const out = generateReport(param);
     expect(out).toContain("base");
@@ -755,8 +1094,13 @@ describe("generateReport — new contexts", () => {
 
   test("domClobber shows clobbering assessment", () => {
     const param: any = {
-      name: "n", matches: [[0, 1]], context: "domClobber",
-      aggressive: [], source: "URL", severity: "medium", confirmed: true
+      name: "n",
+      matches: [[0, 1]],
+      context: "domClobber",
+      aggressive: [],
+      source: "URL",
+      severity: "medium",
+      confirmed: true,
     };
     const out = generateReport(param);
     expect(out).toContain("DOM clobbering");
@@ -764,8 +1108,13 @@ describe("generateReport — new contexts", () => {
 
   test("CSS with @ shows @-rule assessment", () => {
     const param: any = {
-      name: "c", matches: [[0, 1]], context: "css",
-      aggressive: ['@'], source: "URL", severity: "medium", confirmed: true
+      name: "c",
+      matches: [[0, 1]],
+      context: "css",
+      aggressive: ["@"],
+      source: "URL",
+      severity: "medium",
+      confirmed: true,
     };
     const out = generateReport(param);
     expect(out).toContain("@-rule");
@@ -775,9 +1124,15 @@ describe("generateReport — new contexts", () => {
 
 describe("generateReport - standalone JS response PoC", () => {
   const mk = (over: any): any => ({
-    name: "cbName", matches: [[10, 14]], context: "jsInQuote",
-    aggressive: ['"', '<'], source: "URL", value: "x", severity: "critical",
-    confirmed: true, ...over,
+    name: "cbName",
+    matches: [[10, 14]],
+    context: "jsInQuote",
+    aggressive: ['"', "<"],
+    source: "URL",
+    value: "x",
+    severity: "critical",
+    confirmed: true,
+    ...over,
   });
 
   test("JS-string reflection in a JS response suggests a JS-only breakout, not </script>", () => {
@@ -795,7 +1150,9 @@ describe("generateReport - standalone JS response PoC", () => {
   });
 
   test("code-position reflection in a JS response suggests direct execution", () => {
-    const out = generateReport(mk({ context: "js", aggressive: [";", "(", ")"], isJsResponse: true }));
+    const out = generateReport(
+      mk({ context: "js", aggressive: [";", "(", ")"], isJsResponse: true }),
+    );
     expect(out).toContain("executable script position");
     expect(out).toContain("Test: `;alert(1)//`");
   });
@@ -804,21 +1161,37 @@ describe("generateReport - standalone JS response PoC", () => {
     [["*/"], "Block comment ended by `*/`: code execution", "*/alert(1)/*"],
     [["\n"], "Line comment ended by `\\n`: code execution", "%0Aalert(1)//"],
     [["\u2028"], "Line comment ended by `U+2028`: code execution", "%E2%80%A8alert(1)//"],
-  ])("a comment ended by %j names it and closes it in the payload", (chars, assessment, payload) => {
-    const out = generateReport(mk({ context: "js", aggressive: chars, isJsResponse: true }));
-    expect(out).toContain(assessment);
-    expect(out).toContain(`Test: \`${payload}\``);
-  });
+  ])(
+    "a comment ended by %j names it and closes it in the payload",
+    (chars, assessment, payload) => {
+      const out = generateReport(mk({ context: "js", aggressive: chars, isJsResponse: true }));
+      expect(out).toContain(assessment);
+      expect(out).toContain(`Test: \`${payload}\``);
+    },
+  );
 });
 
 describe("generateReport server-side templates", () => {
-  const report = (context: string, evidence?: string, severity = "critical") => generateReport({
-    name: "q", matches: [[0, 0]], context, severity, confirmed: true, source: "URL",
-    aggressive: ["{{", "}}"], evidence,
-  } as any, "<html><body>baseline body text</body></html>");
+  const report = (context: string, evidence?: string, severity = "critical") =>
+    generateReport(
+      {
+        name: "q",
+        matches: [[0, 0]],
+        context,
+        severity,
+        confirmed: true,
+        source: "URL",
+        aggressive: ["{{", "}}"],
+        evidence,
+      } as any,
+      "<html><body>baseline body text</body></html>",
+    );
 
   test("evaluated arithmetic names the syntax and suggests a fingerprint", () => {
-    const out = report("Server-Side Template Injection ({{ }}, Jinja2/Twig/Nunjucks)", "Hello 7006652");
+    const out = report(
+      "Server-Side Template Injection ({{ }}, Jinja2/Twig/Nunjucks)",
+      "Hello 7006652",
+    );
     expect(out).toContain("The server evaluated `{{ }}` arithmetic (Jinja2/Twig/Nunjucks)");
     expect(out).toContain("Test: `{{7*'7'}}`");
     expect(out).toContain("**Probe response:** `Hello 7006652`");
@@ -829,7 +1202,9 @@ describe("generateReport server-side templates", () => {
   });
 
   test("ERB gets an output tag payload", () => {
-    expect(report("Server-Side Template Injection (<%= %>, ERB/EJS)")).toContain("Test: `<%= 7*7 %>`");
+    expect(report("Server-Side Template Injection (<%= %>, ERB/EJS)")).toContain(
+      "Test: `<%= 7*7 %>`",
+    );
   });
 
   test("an engine error is a gadget with no payload", () => {
@@ -842,8 +1217,13 @@ describe("generateReport server-side templates", () => {
 describe("generateReport quote of a quoted context", () => {
   test("a single-quoted script string breaks out with ' even when \" arrives too", () => {
     const out = generateReport({
-      name: "q", matches: [[0, 0]], context: "Script String (')", severity: "critical",
-      confirmed: true, source: "URL", aggressive: ['"', "'"],
+      name: "q",
+      matches: [[0, 0]],
+      context: "Script String (')",
+      severity: "critical",
+      confirmed: true,
+      source: "URL",
+      aggressive: ['"', "'"],
     } as any);
     expect(out).toContain("String breakout via `'`");
     expect(out).toContain("Test: `'-alert(1)-'`");
@@ -851,13 +1231,23 @@ describe("generateReport quote of a quoted context", () => {
 });
 
 describe("generateReport subdomain redirects and snippet escaping", () => {
-  const redirect = (aggressive: string[]) => generateReport({
-    name: "r", matches: [[0, 0]], context: "Response Header", severity: "high", confirmed: true,
-    source: "URL", aggressive, headers: ["Location"], redirectPosition: "subdomain",
-  } as any);
+  const redirect = (aggressive: string[]) =>
+    generateReport({
+      name: "r",
+      matches: [[0, 0]],
+      context: "Response Header",
+      severity: "high",
+      confirmed: true,
+      source: "URL",
+      aggressive,
+      headers: ["Location"],
+      redirectPosition: "subdomain",
+    } as any);
 
   test("names the chars that break out of the subdomain", () => {
-    expect(redirect(["?", "\\", "<"])).toContain("Open redirect — subdomain breakout via `?`, `\\\\`");
+    expect(redirect(["?", "\\", "<"])).toContain(
+      "Open redirect — subdomain breakout via `?`, `\\\\`",
+    );
   });
 
   test("without a breakout char it is subdomain injection", () => {
@@ -866,31 +1256,61 @@ describe("generateReport subdomain redirects and snippet escaping", () => {
 
   test("a value that ends the host needs no breakout char", () => {
     const out = generateReport({
-      name: "r", matches: [[0, 0]], context: "Response Header", severity: "high", confirmed: true,
-      source: "URL", aggressive: [], headers: ["Location"], redirectPosition: "host-suffix",
+      name: "r",
+      matches: [[0, 0]],
+      context: "Response Header",
+      severity: "high",
+      confirmed: true,
+      source: "URL",
+      aggressive: [],
+      headers: ["Location"],
+      redirectPosition: "host-suffix",
     } as any);
     expect(out).toContain("the value ends the host: `.evil.com` makes it an attacker's subdomain");
     expect(out).toContain("Test: `.evil.com`");
   });
 
   test("snippets escape backticks, pipes and backslashes", () => {
-    const out = generateReport({
-      name: "q", matches: [[0, 3]], context: "html", severity: "high", confirmed: true,
-      source: "URL", value: "abc", aggressive: ["<"],
-    } as any, "abc|`\\");
+    const out = generateReport(
+      {
+        name: "q",
+        matches: [[0, 3]],
+        context: "html",
+        severity: "high",
+        confirmed: true,
+        source: "URL",
+        value: "abc",
+        aggressive: ["<"],
+      } as any,
+      "abc|`\\",
+    );
     expect(out).toContain("`abc\\|\\`\\\\` (offset 0)");
   });
 });
 
 describe("generateReport encodings that got through", () => {
-  const report = (variants: any, refusedForms?: number) => generateReport({
-    name: "q", matches: [[0, 1]], context: "HTML", severity: "high", confirmed: true, source: "URL",
-    aggressive: ["<", ">"], variants, ...(refusedForms ? { refusedForms } : {}),
-  } as any, "");
+  const report = (variants: any, refusedForms?: number) =>
+    generateReport(
+      {
+        name: "q",
+        matches: [[0, 1]],
+        context: "HTML",
+        severity: "high",
+        confirmed: true,
+        source: "URL",
+        aggressive: ["<", ">"],
+        variants,
+        ...(refusedForms ? { refusedForms } : {}),
+      } as any,
+      "",
+    );
 
   test("the test payload uses a browser-layer form before an earlier server-layer one", () => {
     const out = report({
-      "<": [{ form: "&#60;", via: "html-entity", layer: "server" }, { form: "%3C", via: "double-url", layer: "browser" }],
+      "<": [
+        { form: "&#60;", via: "html-entity", layer: "server" },
+        { form: "%3C", via: "double-url", layer: "browser" },
+      ],
       ">": [{ form: "&#62;", via: "html-entity", layer: "server" }],
     });
     expect(out).toContain("Test: `%3Cimg src=x onerror=alert(1)&#62;`");
@@ -898,9 +1318,14 @@ describe("generateReport encodings that got through", () => {
 
   test("lists every form in a table, escaping | and fencing a backtick", () => {
     const out = report({
-      "<": [{ form: "a|b", via: "x", layer: "server" }, { form: "`", via: "y", layer: "browser" }],
+      "<": [
+        { form: "a|b", via: "x", layer: "server" },
+        { form: "`", via: "y", layer: "browser" },
+      ],
     });
-    expect(out).toContain("**Encodings that got through:**\n\n| Char | Form | Encoding | Decoded by |\n|---|---|---|---|\n");
+    expect(out).toContain(
+      "**Encodings that got through:**\n\n| Char | Form | Encoding | Decoded by |\n|---|---|---|---|\n",
+    );
     expect(out).toContain("| `<` | `a\\|b` | x | server |\n| `<` | `` ` `` | y | browser |\n");
   });
 
@@ -920,25 +1345,47 @@ describe("generateReport encodings that got through", () => {
   });
 
   test("counts refused forms, singular and plural", () => {
-    expect(report(undefined, 1)).toContain("**Refused forms:** 1 encoded form made the server refuse the value\n");
-    expect(report(undefined, 7)).toContain("**Refused forms:** 7 encoded forms made the server refuse the value\n");
+    expect(report(undefined, 1)).toContain(
+      "**Refused forms:** 1 encoded form made the server refuse the value\n",
+    );
+    expect(report(undefined, 7)).toContain(
+      "**Refused forms:** 7 encoded forms made the server refuse the value\n",
+    );
   });
 
   test("REFLECTOR_DATA carries variants in place of via", () => {
     const variants = { "<": [{ form: "&#60;", via: "html-entity", layer: "server" }] };
-    const block = buildStructuredDataBlock([{
-      name: "q", matches: [[0, 1]], context: "HTML", severity: "high", confirmed: true, aggressive: ["<"], variants,
-    } as any]);
+    const block = buildStructuredDataBlock([
+      {
+        name: "q",
+        matches: [[0, 1]],
+        context: "HTML",
+        severity: "high",
+        confirmed: true,
+        aggressive: ["<"],
+        variants,
+      } as any,
+    ]);
     expect(block).toContain(`"variants":${JSON.stringify(variants)}`);
     expect(block).not.toContain('"via":{');
   });
 });
 
 describe("trapped handler and javascript: URL values", () => {
-  const report = (context: string, aggressive: string[], jsTrap?: string) => generateReport({
-    name: "(param name)", matches: [[0, 1]], context, severity: "critical", confirmed: true,
-    source: "ParamName", aggressive, ...(jsTrap ? { jsTrap } : {}),
-  } as any, "");
+  const report = (context: string, aggressive: string[], jsTrap?: string) =>
+    generateReport(
+      {
+        name: "(param name)",
+        matches: [[0, 1]],
+        context,
+        severity: "critical",
+        confirmed: true,
+        source: "ParamName",
+        aggressive,
+        ...(jsTrap ? { jsTrap } : {}),
+      } as any,
+      "",
+    );
   const PAREN_FREE = ["'", "=", ">", "{", "}", ",", "+", "/", "*"];
 
   test("a quoted string whose quote and parens arrive breaks out with a call", () => {
@@ -957,7 +1404,11 @@ describe("trapped handler and javascript: URL values", () => {
   });
 
   test("without a comment, the paren-free call uses a space", () => {
-    const out = report("JavaScript URI", PAREN_FREE.filter((c) => c !== "*"), "'");
+    const out = report(
+      "JavaScript URI",
+      PAREN_FREE.filter((c) => c !== "*"),
+      "'",
+    );
     expect(out).toContain("`x=x=>{throw onerror=alert,1}`");
   });
 
@@ -975,8 +1426,9 @@ describe("trapped handler and javascript: URL values", () => {
 
   test("an event handler string uses its own quote and an entity line break", () => {
     expect(report("Event Handler Attribute", ['"', "("], '"')).toContain('Test: `"-alert(1)-"`');
-    expect(report("Event Handler Attribute", ["\n", "("], "comment"))
-      .toContain("Test: `&#10;alert(1)//`");
+    expect(report("Event Handler Attribute", ["\n", "("], "comment")).toContain(
+      "Test: `&#10;alert(1)//`",
+    );
   });
 
   test("a trap whose delimiter did not arrive keeps the context's own report", () => {

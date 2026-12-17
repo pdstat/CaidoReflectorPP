@@ -6,59 +6,89 @@ const sdk = () => ({ console: { log: (): void => undefined, error: (): void => u
 const contextOf = (html: string): string[] =>
   new ResponseBodyPayloadGenerator(html).generate(sdk() as any, "VAL").context;
 const detected = (html: string, ctx: string[], ch: string): string[] =>
-  new ResponseBodyPayloadGenerator(html).detect(sdk() as any, { context: ctx }, "AAAAA", ch, "BBBBB")
+  new ResponseBodyPayloadGenerator(html)
+    .detect(sdk() as any, { context: ctx }, "AAAAA", ch, "BBBBB")
     .map((d: any) => d.context);
 
 describe("a srcdoc value in a quoted attribute of the frame's document", () => {
   test("flags the inner attribute's quote", () => {
-    expect(contextOf(`<iframe srcdoc="<img src=x alt='VAL'>"></iframe>`)).toContain("srcdocNestedAttr:'");
+    expect(contextOf(`<iframe srcdoc="<img src=x alt='VAL'>"></iframe>`)).toContain(
+      "srcdocNestedAttr:'",
+    );
   });
 
   test("reads an entity-quoted inner attribute decoded", () => {
-    expect(contextOf(`<iframe srcdoc="<img alt=&quot;VAL&quot;>"></iframe>`)).toContain(`srcdocNestedAttr:"`);
+    expect(contextOf(`<iframe srcdoc="<img alt=&quot;VAL&quot;>"></iframe>`)).toContain(
+      `srcdocNestedAttr:"`,
+    );
   });
 
   test("is not flagged in an unquoted inner attribute", () => {
-    expect(contextOf(`<iframe srcdoc="<img alt=VAL>"></iframe>`).some((c) => c.startsWith("srcdocNestedAttr")))
-      .toBe(false);
+    expect(
+      contextOf(`<iframe srcdoc="<img alt=VAL>"></iframe>`).some((c) =>
+        c.startsWith("srcdocNestedAttr"),
+      ),
+    ).toBe(false);
   });
 
   test("an unquoted srcdoc probes the inner attribute's quote", () => {
-    expect(new ResponseBodyPayloadGenerator(`<iframe srcdoc=<img&#32;alt='VAL'>></iframe>`)
-      .generate(sdk() as any, "VAL").payload).toContain("'");
+    expect(
+      new ResponseBodyPayloadGenerator(`<iframe srcdoc=<img&#32;alt='VAL'>></iframe>`).generate(
+        sdk() as any,
+        "VAL",
+      ).payload,
+    ).toContain("'");
   });
 
   test("is not flagged in the frame's text", () => {
-    expect(contextOf(`<iframe srcdoc="<p>VAL</p>"></iframe>`).some((c) => c.startsWith("srcdocNestedAttr")))
-      .toBe(false);
+    expect(
+      contextOf(`<iframe srcdoc="<p>VAL</p>"></iframe>`).some((c) =>
+        c.startsWith("srcdocNestedAttr"),
+      ),
+    ).toBe(false);
   });
 
   test("an encoded quote that ends the inner attribute is live", () => {
-    expect(detected(`<iframe srcdoc="<img alt='AAAAA&#39;BBBBB'>"></iframe>`, ["srcdocHtmlInQuote"], "'"))
-      .toContain("srcdocHtmlInQuote");
+    expect(
+      detected(
+        `<iframe srcdoc="<img alt='AAAAA&#39;BBBBB'>"></iframe>`,
+        ["srcdocHtmlInQuote"],
+        "'",
+      ),
+    ).toContain("srcdocHtmlInQuote");
   });
 
   test("an encoded quote in the frame's text is not", () => {
-    expect(detected(`<iframe srcdoc="<p>AAAAA&#39;BBBBB</p>"></iframe>`, ["srcdocHtmlInQuote"], "'"))
-      .toEqual([]);
+    expect(
+      detected(`<iframe srcdoc="<p>AAAAA&#39;BBBBB</p>"></iframe>`, ["srcdocHtmlInQuote"], "'"),
+    ).toEqual([]);
   });
 
   test("an encoded quote of the other kind does not end the inner attribute", () => {
-    expect(detected(`<iframe srcdoc="<img alt='AAAAA&quot;BBBBB'>"></iframe>`, ["srcdocHtmlInQuote"], '"'))
-      .toEqual([]);
+    expect(
+      detected(
+        `<iframe srcdoc="<img alt='AAAAA&quot;BBBBB'>"></iframe>`,
+        ["srcdocHtmlInQuote"],
+        '"',
+      ),
+    ).toEqual([]);
   });
 
   test("a quoted srcdoc's inner breakout is not reported as an unquoted srcdoc", () => {
-    expect(detected(`<iframe srcdoc="<img alt='AAAAA&#39;BBBBB'>"></iframe>`, ["srcdocHtml"], "'")).toEqual([]);
+    expect(
+      detected(`<iframe srcdoc="<img alt='AAAAA&#39;BBBBB'>"></iframe>`, ["srcdocHtml"], "'"),
+    ).toEqual([]);
   });
 
   test("in an unquoted srcdoc, an encoded quote ends the inner attribute", () => {
-    expect(detected(`<iframe srcdoc=<img&#32;alt='AAAAA&#39;BBBBB'>></iframe>`, ["srcdocHtml"], "'"))
-      .toContain("srcdocHtml");
+    expect(
+      detected(`<iframe srcdoc=<img&#32;alt='AAAAA&#39;BBBBB'>></iframe>`, ["srcdocHtml"], "'"),
+    ).toContain("srcdocHtml");
   });
 
   test("a nested attribute breakout scores high", () => {
-    const sev = (context: string, chars: string[]) => classifySeverity({ confirmed: true, context, allowedChars: chars } as any);
+    const sev = (context: string, chars: string[]) =>
+      classifySeverity({ confirmed: true, context, allowedChars: chars } as any);
     expect(sev("Iframe Srcdoc nested attribute (')", ["'"])).toBe("high");
     expect(sev(`Iframe Srcdoc (")`, ["'"])).not.toBe("high");
   });
@@ -68,13 +98,15 @@ describe("an encoded char in a style attribute", () => {
   const style = (html: string, ch: string) => detected(html, ["styleAttrInQuote", "cssUrl"], ch);
 
   test("an encoded quote that ends a CSS string is live", () => {
-    expect(style(`<div style="background:url('AAAAA&#39;BBBBB')">x</div>`, "'"))
-      .toEqual(expect.arrayContaining(["styleAttrInQuote", "cssUrl"]));
+    expect(style(`<div style="background:url('AAAAA&#39;BBBBB')">x</div>`, "'")).toEqual(
+      expect.arrayContaining(["styleAttrInQuote", "cssUrl"]),
+    );
   });
 
   test("an encoded attribute quote ends a CSS string it delimits", () => {
-    expect(style(`<div style="font-family:&quot;AAAAA&quot;BBBBB&quot;">x</div>`, '"'))
-      .toContain("styleAttrInQuote");
+    expect(style(`<div style="font-family:&quot;AAAAA&quot;BBBBB&quot;">x</div>`, '"')).toContain(
+      "styleAttrInQuote",
+    );
   });
 
   test("an encoded attribute quote outside a CSS string ends nothing", () => {
@@ -93,7 +125,9 @@ describe("an encoded char in a style attribute", () => {
   });
 
   test("an encoded space in a url() ends nothing", () => {
-    expect(detected(`<div style="background:url('AAAAA&#32;BBBBB')">x</div>`, ["cssUrl"], " ")).toEqual([]);
+    expect(
+      detected(`<div style="background:url('AAAAA&#32;BBBBB')">x</div>`, ["cssUrl"], " "),
+    ).toEqual([]);
   });
 
   test("an encoded quote in a style without url() is not a CSS url() char", () => {
@@ -108,7 +142,8 @@ describe("an encoded char in a style attribute", () => {
 
 // < and > stripped, then HTML-escaped (the /srcdoc-nested-quote and /style-attr-entity servers).
 const ESCAPED: EscapeSpec = {
-  custom: (v) => v.replace(/[<>]/g, "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"),
+  custom: (v) =>
+    v.replace(/[<>]/g, "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"),
 };
 const strip = (re: RegExp): EscapeSpec => ({ custom: (v) => v.replace(re, "") });
 const page = (inner: string) =>
@@ -119,7 +154,8 @@ function found(name: string, template: string, escape: EscapeSpec): Promise<any[
     name,
     request: { host: `${name}.nested.example.com`, path: "/p", query: "q=refval123" },
     baseline: {
-      code: 200, headers: { "Content-Type": "text/html; charset=utf-8" },
+      code: 200,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
       body: template.replace(/__REFLECT__/g, "refval123"),
     },
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
@@ -148,7 +184,9 @@ describe("end to end", () => {
   });
 
   test("a srcdoc breakout does not rename a finding in another context", async () => {
-    const BOTH = page(`<script>var a = '__REFLECT__';</script><iframe srcdoc="<img alt='__REFLECT__'>"></iframe>`);
+    const BOTH = page(
+      `<script>var a = '__REFLECT__';</script><iframe srcdoc="<img alt='__REFLECT__'>"></iframe>`,
+    );
     const escape = strip(/"/g);
     const out = (await found("srcdocother", BOTH, escape)).find((p: any) => p.confirmed);
     expect(out.context).not.toMatch(/^Iframe Srcdoc/);

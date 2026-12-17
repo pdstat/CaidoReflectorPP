@@ -16,11 +16,20 @@ const XML: Record<XmlContext, string> = {
 const STYLESHEET = "XML Stylesheet Host Control";
 export const EVENT_STREAM = "Event Stream";
 
-export const XML_LABEL = /^xml (?:text|tag|attribute \(["']\)|cdata|comment|processing instruction|stylesheet host control)$/;
+export const XML_LABEL =
+  /^xml (?:text|tag|attribute \(["']\)|cdata|comment|processing instruction|stylesheet host control)$/;
 export const EVENT_STREAM_LABEL = /^event stream$/;
 
 // The most exploitable position the value reflects in, in this order.
-const PRIORITY: XmlContext[] = ["xmlText", "xmlTag", "xmlAttrDQuote", "xmlAttrSQuote", "xmlCdata", "xmlPi", "xmlComment"];
+const PRIORITY: XmlContext[] = [
+  "xmlText",
+  "xmlTag",
+  "xmlAttrDQuote",
+  "xmlAttrSQuote",
+  "xmlCdata",
+  "xmlPi",
+  "xmlComment",
+];
 
 export function xmlLabel(contexts: string[]): string {
   const best = PRIORITY.find((c) => contexts.includes(c)) ?? "xmlText";
@@ -41,7 +50,9 @@ export function xmlSeverity(label: string, chars: string[]): SeverityTier {
 // A value that sets where an <?xml-stylesheet?> loads from: its host, or the whole URL with
 // a raw "/" to start one.
 export function stylesheetControl(
-  body: string, value: string, matches: Array<[number, number]>,
+  body: string,
+  value: string,
+  matches: Array<[number, number]>,
   page: { chars: string[]; scheme: PageScheme },
 ): string | undefined {
   const { chars, scheme } = page;
@@ -71,14 +82,20 @@ const ASSESSMENT: Record<string, string> = {
   [XML.xmlCdata]: "CDATA breakout (`]]>`) into an element in the XHTML namespace",
   [XML.xmlComment]: "XML comment breakout (`-->`) into an element in the XHTML namespace",
   [XML.xmlPi]: "Processing instruction breakout (`?>`) into an element in the XHTML namespace",
-  [STYLESHEET]: "The value sets where the document's `<?xml-stylesheet?>` loads from "
-    + "(an XSLT stylesheet must be same-origin; a CSS one need not be)",
+  [STYLESHEET]:
+    "The value sets where the document's `<?xml-stylesheet?>` loads from " +
+    "(an XSLT stylesheet must be same-origin; a CSS one need not be)",
   [EVENT_STREAM]: "A raw line break in an event stream field adds event, id, retry or data lines",
 };
 
 const PREFIX: Record<string, string> = {
-  [XML.xmlText]: "", [XML.xmlTag]: ">", [XML.xmlAttrDQuote]: '">', [XML.xmlAttrSQuote]: "'>",
-  [XML.xmlCdata]: "]]>", [XML.xmlComment]: "-->", [XML.xmlPi]: "?>",
+  [XML.xmlText]: "",
+  [XML.xmlTag]: ">",
+  [XML.xmlAttrDQuote]: '">',
+  [XML.xmlAttrSQuote]: "'>",
+  [XML.xmlCdata]: "]]>",
+  [XML.xmlComment]: "-->",
+  [XML.xmlPi]: "?>",
 };
 
 export function xmlSseAssessment(label: string): string | undefined {

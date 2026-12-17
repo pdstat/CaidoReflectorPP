@@ -94,10 +94,7 @@ function groupStart(toks: Tok[], close: number): number {
 
 // The member chain ending at `end` ("document.body.innerHTML", "$('#x').html"), read
 // leftwards over words, "." and call groups. Returns its words and its first token index.
-function chainLeft(
-  toks: Tok[],
-  end: number,
-): { words: string[]; start: number } {
+function chainLeft(toks: Tok[], end: number): { words: string[]; start: number } {
   const words: string[] = [];
   let k = end;
   for (;;) {
@@ -110,8 +107,7 @@ function chainLeft(
     const t = toks[k];
     if (t?.kind !== "word") return { words, start: k + 1 };
     words.unshift(t.text);
-    if (!isPunct(toks[k - 1], ".") && !isPunct(toks[k - 1], "?."))
-      return { words, start: k };
+    if (!isPunct(toks[k - 1], ".") && !isPunct(toks[k - 1], "?.")) return { words, start: k };
     k -= 2;
   }
 }
@@ -138,21 +134,8 @@ function concatStart(toks: Tok[], first: number): number {
 const HTML_PROPS = new Set(["innerHTML", "outerHTML", "srcdoc"]);
 // jQuery methods that parse a string as HTML. The DOM methods of the same name (append,
 // before, ...) insert text, so the receiver must look like a jQuery object.
-const JQUERY_HTML_CALLS = new Set([
-  "html",
-  "append",
-  "prepend",
-  "after",
-  "before",
-  "replaceWith",
-]);
-const CODE_CALLS = new Set([
-  "eval",
-  "Function",
-  "setTimeout",
-  "setInterval",
-  "execScript",
-]);
+const JQUERY_HTML_CALLS = new Set(["html", "append", "prepend", "after", "before", "replaceWith"]);
+const CODE_CALLS = new Set(["eval", "Function", "setTimeout", "setInterval", "execScript"]);
 // AngularJS calls that evaluate a string as an Angular expression. $interpolate evaluates
 // only what sits inside {{ }}.
 const ANGULAR_EXPRESSION_CALLS = new Set([
@@ -170,10 +153,7 @@ export function isAngularSink(name: string): boolean {
   return ANGULAR_EXPRESSION_CALLS.has(name.split(".").pop() ?? "");
 }
 
-type Target =
-  | { sink: { kind: JsSinkKind; name: string } }
-  | { hop: string }
-  | undefined;
+type Target = { sink: { kind: JsSinkKind; name: string } } | { hop: string } | undefined;
 
 function assignmentTarget(toks: Tok[], s: number): Target {
   const lhs = chainLeft(toks, s - 2);
@@ -190,9 +170,7 @@ function callTarget(callee: string[], argIndex: number): Target {
   const last = callee[callee.length - 1] ?? "";
   const name = callee.join(".");
   if (argIndex === 1) {
-    return last === "insertAdjacentHTML"
-      ? { sink: { kind: "html", name: last } }
-      : undefined;
+    return last === "insertAdjacentHTML" ? { sink: { kind: "html", name: last } } : undefined;
   }
   if (argIndex !== 0) return undefined;
   if ((last === "write" || last === "writeln") && callee.includes("document")) {
@@ -207,12 +185,8 @@ function callTarget(callee: string[], argIndex: number): Target {
     return { sink: { kind: "html", name } };
   if (CODE_CALLS.has(last) || ANGULAR_EXPRESSION_CALLS.has(last))
     return { sink: { kind: "code", name } };
-  const navigation =
-    (last === "assign" || last === "replace") && callee.includes("location");
-  if (
-    navigation ||
-    (last === "open" && (callee.length === 1 || callee[0] === "window"))
-  ) {
+  const navigation = (last === "assign" || last === "replace") && callee.includes("location");
+  if (navigation || (last === "open" && (callee.length === 1 || callee[0] === "window"))) {
     return { sink: { kind: "url", name } };
   }
   return undefined;
@@ -222,8 +196,7 @@ function callTarget(callee: string[], argIndex: number): Target {
 // (a hop) whose later uses may reach one.
 function targetOf(toks: Tok[], s: number): Target {
   const prev = toks[s - 1];
-  if (isPunct(prev, "=") || isPunct(prev, "+="))
-    return assignmentTarget(toks, s);
+  if (isPunct(prev, "=") || isPunct(prev, "+=")) return assignmentTarget(toks, s);
   let argIndex = 0;
   let k = s - 1;
   while (isPunct(toks[k], ",")) {
@@ -252,11 +225,7 @@ function sinkOfHop(
       .map((t) => t.text)
       .join("");
     const next = toks[j + span];
-    if (
-      text !== name ||
-      ["=", ".", "?.", "[", "("].some((p) => isPunct(next, p))
-    )
-      continue;
+    if (text !== name || ["=", ".", "?.", "[", "("].some((p) => isPunct(next, p))) continue;
     const s = concatStart(toks, j);
     const target = targetOf(toks, s);
     if (target && "sink" in target) return { ...target.sink, first: s === j };
@@ -309,9 +278,7 @@ function sinkQuote(kind: JsSinkKind, prefix: string): "'" | '"' | undefined {
 
 // The string literal token holding `index`, if any.
 function literalAt(toks: Tok[], index: number): number {
-  return toks.findIndex(
-    (x) => x.kind === "str" && x.start < index && index < x.end,
-  );
+  return toks.findIndex((x) => x.kind === "str" && x.start < index && index < x.end);
 }
 
 // Source text of the string literal holding `index`, before and after it: what a browser
@@ -323,8 +290,7 @@ export function literalAround(
   const toks = tokenizeJs(script);
   const lit = toks[literalAt(toks, index)];
   if (!lit) return undefined;
-  const closed =
-    lit.end - lit.start >= 2 && script[lit.end - 1] === script[lit.start];
+  const closed = lit.end - lit.start >= 2 && script[lit.end - 1] === script[lit.start];
   const whole = script.slice(lit.start + 1, closed ? lit.end - 1 : lit.end);
   return { before: script.slice(lit.start + 1, index), whole };
 }
@@ -391,10 +357,7 @@ const KIND_WORD: Record<JsSinkKind, string> = {
   url: "URL",
 };
 
-export function jsSinkLabel(
-  sink: JsSink,
-  opts: { host?: boolean } = {},
-): string {
+export function jsSinkLabel(sink: JsSink, opts: { host?: boolean } = {}): string {
   const host = opts.host === true ? ", host" : "";
   const quoted = sink.quote ? ", quoted" : "";
   return `Script String into ${KIND_WORD[sink.kind]} Sink${host} (${sink.name}${quoted})`;
@@ -448,9 +411,7 @@ export function jsSinkSeverity(label: string, chars: string[]): SeverityTier {
     if (!quoteOk) return "low";
     const name = (m?.[3] ?? "").replace(/, quoted$/i, "");
     if (isAngularSink(name)) return angularSeverity(name, chars);
-    return chars.some((c) => CALL_CHARS.includes(c))
-      ? "critical"
-      : "low";
+    return chars.some((c) => CALL_CHARS.includes(c)) ? "critical" : "low";
   }
   if (kind === "url") {
     const name = (m?.[3] ?? "").replace(/, quoted$/i, "");

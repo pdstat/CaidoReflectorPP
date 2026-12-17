@@ -10,7 +10,12 @@ import type { RequestParameter } from "../core/types.js";
 // makes the path start "//". `test` is the value to report as the test: the shape with an
 // attacker's host in place of the canary's.
 
-export interface RedirectShape { value: string; end: string; test: string; raw?: boolean }
+export interface RedirectShape {
+  value: string;
+  end: string;
+  test: string;
+  raw?: boolean;
+}
 
 const ORIGIN = /^(https?:\/\/)([^/?#\\@]+)/i;
 // A value this short with no "/" or ":" is not a target: it matched part of the redirect
@@ -19,10 +24,16 @@ const MIN_TARGET_LEN = 4;
 
 // The site the redirect is on: its scheme picks the single-slash form, and its host goes into
 // the values that must still name it.
-export interface RedirectSite { https: boolean; host: string }
+export interface RedirectSite {
+  https: boolean;
+  host: string;
+}
 
 export function redirectShapes(
-  param: RequestParameter, original: string, canary: string, site: RedirectSite,
+  param: RequestParameter,
+  original: string,
+  canary: string,
+  site: RedirectSite,
 ): RedirectShape[] {
   const { https } = site;
   // A redirect that copies the path along (an added trailing "/") leaves the site when the
@@ -40,8 +51,13 @@ export function redirectShapes(
   // an https page): a filter that looks for "://" or "//" lets it through.
   const otherScheme = https ? "http:" : "https:";
   const values = relative
-    ? [`//${host}`, `/\\${host}`, `https://${host}`, `${otherScheme}/${host}`,
-      `https://${host}?${site.host}`]
+    ? [
+        `//${host}`,
+        `/\\${host}`,
+        `https://${host}`,
+        `${otherScheme}/${host}`,
+        `https://${host}?${site.host}`,
+      ]
     : [`https://${host}`, `//${host}`, `${otherScheme}/${host}`];
   const origin = ORIGIN.exec(original);
   if (origin) {
@@ -51,6 +67,8 @@ export function redirectShapes(
     values.push(`${whole}.${host}`, `${whole}@${host}`, `${scheme}${canary}.invalid\\@${own}/`);
   }
   return values.map((value) => ({
-    value, end: ".invalid", test: value.replace(`${canary}.invalid`, "evil.com"),
+    value,
+    end: ".invalid",
+    test: value.replace(`${canary}.invalid`, "evil.com"),
   }));
 }

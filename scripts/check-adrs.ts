@@ -15,7 +15,10 @@ const VALID_STATUS = /^(Proposed|Accepted|Deprecated|Superseded by ADR-\d{4})$/;
 
 function statusOf(lines: string[]): string | undefined {
   const headingIndex = lines.indexOf("## Status");
-  return lines.slice(headingIndex + 1).find((line) => line.trim() !== "")?.trim();
+  return lines
+    .slice(headingIndex + 1)
+    .find((line) => line.trim() !== "")
+    ?.trim();
 }
 
 function problemsIn(fileName: string): string[] {

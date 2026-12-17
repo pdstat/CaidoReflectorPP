@@ -10,14 +10,16 @@ const fixture: ReplayFixture = {
   baseline: {
     code: 200,
     headers: { "Content-Type": "text/html" },
-    body: `<html><body><h1>Results for <span class="kw">shoes</span></h1>`
-      + `<script>var cfg={"keyword":"shoes"};</script></body></html>`,
+    body:
+      `<html><body><h1>Results for <span class="kw">shoes</span></h1>` +
+      `<script>var cfg={"keyword":"shoes"};</script></body></html>`,
   },
   reflection: {
     source: "URL",
     param: "q",
-    bodyTemplate: `<html><body><h1>Results for <span class="kw">__REFLECT_HTML__</span></h1>`
-      + `<script>var cfg={"keyword":"__REFLECT__"};</script></body></html>`,
+    bodyTemplate:
+      `<html><body><h1>Results for <span class="kw">__REFLECT_HTML__</span></h1>` +
+      `<script>var cfg={"keyword":"__REFLECT__"};</script></body></html>`,
     escape: {
       default: "raw",
       map: { '"': "backslash", "\\": "backslash" },
@@ -26,7 +28,13 @@ const fixture: ReplayFixture = {
     extraSentinels: {
       __REFLECT_HTML__: {
         default: "raw",
-        map: { "<": "htmlentity", ">": "htmlentity", "&": "htmlentity", '"': "htmlentity", "'": "htmlentity" },
+        map: {
+          "<": "htmlentity",
+          ">": "htmlentity",
+          "&": "htmlentity",
+          '"': "htmlentity",
+          "'": "htmlentity",
+        },
       },
     },
   },

@@ -15,7 +15,8 @@ const b64 = (s: string, url = false) => {
   const std = Buffer.from(s, "utf8").toString("base64");
   return url ? toUrl(std) : std;
 };
-const fromB64 = (s: string) => Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
+const fromB64 = (s: string) =>
+  Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
 
 // A deterministic PRNG, so the round-trip property runs over the same inputs every time.
 function rng(seed: number) {
@@ -24,7 +25,7 @@ function rng(seed: number) {
     return seed / 0x7fffffff;
   };
 }
-const SAMPLE = ["a", "Z", "0", "<", "\"", "'", "{", "é", "€", "𝄞", "\u0000", " ", "\n"];
+const SAMPLE = ["a", "Z", "0", "<", '"', "'", "{", "é", "€", "𝄞", "\u0000", " ", "\n"];
 
 describe("base64 and UTF-8 codecs", () => {
   test("round-trip and agree with Node's Buffer over random strings", () => {
@@ -97,10 +98,21 @@ describe("unwrap", () => {
 function spec(query: string, body = "", ct = "") {
   const s = { query, body };
   return {
-    getQuery: () => s.query, setQuery: (q: string) => { s.query = q; },
-    getBody: () => (s.body ? { toText: () => s.body } : undefined), setBody: (b: string) => { s.body = b; },
-    getMethod: () => (body ? "POST" : "GET"), getHost: () => "wrapped.test", getPath: () => "/w",
-    getTls: () => false, getPort: () => 80, getHeaders: () => ({}), setHeader: () => {},
+    getQuery: () => s.query,
+    setQuery: (q: string) => {
+      s.query = q;
+    },
+    getBody: () => (s.body ? { toText: () => s.body } : undefined),
+    setBody: (b: string) => {
+      s.body = b;
+    },
+    getMethod: () => (body ? "POST" : "GET"),
+    getHost: () => "wrapped.test",
+    getPath: () => "/w",
+    getTls: () => false,
+    getPort: () => 80,
+    getHeaders: () => ({}),
+    setHeader: () => {},
     getHeader: (n: string) => (n.toLowerCase() === "content-type" && ct ? [ct] : undefined),
     state: s,
   };
@@ -121,15 +133,27 @@ describe("enumeration and probing", () => {
 
   test("a base64 JSON query value gives one param per string leaf", () => {
     const value = encodeURIComponent(b64('{"user":{"name":"bobby"},"n":5}'));
-    expect(wrapped(spec(`d=${value}`))).toEqual([expect.objectContaining({
-      key: "d[b64].user.name", value: "bobby", source: "UrlB64", parentKey: "d",
-      jsonPath: ["user", "name"], wrapping: "base64",
-    })]);
+    expect(wrapped(spec(`d=${value}`))).toEqual([
+      expect.objectContaining({
+        key: "d[b64].user.name",
+        value: "bobby",
+        source: "UrlB64",
+        parentKey: "d",
+        jsonPath: ["user", "name"],
+        wrapping: "base64",
+      }),
+    ]);
   });
 
   test("a base64 text form value is a BodyB64 param", () => {
-    const s = spec("", `msg=${encodeURIComponent(b64("hello there"))}`, "application/x-www-form-urlencoded");
-    expect(wrapped(s)).toEqual([expect.objectContaining({ key: "msg[b64]", value: "hello there", source: "BodyB64" })]);
+    const s = spec(
+      "",
+      `msg=${encodeURIComponent(b64("hello there"))}`,
+      "application/x-www-form-urlencoded",
+    );
+    expect(wrapped(s)).toEqual([
+      expect.objectContaining({ key: "msg[b64]", value: "hello there", source: "BodyB64" }),
+    ]);
   });
 
   test("a JWT gives its string claims", () => {
@@ -138,7 +162,13 @@ describe("enumeration and probing", () => {
   });
 
   const param = (over: Partial<RequestParameter>): RequestParameter => ({
-    key: "k", value: "v", source: "UrlB64", method: "GET", code: 200, parentKey: "d", ...over,
+    key: "k",
+    value: "v",
+    source: "UrlB64",
+    method: "GET",
+    code: 200,
+    parentKey: "d",
+    ...over,
   });
   const sdk = { console: { log: () => {} } };
 
@@ -157,8 +187,17 @@ describe("enumeration and probing", () => {
   });
 
   test("a BodyB64 probe leaves a query pair of the same name alone", () => {
-    const s = spec(`m=${b64("query text1")}`, `m=${encodeURIComponent(b64("body text22"))}`, "application/x-www-form-urlencoded");
-    mutateParamValue(s, param({ source: "BodyB64", parentKey: "m", wrapping: "base64" }), "new", sdk);
+    const s = spec(
+      `m=${b64("query text1")}`,
+      `m=${encodeURIComponent(b64("body text22"))}`,
+      "application/x-www-form-urlencoded",
+    );
+    mutateParamValue(
+      s,
+      param({ source: "BodyB64", parentKey: "m", wrapping: "base64" }),
+      "new",
+      sdk,
+    );
     expect(s.state.query).toBe(`m=${b64("query text1")}`);
     expect(fromB64(decodeURIComponent(s.state.body.slice(2)))).toBe("new");
   });
@@ -181,14 +220,19 @@ describe("checkBodyReflections on wrapped values", () => {
       const d = decodeURIComponent(/(?:^|&)d=([^&]*)/.exec(q)?.[1] ?? "");
       const html = `<html><body>${render(d)}</body></html>`;
       return {
-        getCode: () => 200, getHeaders: () => ({ "Content-Type": ["text/html"] }),
+        getCode: () => 200,
+        getHeaders: () => ({ "Content-Type": ["text/html"] }),
         getHeader: (n: string) => (n.toLowerCase() === "content-type" ? ["text/html"] : undefined),
         getBody: () => ({ toText: () => html }),
       };
     };
     const request = {
       toSpec: () => ({ ...spec(query), getHost: () => host }),
-      getMethod: () => "GET", getHost: () => host, getPath: () => "/w", getTls: () => false, getPort: () => 80,
+      getMethod: () => "GET",
+      getHost: () => host,
+      getPath: () => "/w",
+      getTls: () => false,
+      getPort: () => 80,
     };
     const sdk = {
       console: { log: () => {} },
@@ -200,8 +244,11 @@ describe("checkBodyReflections on wrapped values", () => {
   const claim = (token: string) => JSON.parse(fromB64(token.split(".")[1]!)).name;
 
   test("a base64 JSON leaf decoded into HTML text delivers <", async () => {
-    const found = await scan("b64.test", `d=${encodeURIComponent(b64('{"name":"bobby"}'))}`,
-      (d) => `<p>${JSON.parse(fromB64(d)).name}</p>`);
+    const found = await scan(
+      "b64.test",
+      `d=${encodeURIComponent(b64('{"name":"bobby"}'))}`,
+      (d) => `<p>${JSON.parse(fromB64(d)).name}</p>`,
+    );
     const f = found.find((p) => p.source === "UrlB64");
     expect(f?.confirmed).toBe(true);
     expect(f!.aggressive).toContain("<");
@@ -210,7 +257,11 @@ describe("checkBodyReflections on wrapped values", () => {
 
   test("a JWT claim reflected after a change is an unverified-jwt gadget, even with no char", async () => {
     const token = jwtOf({ name: "Alice A" });
-    const found = await scan("jwt1.test", `d=${token}`, (d) => `<p>${String(claim(d)).replace(/[^\w ]/g, "")}</p>`);
+    const found = await scan(
+      "jwt1.test",
+      `d=${token}`,
+      (d) => `<p>${String(claim(d)).replace(/[^\w ]/g, "")}</p>`,
+    );
     const f = found.find((p) => p.source === "UrlB64")!;
     expect(f.confirmed).toBe(true);
     expect(f.severity).toBe("low");
@@ -220,7 +271,11 @@ describe("checkBodyReflections on wrapped values", () => {
   });
 
   test("an unverified claim that also breaks out keeps its severity and the gadget", async () => {
-    const found = await scan("jwt2.test", `d=${jwtOf({ name: "Alice A" })}`, (d) => `<p>${claim(d)}</p>`);
+    const found = await scan(
+      "jwt2.test",
+      `d=${jwtOf({ name: "Alice A" })}`,
+      (d) => `<p>${claim(d)}</p>`,
+    );
     const f = found.find((p) => p.source === "UrlB64")!;
     expect(f.severity).toBe("high");
     expect(gadgetFor(f)).toBe("unverified-jwt");
@@ -228,7 +283,9 @@ describe("checkBodyReflections on wrapped values", () => {
 
   test("a server that verifies the signature reflects no changed claim: no finding", async () => {
     const token = jwtOf({ name: "Alice A" });
-    const found = await scan("jwt3.test", `d=${token}`, (d) => (d === token ? `<p>${claim(d)}</p>` : "<p>invalid token</p>"));
+    const found = await scan("jwt3.test", `d=${token}`, (d) =>
+      d === token ? `<p>${claim(d)}</p>` : "<p>invalid token</p>",
+    );
     expect(found.filter((p) => p.source === "UrlB64")).toEqual([]);
   });
 });

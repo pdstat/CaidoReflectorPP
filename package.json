@@ -8,7 +8,9 @@
     "typecheck": "pnpm -r typecheck && tsc -p scripts",
     "lint": "eslint ./packages/**/src --fix",
     "build": "caido-dev build",
-    "watch": "caido-dev watch"
+    "watch": "caido-dev watch",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
     "@caido-community/dev": "0.1.6",
@@ -18,6 +20,7 @@
     "@types/node": "22.20.8",
     "@vitejs/plugin-vue": "5.2.1",
     "postcss-prefixwrap": "1.51.0",
+    "prettier": "3.10.3",
     "tailwindcss": "3.4.13",
     "tailwindcss-primeui": "0.3.4",
     "typescript": "5.9.3"

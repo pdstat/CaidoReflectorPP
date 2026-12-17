@@ -13,9 +13,23 @@ function referenceIsEarly(body: string, value: string): boolean {
 }
 
 const FRAGMENTS = [
-  "<script src='a.js'>", "<SCRIPT SRC=\"//cdn/x.js\">", "<script src=\"/abs.js\">", "<Script type=module src='m.js'>",
-  "<link href='s.css'>", "<LINK rel=x href=\"https://h/s.css\">", "<form action=\"p\">", "<form action='/p'>",
-  "<p>", "text", "VAL", "<scrip", ">", " src='", "İ", "<script>", "</script>",
+  "<script src='a.js'>",
+  '<SCRIPT SRC="//cdn/x.js">',
+  '<script src="/abs.js">',
+  "<Script type=module src='m.js'>",
+  "<link href='s.css'>",
+  '<LINK rel=x href="https://h/s.css">',
+  '<form action="p">',
+  "<form action='/p'>",
+  "<p>",
+  "text",
+  "VAL",
+  "<scrip",
+  ">",
+  " src='",
+  "İ",
+  "<script>",
+  "</script>",
 ];
 
 function rng(seed: number): () => number {
@@ -30,8 +44,10 @@ describe("early reflection (relative resource after the value)", () => {
   test("matches the unanchored regex search on random bodies", () => {
     const next = rng(3);
     for (let n = 0; n < 2000; n++) {
-      const body = Array.from({ length: 1 + Math.floor(next() * 10) },
-        () => FRAGMENTS[Math.floor(next() * FRAGMENTS.length)]).join("");
+      const body = Array.from(
+        { length: 1 + Math.floor(next() * 10) },
+        () => FRAGMENTS[Math.floor(next() * FRAGMENTS.length)],
+      ).join("");
       const pg = new ResponseBodyPayloadGenerator(body) as any;
       expect([body, pg._isEarlyReflection("VAL")]).toEqual([body, referenceIsEarly(body, "VAL")]);
     }

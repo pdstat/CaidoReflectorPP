@@ -8,7 +8,7 @@ old-vs-new suite diff (`validation/tools/fullsuite.sh`).
 
 ## Cross-cutting rules
 
-- **Probe model (Q1).** Character-survival probes plus small, harmless *meaning* probes gated by
+- **Probe model (Q1).** Character-survival probes plus small, harmless _meaning_ probes gated by
   context (scheme strings, template arithmetic, CRLF sentinels, charset escapes). No exploit
   payload engine.
 - **Gadget channel (Q5).** Findings carry `gadget: true` and a `gadgetType`, orthogonal to
@@ -22,6 +22,7 @@ old-vs-new suite diff (`validation/tools/fullsuite.sh`).
 ## Direct-impact gaps
 
 ### URL attributes: scheme control (Q2, Q3)
+
 - Gate: the reflection starts a URL-type attribute value (leading whitespace ignored).
 - One request per variant, variant at position 0, stop at first success:
   `javascript:`, `JaVaScRiPt:`, `java\tscript:`, `java&#x09;script:`, `&#x6a;avascript:`,
@@ -34,6 +35,7 @@ old-vs-new suite diff (`validation/tools/fullsuite.sh`).
   (`img src`, `srcset`, `poster`, `background`, `cite`, `video/audio src`, `link href`) → **low**.
 
 ### URL attributes: host control (Q4)
+
 - Reuse `detectRedirectPosition()` on body URL attributes; probe `//<marker>.invalid` at
   position 0. The probe runs only with Extended probes on; a run of `/` or `\` after an
   http(s) scheme or at the start counts as `//`, as in a browser.
@@ -44,19 +46,20 @@ old-vs-new suite diff (`validation/tools/fullsuite.sh`).
   as subdomain control. Works with Extended probes off. The report suggests a decimal IP host
   (`//2130706433/`), which needs no `.`.
 - Full-URL/host position:
-  | Sink | Severity |
-  |---|---|
-  | `script src`, `link rel=modulepreload` | critical |
-  | `base href` | critical if a relative `script src` follows, else high |
-  | `link rel=stylesheet/import` | high |
-  | `form action`, `formaction` | high if the form has a password or token-like hidden input, else medium |
-  | `iframe src`, `embed src`, `object data` | medium |
-  | `a href`, `area href` | medium; meta refresh high |
-  | `img src`, `srcset`, `poster`, `ping`, `background` | low + gadget `external-resource-host` |
+  | Sink                                                | Severity                                                                |
+  | --------------------------------------------------- | ----------------------------------------------------------------------- |
+  | `script src`, `link rel=modulepreload`              | critical                                                                |
+  | `base href`                                         | critical if a relative `script src` follows, else high                  |
+  | `link rel=stylesheet/import`                        | high                                                                    |
+  | `form action`, `formaction`                         | high if the form has a password or token-like hidden input, else medium |
+  | `iframe src`, `embed src`, `object data`            | medium                                                                  |
+  | `a href`, `area href`                               | medium; meta refresh high                                               |
+  | `img src`, `srcset`, `poster`, `ping`, `background` | low + gadget `external-resource-host`                                   |
 - Subdomain/path position: one tier lower, except a path in `script src` stays **high**
   (CSPT/JSONP gadget).
 
 ### Client-side template injection (Q6)
+
 - Probe `{`, `}`, `{{`, `}}` in HTML-text and attribute contexts.
 - Visible scope root ancestor (`ng-app`, `x-data`; no `ng-non-bindable`/`v-pre` in between) and
   delimiters survive → **critical**.
@@ -65,6 +68,7 @@ old-vs-new suite diff (`validation/tools/fullsuite.sh`).
 - Delimiters survive in HTML text, no visible scope → gadget `template-delimiter`.
 
 ### Server-side template injection (Q7)
+
 - One polyglot per reflected (endpoint, param), randomised factors per syntax:
   `{{a*b}}`, `${c*d}`, `<%= e*f %>`, `#{g*h}`, `[[${i*j}]]`, `@(k*l)`.
 - Product in response → **critical**, engine family reported.
@@ -72,50 +76,57 @@ old-vs-new suite diff (`validation/tools/fullsuite.sh`).
 - Error with no product → gadget `template-error`.
 
 ### Non-JS script blocks (Q8)
-| Script type | Survives | Severity |
-|---|---|---|
-| any unhandled type | `<` + `/` | critical |
-| templating types (`text/template`, `text/x-template`, `text/html`, `text/ng-template`, `text/x-handlebars(-template)`, `text/x-mustache`, `text/x-tmpl`, `text/x-jquery-tmpl`, `text/x-underscore-template`) | `<` + `>` | high |
-| same | `{{ }}` / `<%` | CSTI logic (Q6); `{{{` / Vue x-template → critical |
-| `speculationrules` | `"`/`\` | gadget `speculation-rules` |
-| other | — | gadget `inert-script-block` |
+
+| Script type                                                                                                                                                                                                  | Survives       | Severity                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- | -------------------------------------------------- |
+| any unhandled type                                                                                                                                                                                           | `<` + `/`      | critical                                           |
+| templating types (`text/template`, `text/x-template`, `text/html`, `text/ng-template`, `text/x-handlebars(-template)`, `text/x-mustache`, `text/x-tmpl`, `text/x-jquery-tmpl`, `text/x-underscore-template`) | `<` + `>`      | high                                               |
+| same                                                                                                                                                                                                         | `{{ }}` / `<%` | CSTI logic (Q6); `{{{` / Vue x-template → critical |
+| `speculationrules`                                                                                                                                                                                           | `"`/`\`        | gadget `speculation-rules`                         |
+| other                                                                                                                                                                                                        | —              | gadget `inert-script-block`                        |
 
 ### Tag/attribute name position (Q9)
+
 - New contexts `tagName`, `attributeName`. Probes: space, `/`, tab, LF, `=`, `>`, `<`, `"`, `'`.
 - separator + `=` → **high**; `>` + `<` → **high**; letters only → gadget `name-control`.
 
 ### Rawtext elements (A9)
+
 - Add `NOEMBED`, `NOFRAMES` to `_RAWTEXT_ELEMENTS`. `PLAINTEXT` is sealed → **low**.
 
 ### Content-Type header (Q10)
+
 - Position detection `mime` vs `param`; confirm by sending `text/html` at position 0.
-| Control | Body reflection in same response | Severity |
-|---|---|---|
-| MIME → `text/html` | yes, `<` survives | critical |
-| MIME → `text/html` | no | high |
-| charset (`ISO-2022-JP` probe) | yes | high |
-| charset | no | gadget `charset-control` |
-| `;`/params only | — | gadget `content-type-param` |
+  | Control                       | Body reflection in same response | Severity                    |
+  | ----------------------------- | -------------------------------- | --------------------------- |
+  | MIME → `text/html`            | yes, `<` survives                | critical                    |
+  | MIME → `text/html`            | no                               | high                        |
+  | charset (`ISO-2022-JP` probe) | yes                              | high                        |
+  | charset                       | no                               | gadget `charset-control`    |
+  | `;`/params only               | —                                | gadget `content-type-param` |
 
 ### Other response headers (Q11)
-| Header | Severity |
-|---|---|
-| `Content-Disposition` type (`inline`) | high if body reflects `<`, else gadget `content-disposition` |
-| `Content-Disposition` `filename` | medium if body reflects, else gadget `rfd` |
-| `Link` | medium if `<`/`>`/`,` survive, else gadget `link-header` |
-| `Reporting-Endpoints`, `Report-To`, `NEL` | medium |
-| `Service-Worker-Allowed` | gadget `sw-scope` |
-| `X-Frame-Options`, COOP, CORP, COEP, `Permissions-Policy` | gadget `isolation-weaken` |
-| `Clear-Site-Data` | gadget `clear-site-data` |
-| `Cache-Control`, `Vary`, `Surrogate-Control` | gadget `cache-control` |
-| `SourceMap`, `X-SourceMap` | gadget `sourcemap` |
-| `Timing-Allow-Origin` | gadget `timing-allow-origin` |
-| `Access-Control-Allow-Headers/Methods/Expose-Headers` | low; gadget `cors-allow-list` if ACAO also reflects |
-| other | low (unchanged) |
+
+| Header                                                    | Severity                                                     |
+| --------------------------------------------------------- | ------------------------------------------------------------ |
+| `Content-Disposition` type (`inline`)                     | high if body reflects `<`, else gadget `content-disposition` |
+| `Content-Disposition` `filename`                          | medium if body reflects, else gadget `rfd`                   |
+| `Link`                                                    | medium if `<`/`>`/`,` survive, else gadget `link-header`     |
+| `Reporting-Endpoints`, `Report-To`, `NEL`                 | medium                                                       |
+| `Service-Worker-Allowed`                                  | gadget `sw-scope`                                            |
+| `X-Frame-Options`, COOP, CORP, COEP, `Permissions-Policy` | gadget `isolation-weaken`                                    |
+| `Clear-Site-Data`                                         | gadget `clear-site-data`                                     |
+| `Cache-Control`, `Vary`, `Surrogate-Control`              | gadget `cache-control`                                       |
+| `SourceMap`, `X-SourceMap`                                | gadget `sourcemap`                                           |
+| `Timing-Allow-Origin`                                     | gadget `timing-allow-origin`                                 |
+| `Access-Control-Allow-Headers/Methods/Expose-Headers`     | low; gadget `cors-allow-list` if ACAO also reflects          |
+| other                                                     | low (unchanged)                                              |
 
 ### Request-header sources (step 8)
+
 A finding whose value comes from a request header is scored by what an attacker can make a
 victim's browser send:
+
 - `Referer`: chars a browser percent-encodes in both the path and the query of a URL (`"`,
   `<`, `>`, space, `#`, controls) are dropped and the finding re-scored, never upwards. `'`
   stays: the path leaves it raw (Referrer-Policy: unsafe-url sends the full URL). No `javascript:` scheme
@@ -125,6 +136,7 @@ victim's browser send:
   Server-side template injection is exempt.
 
 ### CRLF (Q12)
+
 - Detection: a new response header `X-Rfl-<rand>` exists (structural, not char matching).
 - Ladder after a confirmed header reflection, stop at first hit: `%0D%0A`, `%0A`,
   `%E5%98%8A%E5%98%8D`, `%C4%8A`, `%250D%250A`, literal `\r\n`.
@@ -132,6 +144,7 @@ victim's browser send:
   **high** (replaces today's flat critical).
 
 ### Missing charset (Q13)
+
 - Gate: no charset in header, `<meta>` or BOM.
 - Add `ESC $ B` and `ESC ( J` markers to the normal batch.
 - ESC survives + JS-string/quoted-attribute context → **high**; other context → **medium**;
@@ -141,6 +154,7 @@ victim's browser send:
   sources take no escapes: a header value cannot carry ESC.
 
 ### Transformation bypasses (Q14)
+
 - Second pass only for breakout chars that failed literally and would raise severity.
 - Alternates: fullwidth (NFKC/best-fit), `%C0%BC` overlong, `%u003C`, `%253C`, `&lt;`/`&#60;`,
   `\u003c`/`\x3c`.
@@ -150,6 +164,7 @@ victim's browser send:
   `html-entity-named`, `js-hex`, `js-unicode`.
 
 ### Wrapped values (Q15)
+
 - New sources `UrlB64` / `BodyB64`: strict base64/base64url, ≥8 chars, printable UTF-8 or JSON
   (JSON leaves enumerated like `UrlJson`). Probes re-encode.
 - JWT: decode payload, keep header/signature; reflection of a modified token → gadget
@@ -160,6 +175,7 @@ victim's browser send:
   context's own severity when one breaks out.
 
 ### XML and SSE (Q16)
+
 - Add `application/xml`, `text/xml`, `application/rss+xml`, `application/atom+xml` to default
   content types.
 - XML classifier: text, attribute, CDATA, comment, PI. `<` `>` `=` + quote (or `]]>` + `<` in
@@ -176,6 +192,7 @@ victim's browser send:
 ## Gadgets
 
 ### Sink-fed JS strings (Q17)
+
 - Direct (literal is the sink argument) and one-hop (`var X = "VAL"` / `obj.p = "VAL"` used in a
   sink), using the existing lexer. No new dependency.
 - HTML/code sinks (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write(ln)`, `eval`,
@@ -187,6 +204,7 @@ victim's browser send:
 - Otherwise gadget `sink-fed-string`.
 
 ### Parameter names and raw URL (Q18)
+
 - Once per endpoint, add `<randName>=<randValue>` (query; body for form POSTs).
 - Name reflects → source `ParamName`, normal pipeline.
 - Raw query reflects → source `RawUrl`; chars probed browser-encoded; only decoded reflections
@@ -199,6 +217,7 @@ victim's browser send:
   server decoded it.
 
 ### Cache poisoning (Q19)
+
 - Passive: confirmed `Header`/`Cookie` reflection on a cacheable response → gadget
   `cache-poison-candidate`.
 - Active: once per endpoint, one request with `X-Forwarded-Host`, `X-Forwarded-Scheme`,
@@ -215,6 +234,7 @@ victim's browser send:
 - A capped request-header finding keeps the severity it had (`uncapped`) for the report.
 
 ### JSONP callbacks (Q20)
+
 - Callback position + only identifier chars and `.` survive → gadget `jsonp-callback`, **low**.
 - Session store of observed CSP `script-src` hosts by origin; a match on a different origin →
   `csp-bypass-for: [origins]`, **medium**. Correlation runs both ways in the store.
@@ -229,19 +249,20 @@ victim's browser send:
   `JSONP Callback (CSP bypass)`; REFLECTOR_DATA carries `cspBypassFor`.
 
 ### Attribute gadgets (Q21)
-| Attribute | Outcome |
-|---|---|
-| `data-bind` | Q6 directive rule (critical with visible knockout, else gadget) |
-| Bootstrap `data-(bs-)content/title/template/target` | high if `<` survives and `data-(bs-)html=true`, else gadget `library-data-attr` |
-| other `data-*` | no flag |
-| `target`, `formtarget` | gadget `target-control` |
-| `rel` | gadget `rel-control` |
-| `nonce` | gadget `nonce-reflect` |
-| `integrity`, `crossorigin` | gadget `sri-control` |
-| `sandbox`, `allow` | gadget `iframe-policy` |
-| `type` on button/input, `form`, `formmethod`, `formenctype` | gadget `form-control` |
-| `popovertarget`, `commandfor`, `command` | gadget `invoker-control` |
-| `accesskey` | gadget `accesskey-control` |
+
+| Attribute                                                   | Outcome                                                                         |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `data-bind`                                                 | Q6 directive rule (critical with visible knockout, else gadget)                 |
+| Bootstrap `data-(bs-)content/title/template/target`         | high if `<` survives and `data-(bs-)html=true`, else gadget `library-data-attr` |
+| other `data-*`                                              | no flag                                                                         |
+| `target`, `formtarget`                                      | gadget `target-control`                                                         |
+| `rel`                                                       | gadget `rel-control`                                                            |
+| `nonce`                                                     | gadget `nonce-reflect`                                                          |
+| `integrity`, `crossorigin`                                  | gadget `sri-control`                                                            |
+| `sandbox`, `allow`                                          | gadget `iframe-policy`                                                          |
+| `type` on button/input, `form`, `formmethod`, `formenctype` | gadget `form-control`                                                           |
+| `popovertarget`, `commandfor`, `command`                    | gadget `invoker-control`                                                        |
+| `accesskey`                                                 | gadget `accesskey-control`                                                      |
 
 Label `Attribute Control (<attr>)`, low. `rel` counts on `a`/`area`/`link`/`form`, `nonce` on
 `script`/`style`/`link`, `sandbox`/`allow` on `iframe`, `type` and the invoker attributes on
@@ -249,12 +270,13 @@ Label `Attribute Control (<attr>)`, low. `rel` counts on `a`/`area`/`link`/`form
 when it is more severe (a quote that breaks out); the attribute finding carries no chars.
 
 ### Meta tags (Q22)
-| Meta | Outcome |
-|---|---|
+
+| Meta                                          | Outcome                                                                    |
+| --------------------------------------------- | -------------------------------------------------------------------------- |
 | `charset` / `http-equiv=Content-Type` charset | Q10 rule: high with another body reflection, else gadget `charset-control` |
-| `name=referrer` | gadget `referrer-policy` |
-| `http-equiv=Content-Security-Policy` | gadget `meta-csp`; medium if `report-uri` injectable |
-| `set-cookie`, `viewport`, `og:*`, … | no change |
+| `name=referrer`                               | gadget `referrer-policy`                                                   |
+| `http-equiv=Content-Security-Policy`          | gadget `meta-csp`; medium if `report-uri` injectable                       |
+| `set-cookie`, `viewport`, `og:*`, …           | no change                                                                  |
 
 Labels `Meta Charset Control` (`(body reflection)` when the body reflects other text),
 `Meta Referrer Policy`, `Meta CSP` and `Meta CSP (report-uri)`. A meta finding replaces the
@@ -281,7 +303,7 @@ is added to the probe; a raw `;` lets the value add its own report-uri.
 ## Encoded payloads (E1–E15)
 
 Agreed in a second grilling session (2026-12-11). Two questions: does a reflection the
-*server* decodes from an encoded value get found, and does an encoded reflection the *browser*
+_server_ decodes from an encoded value get found, and does an encoded reflection the _browser_
 decodes where it lands get scored? Evidence (headless Chromium and Firefox, a simulated
 decoding server) is in [encoding-matrix.md](encoding-matrix.md).
 
@@ -317,7 +339,7 @@ decoding server) is in [encoding-matrix.md](encoding-matrix.md).
   `xlink:href`, `<animate values>`, `<set to>`: entity forms incl. `&colon;` and
   `java&Tab;script:`); `srcdoc` text, nested attribute or nested script string (entity forms);
   SVG/MathML `<script>` (entity forms); `data:` URLs in iframe `src`, `object data`, `script
-  src` (`%xx`, `&#37;xx`, entity forms). A `style` attribute CSS string broken by an entity
+src` (`%xx`, `&#37;xx`, entity forms). A `style` attribute CSS string broken by an entity
   quote is CSS injection (`cssInQuote`, medium), not script. JS escapes into a sink stay with
   Q17. Page JS that re-reads decoded text into `innerHTML` is out of scope here.
 - **Report (E8).** `variants` replaces `via` in REFLECTOR_DATA:
@@ -351,7 +373,7 @@ critical for `'`, which cannot end that string, and does not list `"`, which doe
 - [x] 1. `+` as a space and the decoded baseline (E6)
 - [x] 2. `&quot;`-delimited handler string
 - [x] 3. `javascript:` URL body: entity and `%xx` breakouts; `//` comment newline there and in
-  event handlers (E7)
+      event handlers (E7)
 - [x] 4. SVG `animate`/`set`/`xlink:href` schemes and `data:` URLs (E7)
 - [x] 5. `srcdoc` nested quote and `style` attribute entity quote (E7, E9)
 - [x] 6. Catalogue, layout, bisection, full sweep and `variants` (E2–E5, E8, E9)

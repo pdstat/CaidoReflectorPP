@@ -13,14 +13,14 @@ letters were common. Nothing enforced either.
 
 Enforced by `@typescript-eslint/naming-convention` and `id-length`:
 
-| Construct | Convention |
-|---|---|
-| Variables, functions, methods, parameters | camelCase |
-| Types, interfaces, classes, enums | PascalCase, no `I` prefix |
-| Module-level constants of primitives or frozen tables | UPPER_SNAKE_CASE |
-| Booleans | prefixed `is`, `has`, `can`, `should` or `was` |
-| Leading underscore | only on deliberately unused parameters |
-| Length | at least three characters; loop indices and coordinates excepted |
+| Construct                                             | Convention                                                       |
+| ----------------------------------------------------- | ---------------------------------------------------------------- |
+| Variables, functions, methods, parameters             | camelCase                                                        |
+| Types, interfaces, classes, enums                     | PascalCase, no `I` prefix                                        |
+| Module-level constants of primitives or frozen tables | UPPER_SNAKE_CASE                                                 |
+| Booleans                                              | prefixed `is`, `has`, `can`, `should` or `was`                   |
+| Leading underscore                                    | only on deliberately unused parameters                           |
+| Length                                                | at least three characters; loop indices and coordinates excepted |
 
 Privacy is expressed with the TypeScript `private` modifier.
 

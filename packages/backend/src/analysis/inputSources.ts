@@ -18,7 +18,9 @@ const RAW_QUERY_KEY = "(raw query)";
 const discovered = new Set<string>();
 
 export function sourcesIn(
-  text: string, name: string, value: string,
+  text: string,
+  name: string,
+  value: string,
 ): { paramName: boolean; rawQuery: boolean } {
   const pair = `${name}=${value}`;
   return {
@@ -28,17 +30,30 @@ export function sourcesIn(
 }
 
 function discoveredParams(
-  request: any, response: any, name: string, value: string,
+  request: any,
+  response: any,
+  name: string,
+  value: string,
 ): RequestParameter[] {
   const found = sourcesIn(response?.getBody?.()?.toText?.() ?? "", name, value);
-  const base = { method: request.getMethod?.() ?? "GET", code: response.getCode?.() ?? 0, parentKey: name };
+  const base = {
+    method: request.getMethod?.() ?? "GET",
+    code: response.getCode?.() ?? 0,
+    parentKey: name,
+  };
   const params: RequestParameter[] = [];
-  if (found.paramName) params.push({ ...base, key: PARAM_NAME_KEY, value: name, source: "ParamName" });
+  if (found.paramName)
+    params.push({ ...base, key: PARAM_NAME_KEY, value: name, source: "ParamName" });
   if (found.rawQuery) params.push({ ...base, key: RAW_QUERY_KEY, value, source: "RawUrl" });
   return params;
 }
 
-interface Discovery { input: any; params: RequestParameter[]; name: string; value: string }
+interface Discovery {
+  input: any;
+  params: RequestParameter[];
+  name: string;
+  value: string;
+}
 
 // The added pair and where the discovery response echoed it: the finding was found in that
 // response, not the one it is reported on.
@@ -46,9 +61,10 @@ function evidenceOf(found: Discovery, p: AnalyzedReflectedParameter): string {
   const pair = `${found.name}=${found.value}`;
   const body: string = found.input.response?.getBody?.()?.toText?.() ?? "";
   const needle = p.source === "RawUrl" ? pair : found.name;
-  const at = p.source === "RawUrl"
-    ? body.indexOf(pair)
-    : body.split(pair).join(" ".repeat(pair.length)).indexOf(needle);
+  const at =
+    p.source === "RawUrl"
+      ? body.indexOf(pair)
+      : body.split(pair).join(" ".repeat(pair.length)).indexOf(needle);
   const around = body.slice(Math.max(0, at - 40), at + needle.length + 40).replace(/\s+/g, " ");
   return `added ${pair}: ...${around}...`;
 }
@@ -64,13 +80,17 @@ async function discover(request: any, sdk: any): Promise<Discovery | undefined> 
     return params.length ? { input: probe, params, name, value } : undefined;
   } catch (e) {
     if (isScanAborted(e)) throw e;
-    sdk.console.log(`[Reflector++] Input source discovery failed for ${buildEndpoint(request)}: ${e}`);
+    sdk.console.log(
+      `[Reflector++] Input source discovery failed for ${buildEndpoint(request)}: ${e}`,
+    );
     return undefined;
   }
 }
 
 export async function checkInputSources(
-  request: any, sdk: any, logUnconfirmed: boolean,
+  request: any,
+  sdk: any,
+  logUnconfirmed: boolean,
 ): Promise<AnalyzedReflectedParameter[]> {
   if (!ConfigStore.getExtendedProbes()) return [];
   const endpoint = buildEndpoint(request);
@@ -79,7 +99,9 @@ export async function checkInputSources(
   sdk.scan?.onAbort.push(() => discovered.delete(endpoint));
   const found = await discover(request, sdk);
   if (!found) return [];
-  sdk.console.log(`[Reflector++] ${endpoint} reflects ${found.params.map((p) => p.key).join(", ")}`);
+  sdk.console.log(
+    `[Reflector++] ${endpoint} reflects ${found.params.map((p) => p.key).join(", ")}`,
+  );
   const results = await checkBodyParams(found.input, sdk, found.params, logUnconfirmed);
   return results.map((p) => ({ ...p, evidence: evidenceOf(found, p) }));
 }

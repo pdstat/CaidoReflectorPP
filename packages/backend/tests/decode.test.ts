@@ -47,7 +47,7 @@ describe("decodeHtmlEntities", () => {
 
 describe("decodeJsHexUnicodeEscapes", () => {
   test("decodes \\x, \\u and \\u{} escapes", () => {
-    expect(decodeJsHexUnicodeEscapes("\\x3c\\u003E\\u{22}")).toBe("<>\"");
+    expect(decodeJsHexUnicodeEscapes("\\x3c\\u003E\\u{22}")).toBe('<>"');
   });
   test("decodes a \\u{} escape above U+FFFF to a surrogate pair", () => {
     expect(decodeJsHexUnicodeEscapes("\\u{1F600}")).toBe("\u{1F600}");
@@ -63,7 +63,7 @@ describe("decodeJsHexUnicodeEscapes", () => {
 
 describe("decodeJsEscapes", () => {
   test("decodes octal escapes as well as hex and unicode", () => {
-    expect(decodeJsEscapes("\\74\\x3e\\u0022")).toBe("<>\"");
+    expect(decodeJsEscapes("\\74\\x3e\\u0022")).toBe('<>"');
   });
   test("reads at most three octal digits up to \\377", () => {
     expect(decodeJsEscapes("\\0")).toBe("\0");
@@ -77,7 +77,7 @@ describe("decodeJsEscapes", () => {
 
 describe("decodeCssEscapes", () => {
   test("decodes hex escapes and eats one terminating whitespace", () => {
-    expect(decodeCssEscapes("a\\3c b\\22\tc")).toBe("a<b\"c");
+    expect(decodeCssEscapes("a\\3c b\\22\tc")).toBe('a<b"c');
   });
   test("decodes up to six hex digits", () => {
     expect(decodeCssEscapes("\\00003c")).toBe("<");

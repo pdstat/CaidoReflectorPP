@@ -9,7 +9,10 @@ const sdk = { console: { log: (_: string): void => {} } };
 const jsContexts = (body: string, value: string): string[] =>
   new JsResponseBodyPayloadGenerator(body).generate(sdk, value).context.sort();
 const jsonDetect = (body: string, pre: string, ch: string, suf: string): string[] =>
-  new JsonResponseBodyPayloadGenerator(body).detect(sdk, { context: [] }, pre, ch, suf).map((r) => r.context).sort();
+  new JsonResponseBodyPayloadGenerator(body)
+    .detect(sdk, { context: [] }, pre, ch, suf)
+    .map((r) => r.context)
+    .sort();
 
 describe("JS response lexer state", () => {
   test.each([

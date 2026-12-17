@@ -164,7 +164,13 @@ export class ProbeLimiter {
     }
     return new Promise((resolve, reject) => {
       const entry: Pending = {
-        scan, seq: this.nextSeq++, queuedAt: this.clock.now(), spec, rawSend, resolve, reject,
+        scan,
+        seq: this.nextSeq++,
+        queuedAt: this.clock.now(),
+        spec,
+        rawSend,
+        resolve,
+        reject,
       };
       this.enqueue(state, entry);
       this.pump(state);
@@ -203,8 +209,12 @@ export class ProbeLimiter {
     const state = this.hosts.get(hostKey(host));
     if (!state) return true;
     const now = this.clock.now();
-    return state.queue.length === 0 && state.inFlight === 0
-      && state.cooldownUntil <= now && state.breakerUntil <= now;
+    return (
+      state.queue.length === 0 &&
+      state.inFlight === 0 &&
+      state.cooldownUntil <= now &&
+      state.breakerUntil <= now
+    );
   }
 
   /** Clears a domain's cooldown, circuit breaker and block history. */
@@ -223,8 +233,14 @@ export class ProbeLimiter {
     let state = this.hosts.get(key);
     if (!state) {
       state = {
-        key, inFlight: 0, queue: [], nextDispatchAt: 0,
-        cooldownUntil: 0, breakerUntil: 0, blockTimes: [], consecutiveBlocks: 0,
+        key,
+        inFlight: 0,
+        queue: [],
+        nextDispatchAt: 0,
+        cooldownUntil: 0,
+        breakerUntil: 0,
+        blockTimes: [],
+        consecutiveBlocks: 0,
       };
       this.hosts.set(key, state);
     }
@@ -336,29 +352,37 @@ export class ProbeLimiter {
     state.consecutiveBlocks++;
     if (state.blockTimes.length >= LIMITS.breakerThreshold) {
       state.breakerUntil = now + LIMITS.breakerMs;
-      log(`[Reflector++] Circuit breaker open for ${state.key}: ${state.blockTimes.length} block `
-        + `signals in ${LIMITS.breakerWindowMs / 1000}s; pausing probes for `
-        + `${LIMITS.breakerMs / 60_000} min`);
+      log(
+        `[Reflector++] Circuit breaker open for ${state.key}: ${state.blockTimes.length} block ` +
+          `signals in ${LIMITS.breakerWindowMs / 1000}s; pausing probes for ` +
+          `${LIMITS.breakerMs / 60_000} min`,
+      );
       for (const q of [...state.queue]) {
         this.abort(state, q.scan, `circuit breaker open for ${state.key}`);
       }
       return;
     }
-    const backoff = LIMITS.backoffMs[Math.min(state.consecutiveBlocks, LIMITS.backoffMs.length) - 1];
+    const backoff =
+      LIMITS.backoffMs[Math.min(state.consecutiveBlocks, LIMITS.backoffMs.length) - 1];
     const wait = block.retryAfterMs ?? (backoff as number);
     state.cooldownUntil = Math.max(state.cooldownUntil, now + wait);
-    log(`[Reflector++] ${state.key} answered HTTP ${block.code}; cooling down for `
-      + `${Math.round(wait / 1000)}s`);
+    log(
+      `[Reflector++] ${state.key} answered HTTP ${block.code}; cooling down for ` +
+        `${Math.round(wait / 1000)}s`,
+    );
   }
 
   // Drops the state of a domain with nothing pending, throttled or remembered, so the
   // map does not grow with every host ever probed.
   private pruneIfIdle(state: HostState): void {
     const now = this.clock.now();
-    const idle = state.queue.length === 0 && state.inFlight === 0
-      && state.cooldownUntil <= now && state.breakerUntil <= now
-      && state.nextDispatchAt <= now
-      && state.blockTimes.every((t) => now - t >= LIMITS.breakerWindowMs);
+    const idle =
+      state.queue.length === 0 &&
+      state.inFlight === 0 &&
+      state.cooldownUntil <= now &&
+      state.breakerUntil <= now &&
+      state.nextDispatchAt <= now &&
+      state.blockTimes.every((t) => now - t >= LIMITS.breakerWindowMs);
     if (idle) this.hosts.delete(state.key);
   }
 }

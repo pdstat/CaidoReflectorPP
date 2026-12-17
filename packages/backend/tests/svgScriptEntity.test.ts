@@ -8,7 +8,8 @@ function found(name: string, page: string, escape: EscapeSpec): Promise<any[]> {
     name,
     request: { host: `${name}.svgscript.example.com`, path: "/p", query: "q=refval123" },
     baseline: {
-      code: 200, headers: { "Content-Type": "text/html; charset=utf-8" },
+      code: 200,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
       body: page.replace(/__REFLECT__/g, "refval123"),
     },
     reflection: { source: "URL", param: "q", bodyTemplate: page, escape },
@@ -16,7 +17,13 @@ function found(name: string, page: string, escape: EscapeSpec): Promise<any[]> {
 }
 
 const htmlEscaped: EscapeSpec = {
-  map: { "<": "htmlentity", ">": "htmlentity", '"': "htmlentity", "'": "htmlentity", "&": "htmlentity" },
+  map: {
+    "<": "htmlentity",
+    ">": "htmlentity",
+    '"': "htmlentity",
+    "'": "htmlentity",
+    "&": "htmlentity",
+  },
 };
 const svg = (script: string) => `<html><body><svg><script>${script}</script></svg></body></html>`;
 const html = (script: string) => `<html><body><script>${script}</script></body></html>`;
@@ -29,7 +36,7 @@ describe("HTML-encoded value in a script string", () => {
     expect(f?.aggressive).toContain("'");
   });
 
-  test("inside a double-quoted string in <svg>: the encoded \" breaks it", async () => {
+  test('inside a double-quoted string in <svg>: the encoded " breaks it', async () => {
     const f = (await found("svgdq", svg('var a = "__REFLECT__";'), htmlEscaped))[0];
     expect(f?.severity).toBe("critical");
     expect(f?.aggressive).toContain('"');
@@ -65,8 +72,15 @@ describe("decodeHtmlEntitiesOnce", () => {
 });
 
 test("htmlspecialchars output (&quot; / &#039;) in an <svg> script is decoded too", async () => {
-  const php: EscapeSpec = { custom: (v) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;").replace(/'/g, "&#039;") };
+  const php: EscapeSpec = {
+    custom: (v) =>
+      v
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;"),
+  };
   const f = (await found("svgphp", svg('var a = "__REFLECT__";'), php))[0];
   expect(f?.aggressive).toContain('"');
 });

@@ -31,19 +31,50 @@ export const SCRIPT_CLOSE_VIAS: ReadonlySet<string> = new Set(SCRIPT_CLOSE_FORMS
 export const PARSER_UNSAFE_FORMS = ["percent-u", "overlong-utf8"] as const;
 
 const NAMED_ENTITY: Record<string, string> = {
-  "<": "lt", ">": "gt", '"': "quot", "'": "apos", "&": "amp", ":": "colon", "(": "lpar",
-  ")": "rpar", "`": "grave", "$": "dollar", "/": "sol", ";": "semi", "=": "equals",
-  "\\": "bsol", "\n": "NewLine", "\t": "Tab", "{": "lcub", "}": "rcub", ",": "comma",
-  "!": "excl", "#": "num", "%": "percnt", "+": "plus", "?": "quest", "@": "commat",
-  "[": "lsqb", "]": "rsqb", "*": "ast", "|": "verbar",
+  "<": "lt",
+  ">": "gt",
+  '"': "quot",
+  "'": "apos",
+  "&": "amp",
+  ":": "colon",
+  "(": "lpar",
+  ")": "rpar",
+  "`": "grave",
+  $: "dollar",
+  "/": "sol",
+  ";": "semi",
+  "=": "equals",
+  "\\": "bsol",
+  "\n": "NewLine",
+  "\t": "Tab",
+  "{": "lcub",
+  "}": "rcub",
+  ",": "comma",
+  "!": "excl",
+  "#": "num",
+  "%": "percnt",
+  "+": "plus",
+  "?": "quest",
+  "@": "commat",
+  "[": "lsqb",
+  "]": "rsqb",
+  "*": "ast",
+  "|": "verbar",
 };
 // Named references the HTML parser also decodes without the ";".
 const LEGACY_NAMED = new Set(["lt", "gt", "quot", "amp"]);
 
 const hex = (n: number) => n.toString(16).toUpperCase().padStart(2, "0");
 
-const encoded = (via: string, value: string): Alternate => ({ via, wire: encodeURIComponent(value), value });
-const unterminated = (via: string, value: string): Alternate => ({ ...encoded(via, value), unterminated: true });
+const encoded = (via: string, value: string): Alternate => ({
+  via,
+  wire: encodeURIComponent(value),
+  value,
+});
+const unterminated = (via: string, value: string): Alternate => ({
+  ...encoded(via, value),
+  unterminated: true,
+});
 
 // Chars with forms: printable ASCII, the space, tab and line breaks.
 function hasForms(ch: string): boolean {
@@ -68,7 +99,8 @@ function entityForms(ch: string, code: number): Alternate[] {
   const out: Alternate[] = [encoded("html-entity", `&#${code};`)];
   const named = NAMED_ENTITY[ch];
   if (named) out.push(encoded("html-entity-named", `&${named};`));
-  if (named && LEGACY_NAMED.has(named)) out.push(unterminated("html-entity-named-nosemi", `&${named}`));
+  if (named && LEGACY_NAMED.has(named))
+    out.push(unterminated("html-entity-named-nosemi", `&${named}`));
   const h = code.toString(16);
   out.push(
     encoded("html-entity-padded", `&#${String(code).padStart(4, "0")};`),
@@ -102,7 +134,11 @@ export function alternatesFor(ch: string): Alternate[] {
   const out = [...urlForms(code), ...entityForms(ch, code), ...escapeForms(code)];
   if (ch === " ") out.push({ via: "plus", wire: "+" });
   out.push(
-    { via: "percent-u", wire: `%u${hex(code).padStart(4, "0")}`, value: `%u${hex(code).padStart(4, "0")}` },
+    {
+      via: "percent-u",
+      wire: `%u${hex(code).padStart(4, "0")}`,
+      value: `%u${hex(code).padStart(4, "0")}`,
+    },
     { via: "overlong-utf8", wire: `%${hex(0xc0 | (code >> 6))}%${hex(0x80 | (code & 63))}` },
   );
   return out;
@@ -126,7 +162,10 @@ export function takesAlternates(param: Pick<RequestParameter, "source">): boolea
 }
 
 // The text a probe puts in place of the char for `param`, if the form can be carried there.
-export function alternateInjection(param: Pick<RequestParameter, "source">, alt: Alternate): string | undefined {
+export function alternateInjection(
+  param: Pick<RequestParameter, "source">,
+  alt: Alternate,
+): string | undefined {
   if (WIRE_SOURCES.has(param.source)) return alt.wire;
   return VALUE_SOURCES.has(param.source) ? alt.value : undefined;
 }

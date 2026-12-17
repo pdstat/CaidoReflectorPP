@@ -1,5 +1,10 @@
 import {
-  decodeJsString, jsSinkAt, jsSinkLabel, jsSinkSeverity, literalAround, tokenizeJs,
+  decodeJsString,
+  jsSinkAt,
+  jsSinkLabel,
+  jsSinkSeverity,
+  literalAround,
+  tokenizeJs,
 } from "../src/analysis/jsSink.js";
 import { toCanonical, prettyPrintContext } from "../src/analysis/contextMap.js";
 
@@ -41,8 +46,14 @@ describe("jsSinkAt: direct sinks", () => {
   });
 
   test("a value inside a quoted attribute of innerHTML markup carries that quote", () => {
-    expect(at(`d.innerHTML = "<a href='/u/${V}'>x</a>";`)).toMatchObject({ kind: "html", quote: "'" });
-    expect(at(`d.innerHTML = '<img alt="a" src=\\x22/i/${V}\\x22>';`)).toMatchObject({ kind: "html", quote: '"' });
+    expect(at(`d.innerHTML = "<a href='/u/${V}'>x</a>";`)).toMatchObject({
+      kind: "html",
+      quote: "'",
+    });
+    expect(at(`d.innerHTML = '<img alt="a" src=\\x22/i/${V}\\x22>';`)).toMatchObject({
+      kind: "html",
+      quote: '"',
+    });
   });
 
   test.each([
@@ -58,13 +69,19 @@ describe("jsSinkAt: direct sinks", () => {
 
 describe("jsSinkAt: one hop", () => {
   test("a variable later written to innerHTML", () => {
-    expect(at(`var q = "${V}";\nfunction f(){ document.body.innerHTML = "<h1>" + q; }`))
-      .toEqual({ kind: "html", name: "innerHTML", atStart: false });
+    expect(at(`var q = "${V}";\nfunction f(){ document.body.innerHTML = "<h1>" + q; }`)).toEqual({
+      kind: "html",
+      name: "innerHTML",
+      atStart: false,
+    });
   });
 
   test("a property later used as a navigation target keeps atStart", () => {
-    expect(at(`cfg.next = "${V}"; location.href = cfg.next;`))
-      .toEqual({ kind: "url", name: "location.href", atStart: true });
+    expect(at(`cfg.next = "${V}"; location.href = cfg.next;`)).toEqual({
+      kind: "url",
+      name: "location.href",
+      atStart: true,
+    });
   });
 
   test("a param name fed to $parse through a variable (AngularJS sandbox lab shape)", () => {
@@ -83,8 +100,10 @@ describe("jsSinkAt: one hop", () => {
   });
 
   test("a const passed to jQuery append", () => {
-    expect(at(`const msg = 'Hi ${V}'; $(".box").append(msg);`))
-      .toMatchObject({ kind: "html", name: "$.append" });
+    expect(at(`const msg = 'Hi ${V}'; $(".box").append(msg);`)).toMatchObject({
+      kind: "html",
+      name: "$.append",
+    });
   });
 });
 
@@ -113,7 +132,10 @@ describe("tokenizeJs", () => {
 describe("literalAround", () => {
   test("gives the source text before the value and the whole literal", () => {
     const script = `go("ab\\x3c${V}cd");`;
-    expect(literalAround(script, script.indexOf(V))).toEqual({ before: "ab\\x3c", whole: `ab\\x3c${V}cd` });
+    expect(literalAround(script, script.indexOf(V))).toEqual({
+      before: "ab\\x3c",
+      whole: `ab\\x3c${V}cd`,
+    });
   });
 
   test("an unterminated literal runs to the end of the script", () => {

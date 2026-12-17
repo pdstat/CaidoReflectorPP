@@ -7,12 +7,19 @@ import { ConfigStore } from "../src/stores/configStore.js";
 // one the same page gets without those chance matches.
 
 const htmlEscape: EscapeSpec = {
-  map: { "<": "htmlentity", ">": "htmlentity", '"': "htmlentity", "'": "htmlentity", "&": "htmlentity" },
+  map: {
+    "<": "htmlentity",
+    ">": "htmlentity",
+    '"': "htmlentity",
+    "'": "htmlentity",
+    "&": "htmlentity",
+  },
 };
 
 const input = (value: string) => `<form><input id="name" name="name" value="${value}"></form>`;
-const withChanceMatches = (value: string) => "<html><head><script>var test = 1; window.test();"
-  + `</script></head><body><a href="/docs/app-testing/about">docs</a>${input(value)}</body></html>`;
+const withChanceMatches = (value: string) =>
+  "<html><head><script>var test = 1; window.test();" +
+  `</script></head><body><a href="/docs/app-testing/about">docs</a>${input(value)}</body></html>`;
 const plain = (value: string) => `<html><body>${input(value)}</body></html>`;
 
 let host = 0;
@@ -20,7 +27,11 @@ function fixture(page: (v: string) => string, escape: EscapeSpec): ReplayFixture
   return {
     name: "marker-context",
     request: { host: `h${host++}.marker.example.com`, path: "/create", query: "name=test" },
-    baseline: { code: 200, headers: { "Content-Type": "text/html; charset=utf-8" }, body: page("test") },
+    baseline: {
+      code: 200,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+      body: page("test"),
+    },
     reflection: { source: "URL", param: "name", bodyTemplate: page("__REFLECT__"), escape },
   };
 }

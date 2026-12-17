@@ -18,8 +18,7 @@ const fixture: ReplayFixture = {
   reflection: {
     source: "URL",
     param: "referrer",
-    bodyTemplate:
-      `<html><body><script>self.__next_f.push([1,"{\\"urlParts\\":[\\"error403?referrer=__REFLECT_URL__\\"]}"])</script><script>self.__next_f.push([1,"[\\"__PAGE__?{\\\\\\"referrer\\\\\\":\\\\\\"__REFLECT__\\\\\\"}\\"]"])</script></body></html>`,
+    bodyTemplate: `<html><body><script>self.__next_f.push([1,"{\\"urlParts\\":[\\"error403?referrer=__REFLECT_URL__\\"]}"])</script><script>self.__next_f.push([1,"[\\"__PAGE__?{\\\\\\"referrer\\\\\\":\\\\\\"__REFLECT__\\\\\\"}\\"]"])</script></body></html>`,
     escape: { default: "raw", jsonStringLayers: 3, sequences: { "<": "\\u003c" } },
     extraSentinels: { __REFLECT_URL__: { default: "percent" } },
   },

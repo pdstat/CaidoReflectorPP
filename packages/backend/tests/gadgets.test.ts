@@ -1,15 +1,25 @@
 import { gadgetFor, selectReportable } from "../src/analysis/gadgets.js";
 import type { AnalyzedReflectedParameter, SeverityTier } from "../src/core/types.js";
 
-const param = (context: string, severity: SeverityTier, confirmed = true): AnalyzedReflectedParameter => ({
-  name: "q", matches: [[0, 1]], context, severity, confirmed,
+const param = (
+  context: string,
+  severity: SeverityTier,
+  confirmed = true,
+): AnalyzedReflectedParameter => ({
+  name: "q",
+  matches: [[0, 1]],
+  context,
+  severity,
+  confirmed,
 });
 
 describe("gadgetFor", () => {
   test.each(["Tag Name", "Attribute Name", "Attribute Name (partial)"])(
-    "a low %s reflection is a name-control gadget", (ctx) => {
+    "a low %s reflection is a name-control gadget",
+    (ctx) => {
       expect(gadgetFor(param(ctx, "low"))).toBe("name-control");
-    });
+    },
+  );
 
   test("a name reflection that breaks out is not a gadget", () => {
     expect(gadgetFor(param("Tag Name", "high"))).toBeUndefined();

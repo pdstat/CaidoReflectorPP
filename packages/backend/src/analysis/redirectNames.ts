@@ -12,7 +12,12 @@ import { detectRedirectPosition, type PageScheme } from "./redirectAnalysis.js";
 const PARAM_NAME_KEY = "(param name)";
 const REDIRECT_HEADER = /^(location|refresh)$/i;
 const LEAVES_SITE = new Set<RedirectPosition>([
-  "full-url", "scheme", "host", "host-suffix", "subdomain", "path-root",
+  "full-url",
+  "scheme",
+  "host",
+  "host-suffix",
+  "subdomain",
+  "path-root",
 ]);
 // Shorter names match the start of a URL by chance ("h" in "https://").
 const MIN_NAME_LEN = 4;
@@ -21,7 +26,9 @@ const MIN_NAME_LEN = 4;
 const NAME_END = /^(?:$|[&=?#/])/;
 
 function startsTarget(
-  target: { header: string; value: string }, name: string, scheme: PageScheme,
+  target: { header: string; value: string },
+  name: string,
+  scheme: PageScheme,
 ): boolean {
   const at = target.value.toLowerCase().indexOf(name.toLowerCase());
   if (at < 0 || !NAME_END.test(target.value.slice(at + name.length))) return false;
@@ -54,7 +61,13 @@ export function redirectNameParams(request: any, response: any): RequestParamete
     if (name.length < MIN_NAME_LEN || params.some((p) => p.parentKey === name)) continue;
     const decoded = safeDecodeURIComponent(name.replace(/\+/g, " "));
     if (targets.some((t) => startsTarget(t, decoded, scheme))) {
-      params.push({ ...base, key: PARAM_NAME_KEY, value: name, source: "ParamName", parentKey: name });
+      params.push({
+        ...base,
+        key: PARAM_NAME_KEY,
+        value: name,
+        source: "ParamName",
+        parentKey: name,
+      });
     }
   }
   return params;

@@ -9,21 +9,39 @@ import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 type Render = (query: string, body: string) => string;
 
 const decode = (s: string) => {
-  try { return decodeURIComponent(s.replace(/\+/g, " ")); } catch { return s; }
+  try {
+    return decodeURIComponent(s.replace(/\+/g, " "));
+  } catch {
+    return s;
+  }
 };
-const names = (raw: string) => raw.split("&").filter(Boolean).map((p) => decode(p.split("=")[0]!));
+const names = (raw: string) =>
+  raw
+    .split("&")
+    .filter(Boolean)
+    .map((p) => decode(p.split("=")[0]!));
 
 type RequestState = { query: string; body: string; method: string; ct?: string | undefined };
 
 function specOf(state: RequestState) {
   const s = { ...state };
   return {
-    getQuery: () => s.query, setQuery: (q: string) => { s.query = q; },
-    getBody: () => (s.body ? { toText: () => s.body } : undefined), setBody: (b: string) => { s.body = b; },
-    getMethod: () => s.method, getHost: () => "inputsources.test", getPath: () => s.method + s.query.length,
-    getTls: () => false, getPort: () => 80,
+    getQuery: () => s.query,
+    setQuery: (q: string) => {
+      s.query = q;
+    },
+    getBody: () => (s.body ? { toText: () => s.body } : undefined),
+    setBody: (b: string) => {
+      s.body = b;
+    },
+    getMethod: () => s.method,
+    getHost: () => "inputsources.test",
+    getPath: () => s.method + s.query.length,
+    getTls: () => false,
+    getPort: () => 80,
     getHeader: (n: string) => (n.toLowerCase() === "content-type" && s.ct ? [s.ct] : undefined),
-    getHeaders: () => ({}), setHeader: () => {},
+    getHeaders: () => ({}),
+    setHeader: () => {},
     snapshot: () => ({ ...s }),
   };
 }
@@ -33,14 +51,20 @@ function server(render: Render, path: string) {
   const response = (q: string, b: string) => {
     const html = `<html><body>${render(q, b)}</body></html>`;
     return {
-      getCode: () => 200, getHeader: (n: string) => (n.toLowerCase() === "content-type" ? ["text/html"] : undefined),
-      getHeaders: () => ({ "Content-Type": ["text/html"] }), getBody: () => ({ toText: () => html }),
+      getCode: () => 200,
+      getHeader: (n: string) => (n.toLowerCase() === "content-type" ? ["text/html"] : undefined),
+      getHeaders: () => ({ "Content-Type": ["text/html"] }),
+      getBody: () => ({ toText: () => html }),
     };
   };
   const requestOf = (state: RequestState) => ({
     toSpec: () => ({ ...specOf(state), getPath: () => path }),
-    getMethod: () => state.method, getHost: () => "inputsources.test", getPath: () => path,
-    getTls: () => false, getPort: () => 80, getQuery: () => state.query,
+    getMethod: () => state.method,
+    getHost: () => "inputsources.test",
+    getPath: () => path,
+    getTls: () => false,
+    getPort: () => 80,
+    getQuery: () => state.query,
   });
   const sdk = {
     console: { log: () => {} },
@@ -61,7 +85,10 @@ beforeEach(() => ConfigStore.setExtendedProbes(true));
 describe("sourcesIn", () => {
   test("a whole pair is the raw query, a lone name a parameter name", () => {
     expect(sourcesIn("x abc=def y", "abc", "def")).toEqual({ paramName: false, rawQuery: true });
-    expect(sourcesIn("<input name=abc>", "abc", "def")).toEqual({ paramName: true, rawQuery: false });
+    expect(sourcesIn("<input name=abc>", "abc", "def")).toEqual({
+      paramName: true,
+      rawQuery: false,
+    });
     expect(sourcesIn("abc=def and abc", "abc", "def")).toEqual({ paramName: true, rawQuery: true });
     expect(sourcesIn("def", "abc", "def")).toEqual({ paramName: false, rawQuery: false });
   });
@@ -72,7 +99,12 @@ describe("pairs", () => {
     const get = specOf({ query: "a=1", body: "", method: "GET" });
     addPair(get, "n", "v");
     expect(get.getQuery()).toBe("a=1&n=v");
-    const post = specOf({ query: "", body: "a=1", method: "POST", ct: "application/x-www-form-urlencoded" });
+    const post = specOf({
+      query: "",
+      body: "a=1",
+      method: "POST",
+      ct: "application/x-www-form-urlencoded",
+    });
     addPair(post, "n", "v");
     expect(post.getBody()!.toText()).toBe("a=1&n=v");
     expect(post.getQuery()).toBe("");
@@ -91,8 +123,14 @@ describe("pairs", () => {
     expect(spec.getQuery()).toBe("a=1");
   });
 
-  const param = (source: "ParamName" | "RawUrl"): RequestParameter =>
-    ({ key: "k", value: "v", source, method: "GET", code: 200, parentKey: "n" });
+  const param = (source: "ParamName" | "RawUrl"): RequestParameter => ({
+    key: "k",
+    value: "v",
+    source,
+    method: "GET",
+    code: 200,
+    parentKey: "n",
+  });
 
   test("a parameter-name probe renames the pair, a raw-query probe sets its value", () => {
     const sdk = { console: { log: () => {} } };
@@ -136,7 +174,13 @@ describe("checkInputSources", () => {
   });
 
   test("a parameter name decoded into a single-quoted attribute breaks out with '", async () => {
-    const { found } = await run((q) => names(q).map((n) => `<input name='${n}'>`).join(""), "/name-attr");
+    const { found } = await run(
+      (q) =>
+        names(q)
+          .map((n) => `<input name='${n}'>`)
+          .join(""),
+      "/name-attr",
+    );
     expect(found[0]?.confirmed).toBe(true);
     expect(found[0]!.aggressive).toContain("'");
   });
@@ -157,7 +201,12 @@ describe("checkInputSources", () => {
   });
 
   test("a form POST carries the pair in its body", async () => {
-    const { found } = await run((_q, b) => `<p>${names(b).join(" ")}</p>`, "/post-names", "POST", "a=1");
+    const { found } = await run(
+      (_q, b) => `<p>${names(b).join(" ")}</p>`,
+      "/post-names",
+      "POST",
+      "a=1",
+    );
     expect(found[0]?.source).toBe("ParamName");
   });
 

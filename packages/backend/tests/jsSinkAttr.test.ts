@@ -8,16 +8,20 @@ function found(name: string, template: string, escape: EscapeSpec): Promise<any[
     name,
     request: { host: `${name}.sinkattr.example.com`, path: "/p", query: "q=refval123" },
     baseline: {
-      code: 200, headers: { "Content-Type": "text/html; charset=utf-8" },
+      code: 200,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
       body: template.replace(/__REFLECT__/g, "refval123"),
     },
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
   }).then((r) => r.body);
 }
 
-const entities: EscapeSpec = { map: { "<": "htmlentity", ">": "htmlentity", '"': "htmlentity", "&": "htmlentity" } };
-const page = (attr: string): string => `<div id=d></div><script>document.getElementById('d').innerHTML = `
-  + `"<a href=${attr}/u/__REFLECT__${attr}>x</a>";</script>`;
+const entities: EscapeSpec = {
+  map: { "<": "htmlentity", ">": "htmlentity", '"': "htmlentity", "&": "htmlentity" },
+};
+const page = (attr: string): string =>
+  `<div id=d></div><script>document.getElementById('d').innerHTML = ` +
+  `"<a href=${attr}/u/__REFLECT__${attr}>x</a>";</script>`;
 const confirmed = (out: any[]): any => out.find((p: any) => p.confirmed);
 
 describe("script string into innerHTML, inside an attribute", () => {

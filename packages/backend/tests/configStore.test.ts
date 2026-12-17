@@ -34,9 +34,21 @@ describe("ConfigStore probe limits", () => {
 describe("ConfigStore settings set from the UI", () => {
   const toggles: Array<[string, () => boolean, (v: boolean) => void]> = [
     ["enabled", ConfigStore.getEnabled, ConfigStore.setEnabled],
-    ["probe out of scope", ConfigStore.getProbeOutOfScopeRequests, ConfigStore.setProbeOutOfScopeRequests],
-    ["response headers", ConfigStore.getCheckResponseHeaderReflections, ConfigStore.setCheckResponseHeaderReflections],
-    ["log unconfirmed", ConfigStore.getLogUnconfirmedFindings, ConfigStore.setLogUnconfirmedFindings],
+    [
+      "probe out of scope",
+      ConfigStore.getProbeOutOfScopeRequests,
+      ConfigStore.setProbeOutOfScopeRequests,
+    ],
+    [
+      "response headers",
+      ConfigStore.getCheckResponseHeaderReflections,
+      ConfigStore.setCheckResponseHeaderReflections,
+    ],
+    [
+      "log unconfirmed",
+      ConfigStore.getLogUnconfirmedFindings,
+      ConfigStore.setLogUnconfirmedFindings,
+    ],
   ];
 
   test.each(toggles)("%s round-trips", (_name, get, set) => {

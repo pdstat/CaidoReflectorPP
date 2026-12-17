@@ -23,7 +23,13 @@ describe("dispositionPosition", () => {
 
 describe("response header severities", () => {
   const sev = (headers: string[], chars: string[] = []) =>
-    classifySeverity({ confirmed: true, context: "Response Header", allowedChars: chars, header: true, headerNames: headers });
+    classifySeverity({
+      confirmed: true,
+      context: "Response Header",
+      allowedChars: chars,
+      header: true,
+      headerNames: headers,
+    });
 
   test("Link is medium when <, > or , survive, else low", () => {
     expect(sev(["Link"], [","])).toBe("medium");
@@ -37,7 +43,13 @@ describe("response header severities", () => {
   });
 
   test("a disposition type is a gadget, a filename an rfd gadget", () => {
-    const low = (context: string) => ({ name: "q", matches: [[0, 0]] as Array<[number, number]>, context, confirmed: true, severity: "low" as const });
+    const low = (context: string) => ({
+      name: "q",
+      matches: [[0, 0]] as Array<[number, number]>,
+      context,
+      confirmed: true,
+      severity: "low" as const,
+    });
     expect(gadgetFor(low("Content-Disposition Control (type)"))).toBe("content-disposition");
     expect(gadgetFor(low("Content-Disposition Control (filename)"))).toBe("rfd");
   });
@@ -61,8 +73,14 @@ describe("responseHeaderGadget", () => {
   });
 
   test("a low Response Header finding gets its header's gadget", () => {
-    const p = { name: "q", matches: [[0, 0]] as Array<[number, number]>, context: "Response Header",
-      confirmed: true, severity: "low" as const, headers: ["Vary"] };
+    const p = {
+      name: "q",
+      matches: [[0, 0]] as Array<[number, number]>,
+      context: "Response Header",
+      confirmed: true,
+      severity: "low" as const,
+      headers: ["Vary"],
+    };
     expect(gadgetFor(p)).toBe("cache-control");
   });
 });
@@ -72,14 +90,20 @@ describe("Content-Disposition through checkHeaderReflections", () => {
     const respond = (v: string) => {
       const headers = { "Content-Type": "text/html", "Content-Disposition": header(v) };
       return {
-        getCode: () => 200, getHeaders: () => headers,
-        getHeader: (n: string) => (n.toLowerCase() === "content-disposition" ? [headers["Content-Disposition"]] : undefined),
+        getCode: () => 200,
+        getHeaders: () => headers,
+        getHeader: (n: string) =>
+          n.toLowerCase() === "content-disposition" ? [headers["Content-Disposition"]] : undefined,
         getBody: () => ({ toText: () => "<html></html>" }),
       };
     };
     const sdk = {
       console: { log: () => {} },
-      requests: { send: async (spec: any) => ({ response: respond(decodeURIComponent(/q=([^&]*)/.exec(spec.getQuery())?.[1] ?? "")) }) },
+      requests: {
+        send: async (spec: any) => ({
+          response: respond(decodeURIComponent(/q=([^&]*)/.exec(spec.getQuery())?.[1] ?? "")),
+        }),
+      },
     };
     return { sdk, baseline: respond("report1") };
   }
@@ -87,9 +111,16 @@ describe("Content-Disposition through checkHeaderReflections", () => {
     toSpec: () => {
       let query = "q=report1";
       return {
-        getQuery: () => query, setQuery: (q: string) => { query = q; }, getMethod: () => "GET",
-        getHeader: (): undefined => undefined, getBody: (): undefined => undefined,
-        getTls: () => false, getHost: () => host, getPath: () => "/p",
+        getQuery: () => query,
+        setQuery: (q: string) => {
+          query = q;
+        },
+        getMethod: () => "GET",
+        getHeader: (): undefined => undefined,
+        getBody: (): undefined => undefined,
+        getTls: () => false,
+        getHost: () => host,
+        getPath: () => "/p",
       };
     },
   });
@@ -110,40 +141,75 @@ describe("Content-Disposition through checkHeaderReflections", () => {
 
 describe("applyBodyContext for Content-Disposition", () => {
   const header = (context: string) => ({
-    name: "q", source: "URL" as const, matches: [[0, 0]] as Array<[number, number]>, context,
-    confirmed: true, severity: "low" as const,
+    name: "q",
+    source: "URL" as const,
+    matches: [[0, 0]] as Array<[number, number]>,
+    context,
+    confirmed: true,
+    severity: "low" as const,
   });
   const body = (chars: string[]) => ({
-    name: "b", matches: [[1, 2]] as Array<[number, number]>, context: "html", confirmed: true,
-    severity: "high" as const, aggressive: chars,
+    name: "b",
+    matches: [[1, 2]] as Array<[number, number]>,
+    context: "html",
+    confirmed: true,
+    severity: "high" as const,
+    aggressive: chars,
   });
   const p = (key: string) => ({ key, value: "v", source: "URL", method: "GET", code: 200 }) as any;
-  const sdk = { console: { log: () => {} }, requests: { send: async () => { throw new Error("no probe expected"); } } };
+  const sdk = {
+    console: { log: () => {} },
+    requests: {
+      send: async () => {
+        throw new Error("no probe expected");
+      },
+    },
+  };
 
   test("type control with a body reflection delivering < is high", async () => {
-    const [h] = await applyBodyContext(sdk, {}, [header("Content-Disposition Control (type)")],
-      { header: [p("q")], body: [p("b")] }, [body(["<", ">"])]);
+    const [h] = await applyBodyContext(
+      sdk,
+      {},
+      [header("Content-Disposition Control (type)")],
+      { header: [p("q")], body: [p("b")] },
+      [body(["<", ">"])],
+    );
     expect(h!.context).toBe("Content-Disposition Control (type, body markup)");
     expect(h!.severity).toBe("high");
   });
 
   test("a filename with any body echo is medium", async () => {
-    const [h] = await applyBodyContext(sdk, {}, [header("Content-Disposition Control (filename)")],
-      { header: [p("q")], body: [p("q")] }, []);
+    const [h] = await applyBodyContext(
+      sdk,
+      {},
+      [header("Content-Disposition Control (filename)")],
+      { header: [p("q")], body: [p("q")] },
+      [],
+    );
     expect(h!.context).toBe("Content-Disposition Control (filename, body reflection)");
     expect(h!.severity).toBe("medium");
   });
 
   test("a filename with nothing in the body stays a gadget", async () => {
-    const [h] = await applyBodyContext(sdk, {}, [header("Content-Disposition Control (filename)")],
-      { header: [p("q")], body: [] }, []);
+    const [h] = await applyBodyContext(
+      sdk,
+      {},
+      [header("Content-Disposition Control (filename)")],
+      { header: [p("q")], body: [] },
+      [],
+    );
     expect(h!.context).toBe("Content-Disposition Control (filename)");
   });
 
   test("the report explains a filename with a body echo", () => {
     const out = generateReport({
-      name: "q", matches: [[0, 0]], context: "Content-Disposition Control (filename, body reflection)",
-      severity: "medium", confirmed: true, source: "URL", headers: ["Content-Disposition"],
+      name: "q",
+      matches: [[0, 0]],
+      context: "Content-Disposition Control (filename, body reflection)",
+      severity: "medium",
+      confirmed: true,
+      source: "URL",
+      headers: ["Content-Disposition"],
     } as any);
     expect(out).toContain("reflected file download");
   });

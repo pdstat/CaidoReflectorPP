@@ -5,7 +5,9 @@ import { ConfigStore } from "../../src/stores/configStore.js";
 // Step 7 of docs/reflection-gap-plan.md: server-side template injection (Q7), end-to-end.
 // Each fixture's `custom` transform plays a template engine over the injected value.
 function fixture(
-  name: string, escape: EscapeSpec, probeCode?: (v: string) => number,
+  name: string,
+  escape: EscapeSpec,
+  probeCode?: (v: string) => number,
 ): ReplayFixture {
   const template = "<html><body><p>Hello __REFLECT__</p></body></html>";
   return {
@@ -29,8 +31,7 @@ function evaluate(open: string, close: string): (v: string) => string {
   return (v) => v.replace(re, (_m, a: string, b: string) => String(Number(a) * Number(b)));
 }
 
-const autoescape = (v: string) =>
-  v.replace(/[<>"'&]/g, (c) => `&#${c.charCodeAt(0)};`);
+const autoescape = (v: string) => v.replace(/[<>"'&]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 async function ssti(f: ReplayFixture) {
   const { ssti: found } = await runFixture(f);
@@ -103,8 +104,12 @@ describe("errors split the polyglot", () => {
 
   test("an engine error with no product is a low template-error gadget", async () => {
     const handlebars = (v: string) =>
-      /\{\{\d+\*/.test(v) ? "Parse error on line 1:\n{{12*34}}\n--^\nExpecting 'ID', got 'INVALID'" : v;
-    const f = await ssti(fixture("handlebars", { custom: handlebars }, (v) => (/\{\{\d+\*/.test(v) ? 500 : 200)));
+      /\{\{\d+\*/.test(v)
+        ? "Parse error on line 1:\n{{12*34}}\n--^\nExpecting 'ID', got 'INVALID'"
+        : v;
+    const f = await ssti(
+      fixture("handlebars", { custom: handlebars }, (v) => (/\{\{\d+\*/.test(v) ? 500 : 200)),
+    );
     expect(f!.context).toBe("Template Error (Handlebars)");
     expect(f!.severity).toBe("low");
     expect(f!.aggressive).toEqual(["{{", "}}"]);
@@ -112,19 +117,29 @@ describe("errors split the polyglot", () => {
   });
 
   test("a 5xx on some syntaxes but not others is a template-error gadget", async () => {
-    const f = await ssti(fixture("crash-some", { default: "raw" }, (v) => (v.includes("{{") ? 500 : 200)));
+    const f = await ssti(
+      fixture("crash-some", { default: "raw" }, (v) => (v.includes("{{") ? 500 : 200)),
+    );
     expect(f!.context).toBe("Template Error (HTTP 5xx on {{ }})");
     expect(gadgetFor(f)).toBe("template-error");
   });
 
-  test.each([502, 503, 504])("a %i on some syntaxes is a gateway or rate limit, not a template", async (code) => {
-    const f = await ssti(fixture(`unavailable-${code}`, { default: "raw" },
-      (v) => (/\$\{|#\{|@\(/.test(v) ? code : 200)));
-    expect(f).toBeUndefined();
-  });
+  test.each([502, 503, 504])(
+    "a %i on some syntaxes is a gateway or rate limit, not a template",
+    async (code) => {
+      const f = await ssti(
+        fixture(`unavailable-${code}`, { default: "raw" }, (v) =>
+          /\$\{|#\{|@\(/.test(v) ? code : 200,
+        ),
+      );
+      expect(f).toBeUndefined();
+    },
+  );
 
   test("a 5xx on every syntax is not a template signal", async () => {
-    const f = await ssti(fixture("crash-all", { default: "raw" }, (v) => (/[{<@[]/.test(v) ? 500 : 200)));
+    const f = await ssti(
+      fixture("crash-all", { default: "raw" }, (v) => (/[{<@[]/.test(v) ? 500 : 200)),
+    );
     expect(f).toBeUndefined();
   });
 });
@@ -141,7 +156,9 @@ describe("header reflections", () => {
         body: "<html><body>static</body></html>",
       },
       reflection: {
-        source: "URL", param: "q", headerTemplates: { "X-Greeting": "Hello __REFLECT__" },
+        source: "URL",
+        param: "q",
+        headerTemplates: { "X-Greeting": "Hello __REFLECT__" },
         escape: { custom: jinja },
       },
     };

@@ -16,7 +16,7 @@ importers:
         version: 0.1.6(@types/node@22.20.8)(postcss@8.5.35)(typescript@5.9.3)(yaml@2.8.1)
       '@caido/eslint-config':
         specifier: 0.5.0
-        version: 0.5.0(@typescript-eslint/parser@8.26.1(eslint@9.37.0(jiti@2.4.2))(typescript@5.9.3))(eslint@9.37.0(jiti@2.4.2))(prettier@3.6.2)(typescript@5.9.3)
+        version: 0.5.0(@typescript-eslint/parser@8.26.1(eslint@9.37.0(jiti@2.4.2))(typescript@5.9.3))(eslint@9.37.0(jiti@2.4.2))(prettier@3.10.3)(typescript@5.9.3)
       '@caido/plugin-manifest':
         specifier: 0.3.0
         version: 0.3.0
@@ -32,6 +32,9 @@ importers:
       postcss-prefixwrap:
         specifier: 1.51.0
         version: 1.51.0(postcss@8.5.35)
+      prettier:
+        specifier: 3.10.3
+        version: 3.10.3
       tailwindcss:
         specifier: 3.4.13
         version: 3.4.13
@@ -2178,8 +2181,8 @@ packages:
     resolution: {integrity: sha512-GbK2cP9nraSSUF9N2XwUwqfzlAFlMNYYl+ShE/V+H8a9uNl/oUqB1w2EL54Jh0OlyRSd8RfWYJ3coVS4TROP2w==}
     engines: {node: '>=6.0.0'}
 
-  prettier@3.6.2:
-    resolution: {integrity: sha512-I7AIg5boAr5R0FFtJ6rCfD+LFsWHp81dolrFD8S79U9tb8Az2nGrJncnMSnys+bpQJfRUzqs9hnA81OAA3hCuQ==}
+  prettier@3.10.3:
+    resolution: {integrity: sha512-BTnIlluKDaNehpeqxmLdnGWzqQymkp9A7bk0oPcKBeXaTGreVa0Kc/Wmu/T1baKNCbxvDPBVCaRP4ZGCfL16QA==}
     engines: {node: '>=14'}
     hasBin: true
 
@@ -2894,7 +2897,7 @@ snapshots:
       - utf-8-validate
       - yaml
 
-  '@caido/eslint-config@0.5.0(@typescript-eslint/parser@8.26.1(eslint@9.37.0(jiti@2.4.2))(typescript@5.9.3))(eslint@9.37.0(jiti@2.4.2))(prettier@3.6.2)(typescript@5.9.3)':
+  '@caido/eslint-config@0.5.0(@typescript-eslint/parser@8.26.1(eslint@9.37.0(jiti@2.4.2))(typescript@5.9.3))(eslint@9.37.0(jiti@2.4.2))(prettier@3.10.3)(typescript@5.9.3)':
     dependencies:
       '@eslint/js': 9.17.0
       eslint: 9.37.0(jiti@2.4.2)
@@ -2902,9 +2905,9 @@ snapshots:
       eslint-plugin-compat: 6.0.2(eslint@9.37.0(jiti@2.4.2))
       eslint-plugin-import: 2.31.0(@typescript-eslint/parser@8.26.1(eslint@9.37.0(jiti@2.4.2))(typescript@5.9.3))(eslint@9.37.0(jiti@2.4.2))
       eslint-plugin-n: 17.16.2(eslint@9.37.0(jiti@2.4.2))
-      eslint-plugin-prettier: 5.2.1(eslint-config-prettier@10.1.1(eslint@9.37.0(jiti@2.4.2)))(eslint@9.37.0(jiti@2.4.2))(prettier@3.6.2)
+      eslint-plugin-prettier: 5.2.1(eslint-config-prettier@10.1.1(eslint@9.37.0(jiti@2.4.2)))(eslint@9.37.0(jiti@2.4.2))(prettier@3.10.3)
       eslint-plugin-vue: 9.32.0(eslint@9.37.0(jiti@2.4.2))
-      prettier: 3.6.2
+      prettier: 3.10.3
       typescript-eslint: 8.26.1(eslint@9.37.0(jiti@2.4.2))(typescript@5.9.3)
       vue-eslint-parser: 9.4.3(eslint@9.37.0(jiti@2.4.2))
     transitivePeerDependencies:
@@ -4106,10 +4109,10 @@ snapshots:
       minimatch: 9.0.5
       semver: 7.7.2
 
-  eslint-plugin-prettier@5.2.1(eslint-config-prettier@10.1.1(eslint@9.37.0(jiti@2.4.2)))(eslint@9.37.0(jiti@2.4.2))(prettier@3.6.2):
+  eslint-plugin-prettier@5.2.1(eslint-config-prettier@10.1.1(eslint@9.37.0(jiti@2.4.2)))(eslint@9.37.0(jiti@2.4.2))(prettier@3.10.3):
     dependencies:
       eslint: 9.37.0(jiti@2.4.2)
-      prettier: 3.6.2
+      prettier: 3.10.3
       prettier-linter-helpers: 1.0.0
       synckit: 0.9.3
     optionalDependencies:
@@ -4933,7 +4936,7 @@ snapshots:
     dependencies:
       fast-diff: 1.3.0
 
-  prettier@3.6.2: {}
+  prettier@3.10.3: {}
 
   primevue@4.1.0(vue@3.5.47(typescript@5.9.3)):
     dependencies:

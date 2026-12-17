@@ -4,10 +4,16 @@ import { bodyScannable, isXmlContentType } from "../src/utils/http.js";
 import { gadgetFor } from "../src/analysis/gadgets.js";
 import { generateReport } from "../src/analysis/reporting.js";
 import { ConfigStore } from "../src/stores/configStore.js";
-import { runFixture, type ReplayFixture, type EscapeSpec, DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
+import {
+  runFixture,
+  type ReplayFixture,
+  type EscapeSpec,
+  DEFAULT_NO_SNIFF_CONTENT_TYPES,
+} from "./replay/replayHarness.js";
 
 describe("XML lexer", () => {
-  const at = (body: string) => new XmlResponseBodyPayloadGenerator(body).contextAt(body.indexOf("VAL"));
+  const at = (body: string) =>
+    new XmlResponseBodyPayloadGenerator(body).contextAt(body.indexOf("VAL"));
   test.each([
     ['<?xml version="1.0"?><r><i>VAL</i></r>', "xmlText"],
     ['<r><i id="VAL"/></r>', "xmlAttrDQuote"],
@@ -47,7 +53,12 @@ describe("xmlSeverity", () => {
 describe("content types", () => {
   beforeAll(() => ConfigStore.setNoSniffContentTypes(new Set(DEFAULT_NO_SNIFF_CONTENT_TYPES)));
   test("XML types are read as XML; SVG and XHTML stay HTML", () => {
-    for (const ct of ["application/xml", "text/xml; charset=utf-8", "application/rss+xml", "application/atom+xml"]) {
+    for (const ct of [
+      "application/xml",
+      "text/xml; charset=utf-8",
+      "application/rss+xml",
+      "application/atom+xml",
+    ]) {
       expect(isXmlContentType(ct)).toBe(true);
     }
     expect(isXmlContentType("image/svg+xml")).toBe(false);
@@ -60,11 +71,20 @@ describe("content types", () => {
   });
 });
 
-function fixture(name: string, template: string, escape: EscapeSpec = {}, ct = "application/xml"): ReplayFixture {
+function fixture(
+  name: string,
+  template: string,
+  escape: EscapeSpec = {},
+  ct = "application/xml",
+): ReplayFixture {
   return {
     name,
     request: { host: `${name}.step12.example.com`, path: "/p", query: "q=refval123" },
-    baseline: { code: 200, headers: { "Content-Type": ct }, body: template.replace(/__REFLECT__/g, "refval123") },
+    baseline: {
+      code: 200,
+      headers: { "Content-Type": ct },
+      body: template.replace(/__REFLECT__/g, "refval123"),
+    },
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
   };
 }
@@ -74,7 +94,9 @@ async function finding(f: ReplayFixture) {
 }
 
 const doc = (inner: string) => `<?xml version="1.0"?><feed>${inner}</feed>`;
-const encode = (...chars: string[]): EscapeSpec => ({ map: Object.fromEntries(chars.map((c) => [c, "htmlentity"])) });
+const encode = (...chars: string[]): EscapeSpec => ({
+  map: Object.fromEntries(chars.map((c) => [c, "htmlentity"])),
+});
 
 describe("XML responses", () => {
   test.each([
@@ -82,7 +104,12 @@ describe("XML responses", () => {
     ["attr", doc('<link href="__REFLECT__"/>'), 'XML Attribute (")', '"><x:script'],
     ["cdata", doc("<![CDATA[__REFLECT__]]>"), "XML CDATA", "]]><x:script"],
     ["comment", doc("<!-- __REFLECT__ -->"), "XML Comment", "--><x:script"],
-    ["pi", '<?xml version="1.0"?><?app __REFLECT__?><feed/>', "XML Processing Instruction", "?><x:script"],
+    [
+      "pi",
+      '<?xml version="1.0"?><?app __REFLECT__?><feed/>',
+      "XML Processing Instruction",
+      "?><x:script",
+    ],
   ])("%s: everything raw is high", async (name, template, label, payload) => {
     const f = await finding(fixture(`raw-${name}`, template));
     expect(f?.context).toBe(label);
@@ -91,7 +118,9 @@ describe("XML responses", () => {
   });
 
   test("RSS is read as XML", async () => {
-    const f = await finding(fixture("rss", doc("<title>__REFLECT__</title>"), {}, "application/rss+xml"));
+    const f = await finding(
+      fixture("rss", doc("<title>__REFLECT__</title>"), {}, "application/rss+xml"),
+    );
     expect(f?.context).toBe("XML Text");
   });
 
@@ -107,20 +136,30 @@ describe("XML responses", () => {
   });
 
   test("an xml-stylesheet host is host control", async () => {
-    const f = await finding(fixture("sheethost", '<?xml version="1.0"?><?xml-stylesheet type="text/xsl" href="https://__REFLECT__/s.xsl"?><feed/>'));
+    const f = await finding(
+      fixture(
+        "sheethost",
+        '<?xml version="1.0"?><?xml-stylesheet type="text/xsl" href="https://__REFLECT__/s.xsl"?><feed/>',
+      ),
+    );
     expect(f?.context).toBe("XML Stylesheet Host Control");
     expect(f?.severity).toBe("high");
   });
 
   test("an xml-stylesheet href needs a raw / to set the host", async () => {
-    const template = '<?xml version="1.0"?><?xml-stylesheet type="text/xsl" href="__REFLECT__"?><feed/>';
-    expect((await finding(fixture("sheetfull", template)))?.context).toBe("XML Stylesheet Host Control");
+    const template =
+      '<?xml version="1.0"?><?xml-stylesheet type="text/xsl" href="__REFLECT__"?><feed/>';
+    expect((await finding(fixture("sheetfull", template)))?.context).toBe(
+      "XML Stylesheet Host Control",
+    );
     const sealed = await finding(fixture("sheetslash", template, { map: { "/": "drop" } }));
     expect(sealed?.context).toBe("XML Processing Instruction");
   });
 
   test("an HTML page is still read as HTML", async () => {
-    const f = await finding(fixture("html", "<html><body><p>__REFLECT__</p></body></html>", {}, "text/html"));
+    const f = await finding(
+      fixture("html", "<html><body><p>__REFLECT__</p></body></html>", {}, "text/html"),
+    );
     expect(f?.context).toBe("html");
   });
 });
@@ -138,12 +177,16 @@ describe("event streams", () => {
   });
 
   test("CR alone is enough", async () => {
-    const f = await finding(fixture("sse-cr", stream, { map: { "\n": "drop" } }, "text/event-stream"));
+    const f = await finding(
+      fixture("sse-cr", stream, { map: { "\n": "drop" } }, "text/event-stream"),
+    );
     expect(gadgetFor(f!)).toBe("sse-injection");
   });
 
   test("no raw line break: no confirmed finding", async () => {
-    const f = await finding(fixture("sse-sealed", stream, { map: { "\n": "drop", "\r": "drop" } }, "text/event-stream"));
+    const f = await finding(
+      fixture("sse-sealed", stream, { map: { "\n": "drop", "\r": "drop" } }, "text/event-stream"),
+    );
     expect(f?.confirmed ?? false).toBe(false);
   });
 });

@@ -1,8 +1,4 @@
-import type {
-  PageLibraries,
-  SeverityTier,
-  TemplateHit,
-} from "../core/types.js";
+import type { PageLibraries, SeverityTier, TemplateHit } from "../core/types.js";
 
 // Client-side template injection (docs/reflection-gap-plan.md, Q6, the templating rows of
 // Q8, and the Knockout/Bootstrap rows of Q21). The runner sends one probe `p{{a}}b(c<%s`;
@@ -54,10 +50,7 @@ function braceChars(hit: TemplateHit): string[] {
   return hit.braces ? ["{{", "}}"] : [];
 }
 
-function scriptFinding(
-  hit: TemplateHit,
-  libs: PageLibraries,
-): CstiFinding | undefined {
+function scriptFinding(hit: TemplateHit, libs: PageLibraries): CstiFinding | undefined {
   if (hit.erb && ERB_TEMPLATES.has(hit.name)) {
     return {
       label: "Client-Side Template Injection (underscore/EJS template)",
@@ -101,10 +94,7 @@ function interpolation(hit: TemplateHit): CstiFinding | undefined {
   };
 }
 
-function attrFinding(
-  hit: TemplateHit,
-  libs: PageLibraries,
-): CstiFinding | undefined {
+function attrFinding(hit: TemplateHit, libs: PageLibraries): CstiFinding | undefined {
   const framework = directiveFramework(hit.name, hit, libs);
   if (framework) {
     return hit.paren
@@ -114,8 +104,7 @@ function attrFinding(
         }
       : undefined;
   }
-  if (framework === "")
-    return { label: `Library Data Attribute (${hit.name})`, chars: [] };
+  if (framework === "") return { label: `Library Data Attribute (${hit.name})`, chars: [] };
   if (BOOTSTRAP_HTML_ATTRS.test(hit.name)) {
     if (hit.lt && hit.dataHtml)
       return {
@@ -130,10 +119,7 @@ function attrFinding(
 }
 
 // The strongest finding among the places the probe landed.
-export function cstiFinding(
-  hits: TemplateHit[],
-  libs: PageLibraries,
-): CstiFinding | undefined {
+export function cstiFinding(hits: TemplateHit[], libs: PageLibraries): CstiFinding | undefined {
   let best: CstiFinding | undefined;
   for (const hit of hits) {
     const found =
@@ -142,11 +128,7 @@ export function cstiFinding(
         : hit.where === "attr"
           ? attrFinding(hit, libs)
           : interpolation(hit);
-    if (
-      found &&
-      (!best ||
-        rank(cstiSeverity(found.label)) > rank(cstiSeverity(best.label)))
-    )
+    if (found && (!best || rank(cstiSeverity(found.label)) > rank(cstiSeverity(best.label))))
       best = found;
   }
   return best;
@@ -165,10 +147,7 @@ const rank = (s: SeverityTier): number => RANK[s];
 // attributes inject HTML (high); bare delimiters and library attributes are gadgets (low).
 export function cstiSeverity(label: string): SeverityTier {
   const l = label.trim().toLowerCase();
-  if (
-    l.startsWith("client-side template injection") ||
-    l.startsWith("framework directive")
-  )
+  if (l.startsWith("client-side template injection") || l.startsWith("framework directive"))
     return "critical";
   if (l.startsWith("bootstrap html data attribute")) return "high";
   return "low";

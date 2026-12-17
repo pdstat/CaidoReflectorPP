@@ -16,8 +16,7 @@ const fixture: ReplayFixture = {
   reflection: {
     source: "URL",
     param: "_from",
-    bodyTemplate:
-      `<html><body><script>var cfg={"params":{"_from":"__REFLECT__"}};</script></body></html>`,
+    bodyTemplate: `<html><body><script>var cfg={"params":{"_from":"__REFLECT__"}};</script></body></html>`,
     escape: {
       default: "raw",
       map: { '"': "backslash", "\\": "backslash" },

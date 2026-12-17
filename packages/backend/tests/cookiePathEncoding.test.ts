@@ -2,30 +2,49 @@ import { ConfigStore } from "../src/stores/configStore.js";
 import { runFixture, type EscapeSpec, type ReflectionSpec } from "./replay/replayHarness.js";
 
 // Gap plan E10: Cookie and Path values take the encoded-form sweep and the decoded baseline.
-const page = (inner: string) => `<html><head><meta charset="utf-8"></head><body>${inner}</body></html>`;
+const page = (inner: string) =>
+  `<html><head><meta charset="utf-8"></head><body>${inner}</body></html>`;
 const template = page(`<p>__REFLECT__</p>`);
-const decodeEntities = (v: string) => v
-  .replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(+n))
-  .replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+const decodeEntities = (v: string) =>
+  v
+    .replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(+n))
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">");
 const stripThenDecode: EscapeSpec = { map: { "<": "drop", ">": "drop" }, custom: decodeEntities };
 const firstVia = (f: any, ch: string): string | undefined => f?.variants?.[ch]?.[0]?.via;
 
-type Source = { request: { cookies?: string; path: string }; reflection: Pick<ReflectionSpec, "source" | "param"> };
-const COOKIE = (value: string): Source => ({ request: { cookies: `u=${value}`, path: "/p" }, reflection: { source: "Cookie", param: "u" } });
-const PATH = (value: string): Source => ({ request: { path: `/p/${value}` }, reflection: { source: "Path", param: "1" } });
+type Source = {
+  request: { cookies?: string; path: string };
+  reflection: Pick<ReflectionSpec, "source" | "param">;
+};
+const COOKIE = (value: string): Source => ({
+  request: { cookies: `u=${value}`, path: "/p" },
+  reflection: { source: "Cookie", param: "u" },
+});
+const PATH = (value: string): Source => ({
+  request: { path: `/p/${value}` },
+  reflection: { source: "Path", param: "1" },
+});
 
 function found(name: string, source: Source, baselineValue: string, escape: EscapeSpec) {
   return runFixture({
     name,
     request: { host: `${name}.cookiepath.example.com`, ...source.request },
-    baseline: { code: 200, headers: { "Content-Type": "text/html; charset=utf-8" }, body: template.replace("__REFLECT__", baselineValue) },
+    baseline: {
+      code: 200,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+      body: template.replace("__REFLECT__", baselineValue),
+    },
     reflection: { ...source.reflection, bodyTemplate: template, escape },
   }).then((r) => r.body.find((p: any) => p.source === source.reflection.source));
 }
 
 beforeEach(() => ConfigStore.setExtendedProbes(true));
 
-describe.each([["Cookie", COOKIE], ["Path", PATH]] as const)("a %s value", (_name, source) => {
+describe.each([
+  ["Cookie", COOKIE],
+  ["Path", PATH],
+] as const)("a %s value", (_name, source) => {
   test("with < stripped and entities decoded is high via an entity", async () => {
     const f = await found(`sweep${_name}`, source("refval123"), "refval123", stripThenDecode);
     expect(f).toMatchObject({ confirmed: true, severity: "high" });

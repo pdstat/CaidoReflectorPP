@@ -10,7 +10,9 @@ const request = (host: string, query: string) => ({
     let q = query;
     return {
       getQuery: () => q,
-      setQuery: (v: string) => { q = v; },
+      setQuery: (v: string) => {
+        q = v;
+      },
       getMethod: () => "GET",
       getHeader: (): undefined => undefined,
       getHeaders: () => ({}),
@@ -42,7 +44,11 @@ function makeSdk(status: () => number = () => 200, headers: Record<string, strin
   const send = vi.fn(async (spec: any, _options?: unknown) => {
     const m = String(spec.getQuery()).match(/q=([^&]*)/);
     let value = "";
-    try { value = decodeURIComponent(m?.[1] ?? ""); } catch { value = m?.[1] ?? ""; }
+    try {
+      value = decodeURIComponent(m?.[1] ?? "");
+    } catch {
+      value = m?.[1] ?? "";
+    }
     return { response: htmlResponse(`<p>${value}</p>`, status(), headers) };
   });
   return {
@@ -59,12 +65,17 @@ beforeAll(() => {
   ConfigStore.setProbeRatePerSecond(0);
 });
 
-beforeEach(() => { (reqParamsStore as any)._store = undefined; });
+beforeEach(() => {
+  (reqParamsStore as any)._store = undefined;
+});
 
 describe("run() probe routing", () => {
   test("every probe goes through the limiter (sent with per-probe timeouts)", async () => {
     const sdk = makeSdk();
-    await run({ request: request("route.test", "q=hello"), response: htmlResponse("<input value=hello>") }, sdk);
+    await run(
+      { request: request("route.test", "q=hello"), response: htmlResponse("<input value=hello>") },
+      sdk,
+    );
     expect(sdk.requests.send.mock.calls.length).toBeGreaterThan(0);
     for (const call of sdk.requests.send.mock.calls) {
       expect(call[1]).toEqual({ timeouts: SEND_TIMEOUTS });
@@ -104,14 +115,23 @@ describe("dropped scans run once more when their domain is idle", () => {
   test("a scan dropped by a 429 is retried and reported", async () => {
     const req = request("retry.test", "q=hello");
     const before = scanRetries.stats();
-    await run({ request: req, response: htmlResponse("<p>hello</p>") }, makeSdk(() => 429, { "Retry-After": "0" }));
+    await run(
+      { request: req, response: htmlResponse("<p>hello</p>") },
+      makeSdk(() => 429, { "Retry-After": "0" }),
+    );
     expect(scanRetries.stats().pending).toBe(before.pending + 1);
 
     const healthy = makeSdk();
     await retryDroppedScans(healthy);
     expect(healthy.findings.create).toHaveBeenCalledTimes(1);
-    expect(healthy.console.log).toHaveBeenCalledWith("[Reflector++] Retrying dropped scan of GET /page");
-    expect(scanRetries.stats()).toMatchObject({ pending: before.pending, retried: before.retried + 1, missed: before.missed });
+    expect(healthy.console.log).toHaveBeenCalledWith(
+      "[Reflector++] Retrying dropped scan of GET /page",
+    );
+    expect(scanRetries.stats()).toMatchObject({
+      pending: before.pending,
+      retried: before.retried + 1,
+      missed: before.missed,
+    });
   });
 
   test("a retry dropped again is missed and listed, not retried", async () => {
@@ -121,9 +141,15 @@ describe("dropped scans run once more when their domain is idle", () => {
     await run({ request: req, response: htmlResponse("<p>hello</p>") }, throttled);
     await retryDroppedScans(throttled);
     expect(throttled.findings.create).not.toHaveBeenCalled();
-    expect(throttled.console.log).toHaveBeenCalledWith(expect.stringMatching(/missed, not retried again/));
+    expect(throttled.console.log).toHaveBeenCalledWith(
+      expect.stringMatching(/missed, not retried again/),
+    );
     const after = scanRetries.stats();
-    expect(after).toMatchObject({ pending: before.pending, retried: before.retried + 1, missed: before.missed + 1 });
+    expect(after).toMatchObject({
+      pending: before.pending,
+      retried: before.retried + 1,
+      missed: before.missed + 1,
+    });
     expect(after.missedRequests[0]).toBe("GET /page");
 
     const later = makeSdk();
@@ -133,7 +159,10 @@ describe("dropped scans run once more when their domain is idle", () => {
 
   test("nothing is retried while the domain is still cooling down", async () => {
     const req = request("retry-cooldown.test", "q=hello");
-    await run({ request: req, response: htmlResponse("<p>hello</p>") }, makeSdk(() => 429, { "Retry-After": "60" }));
+    await run(
+      { request: req, response: htmlResponse("<p>hello</p>") },
+      makeSdk(() => 429, { "Retry-After": "60" }),
+    );
     const healthy = makeSdk();
     await retryDroppedScans(healthy);
     expect(healthy.requests.send).not.toHaveBeenCalled();
@@ -155,7 +184,11 @@ describe("run() low-severity findings toggle", () => {
     sdk.requests.send.mockImplementation(async (spec: any) => {
       const m = String(spec.getQuery()).match(/q=([^&]*)/);
       let value = "";
-      try { value = decodeURIComponent(m?.[1] ?? ""); } catch { value = m?.[1] ?? ""; }
+      try {
+        value = decodeURIComponent(m?.[1] ?? "");
+      } catch {
+        value = m?.[1] ?? "";
+      }
       return { response: headerEcho(value) };
     });
     return sdk;
@@ -185,14 +218,20 @@ describe("run() gadget findings toggle", () => {
   // Letters-only tag-name control: the server strips every non-alphanumeric char, so the
   // reflection is confirmed but cannot break out -- a low-severity name-control gadget.
   const tagNamePage = (value: string) =>
-    htmlResponse(`<x-${value.replace(/[^a-z0-9]/gi, "")} class="a">hi</x-${value.replace(/[^a-z0-9]/gi, "")}>`);
+    htmlResponse(
+      `<x-${value.replace(/[^a-z0-9]/gi, "")} class="a">hi</x-${value.replace(/[^a-z0-9]/gi, "")}>`,
+    );
 
   function tagNameSdk() {
     const sdk = makeSdk();
     sdk.requests.send.mockImplementation(async (spec: any) => {
       const m = String(spec.getQuery()).match(/q=([^&]*)/);
       let value = "";
-      try { value = decodeURIComponent(m?.[1] ?? ""); } catch { value = m?.[1] ?? ""; }
+      try {
+        value = decodeURIComponent(m?.[1] ?? "");
+      } catch {
+        value = m?.[1] ?? "";
+      }
       return { response: tagNamePage(value) };
     });
     return sdk;
@@ -204,9 +243,15 @@ describe("run() gadget findings toggle", () => {
     expect(ConfigStore.getLogGadgetFindings()).toBe(true);
     expect(ConfigStore.getLogLowFindings()).toBe(false);
     const sdk = tagNameSdk();
-    await run({ request: request("gadget-on.test", "q=hello"), response: tagNamePage("hello") }, sdk);
+    await run(
+      { request: request("gadget-on.test", "q=hello"), response: tagNamePage("hello") },
+      sdk,
+    );
     expect(sdk.findings.create).toHaveBeenCalledTimes(1);
-    const finding = (sdk.findings.create.mock.calls[0] as unknown[])[0] as { title: string; description: string };
+    const finding = (sdk.findings.create.mock.calls[0] as unknown[])[0] as {
+      title: string;
+      description: string;
+    };
     expect(finding.description).toMatch(/"gadget":true,"gadgetType":"name-control"/);
     expect(finding.title).toMatch(/Gadget \(name-control\)/);
   });
@@ -214,7 +259,10 @@ describe("run() gadget findings toggle", () => {
   test("when disabled, the low gadget is hidden like any low finding", async () => {
     ConfigStore.setLogGadgetFindings(false);
     const sdk = tagNameSdk();
-    await run({ request: request("gadget-off.test", "q=hello"), response: tagNamePage("hello") }, sdk);
+    await run(
+      { request: request("gadget-off.test", "q=hello"), response: tagNamePage("hello") },
+      sdk,
+    );
     expect(sdk.requests.send).toHaveBeenCalled();
     expect(sdk.findings.create).not.toHaveBeenCalled();
   });
@@ -222,8 +270,9 @@ describe("run() gadget findings toggle", () => {
 
 describe("run() finding dedupe key", () => {
   // Takes a relative path, or an absolute URL starting with its own origin; anything else is reset.
-  const allowed = (v: string) => (v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\"))
-    || (v.startsWith("https://shop.example") && !/[\s<>"'\\]/.test(v));
+  const allowed = (v: string) =>
+    (v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\")) ||
+    (v.startsWith("https://shop.example") && !/[\s<>"'\\]/.test(v));
   const redirectTo = (value: string) => ({
     getCode: () => 302,
     getBody: () => ({ toText: () => "" }),
@@ -236,7 +285,11 @@ describe("run() finding dedupe key", () => {
     sdk.requests.send.mockImplementation(async (spec: any) => {
       const m = String(spec.getQuery()).match(/q=([^&]*)/);
       let value = "";
-      try { value = decodeURIComponent(m?.[1] ?? ""); } catch { value = m?.[1] ?? ""; }
+      try {
+        value = decodeURIComponent(m?.[1] ?? "");
+      } catch {
+        value = m?.[1] ?? "";
+      }
       return { response: redirectTo(value) };
     });
     return sdk;
@@ -248,13 +301,23 @@ describe("run() finding dedupe key", () => {
     ConfigStore.setLogLowFindings(true);
     const sdk = redirectSdk();
     const first = "/account";
-    await run({ request: request("dedupe.test", `q=${encodeURIComponent(first)}`),
-      response: redirectTo(first) }, sdk);
+    await run(
+      {
+        request: request("dedupe.test", `q=${encodeURIComponent(first)}`),
+        response: redirectTo(first),
+      },
+      sdk,
+    );
     const later = "https://shop.example/cart";
-    await run({ request: request("dedupe.test", `q=${encodeURIComponent(later)}`),
-      response: redirectTo(later) }, sdk);
+    await run(
+      {
+        request: request("dedupe.test", `q=${encodeURIComponent(later)}`),
+        response: redirectTo(later),
+      },
+      sdk,
+    );
     const calls = sdk.findings.create.mock.calls as unknown as [{ dedupeKey: string }][];
-    const keys = calls.map(c => c[0].dedupeKey);
+    const keys = calls.map((c) => c[0].dedupeKey);
     expect(keys).toHaveLength(2);
     expect(new Set(keys).size).toBe(2);
     expect(keys[1]).toMatch(/#host/);

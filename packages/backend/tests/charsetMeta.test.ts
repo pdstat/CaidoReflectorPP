@@ -3,7 +3,9 @@ import { gadgetFor } from "../src/analysis/gadgets.js";
 import { generateReport } from "../src/analysis/reporting.js";
 import { runFixture, type ReplayFixture, type EscapeSpec } from "./replay/replayHarness.js";
 
-const response = (ct: string) => ({ getHeader: (n: string) => (n === "Content-Type" ? [ct] : undefined) });
+const response = (ct: string) => ({
+  getHeader: (n: string) => (n === "Content-Type" ? [ct] : undefined),
+});
 
 describe("lacksCharset", () => {
   test.each([
@@ -19,14 +21,24 @@ describe("lacksCharset", () => {
 });
 
 describe("metaTagAt", () => {
-  const at = (body: string, value: string) => metaTagAt(body, value, [[body.indexOf(value), body.indexOf(value) + value.length]]);
+  const at = (body: string, value: string) =>
+    metaTagAt(body, value, [[body.indexOf(value), body.indexOf(value) + value.length]]);
 
   test.each([
     ['<meta charset="VALUE1">', { kind: "charset", reportUri: false }],
-    ['<meta http-equiv="Content-Type" content="text/html; charset=VALUE1">', { kind: "charset", reportUri: false }],
+    [
+      '<meta http-equiv="Content-Type" content="text/html; charset=VALUE1">',
+      { kind: "charset", reportUri: false },
+    ],
     ['<meta name="referrer" content="VALUE1">', { kind: "referrer", reportUri: false }],
-    ['<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; report-uri /r?VALUE1">', { kind: "csp", reportUri: true }],
-    ['<meta http-equiv="Content-Security-Policy" content="img-src VALUE1">', { kind: "csp", reportUri: false }],
+    [
+      '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; report-uri /r?VALUE1">',
+      { kind: "csp", reportUri: true },
+    ],
+    [
+      '<meta http-equiv="Content-Security-Policy" content="img-src VALUE1">',
+      { kind: "csp", reportUri: false },
+    ],
     ['<meta property="og:title" content="VALUE1">', undefined],
     ['<p>VALUE1</p><meta name="referrer" content="origin">', undefined],
   ])("%s", (body, expected) => {
@@ -39,16 +51,27 @@ describe("metaTagAt", () => {
   });
 });
 
-function fixture(name: string, template: string, escape: EscapeSpec, ct = "text/html"): ReplayFixture {
+function fixture(
+  name: string,
+  template: string,
+  escape: EscapeSpec,
+  ct = "text/html",
+): ReplayFixture {
   return {
     name,
     request: { host: `${name}.step10b.example.com`, path: "/p", query: "q=refval123" },
-    baseline: { code: 200, headers: { "Content-Type": ct }, body: template.replace(/__REFLECT__/g, "refval123") },
+    baseline: {
+      code: 200,
+      headers: { "Content-Type": ct },
+      body: template.replace(/__REFLECT__/g, "refval123"),
+    },
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
   };
 }
 
-const htmlEscape: EscapeSpec = { map: { "<": "htmlentity", ">": "htmlentity", '"': "htmlentity", "'": "htmlentity" } };
+const htmlEscape: EscapeSpec = {
+  map: { "<": "htmlentity", ">": "htmlentity", '"': "htmlentity", "'": "htmlentity" },
+};
 const stripControls = (v: string) => v.replace(/[\u0000-\u001f]/g, "");
 
 async function body(f: ReplayFixture) {
@@ -57,7 +80,9 @@ async function body(f: ReplayFixture) {
 
 describe("no declared charset (Q13)", () => {
   test("ISO-2022-JP escapes raw in a quoted attribute are high", async () => {
-    const found = await body(fixture("quoted", '<html><body><input value="__REFLECT__"></body></html>', htmlEscape));
+    const found = await body(
+      fixture("quoted", '<html><body><input value="__REFLECT__"></body></html>', htmlEscape),
+    );
     const f = found.find((p) => /charset/i.test(p.context));
     expect(f?.context).toBe("Charset Sniffing (ISO-2022-JP, quoted)");
     expect(f!.severity).toBe("high");
@@ -70,7 +95,12 @@ describe("no declared charset (Q13)", () => {
   });
 
   test("stripped escapes leave a no-charset gadget", async () => {
-    const found = await body(fixture("stripped", '<html><body><input value="__REFLECT__"></body></html>', { ...htmlEscape, custom: stripControls }));
+    const found = await body(
+      fixture("stripped", '<html><body><input value="__REFLECT__"></body></html>', {
+        ...htmlEscape,
+        custom: stripControls,
+      }),
+    );
     const f = found.find((p) => /charset/i.test(p.context))!;
     expect(f.context).toBe("No Charset Declared");
     expect(gadgetFor(f)).toBe("no-charset");
@@ -79,7 +109,17 @@ describe("no declared charset (Q13)", () => {
 
   test("a page with a charset gets no charset finding and no escapes", async () => {
     const sent: string[] = [];
-    const f = fixture("declared", "<html><body><p>__REFLECT__</p></body></html>", { custom: (v) => { sent.push(v); return v; } }, "text/html; charset=utf-8");
+    const f = fixture(
+      "declared",
+      "<html><body><p>__REFLECT__</p></body></html>",
+      {
+        custom: (v) => {
+          sent.push(v);
+          return v;
+        },
+      },
+      "text/html; charset=utf-8",
+    );
     expect((await body(f)).some((p) => /charset/i.test(p.context))).toBe(false);
     expect(sent.some((v) => v.includes("\u001b"))).toBe(false);
   });
@@ -88,7 +128,13 @@ describe("no declared charset (Q13)", () => {
   // a victim's browser loads as a page can be decoded as ISO-2022-JP.
   const quotedPage = '<html><body><input value="__REFLECT__"></body></html>';
   const posted = (name: string, contentType: string, sent: string[]): ReplayFixture => {
-    const recording = { ...htmlEscape, custom: (v: string) => { sent.push(v); return v; } };
+    const recording = {
+      ...htmlEscape,
+      custom: (v: string) => {
+        sent.push(v);
+        return v;
+      },
+    };
     const f = fixture(name, quotedPage, recording);
     return { ...f, request: { ...f.request, method: "POST", contentType } };
   };
@@ -115,49 +161,79 @@ describe("no declared charset (Q13)", () => {
 });
 
 describe("meta tags (Q22)", () => {
-  const head = (meta: string) => `<html><head><meta charset="utf-8">${meta}</head><body></body></html>`;
+  const head = (meta: string) =>
+    `<html><head><meta charset="utf-8">${meta}</head><body></body></html>`;
 
   test("a referrer policy value is a referrer-policy gadget", async () => {
-    const [f] = await body(fixture("referrer", head('<meta name="referrer" content="__REFLECT__">'), htmlEscape));
+    const [f] = await body(
+      fixture("referrer", head('<meta name="referrer" content="__REFLECT__">'), htmlEscape),
+    );
     expect(f?.context).toBe("Meta Referrer Policy");
     expect(gadgetFor(f!)).toBe("referrer-policy");
   });
 
   test("a CSP value where ; arrives can add a report-uri: medium", async () => {
-    const [f] = await body(fixture("csp", head('<meta http-equiv="Content-Security-Policy" content="img-src __REFLECT__">'), htmlEscape));
+    const [f] = await body(
+      fixture(
+        "csp",
+        head('<meta http-equiv="Content-Security-Policy" content="img-src __REFLECT__">'),
+        htmlEscape,
+      ),
+    );
     expect(f?.context).toBe("Meta CSP (report-uri)");
     expect(f!.severity).toBe("medium");
   });
 
   test("a CSP value with ; stripped is a meta-csp gadget", async () => {
-    const [f] = await body(fixture("csp2", head('<meta http-equiv="Content-Security-Policy" content="img-src __REFLECT__">'),
-      { ...htmlEscape, map: { ...htmlEscape.map, ";": "drop" } }));
+    const [f] = await body(
+      fixture(
+        "csp2",
+        head('<meta http-equiv="Content-Security-Policy" content="img-src __REFLECT__">'),
+        { ...htmlEscape, map: { ...htmlEscape.map, ";": "drop" } },
+      ),
+    );
     expect(f?.context).toBe("Meta CSP");
     expect(gadgetFor(f!)).toBe("meta-csp");
   });
 
   test("a meta charset is a charset-control gadget alone, high with another reflection", async () => {
-    const alone = await body(fixture("mc1", '<html><head><meta charset="__REFLECT__"></head><body></body></html>', htmlEscape));
+    const alone = await body(
+      fixture(
+        "mc1",
+        '<html><head><meta charset="__REFLECT__"></head><body></body></html>',
+        htmlEscape,
+      ),
+    );
     expect(alone[0]?.context).toBe("Meta Charset Control");
     expect(gadgetFor(alone[0]!)).toBe("charset-control");
-    const twice = await body(fixture("mc2", '<html><head><meta charset="__REFLECT__"></head><body><p>__REFLECT__</p></body></html>', htmlEscape));
+    const twice = await body(
+      fixture(
+        "mc2",
+        '<html><head><meta charset="__REFLECT__"></head><body><p>__REFLECT__</p></body></html>',
+        htmlEscape,
+      ),
+    );
     expect(twice[0]?.context).toBe("Meta Charset Control (body reflection)");
     expect(twice[0]!.severity).toBe("high");
   });
 
   test("a quote that breaks out of the meta keeps the attribute finding", async () => {
-    const [f] = await body(fixture("metaxss", head('<meta name="referrer" content="__REFLECT__">'), {}));
+    const [f] = await body(
+      fixture("metaxss", head('<meta name="referrer" content="__REFLECT__">'), {}),
+    );
     expect(f?.context).not.toMatch(/^Meta/);
     expect(["high", "critical"]).toContain(f?.severity);
   });
 });
 
 describe("loadableAsPage", () => {
-  const request = (method: string, contentType?: string) => ({ toSpec: () => ({
-    getMethod: () => method,
-    getHeader: (name: string) =>
-      (name === "Content-Type" && contentType ? [contentType] : undefined),
-  }) });
+  const request = (method: string, contentType?: string) => ({
+    toSpec: () => ({
+      getMethod: () => method,
+      getHeader: (name: string) =>
+        name === "Content-Type" && contentType ? [contentType] : undefined,
+    }),
+  });
 
   test.each([
     ["GET", undefined, true],
