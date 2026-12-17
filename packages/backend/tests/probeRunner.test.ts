@@ -16,8 +16,12 @@ vi.mock("#utils/text", async (importOriginal) => {
 
 // Provide a programmable mock for each payload generator
 type Detection = { context: string; char: string };
-let mockDetectImpl = vi.fn((pre: string, ch: string, suf: string, body: string): Detection[] => []);
-let jsonDetectImpl = vi.fn((pre: string, ch: string, suf: string, body: string): Detection[] => []);
+const mockDetectImpl = vi.fn(
+  (pre: string, ch: string, suf: string, body: string): Detection[] => [],
+);
+const jsonDetectImpl = vi.fn(
+  (pre: string, ch: string, suf: string, body: string): Detection[] => [],
+);
 vi.mock("#payload/responseBodyPayloadGenerator", async (importOriginal) => {
   const { default: Real } =
     await importOriginal<typeof import("#payload/responseBodyPayloadGenerator")>();

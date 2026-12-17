@@ -5,7 +5,7 @@ import { ConfigStore } from "#stores/configStore";
 // Helper to craft a minimal request spec with mutable query/cookie/body
 function makeRequestSpec(opts: { query?: string; cookie?: string; body?: string }) {
   let q = opts.query ?? "";
-  let cookie = opts.cookie ?? "";
+  const cookie = opts.cookie ?? "";
   let bodyText = opts.body ?? "";
   const headers: Record<string, string> = {};
   if (cookie) {

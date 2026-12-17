@@ -1151,7 +1151,7 @@ const ResponseBodyPayloadGenerator = class {
       }
       return Array.from(out);
     };
-    let seeds = addQuoteEscapes(marker);
+    const seeds = addQuoteEscapes(marker);
     seeds.push(marker.replace(/\\/g, "\\\\"));
     for (const seed of seeds) {
       for (let d = 0; d <= 3; d++) {
