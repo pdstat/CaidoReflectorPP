@@ -1,6 +1,6 @@
 import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.js";
-import { gadgetFor } from "../../src/analysis/gadgets.js";
-import { ConfigStore } from "../../src/stores/configStore.js";
+import { gadgetFor } from "#analysis/gadgets";
+import { ConfigStore } from "#stores/configStore";
 
 // Step 7 of docs/reflection-gap-plan.md: server-side template injection (Q7), end-to-end.
 // Each fixture's `custom` transform plays a template engine over the injected value.

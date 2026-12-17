@@ -1,10 +1,10 @@
-import type { RequestParameter } from "../../core/types.js";
-import { randomValue, computeKeywordCounts } from "../../utils/text.js";
-import { buildEndpoint, bodyScannable } from "../../utils/http.js";
-import { errorParamsStore } from "../../stores/errorStore.js";
-import { mutateParamValue } from "../../utils/query.js";
-import { KEY_WORDS } from "../../core/constants.js";
-import { isScanAborted } from "../../net/probeLimiter.js";
+import type { RequestParameter } from "#core/types";
+import { randomValue, computeKeywordCounts } from "#utils/text";
+import { buildEndpoint, bodyScannable } from "#utils/http";
+import { errorParamsStore } from "#stores/errorStore";
+import { mutateParamValue } from "#utils/query";
+import { KEY_WORDS } from "#core/constants";
+import { isScanAborted } from "#net/probeLimiter";
 
 // Lightweight SDK-ish type hints (avoid direct import to skirt type module issues)
 interface SDKLike {

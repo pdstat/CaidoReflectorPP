@@ -1,8 +1,8 @@
-import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "../core/types.js";
-import { isScanAborted } from "../net/probeLimiter.js";
-import { isJsSpace } from "../payload/tagPositions.js";
-import { encodeForSource, mutateParamValue } from "../utils/query.js";
-import { randomValue } from "../utils/text.js";
+import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "#core/types";
+import { isScanAborted } from "#net/probeLimiter";
+import { isJsSpace } from "#payload/tagPositions";
+import { encodeForSource, mutateParamValue } from "#utils/query";
+import { randomValue } from "#utils/text";
 
 // JSONP callbacks and the CSPs they bypass (docs/reflection-gap-plan.md, Q20).
 //

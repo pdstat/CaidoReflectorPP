@@ -6,21 +6,21 @@ import {
   type EncodingVariant,
   type ServerDecoder,
   type CaseFold,
-} from "../core/types.js";
-import { SCHEME_VARIANTS } from "../utils/scheme.js";
+} from "#core/types";
+import { SCHEME_VARIANTS } from "#utils/scheme";
 
-import { prettyPrintContext, toCanonical, CONTEXT } from "./contextMap.js";
-import { arrivesAs, isAngularSink, jsSinkSeverity } from "./jsSink.js";
-import { PAREN_FREE_CHARS } from "../core/constants.js";
-import { SCRIPT_CLOSE_VIAS } from "./transforms.js";
-import { mergeEncodedSignals, type EncodedSignalEntry } from "./mergeEncodedSignals.js";
-import { getSubdomainBreakoutChars } from "./redirectAnalysis.js";
-import { syntaxOfLabel } from "./ssti.js";
-import { charsetMetaAssessment, charsetMetaPayload } from "./charsetMeta.js";
-import { parseUrlControlLabel } from "./urlControl.js";
-import { xmlSseAssessment, xmlSsePayload } from "./xmlSse.js";
-import { jsonpAssessment, jsonpPayload } from "./jsonp.js";
-import { attributeControlAssessment, attributeControlPayload } from "./attributeControl.js";
+import { prettyPrintContext, toCanonical, CONTEXT } from "#analysis/contextMap";
+import { arrivesAs, isAngularSink, jsSinkSeverity } from "#analysis/jsSink";
+import { PAREN_FREE_CHARS } from "#core/constants";
+import { SCRIPT_CLOSE_VIAS } from "#analysis/transforms";
+import { mergeEncodedSignals, type EncodedSignalEntry } from "#analysis/mergeEncodedSignals";
+import { getSubdomainBreakoutChars } from "#analysis/redirectAnalysis";
+import { syntaxOfLabel } from "#analysis/ssti";
+import { charsetMetaAssessment, charsetMetaPayload } from "#analysis/charsetMeta";
+import { parseUrlControlLabel } from "#analysis/urlControl";
+import { xmlSseAssessment, xmlSsePayload } from "#analysis/xmlSse";
+import { jsonpAssessment, jsonpPayload } from "#analysis/jsonp";
+import { attributeControlAssessment, attributeControlPayload } from "#analysis/attributeControl";
 
 export { prettyPrintContext as canonicalizeContext };
 

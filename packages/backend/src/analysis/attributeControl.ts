@@ -1,4 +1,4 @@
-import type { GadgetType } from "../core/types.js";
+import type { GadgetType } from "#core/types";
 
 // Attributes whose value is only a gadget (docs/reflection-gap-plan.md, Q21): it cannot run
 // script, but it changes where a link opens, how a form submits, which policy a frame gets,

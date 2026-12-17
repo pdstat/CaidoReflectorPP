@@ -1,4 +1,4 @@
-import { ScanRetryStore } from "../src/stores/scanRetryStore.js";
+import { ScanRetryStore } from "#stores/scanRetryStore";
 
 const input = (host: string, path = "/p", method = "GET") => ({
   request: { getHost: () => host, getMethod: () => method, getUrl: () => `https://${host}${path}` },

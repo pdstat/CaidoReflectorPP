@@ -1,4 +1,4 @@
-import { isLiteralContext, allowedDetectionContextsFor } from "../src/utils/contexts.js";
+import { isLiteralContext, allowedDetectionContextsFor } from "#utils/contexts";
 
 describe("isLiteralContext", () => {
   const trueCases = [

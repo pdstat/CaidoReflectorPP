@@ -1,7 +1,7 @@
-import type { RedirectPosition, RequestParameter } from "../core/types.js";
-import { safeDecodeURIComponent } from "../utils/decode.js";
-import { pageSchemeOf } from "../utils/http.js";
-import { detectRedirectPosition, type PageScheme } from "./redirectAnalysis.js";
+import type { RedirectPosition, RequestParameter } from "#core/types";
+import { safeDecodeURIComponent } from "#utils/decode";
+import { pageSchemeOf } from "#utils/http";
+import { detectRedirectPosition, type PageScheme } from "#analysis/redirectAnalysis";
 
 // The name of a query pair the request already sends, as a header input: a redirector that
 // takes its target from the raw query (`/go?https://site.example/x?k=1`) reads the first

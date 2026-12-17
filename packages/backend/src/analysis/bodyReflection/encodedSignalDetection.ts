@@ -1,9 +1,9 @@
 // Encoded-only reflection detection logic extracted from bodyReflection.ts
 // Identifies URL-encoded, HTML-entity, or JSON (\uXXXX) reflected variants when no literal echo is present.
 
-import { encVariants, findMatches, matchTags } from "../../utils/text.js";
-import { addEncodedSignal } from "../encodedSignalsStore.js";
-import { CONTEXT } from "../contextMap.js";
+import { encVariants, findMatches, matchTags } from "#utils/text";
+import { addEncodedSignal } from "#analysis/encodedSignalsStore";
+import { CONTEXT } from "#analysis/contextMap";
 
 type SDK = any;
 

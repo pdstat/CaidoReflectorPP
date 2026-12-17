@@ -14,10 +14,10 @@
 // unit tests do, so a fixture is a permanent, deterministic regression fixture for a real
 // finding without needing the live target on re-runs.
 
-import { checkBodyReflections } from "../../src/analysis/bodyReflection/bodyReflection.js";
-import { checkHeaderReflections } from "../../src/analysis/headerReflection.js";
-import { checkSsti } from "../../src/analysis/ssti.js";
-import { ConfigStore } from "../../src/stores/configStore.js";
+import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
+import { checkHeaderReflections } from "#analysis/headerReflection";
+import { checkSsti } from "#analysis/ssti";
+import { ConfigStore } from "#stores/configStore";
 import { unescape as lenientUnescape } from "node:querystring";
 
 // Mirror of packages/frontend/src/core/constants.ts NO_SNIFF_CONTENT_TYPES. The backend has

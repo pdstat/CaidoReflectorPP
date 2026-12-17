@@ -1,5 +1,5 @@
 import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.js";
-import { gadgetFor } from "../../src/analysis/gadgets.js";
+import { gadgetFor } from "#analysis/gadgets";
 
 // Script strings that feed an AngularJS expression evaluator ($parse, $eval, ...), end-to-end.
 // The server strips quotes, backslashes and angle brackets, so neither the string nor the

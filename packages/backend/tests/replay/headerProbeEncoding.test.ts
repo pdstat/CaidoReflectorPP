@@ -1,6 +1,6 @@
 import { runFixture } from "./replayHarness.js";
-import { confirmHeaderReflection } from "../../src/analysis/headerReflection.js";
-import { headerParamsStore } from "../../src/stores/paramStore.js";
+import { confirmHeaderReflection } from "#analysis/headerReflection";
+import { headerParamsStore } from "#stores/paramStore";
 
 // A header probe is encoded once, as its source needs. A path segment or request header
 // that the server reflects decoded shows its chars; encoding them twice hid every one.

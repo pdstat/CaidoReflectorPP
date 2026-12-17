@@ -5,11 +5,11 @@ import {
   sstiLabel,
   templateErrorEngine,
   TEMPLATE_SYNTAXES,
-} from "../src/analysis/ssti.js";
-import { CONTEXT, toCanonical } from "../src/analysis/contextMap.js";
-import { classifySeverity } from "../src/analysis/scoring.js";
-import { gadgetFor } from "../src/analysis/gadgets.js";
-import { ConfigStore } from "../src/stores/configStore.js";
+} from "#analysis/ssti";
+import { CONTEXT, toCanonical } from "#analysis/contextMap";
+import { classifySeverity } from "#analysis/scoring";
+import { gadgetFor } from "#analysis/gadgets";
+import { ConfigStore } from "#stores/configStore";
 
 const ALL = TEMPLATE_SYNTAXES.map((_, i) => i);
 

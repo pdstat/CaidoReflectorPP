@@ -1,4 +1,4 @@
-import type { RequestParameter } from "../core/types.js";
+import type { RequestParameter } from "#core/types";
 
 // Transformation bypasses (docs/reflection-gap-plan.md, Q14 and E2). A breakout char that does
 // not survive literally is sent again in every form a server or the browser may turn back into

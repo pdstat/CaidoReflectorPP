@@ -1,4 +1,4 @@
-import { hostKey } from "../src/net/hostKey.js";
+import { hostKey } from "#net/hostKey";
 
 describe("hostKey", () => {
   test.each([

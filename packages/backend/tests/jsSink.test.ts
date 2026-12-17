@@ -5,8 +5,8 @@ import {
   jsSinkSeverity,
   literalAround,
   tokenizeJs,
-} from "../src/analysis/jsSink.js";
-import { toCanonical, prettyPrintContext } from "../src/analysis/contextMap.js";
+} from "#analysis/jsSink";
+import { toCanonical, prettyPrintContext } from "#analysis/contextMap";
 
 const V = "MRK";
 const at = (script: string) => jsSinkAt(script, script.indexOf(V));

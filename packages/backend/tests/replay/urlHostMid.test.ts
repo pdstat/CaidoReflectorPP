@@ -1,6 +1,6 @@
 import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.js";
-import { ConfigStore } from "../../src/stores/configStore.js";
-import { generateReport } from "../../src/analysis/reporting.js";
+import { ConfigStore } from "#stores/configStore";
+import { generateReport } from "#analysis/reporting";
 
 // Host control in the middle of a URL, scored from the baseline with no request of its own,
 // and the `//marker.invalid/?` probe, sent only with Extended probes (Q4).

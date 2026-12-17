@@ -1,7 +1,7 @@
-import { headerParamsStore } from "../src/stores/paramStore.js";
-import { checkHeaderReflections } from "../src/analysis/headerReflection.js";
-import { redirectNameParams } from "../src/analysis/redirectNames.js";
-import { mutateParamValue } from "../src/utils/query.js";
+import { headerParamsStore } from "#stores/paramStore";
+import { checkHeaderReflections } from "#analysis/headerReflection";
+import { redirectNameParams } from "#analysis/redirectNames";
+import { mutateParamValue } from "#utils/query";
 
 const makeRequest = (query: string) => {
   let q = query;

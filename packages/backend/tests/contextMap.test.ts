@@ -1,4 +1,4 @@
-import { toCanonical, prettyPrintContext } from "../src/analysis/contextMap.js";
+import { toCanonical, prettyPrintContext } from "#analysis/contextMap";
 
 describe("contextMap.toCanonical", () => {
   const cases: Array<[string, string]> = [

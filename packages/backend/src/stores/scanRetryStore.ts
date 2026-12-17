@@ -3,7 +3,7 @@
 // past a cap, is missed: its request is listed so the user can revisit it. Each domain may
 // hold only part of the queue, so a domain that blocks every scan cannot crowd out the rest.
 
-import { hostKey } from "../net/hostKey.js";
+import { hostKey } from "#net/hostKey";
 
 const MAX_PENDING = 100;
 const MAX_PENDING_PER_DOMAIN = 10;

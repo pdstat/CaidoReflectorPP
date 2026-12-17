@@ -1,5 +1,5 @@
 import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.js";
-import { gadgetFor } from "../../src/analysis/gadgets.js";
+import { gadgetFor } from "#analysis/gadgets";
 
 // Step 4b of docs/reflection-gap-plan.md: host, subdomain and path control of body URL
 // attributes and the per-sink severity matrix (Q4), end-to-end.

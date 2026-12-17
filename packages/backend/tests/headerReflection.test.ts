@@ -1,10 +1,10 @@
-import { headerParamsStore } from "../src/stores/paramStore.js";
+import { headerParamsStore } from "#stores/paramStore";
 import {
   checkHeaderReflections,
   confirmHeaderReflection,
   isPrivateHost,
-} from "../src/analysis/headerReflection.js";
-import { ResponseHeaderPayloadGenerator } from "../src/payload/responseHeaderPayloadGenerator.js";
+} from "#analysis/headerReflection";
+import { ResponseHeaderPayloadGenerator } from "#payload/responseHeaderPayloadGenerator";
 
 // Build a mutable spec used by confirmHeaderReflection
 const makeRequest = (

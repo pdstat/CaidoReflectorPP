@@ -1,9 +1,9 @@
-import type { RequestParameter, Wrapping } from "../core/types.js";
-import { buildEndpoint } from "./http.js";
-import { reqParamsStore } from "../stores/paramStore.js";
-import type { TrackedParam } from "../stores/trackedParam.js";
-import { ConfigStore } from "../stores/configStore.js";
-import { unwrap } from "./wrapped.js";
+import type { RequestParameter, Wrapping } from "#core/types";
+import { buildEndpoint } from "#utils/http";
+import { reqParamsStore } from "#stores/paramStore";
+import type { TrackedParam } from "#stores/trackedParam";
+import { ConfigStore } from "#stores/configStore";
+import { unwrap } from "#utils/wrapped";
 
 const CHECKED_REQUEST_HEADERS = [
   "User-Agent",

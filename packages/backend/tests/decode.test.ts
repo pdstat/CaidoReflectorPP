@@ -6,7 +6,7 @@ import {
   decodeJsHexUnicodeEscapes,
   decodePercentU,
   safeDecodeURIComponent,
-} from "../src/utils/decode.js";
+} from "#utils/decode";
 
 describe("safeDecodeURIComponent", () => {
   test("decodes percent-encoding", () => {

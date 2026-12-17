@@ -1,9 +1,4 @@
-import {
-  JsLexer,
-  buildQuoteOpenTable,
-  regexAllowedAt,
-  regexEnd,
-} from "../src/payload/jsQuoteTable.js";
+import { JsLexer, buildQuoteOpenTable, regexAllowedAt, regexEnd } from "#payload/jsQuoteTable";
 
 // The character loop buildQuoteOpenTable replaced. A "..." or '...' string also ends at a
 // line break, unless a backslash continues it (one before "\r\n" escapes both).

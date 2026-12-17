@@ -1,6 +1,6 @@
-import { lacksCharset, loadableAsPage, metaLabel, metaTagAt } from "../src/analysis/charsetMeta.js";
-import { gadgetFor } from "../src/analysis/gadgets.js";
-import { generateReport } from "../src/analysis/reporting.js";
+import { lacksCharset, loadableAsPage, metaLabel, metaTagAt } from "#analysis/charsetMeta";
+import { gadgetFor } from "#analysis/gadgets";
+import { generateReport } from "#analysis/reporting";
 import { runFixture, type ReplayFixture, type EscapeSpec } from "./replay/replayHarness.js";
 
 const response = (ct: string) => ({

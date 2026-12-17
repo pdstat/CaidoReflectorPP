@@ -5,7 +5,7 @@ import {
   computeKeywordCounts,
   matchTags,
   findBaselineMatches,
-} from "../src/utils/text.js";
+} from "#utils/text";
 
 describe("text utilities", () => {
   describe("randomValue", () => {

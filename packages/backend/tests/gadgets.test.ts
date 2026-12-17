@@ -1,5 +1,5 @@
-import { gadgetFor, selectReportable } from "../src/analysis/gadgets.js";
-import type { AnalyzedReflectedParameter, SeverityTier } from "../src/core/types.js";
+import { gadgetFor, selectReportable } from "#analysis/gadgets";
+import type { AnalyzedReflectedParameter, SeverityTier } from "#core/types";
 
 const param = (
   context: string,

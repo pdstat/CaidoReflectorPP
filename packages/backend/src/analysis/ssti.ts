@@ -1,8 +1,8 @@
-import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "../core/types.js";
-import { isScanAborted } from "../net/probeLimiter.js";
-import { ConfigStore } from "../stores/configStore.js";
-import { buildEndpoint } from "../utils/http.js";
-import { encodeForSource, mutateParamValue } from "../utils/query.js";
+import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "#core/types";
+import { isScanAborted } from "#net/probeLimiter";
+import { ConfigStore } from "#stores/configStore";
+import { buildEndpoint } from "#utils/http";
+import { encodeForSource, mutateParamValue } from "#utils/query";
 
 // Server-side template injection (docs/reflection-gap-plan.md, Q7). One polyglot of template
 // arithmetic per reflected (endpoint, param); a product in the response means the server

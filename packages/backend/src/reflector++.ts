@@ -2,41 +2,41 @@
 type HttpInput = any;
 type SDK = any;
 type Data = any;
-import { checkBodyReflections } from "./analysis/bodyReflection/bodyReflection.js";
-import { checkHeaderReflections } from "./analysis/headerReflection.js";
-import { applyBodyContext } from "./analysis/contentType.js";
-import { checkSsti } from "./analysis/ssti.js";
-import { checkInputSources } from "./analysis/inputSources.js";
-import { applyCacheability, checkCacheHeaders } from "./analysis/cache.js";
+import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
+import { checkHeaderReflections } from "#analysis/headerReflection";
+import { applyBodyContext } from "#analysis/contentType";
+import { checkSsti } from "#analysis/ssti";
+import { checkInputSources } from "#analysis/inputSources";
+import { applyCacheability, checkCacheHeaders } from "#analysis/cache";
 import {
   isJsonpCallback,
   observeCsp,
   originOf,
   registerJsonp,
   withCspBypass,
-} from "./analysis/jsonp.js";
-import { buildEndpoint, bodyScannable } from "./utils/http.js";
+} from "#analysis/jsonp";
+import { buildEndpoint, bodyScannable } from "#utils/http";
 import {
   type AnalyzedReflectedParameter,
   type RequestParameter,
   SEVERITY_ORDER,
-} from "./core/types.js";
+} from "#core/types";
 import {
   generateReport,
   buildEncodedSignalsSection,
   buildRequestContextLine,
   buildStructuredDataBlock,
   buildFindingTitle,
-} from "./analysis/reporting.js";
-import { COMMON_ANALYTICS_HOSTS_SET, COMMON_ANALYTICS_ENDPOINTS_SET } from "./core/constants.js";
-import { mergeEncodedSignals } from "./analysis/mergeEncodedSignals.js";
-import { applyRequestHeaderDelivery } from "./analysis/delivery.js";
-import { selectReportable } from "./analysis/gadgets.js";
-import { CONTEXT, prettyPrintContext } from "./analysis/contextMap.js";
-import { getEncodedSignals } from "./analysis/encodedSignalsStore.js";
-import { ConfigStore } from "./stores/configStore.js";
-import { probeLimiter, scanSdk, isScanAborted, type Scan } from "./net/probeLimiter.js";
-import { scanRetries } from "./stores/scanRetryStore.js";
+} from "#analysis/reporting";
+import { COMMON_ANALYTICS_HOSTS_SET, COMMON_ANALYTICS_ENDPOINTS_SET } from "#core/constants";
+import { mergeEncodedSignals } from "#analysis/mergeEncodedSignals";
+import { applyRequestHeaderDelivery } from "#analysis/delivery";
+import { selectReportable } from "#analysis/gadgets";
+import { CONTEXT, prettyPrintContext } from "#analysis/contextMap";
+import { getEncodedSignals } from "#analysis/encodedSignalsStore";
+import { ConfigStore } from "#stores/configStore";
+import { probeLimiter, scanSdk, isScanAborted, type Scan } from "#net/probeLimiter";
+import { scanRetries } from "#stores/scanRetryStore";
 
 type ReflectedParameter = AnalyzedReflectedParameter;
 

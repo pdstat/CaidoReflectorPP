@@ -1,7 +1,7 @@
-import type { RequestParameter } from "../core/types.js";
-import { isScanAborted } from "../net/probeLimiter.js";
-import { randomValue } from "../utils/text.js";
-import { encodeForSource, mutateParamValue } from "../utils/query.js";
+import type { RequestParameter } from "#core/types";
+import { isScanAborted } from "#net/probeLimiter";
+import { randomValue } from "#utils/text";
+import { encodeForSource, mutateParamValue } from "#utils/query";
 
 // CRLF injection in a reflected response header (docs/reflection-gap-plan.md, Q12). Detection
 // is structural: the probe appends a line break and a header of its own, and the variant

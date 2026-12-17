@@ -1,6 +1,6 @@
-import type { SeverityTier } from "../core/types.js";
-import { XML_CLOSERS, type XmlContext } from "../payload/xmlResponseBodyPayloadGenerator.js";
-import { detectRedirectPosition, type PageScheme } from "./redirectAnalysis.js";
+import type { SeverityTier } from "#core/types";
+import { XML_CLOSERS, type XmlContext } from "#payload/xmlResponseBodyPayloadGenerator";
+import { detectRedirectPosition, type PageScheme } from "#analysis/redirectAnalysis";
 
 // XML and server-sent event responses (docs/reflection-gap-plan.md, Q16).
 

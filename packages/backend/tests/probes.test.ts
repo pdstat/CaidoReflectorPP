@@ -1,6 +1,6 @@
-import { sendProbe, modifyAmbiguousParameters } from "../src/analysis/bodyReflection/probes.js";
-import type { RequestParameter } from "../src/core/types.js";
-import { ConfigStore } from "../src/stores/configStore.js";
+import { sendProbe, modifyAmbiguousParameters } from "#analysis/bodyReflection/probes";
+import type { RequestParameter } from "#core/types";
+import { ConfigStore } from "#stores/configStore";
 
 // Helper to craft a minimal request spec with mutable query/cookie/body
 function makeRequestSpec(opts: { query?: string; cookie?: string; body?: string }) {

@@ -1,5 +1,5 @@
 import { runFixture, type ReplayFixture } from "./replayHarness.js";
-import { ConfigStore } from "../../src/stores/configStore.js";
+import { ConfigStore } from "#stores/configStore";
 
 // Step 8 of docs/reflection-gap-plan.md: a Referer carries only what a browser leaves raw in a
 // URL, so the body scan chooses the finding from those chars alone.

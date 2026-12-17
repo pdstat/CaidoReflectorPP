@@ -1,11 +1,11 @@
-import type { AnalyzedReflectedParameter, GadgetType } from "../core/types.js";
+import type { AnalyzedReflectedParameter, GadgetType } from "#core/types";
 
-import { CONTEXT, toCanonical } from "./contextMap.js";
-import { dispositionGadget, responseHeaderGadget } from "./responseHeaders.js";
-import { charsetMetaGadget } from "./charsetMeta.js";
-import { parseUrlControlLabel } from "./urlControl.js";
-import { sseInjection } from "./xmlSse.js";
-import { attributeControlGadget } from "./attributeControl.js";
+import { CONTEXT, toCanonical } from "#analysis/contextMap";
+import { dispositionGadget, responseHeaderGadget } from "#analysis/responseHeaders";
+import { charsetMetaGadget } from "#analysis/charsetMeta";
+import { parseUrlControlLabel } from "#analysis/urlControl";
+import { sseInjection } from "#analysis/xmlSse";
+import { attributeControlGadget } from "#analysis/attributeControl";
 
 // Gadget rules from docs/reflection-gap-plan.md. A gadget is a confirmed reflection that is
 // not exploitable on its own but is useful in a chain. The flag is orthogonal to severity:

@@ -1,7 +1,7 @@
-import { applyRequestHeaderDelivery } from "../src/analysis/delivery.js";
-import { gadgetFor, selectReportable } from "../src/analysis/gadgets.js";
-import { generateReport } from "../src/analysis/reporting.js";
-import type { AnalyzedReflectedParameter } from "../src/core/types.js";
+import { applyRequestHeaderDelivery } from "#analysis/delivery";
+import { gadgetFor, selectReportable } from "#analysis/gadgets";
+import { generateReport } from "#analysis/reporting";
+import type { AnalyzedReflectedParameter } from "#core/types";
 
 function finding(over: Partial<AnalyzedReflectedParameter>): AnalyzedReflectedParameter {
   return {

@@ -1,7 +1,7 @@
 // Body reflection context utilities extracted from reflector++.ts
 // Provides lightweight DOM-less heuristics to classify reflection contexts.
 
-import { isJsSpace } from "../../payload/tagPositions.js";
+import { isJsSpace } from "#payload/tagPositions";
 
 export interface Tag {
   start: number;

@@ -3,6 +3,15 @@
   "version": "0.0.0",
   "type": "module",
   "types": "src/index.ts",
+  "imports": {
+    "#analysis/*": "./src/analysis/*.ts",
+    "#core/*": "./src/core/*.ts",
+    "#net/*": "./src/net/*.ts",
+    "#payload/*": "./src/payload/*.ts",
+    "#stores/*": "./src/stores/*.ts",
+    "#utils/*": "./src/utils/*.ts",
+    "#reflector++": "./src/reflector++.ts"
+  },
   "scripts": {
     "test": "vitest run --project unit",
     "test:real": "vitest run --project real",

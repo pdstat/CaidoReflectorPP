@@ -1,4 +1,4 @@
-import { ConfigStore } from "../src/stores/configStore.js";
+import { ConfigStore } from "#stores/configStore";
 import { runFixture, type EscapeSpec, type ReflectionSpec } from "./replay/replayHarness.js";
 
 // Gap plan E10: Cookie and Path values take the encoded-form sweep and the decoded baseline.

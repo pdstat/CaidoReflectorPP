@@ -1,4 +1,4 @@
-import type { PageLibraries, SeverityTier, TemplateHit } from "../core/types.js";
+import type { PageLibraries, SeverityTier, TemplateHit } from "#core/types";
 
 // Client-side template injection (docs/reflection-gap-plan.md, Q6, the templating rows of
 // Q8, and the Knockout/Bootstrap rows of Q21). The runner sends one probe `p{{a}}b(c<%s`;

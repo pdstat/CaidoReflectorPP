@@ -1,6 +1,6 @@
-import { run } from "../src/reflector++.js";
-import { ConfigStore } from "../src/stores/configStore.js";
-import { reqParamsStore } from "../src/stores/paramStore.js";
+import { run } from "#reflector++";
+import { ConfigStore } from "#stores/configStore";
+import { reqParamsStore } from "#stores/paramStore";
 
 // A server that URL-decodes the `q` value ("+" as a space), applies `extra` and reflects the
 // result in HTML text. Each test uses its own host: the limiter keeps per-domain state.

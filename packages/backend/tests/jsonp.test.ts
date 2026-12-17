@@ -1,14 +1,9 @@
-import {
-  inCallbackPosition,
-  observeCsp,
-  registerJsonp,
-  scriptHosts,
-} from "../src/analysis/jsonp.js";
-import { gadgetFor } from "../src/analysis/gadgets.js";
-import { buildStructuredDataBlock, generateReport } from "../src/analysis/reporting.js";
-import { run } from "../src/reflector++.js";
-import { ConfigStore } from "../src/stores/configStore.js";
-import type { AnalyzedReflectedParameter } from "../src/core/types.js";
+import { inCallbackPosition, observeCsp, registerJsonp, scriptHosts } from "#analysis/jsonp";
+import { gadgetFor } from "#analysis/gadgets";
+import { buildStructuredDataBlock, generateReport } from "#analysis/reporting";
+import { run } from "#reflector++";
+import { ConfigStore } from "#stores/configStore";
+import type { AnalyzedReflectedParameter } from "#core/types";
 import {
   runFixture,
   type ReplayFixture,

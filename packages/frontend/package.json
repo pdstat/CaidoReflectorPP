@@ -2,6 +2,14 @@
   "name": "frontend",
   "version": "0.0.0",
   "type": "module",
+  "imports": {
+    "#core/*": "./src/core/*.ts",
+    "#plugins/*": "./src/plugins/*.ts",
+    "#styles/*": "./src/styles/*",
+    "#views/*": "./src/views/*",
+    "#settings": "./src/settings.ts",
+    "#types": "./src/types.ts"
+  },
   "scripts": {
     "typecheck": "vue-tsc --noEmit"
   },

@@ -1,7 +1,7 @@
-import { run } from "../src/reflector++.js";
-import { ConfigStore } from "../src/stores/configStore.js";
-import { reqParamsStore, headerParamsStore } from "../src/stores/paramStore.js";
-import { UNCONFIRMED_VALUE_CAP } from "../src/core/constants.js";
+import { run } from "#reflector++";
+import { ConfigStore } from "#stores/configStore";
+import { reqParamsStore, headerParamsStore } from "#stores/paramStore";
+import { UNCONFIRMED_VALUE_CAP } from "#core/constants";
 
 // End-to-end through run(): a fake target renders each request's `q` value; we count the
 // probes Reflector++ sends per request.

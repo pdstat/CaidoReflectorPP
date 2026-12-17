@@ -1,8 +1,8 @@
-import { applyBodyContext, contentTypePosition } from "../src/analysis/contentType.js";
-import { checkHeaderReflections } from "../src/analysis/headerReflection.js";
-import { gadgetFor } from "../src/analysis/gadgets.js";
-import { generateReport } from "../src/analysis/reporting.js";
-import { ConfigStore } from "../src/stores/configStore.js";
+import { applyBodyContext, contentTypePosition } from "#analysis/contentType";
+import { checkHeaderReflections } from "#analysis/headerReflection";
+import { gadgetFor } from "#analysis/gadgets";
+import { generateReport } from "#analysis/reporting";
+import { ConfigStore } from "#stores/configStore";
 
 // A server whose response headers are a function of the q value.
 function server(headersFor: (v: string) => Record<string, string>, initial: string) {

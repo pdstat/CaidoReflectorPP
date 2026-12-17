@@ -4,7 +4,6 @@ import tailwindcss from "tailwindcss";
 // @ts-expect-error no declared types at this time
 import tailwindPrimeui from "tailwindcss-primeui";
 import tailwindCaido from "@caido/tailwindcss";
-import path from "path";
 import prefixwrap from "postcss-prefixwrap";
 
 const PLUGIN_VERSION = "0.1.0";
@@ -54,14 +53,6 @@ export default defineConfig({
               "vue",
             ],
           },
-        },
-        resolve: {
-          alias: [
-            {
-              find: "@",
-              replacement: path.resolve(__dirname, "packages/frontend/src"),
-            },
-          ],
         },
         css: {
           postcss: {

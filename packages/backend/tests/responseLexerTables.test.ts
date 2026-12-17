@@ -1,5 +1,5 @@
-import JsResponseBodyPayloadGenerator from "../src/payload/jsResponseBodyPayloadGenerator.js";
-import JsonResponseBodyPayloadGenerator from "../src/payload/jsonResponseBodyPayloadGenerator.js";
+import JsResponseBodyPayloadGenerator from "#payload/jsResponseBodyPayloadGenerator";
+import JsonResponseBodyPayloadGenerator from "#payload/jsonResponseBodyPayloadGenerator";
 
 // The JS / JSON response generators classify every occurrence by lexer state, computed
 // once per body. These pin the state at the edges: backslash runs, comment pairs, line

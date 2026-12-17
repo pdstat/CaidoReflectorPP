@@ -1,4 +1,4 @@
-import { classifySeverity } from "../src/analysis/scoring.js";
+import { classifySeverity } from "#analysis/scoring";
 
 describe("classifySeverity", () => {
   test("unconfirmed always returns info", () => {

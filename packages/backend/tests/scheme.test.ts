@@ -1,4 +1,4 @@
-import { SCHEME_VARIANTS, urlSchemeIsJavascript } from "../src/utils/scheme.js";
+import { SCHEME_VARIANTS, urlSchemeIsJavascript } from "#utils/scheme";
 
 describe("urlSchemeIsJavascript", () => {
   test.each([

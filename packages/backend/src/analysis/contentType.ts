@@ -1,8 +1,12 @@
-import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "../core/types.js";
-import { isScanAborted } from "../net/probeLimiter.js";
-import { encodeForSource, mutateParamValue } from "../utils/query.js";
-import { randomValue } from "../utils/text.js";
-import { DISPOSITION_LABEL, dispositionSeverity, dispositionWithBody } from "./responseHeaders.js";
+import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "#core/types";
+import { isScanAborted } from "#net/probeLimiter";
+import { encodeForSource, mutateParamValue } from "#utils/query";
+import { randomValue } from "#utils/text";
+import {
+  DISPOSITION_LABEL,
+  dispositionSeverity,
+  dispositionWithBody,
+} from "#analysis/responseHeaders";
 
 // Control of the response Content-Type (docs/reflection-gap-plan.md, Q10). A value that sets
 // the MIME type turns any body reflection into HTML; one that sets the charset lets

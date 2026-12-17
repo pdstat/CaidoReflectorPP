@@ -1,5 +1,5 @@
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
-import { ConfigStore } from "../src/stores/configStore.js";
+import { ConfigStore } from "#stores/configStore";
 
 // A value in a quoted attribute of markup a script string hands to innerHTML: the
 // attribute's quote arriving at runtime breaks out of that attribute.

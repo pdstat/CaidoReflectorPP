@@ -1,10 +1,10 @@
-import { dispositionPosition, responseHeaderGadget } from "../src/analysis/responseHeaders.js";
-import { applyBodyContext } from "../src/analysis/contentType.js";
-import { classifySeverity } from "../src/analysis/scoring.js";
-import { gadgetFor } from "../src/analysis/gadgets.js";
-import { checkHeaderReflections } from "../src/analysis/headerReflection.js";
-import { generateReport } from "../src/analysis/reporting.js";
-import { ConfigStore } from "../src/stores/configStore.js";
+import { dispositionPosition, responseHeaderGadget } from "#analysis/responseHeaders";
+import { applyBodyContext } from "#analysis/contentType";
+import { classifySeverity } from "#analysis/scoring";
+import { gadgetFor } from "#analysis/gadgets";
+import { checkHeaderReflections } from "#analysis/headerReflection";
+import { generateReport } from "#analysis/reporting";
+import { ConfigStore } from "#stores/configStore";
 
 beforeAll(() => ConfigStore.setExtendedProbes(false));
 afterAll(() => ConfigStore.setExtendedProbes(true));

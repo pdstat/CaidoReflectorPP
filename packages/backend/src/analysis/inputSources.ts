@@ -1,10 +1,10 @@
-import type { AnalyzedReflectedParameter, RequestParameter } from "../core/types.js";
-import { ConfigStore } from "../stores/configStore.js";
-import { isScanAborted } from "../net/probeLimiter.js";
-import { buildEndpoint } from "../utils/http.js";
-import { addPair } from "../utils/query.js";
-import { randomValue } from "../utils/text.js";
-import { checkBodyParams } from "./bodyReflection/bodyReflection.js";
+import type { AnalyzedReflectedParameter, RequestParameter } from "#core/types";
+import { ConfigStore } from "#stores/configStore";
+import { isScanAborted } from "#net/probeLimiter";
+import { buildEndpoint } from "#utils/http";
+import { addPair } from "#utils/query";
+import { randomValue } from "#utils/text";
+import { checkBodyParams } from "#analysis/bodyReflection/bodyReflection";
 
 // Parameter names and the raw query as input sources (docs/reflection-gap-plan.md, Q18).
 // Once per endpoint the request is re-sent with an extra `<name>=<value>` pair. Where the

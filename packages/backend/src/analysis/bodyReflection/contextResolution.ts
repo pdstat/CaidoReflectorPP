@@ -1,7 +1,7 @@
 // Context resolution helpers extracted from bodyReflection.ts
 // Converts raw detection arrays and baseline matches into a user-facing best context label.
 
-import { getReflectionContext } from "./context.js";
+import { getReflectionContext } from "#analysis/bodyReflection/context";
 
 export function resolveBestContext(
   baselineMatches: Array<[number, number]>,

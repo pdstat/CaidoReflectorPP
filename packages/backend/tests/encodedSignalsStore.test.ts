@@ -1,4 +1,4 @@
-import { addEncodedSignal, getEncodedSignals } from "../src/analysis/encodedSignalsStore.js";
+import { addEncodedSignal, getEncodedSignals } from "#analysis/encodedSignalsStore";
 
 describe("encodedSignalsStore", () => {
   test("addEncodedSignal creates and dedupes context/evidence within each entry", () => {

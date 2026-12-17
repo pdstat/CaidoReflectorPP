@@ -1,4 +1,4 @@
-import { TagPositions, isJsSpace } from "../src/payload/tagPositions.js";
+import { TagPositions, isJsSpace } from "#payload/tagPositions";
 
 const RAW_TEXT = ["script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes"];
 

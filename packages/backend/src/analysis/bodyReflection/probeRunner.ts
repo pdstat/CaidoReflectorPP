@@ -2,28 +2,24 @@
 // Handles batching, stability assessment, detection, and successful character harvesting.
 
 type SDK = any;
-import { randomValue, findMatches } from "../../utils/text.js";
-import { PAREN_FREE_CHARS } from "../../core/constants.js";
-import { encodeForSource, mutateParamValue } from "../../utils/query.js";
-import { bodyScannable, isEventStream, isXmlContentType } from "../../utils/http.js";
-import { ConfigStore } from "../../stores/configStore.js";
-import { allowedDetectionContextsFor, isLiteralContext } from "../../utils/contexts.js";
-import { classifySeverity } from "../scoring.js";
-import { CONTEXT, prettyPrintContext, toCanonical } from "../contextMap.js";
-import type { EncodingVariant, JsTrap, SeverityTier, UrlSink } from "../../core/types.js";
-import JsonResponseBodyPayloadGenerator from "../../payload/jsonResponseBodyPayloadGenerator.js";
-import JsResponseBodyPayloadGenerator from "../../payload/jsResponseBodyPayloadGenerator.js";
-import ResponseBodyPayloadGenerator from "../../payload/responseBodyPayloadGenerator.js";
+import { randomValue, findMatches } from "#utils/text";
+import { PAREN_FREE_CHARS } from "#core/constants";
+import { encodeForSource, mutateParamValue } from "#utils/query";
+import { bodyScannable, isEventStream, isXmlContentType } from "#utils/http";
+import { ConfigStore } from "#stores/configStore";
+import { allowedDetectionContextsFor, isLiteralContext } from "#utils/contexts";
+import { classifySeverity } from "#analysis/scoring";
+import { CONTEXT, prettyPrintContext, toCanonical } from "#analysis/contextMap";
+import type { EncodingVariant, JsTrap, SeverityTier, UrlSink } from "#core/types";
+import JsonResponseBodyPayloadGenerator from "#payload/jsonResponseBodyPayloadGenerator";
+import JsResponseBodyPayloadGenerator from "#payload/jsResponseBodyPayloadGenerator";
+import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
 import {
   SseResponseBodyPayloadGenerator,
   XmlResponseBodyPayloadGenerator,
-} from "../../payload/xmlResponseBodyPayloadGenerator.js";
-import { isJsContentType } from "../../utils/http.js";
-import {
-  SCHEME_VARIANT_NAMES,
-  SCHEME_VARIANTS,
-  urlSchemeIsJavascript,
-} from "../../utils/scheme.js";
+} from "#payload/xmlResponseBodyPayloadGenerator";
+import { isJsContentType } from "#utils/http";
+import { SCHEME_VARIANT_NAMES, SCHEME_VARIANTS, urlSchemeIsJavascript } from "#utils/scheme";
 import {
   hostPositionIn,
   URL_CONTROL_PROBE_SUFFIX,
@@ -31,7 +27,7 @@ import {
   urlControlLabel,
   urlControlPosition,
   urlControlSeverity,
-} from "../urlControl.js";
+} from "#analysis/urlControl";
 import {
   ANGULAR_EXPRESSION_CHARS,
   arrivesAs,
@@ -43,9 +39,9 @@ import {
   jsSinkLabel,
   jsSinkSeverity,
   literalAround,
-} from "../jsSink.js";
-import { cstiFinding, cstiSeverity } from "../csti.js";
-import { isRefererParam, refererDrops } from "../delivery.js";
+} from "#analysis/jsSink";
+import { cstiFinding, cstiSeverity } from "#analysis/csti";
+import { isRefererParam, refererDrops } from "#analysis/delivery";
 import {
   alternateInjection,
   alternatesFor,
@@ -53,12 +49,12 @@ import {
   PARSER_UNSAFE_FORMS,
   SCRIPT_CLOSE_FORMS,
   takesAlternates,
-} from "../transforms.js";
-import { CHARSET_ESCAPES } from "../charsetMeta.js";
-import { getTags } from "./context.js";
-import { resolveBestContext } from "./contextResolution.js";
-import { yieldToHost } from "../../utils/schedule.js";
-import { isScanAborted, probeLimiter } from "../../net/probeLimiter.js";
+} from "#analysis/transforms";
+import { CHARSET_ESCAPES } from "#analysis/charsetMeta";
+import { getTags } from "#analysis/bodyReflection/context";
+import { resolveBestContext } from "#analysis/bodyReflection/contextResolution";
+import { yieldToHost } from "#utils/schedule";
+import { isScanAborted, probeLimiter } from "#net/probeLimiter";
 
 export interface ProbeResult {
   confirmed: boolean;

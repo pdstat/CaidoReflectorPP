@@ -1,15 +1,15 @@
 import { parse, HTMLElement, Node } from "node-html-parser";
 
-import type { LogSdk, PageLibraries, TemplateHit, UrlSink } from "../core/types.js";
-import { urlSchemeIsJavascript } from "../utils/scheme.js";
-import { isJsSpace, TagPositions, type TagPosition } from "./tagPositions.js";
-import { buildQuoteOpenTable } from "./jsQuoteTable.js";
+import type { LogSdk, PageLibraries, TemplateHit, UrlSink } from "#core/types";
+import { urlSchemeIsJavascript } from "#utils/scheme";
+import { isJsSpace, TagPositions, type TagPosition } from "#payload/tagPositions";
+import { buildQuoteOpenTable } from "#payload/jsQuoteTable";
 import {
   decodeHtmlEntities,
   decodeHtmlEntitiesOnce,
   decodeJsEscapes,
   safeDecodeURIComponent,
-} from "../utils/decode.js";
+} from "#utils/decode";
 
 // Script types whose body a client-side template engine renders as HTML (Q8).
 const _TEMPLATING_SCRIPT_TYPES = new Set([

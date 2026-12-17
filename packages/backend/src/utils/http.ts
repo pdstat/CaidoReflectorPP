@@ -1,5 +1,5 @@
-import type { PageScheme } from "../analysis/redirectAnalysis.js";
-import { ConfigStore } from "../stores/configStore.js";
+import type { PageScheme } from "#analysis/redirectAnalysis";
+import { ConfigStore } from "#stores/configStore";
 
 // Build a canonical endpoint string. Some callers may pass a request wrapper that only exposes
 // toSpec(); in that case unwrap before reading connection details.

@@ -1,4 +1,4 @@
-import ResponseBodyPayloadGenerator from "../src/payload/responseBodyPayloadGenerator.js";
+import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 
 const sdk = () => ({ console: { log: (): void => undefined, error: (): void => undefined } });

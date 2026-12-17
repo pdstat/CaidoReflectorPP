@@ -5,10 +5,10 @@ import {
   urlControlLabel,
   urlControlPosition,
   urlControlSeverity,
-} from "../src/analysis/urlControl.js";
-import { gadgetFor } from "../src/analysis/gadgets.js";
-import { toCanonical, prettyPrintContext } from "../src/analysis/contextMap.js";
-import type { UrlSink } from "../src/core/types.js";
+} from "#analysis/urlControl";
+import { gadgetFor } from "#analysis/gadgets";
+import { toCanonical, prettyPrintContext } from "#analysis/contextMap";
+import type { UrlSink } from "#core/types";
 
 const M = "mk7ab9cd";
 const probe = `//${M}.invalid/?`;

@@ -3,12 +3,12 @@ import {
   checkCacheHeaders,
   containsIgnoringCase,
   isCacheable,
-} from "../src/analysis/cache.js";
-import { applyRequestHeaderDelivery } from "../src/analysis/delivery.js";
-import { gadgetFor } from "../src/analysis/gadgets.js";
-import { generateReport } from "../src/analysis/reporting.js";
-import { ConfigStore } from "../src/stores/configStore.js";
-import type { AnalyzedReflectedParameter } from "../src/core/types.js";
+} from "#analysis/cache";
+import { applyRequestHeaderDelivery } from "#analysis/delivery";
+import { gadgetFor } from "#analysis/gadgets";
+import { generateReport } from "#analysis/reporting";
+import { ConfigStore } from "#stores/configStore";
+import type { AnalyzedReflectedParameter } from "#core/types";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
 type Headers = Record<string, string>;

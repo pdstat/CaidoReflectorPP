@@ -7,7 +7,7 @@ import {
   scanSdk,
   type Clock,
   type LimitSettings,
-} from "../src/net/probeLimiter.js";
+} from "#net/probeLimiter";
 
 // Manual clock: timers fire only when the test advances time.
 class FakeClock implements Clock {

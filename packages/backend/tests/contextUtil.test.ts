@@ -1,4 +1,4 @@
-import { getTags, inQuotes, getReflectionContext } from "../src/analysis/bodyReflection/context.js";
+import { getTags, inQuotes, getReflectionContext } from "#analysis/bodyReflection/context";
 
 // Helper to locate first occurrence of substring and return match tuple
 const locate = (body: string, substr: string): [number, number] => {

@@ -1,6 +1,6 @@
-import { reqParamsStore, headerParamsStore } from "../src/stores/paramStore.js";
-import type { TrackedParam } from "../src/stores/trackedParam.js";
-import { TESTED_VALUE_WINDOW, UNCONFIRMED_VALUE_CAP } from "../src/core/constants.js";
+import { reqParamsStore, headerParamsStore } from "#stores/paramStore";
+import type { TrackedParam } from "#stores/trackedParam";
+import { TESTED_VALUE_WINDOW, UNCONFIRMED_VALUE_CAP } from "#core/constants";
 
 const makeParam = (over: Partial<TrackedParam> = {}): TrackedParam => ({
   key: over.key ?? "k",

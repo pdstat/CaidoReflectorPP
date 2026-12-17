@@ -1,5 +1,5 @@
-import { hostKey } from "./hostKey.js";
-import { ConfigStore } from "../stores/configStore.js";
+import { hostKey } from "#net/hostKey";
+import { ConfigStore } from "#stores/configStore";
 
 // Every probe the plugin sends goes through ProbeLimiter, which shares limits per
 // registrable domain across all concurrent scans: at most `concurrency` probes in flight

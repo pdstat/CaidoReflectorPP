@@ -3,9 +3,9 @@ import {
   alternatesFor,
   alternateText,
   takesAlternates,
-} from "../src/analysis/transforms.js";
-import { generateReport, buildStructuredDataBlock } from "../src/analysis/reporting.js";
-import { ConfigStore } from "../src/stores/configStore.js";
+} from "#analysis/transforms";
+import { generateReport, buildStructuredDataBlock } from "#analysis/reporting";
+import { ConfigStore } from "#stores/configStore";
 import { runFixture, type ReplayFixture } from "./replay/replayHarness.js";
 import { unescape as lenientUnescape } from "node:querystring";
 const firstVia = (f: any, ch: string): string | undefined => f?.variants?.[ch]?.[0]?.via;
