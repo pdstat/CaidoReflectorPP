@@ -1,4 +1,5 @@
-import { parse, HTMLElement, Node } from "node-html-parser";
+import type { HTMLElement, Node } from "node-html-parser";
+import { parse } from "node-html-parser";
 
 import type { LogSdk, PageLibraries, TemplateHit, UrlSink } from "#core/types";
 import { urlSchemeIsJavascript } from "#utils/scheme";
