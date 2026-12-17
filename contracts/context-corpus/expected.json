@@ -741,10 +741,9 @@
       "body": "<body><plaintext><a title=\"FUZZ_pAr1tY7q\">x</a></body>",
       "index": 27,
       "labels": [
-        "attributeInQuote",
-        "attrInDQuote"
+        "rawtextElement"
       ],
-      "expected": "attributeInQuote"
+      "expected": "rawtextElement"
     },
     {
       "name": "tag name start",

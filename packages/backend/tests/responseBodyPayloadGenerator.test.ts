@@ -1531,6 +1531,17 @@ describe("a raw < in contexts the parser keeps as text", () => {
   });
 });
 
+// node-html-parser 9.0.7 read attributes through a plain object, so an attribute named after
+// an Object.prototype method threw and the page went unscanned.
+test.each(["constructor", "toString", "valueOf", "hasOwnProperty"])(
+  "an attribute named %s does not stop detection",
+  (name) => {
+    const html = `<div ${name}><p>MRK123</p></div>`;
+    const generated = new ResponseBodyPayloadGenerator(html).generate(sdk(), "MRK123");
+    expect(generated.context).toEqual(["html"]);
+  },
+);
+
 describe("a reflection no element holds", () => {
   test("falls back to html when it sits in text outside tags", () => {
     const g = new ResponseBodyPayloadGenerator(`<!DOCTYPE PRE<SUF>`).generate(sdk(), "PRE<SUF");
