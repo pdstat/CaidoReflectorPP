@@ -6,7 +6,7 @@ const STRING_METHODS = new Set(["includes", "startsWith", "endsWith"]);
 const COLLECTION_METHODS = new Set(["includes", "has"]);
 
 const createRule = ESLintUtils.RuleCreator(
-  (name) => `https://github.com/pdstat/Reflector-/blob/main/eslint-rules/${name}.ts`,
+  (name) => `https://github.com/pdstat/CaidoReflectorPP/blob/main/eslint-rules/${name}.ts`,
 );
 
 function isStringLiteral(node: TSESTree.Node): boolean {
