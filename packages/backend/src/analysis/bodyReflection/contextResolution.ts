@@ -3,6 +3,39 @@
 
 import { getReflectionContext } from "#analysis/bodyReflection/context";
 
+const ATTR_IN_DQUOTE = "attrInDQuote";
+const ATTR_IN_SQUOTE = "attrInSQuote";
+
+type QuoteSuffix = ' (")' | " (')" | " (quoted)";
+
+function flagsOf(context: unknown): unknown[] {
+  return Array.isArray(context) ? context : [];
+}
+
+// The real enclosing quote of a quoted attribute.
+function quoteSuffixOf(context: unknown): QuoteSuffix {
+  const ctxArr = flagsOf(context);
+  if (ctxArr.includes(ATTR_IN_DQUOTE)) {
+    return ' (")';
+  }
+  if (ctxArr.includes(ATTR_IN_SQUOTE)) {
+    return " (')";
+  }
+  return " (quoted)";
+}
+
+// The single quote wins here, where quoteSuffixOf prefers the double.
+function quotedAttributeLabel(context: unknown): string {
+  const ctxArr = flagsOf(context);
+  if (ctxArr.includes(ATTR_IN_SQUOTE)) {
+    return "Tag Attribute (') Value";
+  }
+  if (ctxArr.includes(ATTR_IN_DQUOTE)) {
+    return 'Tag Attribute (") Value';
+  }
+  return "Tag Attribute (quoted) Value";
+}
+
 /** @public param-repeater's scripts/reflector-parity imports this. */
 export function resolveBestContext(
   baselineMatches: Array<[number, number]>,
@@ -15,11 +48,7 @@ export function resolveBestContext(
     const ctxArr = contextInfo?.context ?? [];
     // The real enclosing quote of a quoted attribute, so scoring rejects a
     // non-enclosing quote (inert) and credits the enclosing one (a breakout).
-    const quoteSuffix = ctxArr.includes("attrInDQuote")
-      ? ' (")'
-      : ctxArr.includes("attrInSQuote")
-        ? " (')"
-        : " (quoted)";
+    const quoteSuffix = quoteSuffixOf(ctxArr);
     if (ctxArr.includes("jsTemplateLiteral")) {
       bestContext = "JS Template Literal";
     } else if (ctxArr.includes("jsUri")) {
@@ -85,11 +114,7 @@ export function resolveBestContext(
     } else if (ctxArr.includes("json")) {
       bestContext = "JSON Script Block";
     } else if (ctxArr.includes("attributeInQuote")) {
-      bestContext = ctxArr.includes("attrInSQuote")
-        ? "Tag Attribute (') Value"
-        : ctxArr.includes("attrInDQuote")
-          ? 'Tag Attribute (") Value'
-          : "Tag Attribute (quoted) Value";
+      bestContext = quotedAttributeLabel(ctxArr);
     } else if (ctxArr.includes("attribute")) {
       bestContext = "Tag Attribute (unquoted) Value";
     } else if (ctxArr.includes("domClobber")) {

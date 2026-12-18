@@ -9,6 +9,7 @@ import {
   pageSchemeOf,
   isJsContentType,
   isXmlContentType,
+  nonBlankHeaderValue,
 } from "#utils/http";
 import { enumerateRequestParameters } from "#utils/params";
 import { classifySeverity } from "#analysis/scoring";
@@ -180,30 +181,18 @@ export async function checkBodyParams(
   const { request, response } = baseline;
   const bodyText = response.getBody()?.toText() || "";
   const rawContentType = response.getHeader?.("Content-Type");
-  const normalizedType = Array.isArray(rawContentType)
-    ? rawContentType.find((v) => v && v.trim() !== "")
-    : typeof rawContentType === "string" && rawContentType.trim() !== ""
-      ? rawContentType
-      : undefined;
+  const normalizedType = nonBlankHeaderValue(rawContentType);
   const contentTypeBase = normalizedType?.toLowerCase().split(";")[0];
   const isJsonResponse = contentTypeBase === "application/json";
   // Standalone JS response: the whole body is script. Classify by JS string state and
   // score as JS execution (minus the HTML-tag-escape criticals an external script can't reach).
   const isJsResponse = isJsContentType(rawContentType);
-  const structured = isXmlContentType(rawContentType)
-    ? ("xml" as const)
-    : isEventStream(rawContentType)
-      ? ("sse" as const)
-      : undefined;
-  const payloadGenerator = isJsonResponse
-    ? new JsonResponseBodyPayloadGenerator(bodyText)
-    : isJsResponse
-      ? new JsResponseBodyPayloadGenerator(bodyText)
-      : structured === "xml"
-        ? new XmlResponseBodyPayloadGenerator(bodyText)
-        : structured === "sse"
-          ? new SseResponseBodyPayloadGenerator(bodyText)
-          : new ResponseBodyPayloadGenerator(bodyText);
+  const structured = structuredKind(rawContentType);
+  const payloadGenerator = payloadGeneratorFor(bodyText, {
+    isJson: isJsonResponse,
+    isJs: isJsResponse,
+    structured,
+  });
   const endpoint = buildEndpoint(request);
 
   const scan: BodyScan = {
@@ -283,6 +272,52 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
   return found && baseline.decodedBy ? { ...found, serverDecodes: baseline.decodedBy } : found;
 }
 
+type StructuredKind = NonNullable<BodyScan["structured"]>;
+
+// An XML document or an event stream: read by its own generator, not as a page.
+function structuredKind(rawContentType: string | string[] | undefined): StructuredKind | undefined {
+  if (isXmlContentType(rawContentType)) {
+    return "xml";
+  }
+  if (isEventStream(rawContentType)) {
+    return "sse";
+  }
+  return undefined;
+}
+
+function payloadGeneratorFor(
+  bodyText: string,
+  kind: { isJson: boolean; isJs: boolean; structured: StructuredKind | undefined },
+): BodyScan["payloadGenerator"] {
+  if (kind.isJson) {
+    return new JsonResponseBodyPayloadGenerator(bodyText);
+  }
+  if (kind.isJs) {
+    return new JsResponseBodyPayloadGenerator(bodyText);
+  }
+  if (kind.structured === "xml") {
+    return new XmlResponseBodyPayloadGenerator(bodyText);
+  }
+  if (kind.structured === "sse") {
+    return new SseResponseBodyPayloadGenerator(bodyText);
+  }
+  return new ResponseBodyPayloadGenerator(bodyText);
+}
+
+function bestContextOf(
+  scan: BodyScan,
+  contextInfo: { context: string[] },
+  baselineMatches: Array<[number, number]>,
+): string {
+  if (scan.structured === "xml") {
+    return xmlLabel(contextInfo.context);
+  }
+  if (scan.structured === "sse") {
+    return EVENT_STREAM;
+  }
+  return resolveBestContext(baselineMatches, scan.bodyText, scan.tags, contextInfo);
+}
+
 // Probes a param whose value reflects in the baseline body. `baseline.needle` is the text that
 // reflects: the value itself, or the value as the server decoded it.
 async function probeReflection(
@@ -309,12 +344,7 @@ async function probeReflection(
   // URL attributes that hold the value, for passive host control in the probe runner.
   const hostSinks = scan.payloadGenerator.urlSinksWith?.(needle) ?? [];
   const contextInfo = hostSinks.length && withExtra ? { ...withExtra, hostSinks } : withExtra;
-  const bestContext =
-    scan.structured === "xml"
-      ? xmlLabel(contextInfo.context)
-      : scan.structured === "sse"
-        ? EVENT_STREAM
-        : resolveBestContext(baselineMatches, bodyText, scan.tags, contextInfo);
+  const bestContext = bestContextOf(scan, contextInfo, baselineMatches);
   const reflectedIn: string[] =
     contextInfo?.context?.length > 0 ? contextInfo.context : [bestContext];
   // Reflected without confirming for several values in these same contexts already:
@@ -389,12 +419,18 @@ async function probeReflection(
       ? await probedAttributeControl(scan, param, baselineMatches)
       : undefined;
   // A value in a <meta> tag (Q22) or a gadget attribute such as target or nonce (Q21).
-  const override =
-    live && metaAt
-      ? overridingFinding(param, metaLabel(metaAt, metaFound), baselineMatches, metaFound, grade)
-      : attr
-        ? overridingFinding(param, attributeControlLabel(attr), baselineMatches, [], grade)
-        : undefined;
+  let override: ReflectedParameter | undefined;
+  if (live && metaAt) {
+    override = overridingFinding(
+      param,
+      metaLabel(metaAt, metaFound),
+      baselineMatches,
+      metaFound,
+      grade,
+    );
+  } else if (attr) {
+    override = overridingFinding(param, attributeControlLabel(attr), baselineMatches, [], grade);
+  }
   if (override) {
     reqParamsStore.get().markConfirmed(endpoint, param);
     return override;

@@ -140,15 +140,20 @@ function attrFinding(hit: TemplateHit, libs: PageLibraries): CstiFinding | undef
 }
 
 // The strongest finding among the places the probe landed.
+function findingOf(hit: TemplateHit, libs: PageLibraries): CstiFinding | undefined {
+  if (hit.where === "script") {
+    return scriptFinding(hit, libs);
+  }
+  if (hit.where === "attr") {
+    return attrFinding(hit, libs);
+  }
+  return interpolation(hit);
+}
+
 export function cstiFinding(hits: TemplateHit[], libs: PageLibraries): CstiFinding | undefined {
   let best: CstiFinding | undefined;
   for (const hit of hits) {
-    const found =
-      hit.where === "script"
-        ? scriptFinding(hit, libs)
-        : hit.where === "attr"
-          ? attrFinding(hit, libs)
-          : interpolation(hit);
+    const found = findingOf(hit, libs);
     if (found && (!best || rank(cstiSeverity(found.label)) > rank(cstiSeverity(best.label)))) {
       best = found;
     }

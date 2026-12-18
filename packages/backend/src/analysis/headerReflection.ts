@@ -96,13 +96,20 @@ function readableData(spec: any, response: any): boolean {
 const PRIVATE_NAME = /(^|\.)(localhost|local|internal|intranet|corp|lan|home\.arpa)$/i;
 const PRIVATE_IPV4 = /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/;
 
+// The host without its port: an IPv6 literal from its brackets, a name or IPv4 before one ":".
+function hostNameOf(host: string): string {
+  const bracketed = /^\[([^\]]+)\]/.exec(host);
+  if (bracketed) {
+    return bracketed[1]!;
+  }
+  const parts = host.split(":");
+  return parts.length === 2 ? parts[0]! : host;
+}
+
 // A host only a browser inside the network reaches: a private or loopback address, or an
 // internal name. Names that resolve to private addresses are not seen (no DNS here).
 export function isPrivateHost(host: string): boolean {
-  const bracketed = /^\[([^\]]+)\]/.exec(host);
-  const h = (
-    bracketed ? bracketed[1]! : host.split(":").length === 2 ? host.split(":")[0]! : host
-  ).toLowerCase();
+  const h = hostNameOf(host).toLowerCase();
   return (
     PRIVATE_NAME.test(h) || PRIVATE_IPV4.test(h) || h === "::1" || /^f[cd][0-9a-f]{2}:/.test(h)
   );
@@ -322,14 +329,16 @@ function recordHeaderOutcome(
 // A redirect confirmed below high is deduped by the kind of value, not by name: a relative
 // value ("/account") can stay on the site where a later absolute one ("https://site.com/x")
 // is probed with the site's own origin. Absolute, relative or anything else.
+function redirectKind(value: string): "absolute" | "relative" | "other" {
+  if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(value)) {
+    return "absolute";
+  }
+  return value.startsWith("/") ? "relative" : "other";
+}
+
 function redirectKindKey(param: RequestParameter, needles: string[]): RequestParameter {
   const value = needles[needles.length - 1]!;
-  const kind = /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(value)
-    ? "absolute"
-    : value.startsWith("/")
-      ? "relative"
-      : "other";
-  return { ...param, key: `${param.key}\u0000redirect:${kind}` };
+  return { ...param, key: `${param.key}\u0000redirect:${redirectKind(value)}` };
 }
 
 // `reflectedOut` collects each param confirmed in a header, for the server-side template

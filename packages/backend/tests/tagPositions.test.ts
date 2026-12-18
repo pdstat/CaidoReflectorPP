@@ -2,6 +2,14 @@ import { TagPositions, isJsSpace } from "#payload/tagPositions";
 
 const RAW_TEXT = ["script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes"];
 
+// What closes the markup after a "<" that opens no tag: a comment, other markup, or nothing.
+function markupEndOf(rest: string): string {
+  if (rest.startsWith("!--")) {
+    return "-->";
+  }
+  return /^[/!?]/.test(rest) ? ">" : "";
+}
+
 // Tag starts as a character loop: a "<" opens a start tag before a letter, an end tag before
 // "/" and a letter; comments, other markup, quoted values and raw text open none.
 function referenceTagStarts(body: string): number[] {
@@ -57,7 +65,7 @@ function referenceTagStarts(body: string): number[] {
     if (/^\/[a-z]/i.test(rest)) {
       out.push(i);
     }
-    const end = rest.startsWith("!--") ? "-->" : /^[/!?]/.test(rest) ? ">" : "";
+    const end = markupEndOf(rest);
     if (!end) {
       i++;
       continue;

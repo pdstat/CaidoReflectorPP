@@ -49,7 +49,10 @@ const CACHE_STATUS_HEADERS = [
 
 function headerText(response: any, name: string): string | undefined {
   const v = response?.getHeader?.(name);
-  const values = Array.isArray(v) ? v : v === undefined ? [] : [v];
+  if (v === undefined) {
+    return undefined;
+  }
+  const values = Array.isArray(v) ? v : [v];
   return values.length ? values.join(", ").toLowerCase() : undefined;
 }
 
