@@ -215,12 +215,12 @@ describe("checkHeaderReflections", () => {
   });
 
   // A reflected Origin on a request that returns JSON; `host` and `cookies` vary per case.
-  const corsCase = async (opts: {
+  async function corsCase(opts: {
     host?: string;
     cookies?: string;
     authorization?: string;
     credentials: boolean;
-  }) => {
+  }) {
     const request = makeRequest({
       query: "o=https://val.example",
       ...(opts.cookies ? { cookies: opts.cookies } : {}),
@@ -248,7 +248,7 @@ describe("checkHeaderReflections", () => {
     );
     const out = await checkHeaderReflections(request, response, sdk);
     return out.map((finding) => [finding.severity, finding.corsExposure]);
-  };
+  }
 
   test("credentials allowed but none sent is medium, not confirmed", async () => {
     expect(await corsCase({ credentials: true })).toEqual([["medium", "credentials-unseen"]]);
@@ -399,10 +399,10 @@ describe("checkHeaderReflections", () => {
 
   test("a URL-encoded redirect target the server decodes into Location is probed (full control)", async () => {
     // A redirect endpoint that URL-decodes its target param into Location.
-    const location = (query: string) => {
+    function location(query: string) {
       const match = /(?:^|&)red=([^&]*)/.exec(query)?.[1];
       return match === undefined ? "" : decodeURIComponent(match.replace(/\+/g, " "));
-    };
+    }
     const query = "type=host&red=https%3A%2F%2Fads.example.net%2Fs%2Fecm3%3Fid%3D44f7a9%26ex%3Dsc";
     const req = makeRequest({ query });
     const response = makeResponse({ Location: location(query) });

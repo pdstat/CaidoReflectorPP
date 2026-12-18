@@ -4,17 +4,19 @@ import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator"
 import type { PageLibraries, TemplateHit } from "#core/types";
 
 const NONE: PageLibraries = { vue: false, htmx: false, knockout: false };
-const hit = (over: Partial<TemplateHit>): TemplateHit => ({
-  where: "text",
-  name: "",
-  braces: true,
-  paren: true,
-  lt: true,
-  erb: true,
-  scopes: [],
-  dataHtml: false,
-  ...over,
-});
+function hit(over: Partial<TemplateHit>): TemplateHit {
+  return {
+    where: "text",
+    name: "",
+    braces: true,
+    paren: true,
+    lt: true,
+    erb: true,
+    scopes: [],
+    dataHtml: false,
+    ...over,
+  };
+}
 
 describe("cstiFinding", () => {
   test("picks the strongest place the probe landed", () => {
@@ -190,8 +192,12 @@ describe("templateProbeHits scopes", () => {
       const leaves = Array.from({ length: 1 + Math.floor(next() * 3) }, () =>
         Array.from({ length: Math.floor(next() * 3) }, pick),
       );
-      const open = (attrs: string[]) => attrs.map((attr) => `<div ${attr}>`).join("");
-      const close = (attrs: string[]) => "</div>".repeat(attrs.length);
+      function open(attrs: string[]) {
+        return attrs.map((attr) => `<div ${attr}>`).join("");
+      }
+      function close(attrs: string[]) {
+        return "</div>".repeat(attrs.length);
+      }
       const html =
         open(shared) +
         leaves

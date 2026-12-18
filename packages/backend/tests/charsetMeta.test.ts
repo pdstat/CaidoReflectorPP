@@ -5,8 +5,9 @@ import type { AnalyzedReflectedParameter } from "#core/types";
 import { fakeRequest, fakeResponse } from "#fakes/caido";
 import { runFixture, type ReplayFixture, type EscapeSpec } from "./replay/replayHarness.js";
 
-const response = (contentType: string) =>
-  fakeResponse({ headers: { "Content-Type": contentType } });
+function response(contentType: string) {
+  return fakeResponse({ headers: { "Content-Type": contentType } });
+}
 
 describe("lacksCharset", () => {
   test.each([
@@ -22,8 +23,9 @@ describe("lacksCharset", () => {
 });
 
 describe("metaTagAt", () => {
-  const offset = (body: string, value: string) =>
-    metaTagAt(body, value, [[body.indexOf(value), body.indexOf(value) + value.length]]);
+  function offset(body: string, value: string) {
+    return metaTagAt(body, value, [[body.indexOf(value), body.indexOf(value) + value.length]]);
+  }
 
   test.each([
     ['<meta charset="VALUE1">', { kind: "charset", reportUri: false }],
@@ -73,8 +75,10 @@ function fixture(
 const htmlEscape: EscapeSpec = {
   map: { "<": "htmlentity", ">": "htmlentity", '"': "htmlentity", "'": "htmlentity" },
 };
-// eslint-disable-next-line no-control-regex -- strips exactly the C0 controls U+0000-U+001F
-const stripControls = (value: string) => value.replace(/[\u0000-\u001f]/g, "");
+function stripControls(value: string) {
+  // eslint-disable-next-line no-control-regex -- strips exactly the C0 controls U+0000-U+001F
+  return value.replace(/[\u0000-\u001f]/g, "");
+}
 
 function defined<T>(value: T | undefined): T {
   if (value === undefined) {
@@ -138,7 +142,7 @@ describe("no declared charset (Q13)", () => {
   // fetch and XHR read a page with no charset as UTF-8 (checked in Chromium): only a response
   // a victim's browser loads as a page can be decoded as ISO-2022-JP.
   const quotedPage = '<html><body><input value="__REFLECT__"></body></html>';
-  const posted = (name: string, contentType: string, sent: string[]): ReplayFixture => {
+  function posted(name: string, contentType: string, sent: string[]): ReplayFixture {
     const recording = {
       ...htmlEscape,
       custom: (value: string) => {
@@ -148,7 +152,7 @@ describe("no declared charset (Q13)", () => {
     };
     const fixtureCase = fixture(name, quotedPage, recording);
     return { ...fixtureCase, request: { ...fixtureCase.request, method: "POST", contentType } };
-  };
+  }
 
   test("a JSON POST never loads as a page: no escapes sent, a no-charset gadget", async () => {
     const sent: string[] = [];
@@ -179,8 +183,9 @@ describe("no declared charset (Q13)", () => {
 });
 
 describe("meta tags (Q22)", () => {
-  const head = (meta: string) =>
-    `<html><head><meta charset="utf-8">${meta}</head><body></body></html>`;
+  function head(meta: string) {
+    return `<html><head><meta charset="utf-8">${meta}</head><body></body></html>`;
+  }
 
   test("a referrer policy value is a referrer-policy gadget", async () => {
     const [finding] = await body(
@@ -245,8 +250,9 @@ describe("meta tags (Q22)", () => {
 });
 
 describe("loadableAsPage", () => {
-  const request = (method: string, contentType?: string) =>
-    fakeRequest({ method, headers: contentType ? { "Content-Type": contentType } : {} });
+  function request(method: string, contentType?: string) {
+    return fakeRequest({ method, headers: contentType ? { "Content-Type": contentType } : {} });
+  }
 
   test.each([
     ["GET", undefined, true],

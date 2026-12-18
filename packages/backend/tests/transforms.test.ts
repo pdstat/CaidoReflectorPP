@@ -9,8 +9,9 @@ import { configStore } from "#stores/configStore";
 import type { AnalyzedReflectedParameter, ReflectedParameter, RequestParameter } from "#core/types";
 import { runFixture, type ReplayFixture } from "./replay/replayHarness.js";
 import { unescape as lenientUnescape } from "node:querystring";
-const firstVia = (finding: ReflectedParameter | undefined, char: string): string | undefined =>
-  finding?.variants?.[char]?.[0]?.via;
+function firstVia(finding: ReflectedParameter | undefined, char: string): string | undefined {
+  return finding?.variants?.[char]?.[0]?.via;
+}
 
 function injectedForms(source: RequestParameter["source"]): Record<string, string | undefined> {
   return Object.fromEntries(
@@ -205,10 +206,11 @@ async function definiteFinding(replay: ReplayFixture): Promise<AnalyzedReflected
   return found;
 }
 
-const decodeEntities = (value: string) =>
-  value
+function decodeEntities(value: string) {
+  return value
     .replace(/&#(\d+);/g, (match, code: string) => String.fromCharCode(+code))
     .replace(/&lt;/g, "<");
+}
 
 describe("second pass through the body scan", () => {
   afterEach(() => configStore.set("extendedProbes", true));

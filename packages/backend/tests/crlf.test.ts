@@ -30,7 +30,7 @@ function headerFields(lines: string[]): Record<string, string> {
 
 function server(filter: (v: string) => string, opts: ServerOpts = {}) {
   const sent: string[] = [];
-  const respond = (value: string) => {
+  function respond(value: string) {
     const head = `${opts.header ?? "X-Custom"}: ${opts.headerPrefix ?? ""}`;
     const lines = `${head}${filter(value)}`.split(/\r\n|\n|\r/);
     const end = lines.indexOf("");
@@ -40,7 +40,7 @@ function server(filter: (v: string) => string, opts: ServerOpts = {}) {
       body = lines.slice(end + 1).join("\n") + body;
     }
     return fakeResponse({ code: opts.code ?? 200, headers, body });
-  };
+  }
   const sdk = fakeScanSdk((spec) => {
     const raw = /(?:^|&)q=([^&]*)/.exec(spec.getQuery())?.[1] ?? "";
     const value = decodeURIComponent(raw);
@@ -61,7 +61,9 @@ const param: RequestParameter = {
   method: "GET",
   code: 200,
 };
-const stripRaw = (value: string) => value.replace(/[\r\n]/g, "");
+function stripRaw(value: string) {
+  return value.replace(/[\r\n]/g, "");
+}
 
 function first(findings: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter {
   const [finding] = findings;
@@ -86,8 +88,11 @@ describe("runCrlfLadder", () => {
   });
 
   test("low-byte truncation of U+560D U+560A", async () => {
-    const truncate = (value: string) =>
-      [...stripRaw(value)].map((char) => String.fromCharCode(char.charCodeAt(0) & 0xff)).join("");
+    function truncate(value: string) {
+      return [...stripRaw(value)]
+        .map((char) => String.fromCharCode(char.charCodeAt(0) & 0xff))
+        .join("");
+    }
     const { sdk } = server(truncate);
     expect((await runCrlfLadder(sdk, request("c.test"), param))?.variant.label).toBe(
       "%E5%98%8D%E5%98%8A",
@@ -102,12 +107,13 @@ describe("runCrlfLadder", () => {
   });
 
   test("a server unescaping \\r\\n is caught by the literal escape", async () => {
-    const unescape = (value: string) =>
-      stripRaw(value)
+    function unescape(value: string) {
+      return stripRaw(value)
         .replace(/[^\x20-\x7e]/g, "")
         .replace(/%0D%0A/g, "")
         .replace(/\\r/g, "\r")
         .replace(/\\n/g, "\n");
+    }
     const { sdk } = server(unescape);
     expect((await runCrlfLadder(sdk, request("e.test"), param))?.variant.label).toBe("\\r\\n");
   });
@@ -133,10 +139,11 @@ describe("runCrlfLadder", () => {
   });
 
   test("a server stripping every form of line break gives nothing, after six probes", async () => {
-    const strip = (value: string) =>
-      stripRaw(value)
+    function strip(value: string) {
+      return stripRaw(value)
         .replace(/[^\x20-\x7e]/g, "")
         .replace(/%0D%0A|\\r|\\n/g, "");
+    }
     const { sdk, sent } = server(strip);
     expect(await runCrlfLadder(sdk, request("g.test"), param)).toBeUndefined();
     expect(sent).toHaveLength(6);
@@ -210,8 +217,9 @@ describe("checkHeaderReflections with CRLF", () => {
 
 describe("scoring and report", () => {
   test("headers only is high, a body split critical", () => {
-    const sev = (context: string) =>
-      classifySeverity({ confirmed: true, context, allowedChars: ["%0A"] });
+    function sev(context: string) {
+      return classifySeverity({ confirmed: true, context, allowedChars: ["%0A"] });
+    }
     expect(sev("Response Splitting (CRLF)")).toBe("critical");
     expect(sev("Response Splitting (CRLF, headers only)")).toBe("high");
   });

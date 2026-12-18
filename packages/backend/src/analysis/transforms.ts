@@ -66,17 +66,23 @@ const NAMED_ENTITY: Record<string, string> = {
 // Named references the HTML parser also decodes without the ";".
 const LEGACY_NAMED = new Set(["lt", "gt", "quot", "amp"]);
 
-const hex = (code: number) => code.toString(16).toUpperCase().padStart(2, "0");
+function hex(code: number) {
+  return code.toString(16).toUpperCase().padStart(2, "0");
+}
 
-const encoded = (via: string, value: string): Alternate => ({
-  via,
-  wire: encodeURIComponent(value),
-  value,
-});
-const unterminated = (via: string, value: string): Alternate => ({
-  ...encoded(via, value),
-  unterminated: true,
-});
+function encoded(via: string, value: string): Alternate {
+  return {
+    via,
+    wire: encodeURIComponent(value),
+    value,
+  };
+}
+function unterminated(via: string, value: string): Alternate {
+  return {
+    ...encoded(via, value),
+    unterminated: true,
+  };
+}
 
 // Chars with forms: printable ASCII, the space, tab and line breaks.
 function hasForms(char: string): boolean {

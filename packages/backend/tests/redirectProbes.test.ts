@@ -10,25 +10,28 @@ import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/cai
 
 type Server = (value: string) => Record<string, string>;
 
-const request = (query: string, path = "/go", tls = true) =>
-  fakeRequest({ url: `${tls ? "https" : "http"}://shop.example${path}?${query}` });
+function request(query: string, path = "/go", tls = true) {
+  return fakeRequest({ url: `${tls ? "https" : "http"}://shop.example${path}?${query}` });
+}
 
-const response = (headers: Record<string, string>) =>
-  fakeResponse({ code: 302, headers, body: "" });
+function response(headers: Record<string, string>) {
+  return fakeResponse({ code: 302, headers, body: "" });
+}
 
-const queryValue = (spec: ProbeSpec): string => {
+function queryValue(spec: ProbeSpec): string {
   const pair = spec
     .getQuery()
     .split("&")
     .find((pair) => pair.startsWith("next="));
   return decodeURIComponent((pair ?? "next=").slice(5).replace(/\+/g, " "));
-};
+}
 
-const serving = (server: Server, sent: string[] = []) =>
-  fakeScanSdk((spec) => {
+function serving(server: Server, sent: string[] = []) {
+  return fakeScanSdk((spec) => {
     sent.push(queryValue(spec));
     return Promise.resolve(fakeExchange(response(server(queryValue(spec)))));
   });
+}
 
 async function scan(original: string, server: Server, sent: string[] = [], tls = true) {
   const query = `next=${encodeURIComponent(original)}`;
@@ -40,7 +43,9 @@ async function scan(original: string, server: Server, sent: string[] = [], tls =
   return out.find((finding) => finding.name === "next");
 }
 
-const isUrl = (value: string) => /^https?:\/\/[^\s<>"'\\]+$/.test(value);
+function isUrl(value: string) {
+  return /^https?:\/\/[^\s<>"'\\]+$/.test(value);
+}
 
 beforeEach(() => {
   headerParamsStore._store = undefined;
@@ -60,8 +65,9 @@ describe("a redirect that refuses the plain probe", () => {
   });
 
   test("a server that takes only a relative path takes /\\host: high", async () => {
-    const relative = (value: string) =>
-      value.startsWith("/") && !value.startsWith("//") && !/[\s<>"']/.test(value);
+    function relative(value: string) {
+      return value.startsWith("/") && !value.startsWith("//") && !/[\s<>"']/.test(value);
+    }
     const finding = await scan("/account", (value) => ({
       Location: relative(value) ? value : "/",
     }));
@@ -70,8 +76,9 @@ describe("a redirect that refuses the plain probe", () => {
   });
 
   test("an allowlist that checks how the value starts: host-suffix, high", async () => {
-    const allowed = (value: string) =>
-      value.startsWith("https://shop.example") && !/[\s<>"']/.test(value);
+    function allowed(value: string) {
+      return value.startsWith("https://shop.example") && !/[\s<>"']/.test(value);
+    }
     const finding = await scan("https://shop.example/cart", (value) => ({
       Location: allowed(value) ? value : "https://shop.example/",
     }));
@@ -80,13 +87,13 @@ describe("a redirect that refuses the plain probe", () => {
   });
 
   test("an allowlist on the exact host stays in the path: low", async () => {
-    const allowed = (value: string) => {
+    function allowed(value: string) {
       try {
         return new URL(value).host === "shop.example";
       } catch {
         return false;
       }
-    };
+    }
     const sent: string[] = [];
     const finding = await scan(
       "https://shop.example/cart",
@@ -113,9 +120,13 @@ describe("a redirect that refuses the plain probe", () => {
 
   // "https://host" comes back as "https:/host": a browser on an https page reads that as the
   // path "/host" on the same site, on an http page as the host.
-  const collapsing = (value: string) => ({
-    Location: /^(?:\/|https?:\/\/)[^\s<>"'\\]*$/.test(value) ? value.replace(/\/{2,}/g, "/") : "/",
-  });
+  function collapsing(value: string) {
+    return {
+      Location: /^(?:\/|https?:\/\/)[^\s<>"'\\]*$/.test(value)
+        ? value.replace(/\/{2,}/g, "/")
+        : "/",
+    };
+  }
 
   test("a server that collapses // keeps an https page's own-scheme URL on the site", async () => {
     const finding = await scan("/account", collapsing);
@@ -152,13 +163,17 @@ describe("a probe that starts the redirect URL", () => {
   });
 
   test("a filter on schemes lets // through: that is the test", async () => {
-    const blocked = (value: string) => /^(https:\/|http:\/\/)/i.test(value);
+    function blocked(value: string) {
+      return /^(https:\/|http:\/\/)/i.test(value);
+    }
     const finding = await scan("/account", (value) => ({ Location: blocked(value) ? "/" : value }));
     expect(finding).toMatchObject({ severity: "high", redirectTest: "//evil.com/" });
   });
 
   test("a filter on schemes and // lets the other scheme with one / through", async () => {
-    const blocked = (value: string) => /^(https:\/|http:\/\/|[/\\]{2})/i.test(value);
+    function blocked(value: string) {
+      return /^(https:\/|http:\/\/|[/\\]{2})/i.test(value);
+    }
     const finding = await scan("/account", (value) => ({ Location: blocked(value) ? "/" : value }));
     expect(finding).toMatchObject({ severity: "high", redirectTest: "http:/evil.com/" });
   });
@@ -175,8 +190,9 @@ describe("a probe that starts the redirect URL", () => {
 describe("a filter on the host a URL names", () => {
   test("a check on the host after the last @ takes host\\@own: high", async () => {
     // Reads the authority up to the first "/" and the host after its last "@".
-    const own = (value: string) =>
-      /^https?:\/\/([^/?#]*)/i.exec(value)?.[1]?.split("@").pop() === "shop.example";
+    function own(value: string) {
+      return /^https?:\/\/([^/?#]*)/i.exec(value)?.[1]?.split("@").pop() === "shop.example";
+    }
     const finding = await scan("https://shop.example/cart", (value) => ({
       Location: own(value) ? value : "https://shop.example/",
     }));
@@ -190,8 +206,9 @@ describe("a filter on the host a URL names", () => {
   test("the same check on a server that encodes the backslash: a user name, low", async () => {
     // As above, but the target is re-serialised: a backslash in the user name comes back as %5C,
     // which ends nothing, so the browser still goes to the site.
-    const own = (value: string) =>
-      /^https?:\/\/([^/?#]*)/i.exec(value)?.[1]?.split("@").pop() === "shop.example";
+    function own(value: string) {
+      return /^https?:\/\/([^/?#]*)/i.exec(value)?.[1]?.split("@").pop() === "shop.example";
+    }
     const finding = await scan("https://shop.example/cart", (value) => ({
       Location: own(value) ? value.replace(/\\/g, "%5C") : "https://shop.example/",
     }));
@@ -225,14 +242,18 @@ test("a value already in a fixed site's query is not probed further", async () =
 
 describe("a redirect that copies the path and adds a trailing /", () => {
   // A static-site function: no extension in the last segment, so redirect to path + "/".
-  const trailingSlash = (path: string): Record<string, string> =>
-    /\.[a-z0-9]+$/i.test(path) ? {} : { Location: `${path}/` };
-  const pathServer = (sent: string[]) =>
-    fakeScanSdk((spec) => {
+  function trailingSlash(path: string): Record<string, string> {
+    return /\.[a-z0-9]+$/i.test(path) ? {} : { Location: `${path}/` };
+  }
+  function pathServer(sent: string[]) {
+    return fakeScanSdk((spec) => {
       sent.push(spec.getPath());
       return Promise.resolve(fakeExchange(response(trailingSlash(spec.getPath()))));
     });
-  const onScheme = (https: boolean) => request("", "/about", https);
+  }
+  function onScheme(https: boolean) {
+    return request("", "/about", https);
+  }
 
   test("over HTTPS a path starting // leaves the site: host, high", async () => {
     const sent: string[] = [];
@@ -263,10 +284,15 @@ describe("a redirect that copies the path and adds a trailing /", () => {
 
 describe("a redirect confirmed below high", () => {
   // Relative paths go through as they are; an absolute URL only on the site's own origin.
-  const allowed = (value: string) =>
-    (value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\")) ||
-    (value.startsWith("https://shop.example") && !/[\s<>"']/.test(value));
-  const server: Server = (value) => ({ Location: allowed(value) ? value : "/" });
+  function allowed(value: string) {
+    return (
+      (value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\")) ||
+      (value.startsWith("https://shop.example") && !/[\s<>"']/.test(value))
+    );
+  }
+  function server(value: string): Record<string, string> {
+    return { Location: allowed(value) ? value : "/" };
+  }
 
   test("is probed again for another kind of value, not for the same kind", async () => {
     expect(await scan("/account", server)).toMatchObject({ severity: "low" });
@@ -288,13 +314,15 @@ describe("a redirect confirmed below high", () => {
 const SITE = { https: true, host: "shop.example" };
 
 describe("redirectShapes", () => {
-  const param = (source: ParamSource): RequestParameter => ({
-    key: "next",
-    value: "x",
-    source,
-    method: "GET",
-    code: 302,
-  });
+  function param(source: ParamSource): RequestParameter {
+    return {
+      key: "next",
+      value: "x",
+      source,
+      method: "GET",
+      code: 302,
+    };
+  }
 
   test("a relative value tries // and /\\ first, then forms a filter on // lets through", () => {
     const values = redirectShapes(param("URL"), "/account", "C", SITE).map((shape) => shape.value);

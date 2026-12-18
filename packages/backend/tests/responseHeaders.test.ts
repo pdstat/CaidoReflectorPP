@@ -24,14 +24,15 @@ describe("dispositionPosition", () => {
 });
 
 describe("response header severities", () => {
-  const sev = (headers: string[], chars: string[] = []) =>
-    classifySeverity({
+  function sev(headers: string[], chars: string[] = []) {
+    return classifySeverity({
       confirmed: true,
       context: "Response Header",
       allowedChars: chars,
       header: true,
       headerNames: headers,
     });
+  }
 
   test("Link is medium when <, > or , survive, else low", () => {
     expect(sev(["Link"], [","])).toBe("medium");
@@ -45,13 +46,15 @@ describe("response header severities", () => {
   });
 
   test("a disposition type is a gadget, a filename an rfd gadget", () => {
-    const low = (context: string) => ({
-      name: "q",
-      matches: [[0, 0]] as Array<[number, number]>,
-      context,
-      confirmed: true,
-      severity: "low" as const,
-    });
+    function low(context: string) {
+      return {
+        name: "q",
+        matches: [[0, 0]] as Array<[number, number]>,
+        context,
+        confirmed: true,
+        severity: "low" as const,
+      };
+    }
     expect(gadgetFor(low("Content-Disposition Control (type)"))).toBe("content-disposition");
     expect(gadgetFor(low("Content-Disposition Control (filename)"))).toBe("rfd");
   });
@@ -89,18 +92,21 @@ describe("responseHeaderGadget", () => {
 
 describe("Content-Disposition through checkHeaderReflections", () => {
   function server(header: (v: string) => string) {
-    const respond = (value: string) =>
-      fakeResponse({
+    function respond(value: string) {
+      return fakeResponse({
         headers: { "Content-Type": "text/html", "Content-Disposition": header(value) },
         body: "<html></html>",
       });
+    }
     const sdk = fakeScanSdk((spec) => {
       const value = decodeURIComponent(/q=([^&]*)/.exec(spec.getQuery())?.[1] ?? "");
       return Promise.resolve(fakeExchange(respond(value)));
     });
     return { sdk, baseline: respond("report1") };
   }
-  const request = (host: string) => fakeRequest({ url: `http://${host}/p?q=report1` });
+  function request(host: string) {
+    return fakeRequest({ url: `http://${host}/p?q=report1` });
+  }
 
   test("a filename is an rfd gadget", async () => {
     const { sdk, baseline } = server((value) => `attachment; filename="${value}.csv"`);
@@ -117,29 +123,35 @@ describe("Content-Disposition through checkHeaderReflections", () => {
 });
 
 describe("applyBodyContext for Content-Disposition", () => {
-  const header = (context: string) => ({
-    name: "q",
-    source: "URL" as const,
-    matches: [[0, 0]] as Array<[number, number]>,
-    context,
-    confirmed: true,
-    severity: "low" as const,
-  });
-  const body = (chars: string[]) => ({
-    name: "b",
-    matches: [[1, 2]] as Array<[number, number]>,
-    context: "html",
-    confirmed: true,
-    severity: "high" as const,
-    aggressive: chars,
-  });
-  const param = (key: string): RequestParameter => ({
-    key,
-    value: "v",
-    source: "URL",
-    method: "GET",
-    code: 200,
-  });
+  function header(context: string) {
+    return {
+      name: "q",
+      source: "URL" as const,
+      matches: [[0, 0]] as Array<[number, number]>,
+      context,
+      confirmed: true,
+      severity: "low" as const,
+    };
+  }
+  function body(chars: string[]) {
+    return {
+      name: "b",
+      matches: [[1, 2]] as Array<[number, number]>,
+      context: "html",
+      confirmed: true,
+      severity: "high" as const,
+      aggressive: chars,
+    };
+  }
+  function param(key: string): RequestParameter {
+    return {
+      key,
+      value: "v",
+      source: "URL",
+      method: "GET",
+      code: 200,
+    };
+  }
   const sdk = fakeScanSdk(() => Promise.reject(new Error("no probe expected")));
   const request = fakeRequest();
 

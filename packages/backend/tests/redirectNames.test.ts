@@ -4,13 +4,20 @@ import { redirectNameParams } from "#analysis/redirectNames";
 import { mutateParamValue } from "#utils/query";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 
-const makeRequest = (query: string) => fakeRequest({ url: `https://sync.example/getuid?${query}` });
+function makeRequest(query: string) {
+  return fakeRequest({ url: `https://sync.example/getuid?${query}` });
+}
 
-const response = (headers: Record<string, string>, code = 302) => fakeResponse({ code, headers });
+function response(headers: Record<string, string>, code = 302) {
+  return fakeResponse({ code, headers });
+}
 
 // A redirector that sends the browser to its raw query, as a cookie-sync endpoint does.
-const rawQueryRedirector = () =>
-  fakeScanSdk((spec) => Promise.resolve(fakeExchange(response({ Location: spec.getQuery() }))));
+function rawQueryRedirector() {
+  return fakeScanSdk((spec) =>
+    Promise.resolve(fakeExchange(response({ Location: spec.getQuery() }))),
+  );
+}
 
 const SYNC = "https://partner.example/input?key=APX&uid=1";
 
@@ -94,14 +101,16 @@ describe("a redirect target taken from a pair name", () => {
 
 describe("mutateParamValue on a pair name", () => {
   const log = { console: { log: vi.fn() } };
-  const param = (name: string) => ({
-    key: "(param name)",
-    value: name,
-    source: "ParamName" as const,
-    method: "GET",
-    code: 302,
-    parentKey: name,
-  });
+  function param(name: string) {
+    return {
+      key: "(param name)",
+      value: name,
+      source: "ParamName" as const,
+      method: "GET",
+      code: 302,
+      parentKey: name,
+    };
+  }
 
   test("replaces the name and keeps the value and the other pairs", () => {
     const spec = makeRequest("https://a.example/x?key=APX&uid=1").toSpec();

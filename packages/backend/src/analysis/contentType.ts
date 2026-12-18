@@ -133,8 +133,9 @@ type ParamIdentity = {
   source?: string | undefined;
 };
 
-const same = (param: RequestParameter, identity: ParamIdentity) =>
-  param.key === (identity.name ?? identity.key) && param.source === identity.source;
+function same(param: RequestParameter, identity: ParamIdentity) {
+  return param.key === (identity.name ?? identity.key) && param.source === identity.source;
+}
 
 function isHtmlCarrying(contentType: string, body: string, needle: string): boolean {
   return mimeOf(contentType) === "text/html" && body.includes(needle);

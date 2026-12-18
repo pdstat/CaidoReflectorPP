@@ -9,8 +9,9 @@ import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/cai
 // A server whose response headers are a function of the q value.
 function server(headersFor: (v: string) => Record<string, string>, initial: string) {
   const sent: string[] = [];
-  const respond = (value: string) =>
-    fakeResponse({ headers: headersFor(value), body: "<html><body>static</body></html>" });
+  function respond(value: string) {
+    return fakeResponse({ headers: headersFor(value), body: "<html><body>static</body></html>" });
+  }
   const sdk = fakeScanSdk((spec) => {
     const raw = /(?:^|&)q=([^&]*)/.exec(spec.getQuery())?.[1] ?? "";
     const value = decodeURIComponent(raw);
@@ -76,9 +77,11 @@ describe("checkHeaderReflections with Content-Type", () => {
   });
 
   test("a server that ignores the charset probe leaves the value in the parameters", async () => {
-    const pinned = (value: string) => ({
-      "Content-Type": `text/html; charset=${value === "ISO-2022-JP" ? "utf-8" : value}`,
-    });
+    function pinned(value: string) {
+      return {
+        "Content-Type": `text/html; charset=${value === "ISO-2022-JP" ? "utf-8" : value}`,
+      };
+    }
     const { f } = await finding("c.test", "utf-8", pinned);
     expect(f.context).toBe("Content-Type Control (parameters)");
     expect(gadgetFor(f)).toBe("content-type-param");
@@ -94,17 +97,21 @@ describe("checkHeaderReflections with Content-Type", () => {
 
   test("MIME control on a response that is already text/html is not probed", async () => {
     // "text/html; x=text/html": the value also starts the header, but the MIME is already HTML.
-    const html = (value: string) => ({ "Content-Type": `text/html; x=${value}` });
+    function html(value: string) {
+      return { "Content-Type": `text/html; x=${value}` };
+    }
     const { f, sent } = await finding("e.test", "text/html", html);
     expect(sent).toHaveLength(1);
     expect(f.context).toBe("Content-Type Control (parameters)");
   });
 
   test("a stronger header finding is kept", async () => {
-    const both = (value: string) => ({
-      "Set-Cookie": `a=${value}`,
-      "Content-Type": `text/html; x=${value}`,
-    });
+    function both(value: string) {
+      return {
+        "Set-Cookie": `a=${value}`,
+        "Content-Type": `text/html; x=${value}`,
+      };
+    }
     const { f } = await finding("f.test", "abc123", both);
     expect(f.context).toBe("Response Header");
     expect(f.severity).toBe("high");
@@ -115,12 +122,13 @@ describe("applyBodyContext", () => {
   // type sets the Content-Type; q is echoed raw into a JSON body ("<" is never escaped).
   function twoParams(host: string, contentType: (type: string) => string = (type) => type) {
     let lastSent = "";
-    const respond = (query: string) => {
-      const get = (k: string) =>
-        decodeURIComponent(new RegExp(`(?:^|&)${k}=([^&]*)`).exec(query)?.[1] ?? "");
+    function respond(query: string) {
+      function get(k: string) {
+        return decodeURIComponent(new RegExp(`(?:^|&)${k}=([^&]*)`).exec(query)?.[1] ?? "");
+      }
       const headers = { "Content-Type": contentType(get("type")) };
       return fakeResponse({ headers, body: `{"msg":"${get("q")}"}` });
-    };
+    }
     const sdk = fakeScanSdk((spec) => {
       lastSent = spec.getQuery();
       return Promise.resolve(fakeExchange(respond(lastSent)));
@@ -128,21 +136,25 @@ describe("applyBodyContext", () => {
     const req = fakeRequest({ url: `https://${host}.test/?type=application/json&q=hello` });
     return { sdk, req, sent: () => lastSent };
   }
-  const param = (key: string, value: string): RequestParameter => ({
-    key,
-    value,
-    source: "URL",
-    method: "GET",
-    code: 200,
-  });
-  const header = (context: string) => ({
-    name: "type",
-    source: "URL" as const,
-    matches: [[0, 0]] as Array<[number, number]>,
-    context,
-    confirmed: true,
-    severity: "high" as const,
-  });
+  function param(key: string, value: string): RequestParameter {
+    return {
+      key,
+      value,
+      source: "URL",
+      method: "GET",
+      code: 200,
+    };
+  }
+  function header(context: string) {
+    return {
+      name: "type",
+      source: "URL" as const,
+      matches: [[0, 0]] as Array<[number, number]>,
+      context,
+      confirmed: true,
+      severity: "high" as const,
+    };
+  }
 
   test("MIME control with another param's < arriving in the text/html response is critical", async () => {
     const { sdk, req, sent } = twoParams("a");

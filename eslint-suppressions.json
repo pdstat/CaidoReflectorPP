@@ -112,9 +112,6 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
     },
-    "func-style": {
-      "count": 1
-    },
     "local/no-literal-comparison": {
       "count": 5
     }
@@ -139,9 +136,6 @@
     }
   },
   "packages/backend/src/analysis/csti.ts": {
-    "func-style": {
-      "count": 1
-    },
     "local/no-literal-comparison": {
       "count": 7
     }
@@ -318,9 +312,6 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
-    },
-    "func-style": {
-      "count": 3
     },
     "local/no-literal-comparison": {
       "count": 1
@@ -644,17 +635,11 @@
     },
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 3
-    },
-    "func-style": {
-      "count": 8
     }
   },
   "packages/backend/tests/charsetMeta.test.ts": {
     "@typescript-eslint/naming-convention": {
       "count": 2
-    },
-    "func-style": {
-      "count": 6
     }
   },
   "packages/backend/tests/configStore.test.ts": {
@@ -668,9 +653,6 @@
     },
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 2
-    },
-    "func-style": {
-      "count": 8
     }
   },
   "packages/backend/tests/contextResolution.test.ts": {
@@ -714,9 +696,6 @@
     },
     "@typescript-eslint/no-misused-spread": {
       "count": 1
-    },
-    "func-style": {
-      "count": 6
     }
   },
   "packages/backend/tests/csti.test.ts": {
@@ -725,9 +704,6 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
-    },
-    "func-style": {
-      "count": 3
     }
   },
   "packages/backend/tests/delivery.test.ts": {
@@ -820,9 +796,6 @@
   "packages/backend/tests/headerReflection.test.ts": {
     "@typescript-eslint/naming-convention": {
       "count": 1
-    },
-    "func-style": {
-      "count": 2
     }
   },
   "packages/backend/tests/inputSources.test.ts": {
@@ -1040,17 +1013,9 @@
       "count": 2
     }
   },
-  "packages/backend/tests/redirectNames.test.ts": {
-    "func-style": {
-      "count": 4
-    }
-  },
   "packages/backend/tests/redirectProbes.test.ts": {
     "@typescript-eslint/naming-convention": {
       "count": 3
-    },
-    "func-style": {
-      "count": 19
     }
   },
   "packages/backend/tests/reflectorRun.test.ts": {
@@ -1271,9 +1236,6 @@
     },
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 2
-    },
-    "func-style": {
-      "count": 7
     }
   },
   "packages/backend/tests/responseLexerTables.test.ts": {
@@ -1373,9 +1335,6 @@
   "packages/backend/tests/transforms.test.ts": {
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 1
-    },
-    "func-style": {
-      "count": 2
     }
   },
   "packages/backend/tests/unquotedAttrGt.test.ts": {
@@ -1388,9 +1347,6 @@
       "count": 1
     },
     "@typescript-eslint/naming-convention": {
-      "count": 1
-    },
-    "func-style": {
       "count": 1
     }
   },
@@ -1420,9 +1376,6 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
-    },
-    "func-style": {
-      "count": 3
     }
   },
   "packages/frontend/src/index.ts": {

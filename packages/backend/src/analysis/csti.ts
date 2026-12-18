@@ -182,7 +182,9 @@ const RANK: Record<SeverityTier, number> = {
   high: 3,
   critical: 4,
 };
-const rank = (tier: SeverityTier): number => RANK[tier];
+function rank(tier: SeverityTier): number {
+  return RANK[tier];
+}
 
 // Template injection and a live directive run code (critical); Bootstrap's data-html
 // attributes inject HTML (high); bare delimiters and library attributes are gadgets (low).

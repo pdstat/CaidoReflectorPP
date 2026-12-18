@@ -13,8 +13,9 @@ import {
 } from "./replay/replayHarness.js";
 
 describe("XML lexer", () => {
-  const offset = (body: string) =>
-    new XmlResponseBodyPayloadGenerator(body).contextAt(body.indexOf("VAL"));
+  function offset(body: string) {
+    return new XmlResponseBodyPayloadGenerator(body).contextAt(body.indexOf("VAL"));
+  }
   test.each([
     ['<?xml version="1.0"?><r><i>VAL</i></r>', "xmlText"],
     ['<r><i id="VAL"/></r>', "xmlAttrDQuote"],
@@ -104,10 +105,14 @@ async function definiteFinding(replay: ReplayFixture): Promise<AnalyzedReflected
   return found;
 }
 
-const doc = (inner: string) => `<?xml version="1.0"?><feed>${inner}</feed>`;
-const encode = (...chars: string[]): EscapeSpec => ({
-  map: Object.fromEntries(chars.map((char) => [char, "htmlentity"])),
-});
+function doc(inner: string) {
+  return `<?xml version="1.0"?><feed>${inner}</feed>`;
+}
+function encode(...chars: string[]): EscapeSpec {
+  return {
+    map: Object.fromEntries(chars.map((char) => [char, "htmlentity"])),
+  };
+}
 
 describe("XML responses", () => {
   test.each([

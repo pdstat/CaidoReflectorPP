@@ -120,13 +120,15 @@ describe("URL control labels and severity", () => {
 });
 
 describe("external-resource-host gadget", () => {
-  const expected = (context: string, severity: "low" | "medium") => ({
-    name: "q",
-    matches: [] as Array<[number, number]>,
-    context,
-    confirmed: true,
-    severity,
-  });
+  function expected(context: string, severity: "low" | "medium") {
+    return {
+      name: "q",
+      matches: [] as Array<[number, number]>,
+      context,
+      confirmed: true,
+      severity,
+    };
+  }
 
   test("host control of a media URL is a gadget", () => {
     expect(gadgetFor(expected(urlControlLabel("host", "media"), "low"))).toBe(

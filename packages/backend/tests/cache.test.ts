@@ -15,7 +15,9 @@ import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
 type Headers = Record<string, string>;
 
-const responseOf = (headers: Headers, body = "") => fakeResponse({ headers, body });
+function responseOf(headers: Headers, body = "") {
+  return fakeResponse({ headers, body });
+}
 
 function defined<T>(value: T | undefined): T {
   if (value === undefined) {
@@ -53,16 +55,18 @@ describe("isCacheable", () => {
 describe("cacheable reflections (passive)", () => {
   const get = fakeRequest({ method: "GET" });
   const cached = responseOf({ "Cache-Control": "public, max-age=300" });
-  const finding = (over: Partial<AnalyzedReflectedParameter> = {}): AnalyzedReflectedParameter => ({
-    name: "header:User-Agent",
-    source: "Header",
-    context: "html",
-    matches: [[0, 0]],
-    severity: "critical",
-    confirmed: true,
-    aggressive: ["<", ">"],
-    ...over,
-  });
+  function finding(over: Partial<AnalyzedReflectedParameter> = {}): AnalyzedReflectedParameter {
+    return {
+      name: "header:User-Agent",
+      source: "Header",
+      context: "html",
+      matches: [[0, 0]],
+      severity: "critical",
+      confirmed: true,
+      aggressive: ["<", ">"],
+      ...over,
+    };
+  }
 
   test("a request header on a cacheable page is a candidate, with the severity it was capped from", () => {
     const [reflection] = applyCacheability(applyRequestHeaderDelivery([finding()]), get, cached);
@@ -137,15 +141,18 @@ type Render = (h: Headers, query: string) => { body?: string; headers?: Headers 
 
 function server(render: Render, path: string) {
   const sent: Array<{ headers: Headers; query: string }> = [];
-  const snapshot = (spec: ProbeSpec) => ({
-    headers: Object.fromEntries(
-      Object.entries(spec.getHeaders()).map(([name, values]) => [name, values.join(", ")]),
-    ),
-    query: spec.getQuery(),
-  });
-  const requestOf = (state: { headers: Headers; query: string }) =>
-    fakeRequest({ url: `http://cache.test${path}?${state.query}`, headers: state.headers });
-  const respond = (state: { headers: Headers; query: string }) => {
+  function snapshot(spec: ProbeSpec) {
+    return {
+      headers: Object.fromEntries(
+        Object.entries(spec.getHeaders()).map(([name, values]) => [name, values.join(", ")]),
+      ),
+      query: spec.getQuery(),
+    };
+  }
+  function requestOf(state: { headers: Headers; query: string }) {
+    return fakeRequest({ url: `http://cache.test${path}?${state.query}`, headers: state.headers });
+  }
+  function respond(state: { headers: Headers; query: string }) {
     const lower = Object.fromEntries(
       Object.entries(state.headers).map(([k, value]) => [k.toLowerCase(), value]),
     );
@@ -154,7 +161,7 @@ function server(render: Render, path: string) {
       { "Content-Type": "text/html", ...out.headers },
       `<html><body>${out.body ?? ""}</body></html>`,
     );
-  };
+  }
   const sdk = fakeScanSdk((spec) => {
     const snap = snapshot(spec);
     sent.push(snap);
@@ -163,8 +170,9 @@ function server(render: Render, path: string) {
   return { sdk, sent, request: requestOf({ headers: {}, query: "a=1" }) };
 }
 
-const run = (srv: ReturnType<typeof server>, scan = { body: true, headers: true }) =>
-  checkCacheHeaders(srv.request, srv.sdk, false, scan);
+function run(srv: ReturnType<typeof server>, scan = { body: true, headers: true }) {
+  return checkCacheHeaders(srv.request, srv.sdk, false, scan);
+}
 
 beforeAll(() => configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES));
 beforeEach(() => {
@@ -195,7 +203,9 @@ describe("forwarding headers (active)", () => {
   });
 
   test("Forwarded keeps its host= prefix on every probe", async () => {
-    const host = (headers: Headers) => /host=([^;]*)/.exec(headers["forwarded"] ?? "")?.[1] ?? "";
+    function host(headers: Headers) {
+      return /host=([^;]*)/.exec(headers["forwarded"] ?? "")?.[1] ?? "";
+    }
     const srv = server((headers) => ({ body: `<p>Served for ${host(headers)}</p>` }), "/fwd");
     const forwarded = (await run(srv)).find((finding) => finding.name === "header:Forwarded");
     expect(forwarded?.aggressive).toContain("<");
@@ -307,8 +317,9 @@ describe("forwarding headers (active)", () => {
 });
 
 describe("containsIgnoringCase", () => {
-  const reference = (body: string, needles: string[]) =>
-    needles.map((needle) => body.toLowerCase().includes(needle));
+  function reference(body: string, needles: string[]) {
+    return needles.map((needle) => body.toLowerCase().includes(needle));
+  }
 
   test("finds a needle in any case across every lowercased-slice boundary", async () => {
     const slice = 1 << 20;
