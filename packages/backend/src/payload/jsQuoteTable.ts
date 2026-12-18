@@ -146,10 +146,7 @@ const REGEX_KEYWORDS = new Set([
 // Whether the "/" at `q`, in code and not starting a comment, starts a regex literal: it
 // does after an operator, punctuation, a keyword or nothing, and divides after a value.
 export function regexAllowedAt(src: string, q: number): boolean {
-  let p = q - 1;
-  while (p >= 0 && /\s/.test(src[p]!)) {
-    p--;
-  }
+  const p = lastNonSpaceBefore(src, q);
   if (p < 0) {
     return true;
   }
@@ -163,11 +160,25 @@ export function regexAllowedAt(src: string, q: number): boolean {
   if (!/[\w$]/.test(c)) {
     return false;
   }
-  let start = p;
+  return REGEX_KEYWORDS.has(src.slice(wordStart(src, p), p + 1));
+}
+
+// Offset of the last non-whitespace character before `end`, or -1.
+function lastNonSpaceBefore(src: string, end: number): number {
+  let pos = end - 1;
+  while (pos >= 0 && /\s/.test(src[pos]!)) {
+    pos--;
+  }
+  return pos;
+}
+
+// Offset where the run of word characters ending at `end` starts.
+function wordStart(src: string, end: number): number {
+  let start = end;
   while (start > 0 && /[\w$]/.test(src[start - 1]!)) {
     start--;
   }
-  return REGEX_KEYWORDS.has(src.slice(start, p + 1));
+  return start;
 }
 
 // Offset of the "/" closing the regex literal opened at `q`, or -1 when none does on the
@@ -243,6 +254,17 @@ export class JsLexer {
     if (this.finished) {
       return true;
     }
+    this.runSteps(steps);
+    if (this.isReadingOn()) {
+      return false;
+    }
+    // The script ended, or the string or comment open at i never closes.
+    this.table.fill(this.state, this.i, this.src.length + 1);
+    this.finished = true;
+    return true;
+  }
+
+  private runSteps(steps: number): void {
     const n = this.src.length;
     for (let step = 0; step < steps && this.i < n; step++) {
       if (this.state === 0) {
@@ -251,16 +273,14 @@ export class JsLexer {
         break;
       }
     }
-    if (this.i < n && this.state === 0) {
+  }
+
+  // Whether the script goes on past i, in code or in a string or comment that closes.
+  private isReadingOn(): boolean {
+    if (this.i >= this.src.length) {
       return false;
     }
-    if (this.i < n && this.endOfOpen() !== -1) {
-      return false;
-    }
-    // The script ended, or the string or comment open at i never closes.
-    this.table.fill(this.state, this.i, n + 1);
-    this.finished = true;
-    return true;
+    return this.state === 0 || this.endOfOpen() !== -1;
   }
 
   // From code position: to just past the next quote or comment start (entering it), or to

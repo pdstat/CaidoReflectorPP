@@ -46,12 +46,16 @@ function isFormPost(spec: any): boolean {
 export function addPair(spec: any, name: string, value: string): void {
   const pair = `${name}=${value}`;
   if (isFormPost(spec)) {
-    const body = spec.getBody?.()?.toText?.() ?? "";
-    spec.setBody(body ? `${body}&${pair}` : pair);
+    const body: string = spec.getBody?.()?.toText?.() ?? "";
+    spec.setBody(withPair(body, pair));
     return;
   }
-  const query = spec.getQuery?.() ?? "";
-  spec.setQuery(query ? `${query}&${pair}` : pair);
+  const query: string = spec.getQuery?.() ?? "";
+  spec.setQuery(withPair(query, pair));
+}
+
+function withPair(pairs: string, pair: string): string {
+  return pairs ? `${pairs}&${pair}` : pair;
 }
 
 // `rewrite` gets undefined for a pair with no "=" (`?https://site.example/`). `every` rewrites
@@ -87,6 +91,19 @@ export function rewritePair(
     spec.setQuery(query);
     return;
   }
+  rewriteBodyPair(spec as LooseBodySpec, name, rewrite);
+}
+
+interface LooseBodySpec {
+  getBody?: () => { toText?: () => string } | undefined;
+  setBody: (body: string) => void;
+}
+
+function rewriteBodyPair(
+  spec: LooseBodySpec,
+  name: string,
+  rewrite: (value: string | undefined) => string,
+): void {
   const body = spec.getBody?.()?.toText?.();
   const rewritten = body ? rewriteIn(body, name, rewrite) : undefined;
   if (rewritten !== undefined) {
@@ -103,23 +120,27 @@ export function encodeForSource(param: RequestParameter, raw: string): string {
   if (param.source === "RawUrl") {
     return encodeAsBrowserQuery(raw);
   }
-  // A wrapped value is base64-encoded whole, after the probe is placed in it.
-  const skipEncode =
-    param.source === "UrlB64" ||
-    param.source === "BodyB64" ||
-    param.source === "BodyJson" ||
-    param.source === "BodyJsonRaw" ||
-    param.source === "UrlJson" ||
-    param.source === "Header" ||
-    param.source === "Path";
-  return skipEncode ? raw : encodeURIComponent(raw);
+  return isExemptFromUriEncoding(param.source) ? raw : encodeURIComponent(raw);
+}
+
+// A wrapped value is base64-encoded whole, after the probe is placed in it.
+function isExemptFromUriEncoding(source: ParamSource): boolean {
+  return (
+    source === "UrlB64" ||
+    source === "BodyB64" ||
+    source === "BodyJson" ||
+    source === "BodyJsonRaw" ||
+    source === "UrlJson" ||
+    source === "Header" ||
+    source === "Path"
+  );
 }
 
 function setJsonLeaf(json: any, path: string[], value: string): void {
   let target = json;
   for (const seg of path.slice(0, -1)) {
     target = target[/^\d+$/.test(seg) ? parseInt(seg, 10) : seg];
-    if (target == null) {
+    if (target === null || target === undefined) {
       throw new Error(`JSON path ${path.join(".")} not found`);
     }
   }

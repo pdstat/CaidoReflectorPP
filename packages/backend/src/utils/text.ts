@@ -118,7 +118,11 @@ export const findMatches = (
     );
   }
 
-  // 2) decode once, try again
+  return decodedMatches(text, substring);
+};
+
+// Matches of `substring` URL-decoded once, else twice (a double-encoded input).
+function decodedMatches(text: string, substring: string): Array<[number, number]> {
   let onceDecoded: string | null = null;
   try {
     onceDecoded = decodeURIComponent(substring);
@@ -132,7 +136,6 @@ export const findMatches = (
     return onceDecodedMatches;
   }
 
-  // 3) decode twice (handle double-encoded inputs), try again
   try {
     const twiceDecoded = decodeURIComponent(onceDecoded);
     const twiceDecodedMatches = findAll(text, twiceDecoded);
@@ -144,7 +147,7 @@ export const findMatches = (
   }
 
   return [];
-};
+}
 
 export interface BaselineMatch {
   matches: Array<[number, number]>;
@@ -180,26 +183,8 @@ function serverDecodedForms(value: string, source: ParamSource): DecodedForm[] {
   if (wire) {
     base = PLUS_SPACE_SOURCES.has(source) ? plusAsSpace : safeDecodeURIComponent(value);
   }
-  const forms: DecodedForm[] = [];
-  if (wire && value.includes("+")) {
-    forms.push({ needle: plusAsSpace, decodedBy: "plus" });
-  }
-  if (wire && /%25/i.test(value)) {
-    forms.push({ needle: safeDecodeURIComponent(safeDecodeURIComponent(base)), decodedBy: "url3" });
-  }
-  if (base.includes("&")) {
-    forms.push({ needle: decodeHtmlEntitiesOnce(base), decodedBy: "entity" });
-  }
-  if (base.includes("\\")) {
-    forms.push({ needle: decodeJsEscapes(base), decodedBy: "js" });
-    forms.push({ needle: decodeCssEscapes(base), decodedBy: "css" });
-  }
-  if (/[^\x00-\x7f]/.test(base)) {
-    forms.push({ needle: base.normalize("NFKC"), decodedBy: "nfkc" });
-  }
-  if (/%u[0-9a-f]{4}/i.test(base)) {
-    forms.push({ needle: decodePercentU(base), decodedBy: "percentU" });
-  }
+  const forms: DecodedForm[] = wire ? wireDecodedForms(value, base, plusAsSpace) : [];
+  forms.push(...escapeDecodedForms(base));
   forms.push({ needle: base.toUpperCase(), decodedBy: "upper" });
   forms.push({ needle: base.toLowerCase(), decodedBy: "lower" });
   const seen = new Set([value, wire ? safeDecodeURIComponent(value) : value]);
@@ -210,6 +195,37 @@ function serverDecodedForms(value: string, source: ParamSource): DecodedForm[] {
     seen.add(f.needle);
     return true;
   });
+}
+
+// The forms of a wire value (see WIRE_SOURCES) a server decoding "+" or a third layer reflects.
+function wireDecodedForms(value: string, base: string, plusAsSpace: string): DecodedForm[] {
+  const forms: DecodedForm[] = [];
+  if (value.includes("+")) {
+    forms.push({ needle: plusAsSpace, decodedBy: "plus" });
+  }
+  if (/%25/i.test(value)) {
+    forms.push({ needle: safeDecodeURIComponent(safeDecodeURIComponent(base)), decodedBy: "url3" });
+  }
+  return forms;
+}
+
+// The forms a server decoding the entities, escapes or Unicode the value holds reflects.
+function escapeDecodedForms(base: string): DecodedForm[] {
+  const forms: DecodedForm[] = [];
+  if (base.includes("&")) {
+    forms.push({ needle: decodeHtmlEntitiesOnce(base), decodedBy: "entity" });
+  }
+  if (base.includes("\\")) {
+    forms.push({ needle: decodeJsEscapes(base), decodedBy: "js" });
+    forms.push({ needle: decodeCssEscapes(base), decodedBy: "css" });
+  }
+  if (/[\u0080-\uffff]/.test(base)) {
+    forms.push({ needle: base.normalize("NFKC"), decodedBy: "nfkc" });
+  }
+  if (/%u[0-9a-f]{4}/i.test(base)) {
+    forms.push({ needle: decodePercentU(base), decodedBy: "percentU" });
+  }
+  return forms;
 }
 
 // findMatches may have matched the value URL-decoded once or twice: the needle is the text that

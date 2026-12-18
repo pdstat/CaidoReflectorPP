@@ -16,8 +16,20 @@ export const isLiteralContext = (ctx: string): boolean => {
 
 export const allowedDetectionContextsFor = (bestContext: string): Set<string> => {
   const c = (bestContext || "").toLowerCase();
+  return (
+    dataContexts(c) ??
+    nameAndScriptContexts(c) ??
+    styleAndAttrValueContexts(c) ??
+    urlAndDocumentContexts(c) ??
+    genericContexts(c) ??
+    new Set<string>()
+  );
+};
+
+// The checks below run in this order: a label matching several keeps the first.
+function dataContexts(label: string): Set<string> | undefined {
   // An XML document or event stream (analysis/xmlSse.ts): before the generic 'attribute' check.
-  if (c.startsWith("xml ")) {
+  if (label.startsWith("xml ")) {
     return new Set([
       "xmlText",
       "xmlTag",
@@ -28,66 +40,82 @@ export const allowedDetectionContextsFor = (bestContext: string): Set<string> =>
       "xmlPi",
     ]);
   }
-  if (c === "event stream") {
+  if (label === "event stream") {
     return new Set(["eventStream"]);
   }
-  if (c.includes("json script block") || c.includes("json block")) {
+  if (label.includes("json script block") || label.includes("json block")) {
     return new Set(["jsonInQuote", "json"]);
   }
   // Must precede the generic 'script' / 'attribute' checks, whose words these labels contain.
-  if (c.includes("script data block")) {
+  if (label.includes("script data block")) {
     return new Set(["scriptDataBlock"]);
   }
-  if (c.includes("tag name")) {
+  return undefined;
+}
+
+function nameAndScriptContexts(label: string): Set<string> | undefined {
+  if (label.includes("tag name")) {
     return new Set(["tagName"]);
   }
-  if (c.includes("attribute name")) {
+  if (label.includes("attribute name")) {
     return new Set(["attributeName"]);
   }
   // Must precede the generic 'script' check: "javascript uri" contains "script".
-  if (c.includes("javascript uri")) {
+  if (label.includes("javascript uri")) {
     return new Set(["jsUri"]);
   }
-  if (c.includes("script string") || c === "script" || c.includes("script")) {
+  if (label.includes("script string") || label === "script" || label.includes("script")) {
     return new Set(["jsInQuote", "js"]);
   }
-  if (c.includes("style attribute")) {
+  return undefined;
+}
+
+function styleAndAttrValueContexts(label: string): Set<string> | undefined {
+  if (label.includes("style attribute")) {
     return new Set(["styleAttrInQuote", "styleAttr"]);
   }
-  if (c.includes("style string") || c === "style" || c.includes("style")) {
+  if (label.includes("style string") || label === "style" || label.includes("style")) {
     return new Set(["cssInQuote", "css"]);
   }
-  if (c.includes("event handler")) {
+  if (label.includes("event handler")) {
     return new Set(["eventHandlerAttrInQuote", "eventHandlerAttr", "eventHandler"]);
   }
   // A quoted URL/srcset/meta-refresh value whose enclosing quote breaks out escapes
   // into generic tag-attribute space, reported as attributeInQuote -- accept it here.
-  if (c.includes("url attribute")) {
+  if (label.includes("url attribute")) {
     return new Set(["urlAttrInQuote", "urlAttr", "attributeInQuote"]);
   }
-  if (c.includes("css url")) {
+  return undefined;
+}
+
+function urlAndDocumentContexts(label: string): Set<string> | undefined {
+  if (label.includes("css url")) {
     return new Set(["cssUrl"]);
   }
-  if (c.includes("srcset")) {
+  if (label.includes("srcset")) {
     return new Set(["srcsetUrlInQuote", "srcsetUrl", "attributeInQuote"]);
   }
-  if (c.includes("meta refresh")) {
+  if (label.includes("meta refresh")) {
     return new Set(["metaRefresh", "attributeInQuote"]);
   }
-  if (c.includes("iframe srcdoc") || c.includes("srcdoc")) {
+  if (label.includes("iframe srcdoc") || label.includes("srcdoc")) {
     return new Set(["srcdocHtmlInQuote", "srcdocHtml"]);
   }
-  if (c.includes("template html") || c === "template") {
+  if (label.includes("template html") || label === "template") {
     return new Set(["templateHtml"]);
   }
-  if (c.includes("html comment") || c.includes("comment")) {
+  return undefined;
+}
+
+function genericContexts(label: string): Set<string> | undefined {
+  if (label.includes("html comment") || label.includes("comment")) {
     return new Set(["htmlComment"]);
   }
-  if (c.includes("tag attribute") || c.includes("attribute")) {
+  if (label.includes("tag attribute") || label.includes("attribute")) {
     return new Set(["attributeInQuote", "attribute"]);
   }
-  if (c === "html" || c.includes("body")) {
+  if (label === "html" || label.includes("body")) {
     return new Set(["html"]);
   }
-  return new Set<string>();
-};
+  return undefined;
+}

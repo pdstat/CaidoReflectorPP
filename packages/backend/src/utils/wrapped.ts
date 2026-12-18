@@ -10,6 +10,7 @@ const URL_B64 = /^[A-Za-z0-9_-]+$/;
 const JWT = /^eyJ[A-Za-z0-9_-]*\.eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*$/;
 
 function isPrintable(text: string): boolean {
+  // eslint-disable-next-line no-control-regex -- the control chars are what it rejects
   return text.length > 0 && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ufffd]/.test(text);
 }
 
