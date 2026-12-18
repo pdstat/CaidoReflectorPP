@@ -828,22 +828,10 @@
   },
   "packages/backend/src/analysis/scoring.ts": {
     "@typescript-eslint/naming-convention": {
-      "count": 3
-    },
-    "complexity": {
-      "count": 1
-    },
-    "id-length": {
-      "count": 5
+      "count": 2
     },
     "local/no-literal-comparison": {
       "count": 44
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
     }
   },
   "packages/backend/src/analysis/ssti.ts": {

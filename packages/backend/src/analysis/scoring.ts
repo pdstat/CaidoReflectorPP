@@ -94,7 +94,7 @@ function hasScriptTagEscape(chars: string[]): boolean {
 }
 
 function hasClosingTagBreakout(chars: string[]): boolean {
-  return chars.some((c) => /^<\/[a-z]+>$/i.test(c));
+  return chars.some((char) => /^<\/[a-z]+>$/i.test(char));
 }
 
 function hasExpressionHole(chars: string[]): boolean {
@@ -119,277 +119,319 @@ const NAME_SEPARATORS = [" ", "/", "\t", "\n"];
 // ("x onfocus=alert(1) autofocus"); a value that already starts an attribute name needs
 // only "=" ("onfocus=alert(1)"). A raw ">" plus "<" ends the tag and opens a new one.
 function nameBreakout(chars: string[], needsSeparator: boolean): boolean {
-  const separator = NAME_SEPARATORS.some((c) => chars.includes(c));
+  const separator = NAME_SEPARATORS.some((char) => chars.includes(char));
   if (chars.includes("=") && (separator || !needsSeparator)) {
     return true;
   }
   return chars.includes(">") && chars.includes("<");
 }
 
+type Scorer = (context: string, chars: string[]) => SeverityTier;
+type Rule = (inp: SeverityInputs, canonical: string) => boolean;
+
+function scoreResponseSplitting(context: string): SeverityTier {
+  return context.toLowerCase().includes("headers only") ? "high" : "critical";
+}
+
+function scoreJsUri(context: string): SeverityTier {
+  return context.toLowerCase().includes("(hidden link)") ? "high" : "critical";
+}
+
+function scoreLow(): SeverityTier {
+  return "low";
+}
+
+// Contexts whose tier is decided by the context alone, with the sink or detail it names.
+// Built per call, as are the rule lists: Stryker cannot switch a mutant in a module constant.
+function dedicatedScorer(canonical: string): Scorer | undefined {
+  const scorers = new Map<string, Scorer>([
+    // A line break that reaches the body is a full response split; one that only adds
+    // headers (Set-Cookie, a second Location, ...) is header injection (Q12).
+    [CONTEXT.RESPONSE_SPLITTING, scoreResponseSplitting],
+    // A javascript: URL in a link with no content needs a click on something the user can
+    // hardly see: still XSS, one tier lower (docs/reflection-gap-plan.md, Q3).
+    [CONTEXT.JS_URI, scoreJsUri],
+    // Host, subdomain or path control of a body URL: the sink sets the tier (Q4).
+    [CONTEXT.URL_CONTROL, urlControlSeverity],
+    // A script string that reaches an HTML, code or navigation sink (Q17).
+    [CONTEXT.JS_SINK, jsSinkSeverity],
+    // Client-side template injection, directives and library data attributes (Q6/Q21).
+    [CONTEXT.CSTI, cstiSeverity],
+    // Template arithmetic evaluated by the server, or a template engine error (Q7).
+    [CONTEXT.SSTI, sstiSeverity],
+    // Control of the response MIME type, charset or Content-Type parameters (Q10).
+    [CONTEXT.CONTENT_TYPE, contentTypeSeverity],
+    // Content-Disposition type or filename control, by what the body carries (Q11).
+    [CONTEXT.CONTENT_DISPOSITION, dispositionSeverity],
+    // ISO-2022-JP escapes on a page with no charset (Q13); a value in a <meta> tag (Q22).
+    [CONTEXT.CHARSET_SNIFFING, charsetSeverity],
+    [CONTEXT.META_TAG, metaSeverity],
+    // An XML document or an event stream (Q16).
+    [CONTEXT.XML, xmlSeverity],
+    [CONTEXT.EVENT_STREAM, scoreLow],
+    // A JSONP callback name, medium where another origin's CSP allows the endpoint (Q20).
+    [CONTEXT.JSONP_CALLBACK, jsonpSeverity],
+    // A value in target, rel, nonce, sandbox, ... cannot run script by itself (Q21).
+    [CONTEXT.ATTRIBUTE_CONTROL, scoreLow],
+  ]);
+  return scorers.get(canonical);
+}
+
+function isOneOf(canonical: string, contexts: string[]): boolean {
+  return contexts.includes(canonical);
+}
+
+// "</script>" ends an inline script; a standalone JavaScript response has no HTML to end.
+function tagEscapeCritical(inp: SeverityInputs): boolean {
+  return hasScriptTagEscape(inp.allowedChars) && !inp.isJsResponse;
+}
+
+function templateLiteralBreakout(inp: SeverityInputs, canonical: string): boolean {
+  const chars = inp.allowedChars;
+  if (canonical !== CONTEXT.JS_TEMPLATE_LITERAL) {
+    return false;
+  }
+  return hasExpressionHole(chars) || chars.includes("`") || tagEscapeCritical(inp);
+}
+
+function scriptBreakout(inp: SeverityInputs, canonical: string): boolean {
+  if (!SCRIPT_CONTEXTS.has(canonical)) {
+    return false;
+  }
+  const isString = canonical === CONTEXT.JS_IN_QUOTE;
+  return tagEscapeCritical(inp) || (isString && hasQuoteBreakout(inp.allowedChars, inp.context));
+}
+
+function eventHandlerInjection(inp: SeverityInputs, canonical: string): boolean {
+  return canonical === CONTEXT.EVENT_HANDLER && inp.allowedChars.length > 0;
+}
+
+// The HTML parser ends every <script>, whatever its type, at "</script".
+function scriptBlockEscape(inp: SeverityInputs, canonical: string): boolean {
+  const isScriptBlock = isOneOf(canonical, [
+    CONTEXT.SCRIPT_DATA_BLOCK,
+    CONTEXT.JSON_STRING,
+    CONTEXT.JSON_STRUCTURE,
+    CONTEXT.IMPORT_MAP,
+    CONTEXT.IMPORT_MAP_STRING,
+  ]);
+  return isScriptBlock && hasScriptTagEscape(inp.allowedChars);
+}
+
+function criticalRules(): Rule[] {
+  return [templateLiteralBreakout, scriptBreakout, eventHandlerInjection, scriptBlockEscape];
+}
+
+// Script contexts that did not break out: an escape that survives is still high.
+function scriptSeverity(inp: SeverityInputs, canonical: string): SeverityTier | undefined {
+  const chars = inp.allowedChars;
+  if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
+    return chars.includes("\\") ? "high" : "low";
+  }
+  if (canonical === CONTEXT.JS_IN_QUOTE) {
+    return hasStringEscape(chars, inp.context, inp.isJsResponse) ? "high" : "low";
+  }
+  if (canonical === CONTEXT.JS || canonical === CONTEXT.EVENT_HANDLER) {
+    return "high";
+  }
+  return undefined;
+}
+
+function quotedAttributeBreakout(inp: SeverityInputs, canonical: string): boolean {
+  return (
+    canonical === CONTEXT.ATTRIBUTE_IN_QUOTE && hasQuoteBreakout(inp.allowedChars, inp.context)
+  );
+}
+
+function importMapReflection(_inp: SeverityInputs, canonical: string): boolean {
+  return isOneOf(canonical, [CONTEXT.IMPORT_MAP, CONTEXT.IMPORT_MAP_STRING]);
+}
+
+function tagNameBreakout(inp: SeverityInputs, canonical: string): boolean {
+  return canonical === CONTEXT.TAG_NAME && nameBreakout(inp.allowedChars, true);
+}
+
+function attributeNameBreakout(inp: SeverityInputs, canonical: string): boolean {
+  const isPartial = inp.context.toLowerCase().includes("(partial)");
+  return canonical === CONTEXT.ATTRIBUTE_NAME && nameBreakout(inp.allowedChars, isPartial);
+}
+
+function dataUriInjection(inp: SeverityInputs, canonical: string): boolean {
+  return canonical === CONTEXT.DATA_URI && inp.allowedChars.length > 0;
+}
+
+// A templating script type renders its body as HTML: "<" and ">" inject markup (Q8).
+function templateBlockMarkup(inp: SeverityInputs, canonical: string): boolean {
+  const chars = inp.allowedChars;
+  const isTemplate =
+    canonical === CONTEXT.SCRIPT_DATA_BLOCK && inp.context.toLowerCase().includes("(template)");
+  return isTemplate && chars.includes("<") && chars.includes(">");
+}
+
+function jsonTagEscape(inp: SeverityInputs, canonical: string): boolean {
+  return (
+    isOneOf(canonical, [CONTEXT.JSON_STRING, CONTEXT.JSON_STRUCTURE]) &&
+    hasTagEscape(inp.allowedChars)
+  );
+}
+
+function baseTagEscape(inp: SeverityInputs, canonical: string): boolean {
+  return canonical === CONTEXT.HTML_BASE_INJECTION && hasTagEscape(inp.allowedChars);
+}
+
+// A srcdoc or style value is also an attribute: ending it adds a handler to the element.
+function attributeValueEnd(inp: SeverityInputs): boolean {
+  return attributeValueBreakout(inp.context, inp.allowedChars);
+}
+
+// Closing a RAWTEXT/RCDATA element ("</title>") and opening a tag is markup injection.
+function rawtextBreakout(inp: SeverityInputs, canonical: string): boolean {
+  const chars = inp.allowedChars;
+  return (
+    canonical === CONTEXT.RAWTEXT_ELEMENT && hasClosingTagBreakout(chars) && hasTagEscape(chars)
+  );
+}
+
+// Where "<" opens a tag it is XSS on its own: with its own ">", a ">" already on the
+// page, or as dangling markup. Rawtext, attribute and CSS contexts are scored elsewhere.
+function markupTagOpen(inp: SeverityInputs, canonical: string): boolean {
+  const contexts = [CONTEXT.HTML, CONTEXT.SVG_CONTEXT, CONTEXT.MATH_CONTEXT];
+  return isOneOf(canonical, contexts) && hasTagEscape(inp.allowedChars);
+}
+
+// Inside an HTML comment "<" is inert until the comment is closed, so a working XSS
+// needs to close the comment ("-->") AND open a tag: "-", ">" and "<" must all reflect.
+function commentBreakout(inp: SeverityInputs, canonical: string): boolean {
+  const chars = inp.allowedChars;
+  const canCloseComment = chars.includes(">") && chars.includes("-");
+  return canonical === CONTEXT.HTML_COMMENT && canCloseComment && chars.includes("<");
+}
+
+// CSS that can write "</style><script>" (raw "<" and "/") is a real reflected XSS,
+// not just style injection.
+function styleBreakout(inp: SeverityInputs, canonical: string): boolean {
+  return CSS_CONTEXTS.has(canonical) && hasScriptTagEscape(inp.allowedChars);
+}
+
+// Unquoted attribute value: a raw space injects a new attribute (e.g. onfocus= autofocus)
+// and a raw ">" breaks out of the tag entirely -- both are handler/tag-injection XSS.
+function unquotedAttributeBreakout(inp: SeverityInputs, canonical: string): boolean {
+  const chars = inp.allowedChars;
+  return canonical === CONTEXT.ATTRIBUTE && (chars.includes(" ") || chars.includes(">"));
+}
+
+function highRules(): Rule[] {
+  return [
+    quotedAttributeBreakout,
+    importMapReflection,
+    tagNameBreakout,
+    attributeNameBreakout,
+    dataUriInjection,
+    templateBlockMarkup,
+    jsonTagEscape,
+    baseTagEscape,
+    attributeValueEnd,
+    rawtextBreakout,
+    markupTagOpen,
+    commentBreakout,
+    styleBreakout,
+    unquotedAttributeBreakout,
+  ];
+}
+
+// An echoed origin reads the response through a victim's browser: critical for data behind
+// their credentials, medium for credentials allowed but unseen or a private-network host,
+// otherwise low, since it reads only what anyone can fetch.
+function corsSeverity(exposure: CorsExposure | undefined): SeverityTier {
+  if (exposure === "credentialed") {
+    return "critical";
+  }
+  return exposure ? "medium" : "low";
+}
+
+function policyHeaderSeverity(
+  inp: SeverityInputs,
+  names: ReadonlySet<string>,
+): SeverityTier | undefined {
+  if (names.has("access-control-allow-origin")) {
+    return corsSeverity(inp.corsExposure);
+  }
+  // Link: "<", ">" or "," end the link and add another (preload, stylesheet, ...).
+  if (names.has("link")) {
+    return LINK_BREAKOUT.some((char) => inp.allowedChars.includes(char)) ? "medium" : "low";
+  }
+  // Reporting endpoints send the page's CSP, crash and network reports to the URL (Q11).
+  if (REPORTING_HEADERS.some((header) => names.has(header))) {
+    return "medium";
+  }
+  return undefined;
+}
+
+function injectionHeaderSeverity(
+  inp: SeverityInputs,
+  names: ReadonlySet<string>,
+): SeverityTier | undefined {
+  const chars = inp.allowedChars;
+  if (names.has("location") || names.has("refresh")) {
+    return classifyRedirectSeverity(inp.redirectPosition, chars);
+  }
+  // In Set-Cookie only ";" (a new attribute) or CR/LF (a split header) inject: any other
+  // char, a bare "'" included, is inert in a cookie value, as is an echoed cookie.
+  if (names.has("set-cookie")) {
+    return hasCookieInjectionChars(chars) ? "high" : "low";
+  }
+  // A CSP reflection is security-relevant: a bypass char (';', space, "'", '*', ':', '/')
+  // lets an attacker weaken the policy -> high; otherwise it still warrants medium.
+  if (names.has("content-security-policy")) {
+    return hasCSPBypassChars(chars) ? "high" : "medium";
+  }
+  return undefined;
+}
+
+function headerSeverity(inp: SeverityInputs): SeverityTier | undefined {
+  if (!inp.header) {
+    return undefined;
+  }
+  const names = new Set(inp.headerNames?.map((name) => name.toLowerCase()) ?? []);
+  return injectionHeaderSeverity(inp, names) ?? policyHeaderSeverity(inp, names);
+}
+
+function anyRule(rules: Rule[], inp: SeverityInputs, canonical: string): boolean {
+  return rules.some((rule) => rule(inp, canonical));
+}
+
+// An unquoted attribute with no space or ">" is sealed, and a generic response header
+// (Timing-Allow-Origin, vendor X-* headers, ...) injects nothing by itself: both are low.
+function remainingSeverity(canonical: string): SeverityTier {
+  const medium = [
+    CONTEXT.HTML_BASE_INJECTION,
+    CONTEXT.CSS,
+    CONTEXT.CSS_IN_QUOTE,
+    CONTEXT.JSON_STRUCTURE,
+    CONTEXT.DATA_URI,
+    CONTEXT.DOM_CLOBBER,
+  ];
+  return isOneOf(canonical, medium) ? "medium" : "low";
+}
+
 export function classifySeverity(inp: SeverityInputs): SeverityTier {
   if (!inp.confirmed) {
     return "info";
   }
-
-  const chars = inp.allowedChars;
   const canonical = toCanonical(inp.context) ?? inp.context;
-
-  // Critical tier
-  // A line break that reaches the body is a full response split; one that only adds
-  // headers (Set-Cookie, a second Location, ...) is header injection (Q12).
-  if (canonical === CONTEXT.RESPONSE_SPLITTING) {
-    return inp.context.toLowerCase().includes("headers only") ? "high" : "critical";
+  const dedicated = dedicatedScorer(canonical);
+  if (dedicated) {
+    return dedicated(inp.context, inp.allowedChars);
   }
-  // A javascript: URL in a link with no content needs a click on something the user can
-  // hardly see: still XSS, one tier lower (docs/reflection-gap-plan.md, Q3).
-  if (canonical === CONTEXT.JS_URI) {
-    return inp.context.toLowerCase().includes("(hidden link)") ? "high" : "critical";
-  }
-  // Host, subdomain or path control of a body URL: the sink sets the tier (Q4).
-  if (canonical === CONTEXT.URL_CONTROL) {
-    return urlControlSeverity(inp.context);
-  }
-  // A script string that reaches an HTML, code or navigation sink (Q17).
-  if (canonical === CONTEXT.JS_SINK) {
-    return jsSinkSeverity(inp.context, chars);
-  }
-  // Client-side template injection, directives and library data attributes (Q6/Q21).
-  if (canonical === CONTEXT.CSTI) {
-    return cstiSeverity(inp.context);
-  }
-  // Template arithmetic evaluated by the server, or a template engine error (Q7).
-  if (canonical === CONTEXT.SSTI) {
-    return sstiSeverity(inp.context);
-  }
-  // Control of the response MIME type, charset or Content-Type parameters (Q10).
-  if (canonical === CONTEXT.CONTENT_TYPE) {
-    return contentTypeSeverity(inp.context);
-  }
-  // Content-Disposition type or filename control, by what the body carries (Q11).
-  if (canonical === CONTEXT.CONTENT_DISPOSITION) {
-    return dispositionSeverity(inp.context);
-  }
-  // ISO-2022-JP escapes on a page with no charset (Q13); a value in a <meta> tag (Q22).
-  if (canonical === CONTEXT.CHARSET_SNIFFING) {
-    return charsetSeverity(inp.context);
-  }
-  if (canonical === CONTEXT.META_TAG) {
-    return metaSeverity(inp.context);
-  }
-  // An XML document or an event stream (Q16).
-  if (canonical === CONTEXT.XML) {
-    return xmlSeverity(inp.context, chars);
-  }
-  if (canonical === CONTEXT.EVENT_STREAM) {
-    return "low";
-  }
-  // A JSONP callback name, medium where another origin's CSP allows the endpoint (Q20).
-  if (canonical === CONTEXT.JSONP_CALLBACK) {
-    return jsonpSeverity(inp.context);
-  }
-  // A value in target, rel, nonce, sandbox, ... cannot run script by itself (Q21).
-  if (canonical === CONTEXT.ATTRIBUTE_CONTROL) {
-    return "low";
-  }
-  const tagEscapeCritical = hasScriptTagEscape(chars) && !inp.isJsResponse;
-  if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
-    if (hasExpressionHole(chars) || chars.includes("`") || tagEscapeCritical) {
-      return "critical";
-    }
-  }
-  if (SCRIPT_CONTEXTS.has(canonical)) {
-    const isString = canonical === CONTEXT.JS_IN_QUOTE;
-    if (isString && (hasQuoteBreakout(chars, inp.context) || tagEscapeCritical)) {
-      return "critical";
-    }
-    if (!isString && tagEscapeCritical) {
-      return "critical";
-    }
-  }
-  if (canonical === CONTEXT.EVENT_HANDLER && chars.length > 0) {
+  if (anyRule(criticalRules(), inp, canonical)) {
     return "critical";
   }
-  // The HTML parser ends every <script>, whatever its type, at "</script".
-  if (canonical === CONTEXT.SCRIPT_DATA_BLOCK && hasScriptTagEscape(chars)) {
-    return "critical";
+  const script = scriptSeverity(inp, canonical);
+  if (script) {
+    return script;
   }
-  if (
-    (canonical === CONTEXT.JSON_STRING ||
-      canonical === CONTEXT.JSON_STRUCTURE ||
-      canonical === CONTEXT.IMPORT_MAP ||
-      canonical === CONTEXT.IMPORT_MAP_STRING) &&
-    hasScriptTagEscape(chars)
-  ) {
-    return "critical";
-  }
-
-  // High tier
-  if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
-    if (chars.includes("\\")) {
-      return "high";
-    }
-    return "low";
-  }
-  if (canonical === CONTEXT.JS_IN_QUOTE) {
-    if (hasStringEscape(chars, inp.context, inp.isJsResponse)) {
-      return "high";
-    }
-    return "low";
-  }
-  if (canonical === CONTEXT.JS) {
+  if (anyRule(highRules(), inp, canonical)) {
     return "high";
   }
-  if (canonical === CONTEXT.EVENT_HANDLER) {
-    return "high";
-  }
-  if (canonical === CONTEXT.ATTRIBUTE_IN_QUOTE && hasQuoteBreakout(chars, inp.context)) {
-    return "high";
-  }
-  if (canonical === CONTEXT.IMPORT_MAP || canonical === CONTEXT.IMPORT_MAP_STRING) {
-    return "high";
-  }
-  if (canonical === CONTEXT.TAG_NAME && nameBreakout(chars, true)) {
-    return "high";
-  }
-  if (
-    canonical === CONTEXT.ATTRIBUTE_NAME &&
-    nameBreakout(chars, inp.context.toLowerCase().includes("(partial)"))
-  ) {
-    return "high";
-  }
-  if (canonical === CONTEXT.DATA_URI && chars.length > 0) {
-    return "high";
-  }
-  // A templating script type renders its body as HTML: "<" and ">" inject markup (Q8).
-  if (
-    canonical === CONTEXT.SCRIPT_DATA_BLOCK &&
-    inp.context.toLowerCase().includes("(template)") &&
-    chars.includes("<") &&
-    chars.includes(">")
-  ) {
-    return "high";
-  }
-  if (
-    (canonical === CONTEXT.JSON_STRING || canonical === CONTEXT.JSON_STRUCTURE) &&
-    hasTagEscape(chars)
-  ) {
-    return "high";
-  }
-  if (canonical === CONTEXT.HTML_BASE_INJECTION && hasTagEscape(chars)) {
-    return "high";
-  }
-  // A srcdoc or style value is also an attribute: ending it adds a handler to the element.
-  if (attributeValueBreakout(inp.context, chars)) {
-    return "high";
-  }
-  // Closing a RAWTEXT/RCDATA element ("</title>") and opening a tag is markup injection.
-  if (
-    canonical === CONTEXT.RAWTEXT_ELEMENT &&
-    hasClosingTagBreakout(chars) &&
-    hasTagEscape(chars)
-  ) {
-    return "high";
-  }
-  // Raw "<" in a context where it can open a new tag is a working reflected XSS:
-  // directly, by borrowing a downstream ">" the page already contains, or as
-  // dangling-markup data exfiltration. All high regardless of whether ">" also
-  // reflects. Rawtext/attribute/CSS contexts, where "<" cannot open a tag, stay
-  // in the medium tier below.
-  if (
-    (canonical === CONTEXT.HTML ||
-      canonical === CONTEXT.SVG_CONTEXT ||
-      canonical === CONTEXT.MATH_CONTEXT) &&
-    hasTagEscape(chars)
-  ) {
-    return "high";
-  }
-  // Inside an HTML comment "<" is inert until the comment is closed, so a working XSS
-  // needs to close the comment ("-->") AND open a tag: "-", ">" and "<" must all reflect.
-  if (
-    canonical === CONTEXT.HTML_COMMENT &&
-    chars.includes("<") &&
-    chars.includes(">") &&
-    chars.includes("-")
-  ) {
-    return "high";
-  }
-  // CSS that can write "</style><script>" (raw "<" and "/") is a real reflected XSS,
-  // not just style injection.
-  if (CSS_CONTEXTS.has(canonical) && hasScriptTagEscape(chars)) {
-    return "high";
-  }
-  // Unquoted attribute value: a raw space injects a new attribute (e.g. onfocus= autofocus)
-  // and a raw ">" breaks out of the tag entirely -- both are handler/tag-injection XSS.
-  if (canonical === CONTEXT.ATTRIBUTE && (chars.includes(" ") || chars.includes(">"))) {
-    return "high";
-  }
-  if (inp.header) {
-    const names = new Set(inp.headerNames?.map((h) => h.toLowerCase()) ?? []);
-    if (names.has("location") || names.has("refresh")) {
-      return classifyRedirectSeverity(inp.redirectPosition, chars);
-    }
-    // A Set-Cookie reflection is an injection only when a real breakout char
-    // survives (';' adds an attribute, CR/LF splits the header). Any other char
-    // -- notably a bare "'" -- is inert in a cookie value, so it is a low-severity
-    // reflection, not an injection. A cookie-sourced value echoed back into
-    // Set-Cookie lands here at low, since ';' cannot pass through a cookie value.
-    if (names.has("set-cookie")) {
-      return hasCookieInjectionChars(chars) ? "high" : "low";
-    }
-    // A CSP reflection is security-relevant: a bypass char (';', space, "'", '*', ':', '/')
-    // lets an attacker weaken the policy -> high; otherwise it still warrants medium.
-    if (names.has("content-security-policy")) {
-      return hasCSPBypassChars(chars) ? "high" : "medium";
-    }
-    // A reflected Access-Control-Allow-Origin lets the echoed origin read the response through
-    // a victim's browser. That matters only for what the attacker cannot fetch directly: data
-    // behind the browser's credentials (critical) or, unconfirmed, credentials allowed but
-    // not seen, or a private-network host (medium). Otherwise it reads what anyone can.
-    if (names.has("access-control-allow-origin")) {
-      if (inp.corsExposure === "credentialed") {
-        return "critical";
-      }
-      return inp.corsExposure ? "medium" : "low";
-    }
-    // Link: "<", ">" or "," end the link and add another (preload, stylesheet, ...).
-    if (names.has("link")) {
-      return LINK_BREAKOUT.some((c) => chars.includes(c)) ? "medium" : "low";
-    }
-    // Reporting endpoints send the page's CSP, crash and network reports to the URL (Q11).
-    if (REPORTING_HEADERS.some((h) => names.has(h))) {
-      return "medium";
-    }
-  }
-
-  // Medium tier
-  if (canonical === CONTEXT.HTML_BASE_INJECTION) {
-    return "medium";
-  }
-  if (CSS_CONTEXTS.has(canonical)) {
-    return "medium";
-  }
-  // Unquoted attribute without a surviving space or ">": nothing can end the value, so the
-  // reflection is sealed ("=", ";", quotes and "<" are inert inside it) -> low.
-  if (canonical === CONTEXT.ATTRIBUTE) {
-    return "low";
-  }
-  if (canonical === CONTEXT.JSON_STRUCTURE) {
-    return "medium";
-  }
-  if (canonical === CONTEXT.DATA_URI) {
-    return "medium";
-  }
-  if (canonical === CONTEXT.DOM_CLOBBER) {
-    return "medium";
-  }
-  // Generic (non-security) response headers: Location/Refresh/Set-Cookie/CSP/ACAO are scored
-  // in their own branches above. Any other header (Timing-Allow-Origin, Nexturl,
-  // Access-Control-Allow-Headers, vendor X-* headers, ...) is not an XSS or injection vector
-  // on its own -- response splitting via CR/LF is handled separately as its own context -- so
-  // a value echoed there is a low-severity reflection, not a medium one.
-  if (inp.header) {
-    return "low";
-  }
-
-  return "low";
+  return headerSeverity(inp) ?? remainingSeverity(canonical);
 }
