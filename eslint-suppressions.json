@@ -38,19 +38,16 @@
   },
   "packages/backend/src/analysis/bodyReflection/bodyReflection.ts": {
     "@typescript-eslint/naming-convention": {
-      "count": 17
+      "count": 14
     },
     "@typescript-eslint/no-confusing-void-expression": {
-      "count": 4
+      "count": 2
     },
     "@typescript-eslint/no-explicit-any": {
       "count": 21
     },
     "@typescript-eslint/no-magic-numbers": {
       "count": 4
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 29
@@ -62,30 +59,24 @@
       "count": 22
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 81
+      "count": 80
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 18
     },
     "complexity": {
-      "count": 3
+      "count": 2
     },
     "func-style": {
-      "count": 2
+      "count": 1
     },
     "id-length": {
       "count": 16
     },
     "local/no-literal-comparison": {
-      "count": 13
-    },
-    "max-lines-per-function": {
-      "count": 1
+      "count": 12
     },
     "max-params": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
       "count": 1
     },
     "sonarjs/redundant-type-aliases": {
