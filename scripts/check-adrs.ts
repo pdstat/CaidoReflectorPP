@@ -11,6 +11,7 @@ const REQUIRED_SECTIONS = [
   "## Alternatives considered",
   "## Consequences",
 ];
+const ADR_NUMBER_LENGTH = 4;
 const VALID_STATUS = /^(Proposed|Accepted|Deprecated|Superseded by ADR-\d{4})$/;
 
 function statusOf(lines: string[]): string | undefined {
@@ -54,7 +55,7 @@ let problemCount = 0;
 
 for (const fileName of adrFiles) {
   const problems = problemsIn(fileName);
-  const adrNumber = fileName.slice(0, 4);
+  const adrNumber = fileName.slice(0, ADR_NUMBER_LENGTH);
   const earlierFile = numbersSeen.get(adrNumber);
   if (earlierFile) {
     problems.push(`number ${adrNumber} is also used by ${earlierFile}`);

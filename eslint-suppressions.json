@@ -1015,9 +1015,6 @@
     }
   },
   "packages/frontend/src/views/ThrottledHostsCard.vue": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 4
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 5
     },
@@ -1026,9 +1023,6 @@
     }
   },
   "scripts/check-adrs.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 1
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 4
     },
@@ -1037,9 +1031,6 @@
     }
   },
   "scripts/check-bundle-size.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 2
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
     }

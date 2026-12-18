@@ -10,6 +10,8 @@ type ThrottledHost = Awaited<ReturnType<typeof Reflector.sdk.backend.getThrottle
 type ScanDrops = Awaited<ReturnType<typeof Reflector.sdk.backend.getScanDrops>>;
 
 const REFRESH_MS = 5000;
+const MILLIS_PER_SECOND = 1000;
+const SECONDS_PER_MINUTE = 60;
 
 const hosts = ref<ThrottledHost[]>([]);
 const drops = ref<ScanDrops>({ pending: 0, retried: 0, missed: 0, missedRequests: [] });
@@ -36,8 +38,10 @@ async function reset(host: string) {
 }
 
 function remaining(millis: number) {
-  const seconds = Math.ceil(millis / 1000);
-  return seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
+  const seconds = Math.ceil(millis / MILLIS_PER_SECOND);
+  return seconds >= SECONDS_PER_MINUTE
+    ? `${Math.floor(seconds / SECONDS_PER_MINUTE)}m ${seconds % SECONDS_PER_MINUTE}s`
+    : `${seconds}s`;
 }
 
 onMounted(async () => {

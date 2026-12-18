@@ -1,10 +1,15 @@
 import { statSync } from "node:fs";
 
 const KILOBYTE = 1024;
+const BACKEND_BUDGET_IN_KILOBYTES = 940;
+const FRONTEND_BUDGET_IN_KILOBYTES = 960;
 
 const BUNDLE_BUDGETS_IN_BYTES: ReadonlyArray<{ path: string; budget: number }> = [
-  { path: "dist/plugin_package/backend/index.js", budget: 940 * KILOBYTE },
-  { path: "dist/plugin_package/frontend/index.js", budget: 960 * KILOBYTE },
+  { path: "dist/plugin_package/backend/index.js", budget: BACKEND_BUDGET_IN_KILOBYTES * KILOBYTE },
+  {
+    path: "dist/plugin_package/frontend/index.js",
+    budget: FRONTEND_BUDGET_IN_KILOBYTES * KILOBYTE,
+  },
 ];
 
 function bundleSizeInBytes(path: string): number {
