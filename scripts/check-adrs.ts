@@ -4,8 +4,9 @@ import { join } from "node:path";
 const ADR_DIRECTORY = "docs/adr";
 const ADR_FILE_NAME = /^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
 const NON_ADR_FILES = new Set(["README.md"]);
+const STATUS_HEADING = "## Status";
 const REQUIRED_SECTIONS = [
-  "## Status",
+  STATUS_HEADING,
   "## Context",
   "## Decision",
   "## Alternatives considered",
@@ -15,10 +16,10 @@ const ADR_NUMBER_LENGTH = 4;
 const VALID_STATUS = /^(Proposed|Accepted|Deprecated|Superseded by ADR-\d{4})$/;
 
 function statusOf(lines: string[]): string | undefined {
-  const headingIndex = lines.indexOf("## Status");
+  const headingIndex = lines.indexOf(STATUS_HEADING);
   return lines
     .slice(headingIndex + 1)
-    .find((line) => line.trim() !== "")
+    .find((line) => line.trim().length > 0)
     ?.trim();
 }
 
@@ -43,7 +44,7 @@ function problemsIn(fileName: string): string[] {
 
 function statusProblems(lines: string[]): string[] {
   const status = statusOf(lines);
-  if (lines.includes("## Status") && !VALID_STATUS.test(status ?? "")) {
+  if (lines.includes(STATUS_HEADING) && !VALID_STATUS.test(status ?? "")) {
     return [`status "${status}" is not Proposed, Accepted, Deprecated or Superseded by ADR-NNNN`];
   }
   return [];

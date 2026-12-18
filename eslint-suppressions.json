@@ -1025,9 +1025,6 @@
   "scripts/check-adrs.ts": {
     "@typescript-eslint/restrict-template-expressions": {
       "count": 4
-    },
-    "local/no-literal-comparison": {
-      "count": 2
     }
   },
   "scripts/check-bundle-size.ts": {
