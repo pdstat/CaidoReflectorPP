@@ -1,4 +1,4 @@
-import type { RequestParameter } from "#core/types";
+import type { ParamSource, RequestParameter } from "#core/types";
 import { rewrap, unwrap } from "#utils/wrapped";
 import { randomValue } from "#utils/text";
 
@@ -167,210 +167,240 @@ export function setPathSegment(requestSpec: any, param: RequestParameter, text: 
   requestSpec.setPath?.(segments.join("/"));
 }
 
+// The RequestSpec methods the mutators call. Optional where a spec without the method is tolerated.
+interface MutableRequestSpec {
+  getQuery?: () => string;
+  setQuery: (query: string) => void;
+  getBody: () => { toText: () => string } | undefined;
+  setBody: (body: string) => void;
+  getHeader?: (name: string) => string[] | undefined;
+  setHeader?: (name: string, value: string) => void;
+}
+
+type Mutator = (spec: MutableRequestSpec, param: RequestParameter, value: string) => void;
+
+function mutateParamName(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+  if (param.parentKey) {
+    rewritePair(spec, param.parentKey, (pairValue) =>
+      pairValue === undefined ? value : `${value}=${pairValue}`,
+    );
+  }
+}
+
+function mutateRawUrl(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+  const key = param.parentKey;
+  if (key) {
+    rewritePair(spec, key, () => `${key}=${value}`);
+  }
+}
+
+function mutateWrapped(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+  const key = param.parentKey;
+  if (!key) {
+    return;
+  }
+  rewritePair(
+    spec,
+    key,
+    (raw = "") => `${key}=${rewrappedValue(raw, param, value) ?? raw}`,
+    param.source === "BodyB64",
+  );
+}
+
+function isCookieNamed(part: string, name: string): boolean {
+  const eqIndex = part.indexOf("=");
+  return eqIndex !== -1 && part.slice(0, eqIndex).trim() === name;
+}
+
+function rewriteCookie(raw: string, name: string, value: string): string | undefined {
+  const parts = raw
+    .split(";")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (!parts.some((part) => isCookieNamed(part, name))) {
+    return undefined;
+  }
+  return parts.map((part) => (isCookieNamed(part, name) ? `${name}=${value}` : part)).join("; ");
+}
+
+function mutateCookie(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+  const raw = spec.getHeader?.("Cookie")?.join("; ") ?? "";
+  if (!raw) {
+    return;
+  }
+  const cookie = rewriteCookie(raw, param.key, value);
+  if (cookie !== undefined) {
+    spec.setHeader?.("Cookie", cookie);
+  }
+}
+
+// Only the probed pair changes: every other byte of the query or form is sent as it was
+// (a decoded %26 or %20 elsewhere splits a pair or breaks the request). Each pair of a
+// repeated name gets the probe, as a server may read the first or the last.
+function mutateQuery(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+  const query = rewriteIn(spec.getQuery?.() ?? "", param.key, () => `${param.key}=${value}`, true);
+  if (query !== undefined) {
+    spec.setQuery(query);
+  }
+}
+
+function decodedOrUndefined(text: string): string | undefined {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function withJsonLeaf(
+  pair: string,
+  eqIndex: number,
+  path: string[],
+  value: string,
+): string | undefined {
+  const decoded = decodedOrUndefined(pair.slice(eqIndex + 1).replace(/\+/g, " "));
+  if (decoded === undefined) {
+    return undefined;
+  }
+  try {
+    const json = JSON.parse(decoded);
+    setJsonLeaf(json, path, value);
+    return `${pair.slice(0, eqIndex)}=${encodeURIComponent(JSON.stringify(json))}`;
+  } catch {
+    return undefined;
+  }
+}
+
+function jsonPairWithLeaf(
+  pair: string,
+  parentKey: string,
+  path: string[],
+  value: string,
+): string | undefined {
+  const eqIndex = pair.indexOf("=");
+  if (eqIndex === -1 || decodedOrUndefined(pair.slice(0, eqIndex)) !== parentKey) {
+    return undefined;
+  }
+  return withJsonLeaf(pair, eqIndex, path, value);
+}
+
+// Sets the leaf at `path` in the JSON value of the first pair named `parentKey` that parses.
+function rewriteJsonPair(
+  raw: string,
+  parentKey: string,
+  path: string[],
+  value: string,
+): string | undefined {
+  const pairs = raw.split("&");
+  for (const [index, pair] of pairs.entries()) {
+    const replaced = jsonPairWithLeaf(pair, parentKey, path, value);
+    if (replaced !== undefined) {
+      pairs[index] = replaced;
+      return pairs.join("&");
+    }
+  }
+  return undefined;
+}
+
+function mutateUrlJson(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+  if (!param.parentKey || !param.jsonPath?.length) {
+    return;
+  }
+  const query = rewriteJsonPair(spec.getQuery?.() ?? "", param.parentKey, param.jsonPath, value);
+  if (query !== undefined) {
+    spec.setQuery(query);
+  }
+}
+
+function mutateBodyJson(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+  if (!param.parentKey || !param.jsonPath?.length) {
+    return;
+  }
+  const bodyText = spec.getBody()?.toText();
+  if (!bodyText) {
+    return;
+  }
+  const body = rewriteJsonPair(bodyText, param.parentKey, param.jsonPath, value);
+  if (body !== undefined) {
+    spec.setBody(body);
+  }
+}
+
+function mutateBodyJsonRaw(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+  if (!param.jsonPath?.length) {
+    return;
+  }
+  const bodyText = spec.getBody()?.toText();
+  if (!bodyText) {
+    return;
+  }
+  try {
+    const json = JSON.parse(bodyText);
+    setJsonLeaf(json, param.jsonPath, value);
+    spec.setBody(JSON.stringify(json));
+  } catch {
+    /* leave body unchanged on malformed JSON / missing path */
+  }
+}
+
+function mutateBody(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+  if (!spec.getBody()) {
+    return;
+  }
+  const bodyText = spec.getBody()?.toText();
+  if (!bodyText) {
+    return;
+  }
+  const form = rewriteIn(bodyText, param.key, () => `${param.key}=${value}`, true);
+  if (form !== undefined) {
+    spec.setBody(form);
+  }
+}
+
+function mutateHeader(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+  spec.setHeader?.(param.key.replace(/^header:/, ""), value);
+  const buster = param.cacheBuster;
+  if (buster) {
+    rewritePair(spec, buster, () => `${buster}=${randomValue()}`);
+  }
+}
+
+function mutatePath(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+  setPathSegment(spec, param, encodeURIComponent(value));
+}
+
+function mutatorFor(source: ParamSource): Mutator | undefined {
+  const mutators = new Map<ParamSource, Mutator>([
+    ["ParamName", mutateParamName],
+    ["RawUrl", mutateRawUrl],
+    ["UrlB64", mutateWrapped],
+    ["BodyB64", mutateWrapped],
+    ["Cookie", mutateCookie],
+    ["URL", mutateQuery],
+    ["UrlJson", mutateUrlJson],
+    ["BodyJson", mutateBodyJson],
+    ["BodyJsonRaw", mutateBodyJsonRaw],
+    ["Body", mutateBody],
+    ["Header", mutateHeader],
+    ["Path", mutatePath],
+  ]);
+  return mutators.get(source);
+}
+
 // Mutate a specific parameter value in a RequestSpec (URL query, JSON body, or form body)
-export const mutateParamValue = (
+export function mutateParamValue(
   requestSpec: any,
   param: RequestParameter,
   newValue: string,
   sdk: { console: { log: (msg: string) => void } },
-) => {
+): void {
   // A server that takes only values of its own shape gets the probe after that value.
   if (param.valuePrefix) {
     newValue = encodeForSource(param, param.valuePrefix) + newValue;
   }
   try {
-    if (param.source === "ParamName" && param.parentKey) {
-      rewritePair(requestSpec, param.parentKey, (value) =>
-        value === undefined ? newValue : `${newValue}=${value}`,
-      );
-      return;
-    }
-    if (param.source === "RawUrl" && param.parentKey) {
-      const key = param.parentKey;
-      rewritePair(requestSpec, key, () => `${key}=${newValue}`);
-      return;
-    }
-    if ((param.source === "UrlB64" || param.source === "BodyB64") && param.parentKey) {
-      const key = param.parentKey;
-      rewritePair(
-        requestSpec,
-        key,
-        (raw = "") => `${key}=${rewrappedValue(raw, param, newValue) ?? raw}`,
-        param.source === "BodyB64",
-      );
-      return;
-    }
-    if (param.source === "Cookie") {
-      const raw = requestSpec.getHeader?.("Cookie")?.join("; ") ?? "";
-      if (!raw) {
-        return;
-      }
-      const parts = raw
-        .split(";")
-        .map((c: string) => c.trim())
-        .filter(Boolean);
-      let mutated = false;
-      const updated = parts.map((p: string) => {
-        const eq = p.indexOf("=");
-        if (eq === -1) {
-          return p;
-        }
-        const k = p.slice(0, eq).trim();
-        if (k === param.key) {
-          mutated = true;
-          return `${k}=${newValue}`;
-        }
-        return p;
-      });
-      if (mutated) {
-        requestSpec.setHeader?.("Cookie", updated.join("; "));
-      }
-      return;
-    }
-    // Only the probed pair changes: every other byte of the query or form is sent as it was
-    // (a decoded %26 or %20 elsewhere splits a pair or breaks the request). Each pair of a
-    // repeated name gets the probe, as a server may read the first or the last.
-    if (param.source === "URL") {
-      const query = rewriteIn(
-        requestSpec.getQuery?.() ?? "",
-        param.key,
-        () => `${param.key}=${newValue}`,
-        true,
-      );
-      if (query !== undefined) {
-        requestSpec.setQuery(query);
-      }
-      return;
-    }
-    if (param.source === "UrlJson" && param.parentKey && param.jsonPath?.length) {
-      const rawQuery = requestSpec.getQuery() || "";
-      const pairs = rawQuery.split("&");
-      const rebuilt: string[] = [];
-      let mutated = false;
-      for (const pair of pairs) {
-        const eq = pair.indexOf("=");
-        if (eq === -1) {
-          rebuilt.push(pair);
-          continue;
-        }
-        let key: string;
-        try {
-          key = decodeURIComponent(pair.slice(0, eq));
-        } catch {
-          rebuilt.push(pair);
-          continue;
-        }
-        if (key === param.parentKey && !mutated) {
-          let decoded: string;
-          const rawVal = pair.slice(eq + 1).replace(/\+/g, " ");
-          try {
-            decoded = decodeURIComponent(rawVal);
-          } catch {
-            rebuilt.push(pair);
-            continue;
-          }
-          try {
-            const json = JSON.parse(decoded);
-            setJsonLeaf(json, param.jsonPath, newValue);
-            rebuilt.push(`${pair.slice(0, eq)}=${encodeURIComponent(JSON.stringify(json))}`);
-            mutated = true;
-          } catch {
-            rebuilt.push(pair);
-          }
-        } else {
-          rebuilt.push(pair);
-        }
-      }
-      if (mutated) {
-        requestSpec.setQuery(rebuilt.join("&"));
-      }
-      return;
-    }
-    if (param.source === "BodyJson" && param.parentKey && param.jsonPath?.length) {
-      const bodyText = requestSpec.getBody()?.toText();
-      if (!bodyText) {
-        return;
-      }
-      const pairs = bodyText.split("&");
-      const rebuilt: string[] = [];
-      let mutated = false;
-      for (const pair of pairs) {
-        const eq = pair.indexOf("=");
-        if (eq === -1) {
-          rebuilt.push(pair);
-          continue;
-        }
-        let key: string;
-        try {
-          key = decodeURIComponent(pair.slice(0, eq));
-        } catch {
-          rebuilt.push(pair);
-          continue;
-        }
-        if (key === param.parentKey && !mutated) {
-          let decoded: string;
-          const rawVal = pair.slice(eq + 1).replace(/\+/g, " ");
-          try {
-            decoded = decodeURIComponent(rawVal);
-          } catch {
-            rebuilt.push(pair);
-            continue;
-          }
-          try {
-            const json = JSON.parse(decoded);
-            setJsonLeaf(json, param.jsonPath, newValue);
-            rebuilt.push(`${pair.slice(0, eq)}=${encodeURIComponent(JSON.stringify(json))}`);
-            mutated = true;
-          } catch {
-            rebuilt.push(pair);
-          }
-        } else {
-          rebuilt.push(pair);
-        }
-      }
-      if (mutated) {
-        requestSpec.setBody(rebuilt.join("&"));
-      }
-      return;
-    }
-    if (param.source === "BodyJsonRaw" && param.jsonPath?.length) {
-      const bodyText = requestSpec.getBody()?.toText();
-      if (!bodyText) {
-        return;
-      }
-      try {
-        const json = JSON.parse(bodyText);
-        setJsonLeaf(json, param.jsonPath, newValue);
-        requestSpec.setBody(JSON.stringify(json));
-      } catch {
-        /* leave body unchanged on malformed JSON / missing path */
-      }
-      return;
-    }
-    if (param.source === "Body" && requestSpec.getBody()) {
-      const bodyText = requestSpec.getBody()?.toText();
-      if (!bodyText) {
-        return;
-      }
-      const form = rewriteIn(bodyText, param.key, () => `${param.key}=${newValue}`, true);
-      if (form !== undefined) {
-        requestSpec.setBody(form);
-      }
-      return;
-    }
-    if (param.source === "Header") {
-      const headerName = param.key.replace(/^header:/, "");
-      requestSpec.setHeader?.(headerName, newValue);
-      const buster = param.cacheBuster;
-      if (buster) {
-        rewritePair(requestSpec, buster, () => `${buster}=${randomValue()}`);
-      }
-      return;
-    }
-    if (param.source === "Path") {
-      setPathSegment(requestSpec, param, encodeURIComponent(newValue));
-    }
+    mutatorFor(param.source)?.(requestSpec, param, newValue);
   } catch (e) {
     sdk.console.log(`[Reflector++] mutateParamValue error: ${e}`);
   }
-};
+}

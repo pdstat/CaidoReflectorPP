@@ -1600,3 +1600,167 @@ describe("generate() with a \\u{} escape above U+10FFFF in the reflected value",
     expect(context).toContain("jsInQuote");
   });
 });
+
+describe("detect() — a backslash or empty payload is reported in its first matching context", () => {
+  test.each([
+    {
+      html: '<script>var s="PRESUF";</script>',
+      contexts: ["jsInQuote", "js"],
+      payload: "",
+      expected: ["jsInQuote", "js"],
+    },
+    {
+      html: '<script>var s="PRE\\SUF";</script>',
+      contexts: ["jsInQuote", "js"],
+      payload: "\\",
+      expected: ["jsInQuote", "js"],
+    },
+    {
+      html: "<script>var a=PRESUF;</script>",
+      contexts: ["jsInQuote", "js", "html"],
+      payload: "",
+      expected: ["jsInQuote", "js"],
+    },
+    {
+      html: '<style>a{content:"PRESUF"}</style>',
+      contexts: ["cssInQuote", "css"],
+      payload: "",
+      expected: ["cssInQuote", "cssInQuote"],
+    },
+    {
+      html: "<style>a{color:PRESUF}</style>",
+      contexts: ["cssInQuote", "css", "html"],
+      payload: "",
+      expected: ["cssInQuote", "cssInQuote"],
+    },
+    {
+      html: '<div onclick="PRESUF">x</div>',
+      contexts: ["eventHandlerAttrInQuote", "eventHandlerAttr"],
+      payload: "",
+      expected: ["eventHandlerAttrInQuote"],
+    },
+    {
+      html: "<div onclick=PRESUF>x</div>",
+      contexts: ["eventHandlerAttrInQuote", "eventHandlerAttr"],
+      payload: "",
+      expected: ["eventHandlerAttrInQuote"],
+    },
+    {
+      html: '<a href="PRESUF">x</a>',
+      contexts: ["urlAttrInQuote", "urlAttr"],
+      payload: "",
+      expected: ["urlAttrInQuote"],
+    },
+    {
+      html: '<div style="color:PRESUF">x</div>',
+      contexts: ["styleAttrInQuote", "styleAttr"],
+      payload: "",
+      expected: ["styleAttrInQuote"],
+    },
+    {
+      html: '<img srcset="PRESUF 1x">',
+      contexts: ["srcsetUrlInQuote", "srcsetUrl"],
+      payload: "",
+      expected: ["srcsetUrlInQuote"],
+    },
+    {
+      html: '<iframe srcdoc="PRESUF"></iframe>',
+      contexts: ["srcdocHtmlInQuote", "srcdocHtml"],
+      payload: "",
+      expected: ["srcdocHtmlInQuote"],
+    },
+    {
+      html: "<iframe srcdoc=PRESUF></iframe>",
+      contexts: ["srcdocHtmlInQuote", "srcdocHtml"],
+      payload: "",
+      expected: ["srcdocHtmlInQuote"],
+    },
+    {
+      html: "<script>var s=`PRESUF`;</script>",
+      contexts: ["jsTemplateLiteral", "importMap"],
+      payload: "",
+      expected: ["jsTemplateLiteral"],
+    },
+    {
+      html: '<script type="importmap">{"imports":{"a":"PRESUF"}}</script>',
+      contexts: ["importMapString", "importMap"],
+      payload: "",
+      expected: ["importMapString"],
+    },
+    {
+      html: '<script type="importmap">{PRESUF:1}</script>',
+      contexts: ["importMapString", "importMap"],
+      payload: "",
+      expected: ["importMap"],
+    },
+    {
+      html: '<script type="application/json">{"a":"PRESUF"}</script>',
+      contexts: ["jsonInQuote", "json"],
+      payload: "",
+      expected: ["jsonInQuote"],
+    },
+    {
+      html: '<script type="application/json">{PRESUF:1}</script>',
+      contexts: ["jsonInQuote", "json"],
+      payload: "",
+      expected: ["jsonInQuote"],
+    },
+    {
+      html: '<div title="PRESUF">x</div>',
+      contexts: ["attributeInQuote", "attribute"],
+      payload: "",
+      expected: ["attributeInQuote"],
+    },
+    {
+      html: "<div title=PRESUF>x</div>",
+      contexts: ["attribute", "html"],
+      payload: "",
+      expected: ["attribute"],
+    },
+    {
+      html: "<textarea>PRESUF</textarea>",
+      contexts: ["rawtextElement", "html"],
+      payload: "",
+      expected: ["rawtextElement"],
+    },
+    {
+      html: "<svg><text>PRESUF</text></svg>",
+      contexts: ["svgContext", "html"],
+      payload: "",
+      expected: ["svgContext"],
+    },
+    {
+      html: "<math><mi>PRESUF</mi></math>",
+      contexts: ["mathContext", "html"],
+      payload: "",
+      expected: ["mathContext"],
+    },
+    {
+      html: "<p>PRESUF</p>",
+      contexts: ["html", "htmlComment"],
+      payload: "",
+      expected: ["html"],
+    },
+    {
+      html: "<!-- PRESUF -->",
+      contexts: ["htmlComment", "templateHtml"],
+      payload: "",
+      expected: ["htmlComment"],
+    },
+    {
+      html: "<template><p>PRESUF</p></template>",
+      contexts: ["templateHtml"],
+      payload: "",
+      expected: ["templateHtml"],
+    },
+    {
+      html: "<p>PRESUF</p>",
+      contexts: ["templateHtml"],
+      payload: "",
+      expected: [],
+    },
+  ])("$contexts in $html", ({ html, contexts, payload, expected }) => {
+    const res = det(html, contexts, "PRE", payload, "SUF");
+    expect(res).toEqual(expected.map((context) => ({ char: payload, context })));
+  });
+});
