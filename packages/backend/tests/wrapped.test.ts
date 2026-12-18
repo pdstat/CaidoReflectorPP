@@ -18,9 +18,9 @@ function toUrl(base64: string) {
     .replace(/\//g, "_")
     .replace(/(?<!=)=+$/, "");
 }
-function b64(text: string, url = false) {
+function b64(text: string, isUrlSafe = false) {
   const std = Buffer.from(text, "utf8").toString("base64");
-  return url ? toUrl(std) : std;
+  return isUrlSafe ? toUrl(std) : std;
 }
 function defined<T>(value: T | undefined): T {
   if (value === undefined) {

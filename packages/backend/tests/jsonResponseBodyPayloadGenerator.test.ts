@@ -67,7 +67,7 @@ describe("JsonResponseBodyPayloadGenerator.detect()", () => {
     const gen = new JsonResponseBodyPayloadGenerator(body);
     const commaRes = gen.detect(sdk(), { context: ["jsonStructure"] }, "PRE", ",", "SUF");
     expect(commaRes.length).toBeGreaterThan(0);
-    // Even if _isInsideJsonString says "jsonString" due to the " marker,
+    // Even if isInsideJsonString says "jsonString" due to the " marker,
     // detect() now reports it without filtering
     const allContexts = commaRes.map((result) => result.context);
     expect(allContexts.length).toBeGreaterThan(0);

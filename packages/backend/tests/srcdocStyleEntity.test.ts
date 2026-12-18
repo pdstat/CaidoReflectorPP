@@ -184,38 +184,38 @@ function found(
 }
 
 describe("end to end", () => {
-  const SRCDOC = page(`<iframe srcdoc="<img src=x alt='__REFLECT__'>"></iframe>`);
+  const srcdocPage = page(`<iframe srcdoc="<img src=x alt='__REFLECT__'>"></iframe>`);
 
   test("an HTML-escaped ' in a srcdoc's nested attribute is a high attribute breakout", async () => {
-    const out = (await found("srcdocnested", SRCDOC, ESCAPED)).find((param) => param.confirmed);
+    const out = (await found("srcdocnested", srcdocPage, ESCAPED)).find((param) => param.confirmed);
     expect(out).toMatchObject({ context: "Iframe Srcdoc nested attribute (')", severity: "high" });
     expect(out?.aggressive).toContain("'");
   });
 
   test("with ' stripped, the nested attribute holds", async () => {
     const escape = { custom: (value: string) => ESCAPED.custom(value.replace(/'/g, "")) };
-    const out = await found("srcdocsealed", SRCDOC, escape);
+    const out = await found("srcdocsealed", srcdocPage, escape);
     expect(out.some((param) => param.confirmed && param.severity === "high")).toBe(false);
   });
 
   test("with ' and & stripped and \" raw, the srcdoc attribute itself is the breakout", async () => {
     const escape = { custom: (value: string) => value.replace(/['<>&]/g, "") };
-    const out = (await found("srcdocouter", SRCDOC, escape)).find((param) => param.confirmed);
+    const out = (await found("srcdocouter", srcdocPage, escape)).find((param) => param.confirmed);
     expect(out).toMatchObject({ context: 'Iframe Srcdoc (")', severity: "high" });
   });
 
   test("a srcdoc breakout does not rename a finding in another context", async () => {
-    const BOTH = page(
+    const bothPage = page(
       `<script>var a = '__REFLECT__';</script><iframe srcdoc="<img alt='__REFLECT__'>"></iframe>`,
     );
     const escape = strip(/"/g);
-    const out = (await found("srcdocother", BOTH, escape)).find((param) => param.confirmed);
+    const out = (await found("srcdocother", bothPage, escape)).find((param) => param.confirmed);
     expect(out?.context).not.toMatch(/^Iframe Srcdoc/);
   });
 
   test("an HTML-escaped ' in a style url() string is listed", async () => {
-    const STYLE = page(`<div style="background:url('__REFLECT__')">x</div>`);
-    const out = (await found("styleentity", STYLE, ESCAPED)).find((param) => param.confirmed);
+    const stylePage = page(`<div style="background:url('__REFLECT__')">x</div>`);
+    const out = (await found("styleentity", stylePage, ESCAPED)).find((param) => param.confirmed);
     expect(out?.aggressive).toContain("'");
   });
 });

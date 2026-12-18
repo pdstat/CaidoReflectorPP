@@ -42,8 +42,8 @@ function withoutPadding(text: string): string {
   return text.slice(0, end);
 }
 
-export function encodeBase64(bytes: Uint8Array, urlSafe: boolean): string {
-  const alphabet = urlSafe ? URL_SAFE : STD;
+export function encodeBase64(bytes: Uint8Array, isUrlSafe: boolean): string {
+  const alphabet = isUrlSafe ? URL_SAFE : STD;
   let out = "";
   for (let i = 0; i < bytes.length; i += 3) {
     const triple = ((bytes[i] ?? 0) << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
@@ -52,7 +52,7 @@ export function encodeBase64(bytes: Uint8Array, urlSafe: boolean): string {
       out += alphabet[(triple >> (18 - 6 * j)) & 63];
     }
   }
-  return urlSafe ? out : out + "=".repeat((4 - (out.length % 4)) % 4);
+  return isUrlSafe ? out : out + "=".repeat((4 - (out.length % 4)) % 4);
 }
 
 export function encodeUtf8(text: string): Uint8Array {

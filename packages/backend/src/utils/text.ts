@@ -89,7 +89,7 @@ export function matchTags(body: string, name: string, sticky: RegExp): RegExpExe
 export function findMatches(
   text: string | undefined,
   substring: string,
-  fromProbe = false,
+  isFromProbe = false,
   sdk?: LogSdk,
 ): Array<[number, number]> {
   if (!text) {
@@ -103,7 +103,7 @@ export function findMatches(
   }
 
   // If trying to find matches from a probe, no need to try decoding
-  if (fromProbe) {
+  if (isFromProbe) {
     return [];
   }
 
@@ -177,17 +177,17 @@ const MIN_DECODED_LEN = 4;
 type DecodedForm = { needle: string; decodedBy: ServerDecoder };
 
 function serverDecodedForms(value: string, source: ParamSource): DecodedForm[] {
-  const wire = WIRE_SOURCES.has(source);
+  const isWire = WIRE_SOURCES.has(source);
   const plusAsSpace = safeDecodeURIComponent(value.replace(/\+/g, " "));
   let base = value;
-  if (wire) {
+  if (isWire) {
     base = PLUS_SPACE_SOURCES.has(source) ? plusAsSpace : safeDecodeURIComponent(value);
   }
-  const forms: DecodedForm[] = wire ? wireDecodedForms(value, base, plusAsSpace) : [];
+  const forms: DecodedForm[] = isWire ? wireDecodedForms(value, base, plusAsSpace) : [];
   forms.push(...escapeDecodedForms(base));
   forms.push({ needle: base.toUpperCase(), decodedBy: "upper" });
   forms.push({ needle: base.toLowerCase(), decodedBy: "lower" });
-  const seen = new Set([value, wire ? safeDecodeURIComponent(value) : value]);
+  const seen = new Set([value, isWire ? safeDecodeURIComponent(value) : value]);
   return forms.filter((form) => {
     if (form.needle.length < MIN_DECODED_LEN || seen.has(form.needle)) {
       return false;

@@ -100,18 +100,18 @@ function quotedStateAfter(state: number, char: string | undefined): number {
   return char === quote ? TAG : state;
 }
 
-export const XmlResponseBodyPayloadGenerator = class {
+export class XmlResponseBodyPayloadGenerator {
   body: string;
-  private _table?: Uint8Array;
+  private table?: Uint8Array;
 
   constructor(body: string) {
     this.body = body;
   }
 
   // The lexer state before every body position, in one pass.
-  private _states(): Uint8Array {
-    if (this._table) {
-      return this._table;
+  private states(): Uint8Array {
+    if (this.table) {
+      return this.table;
     }
     const body = this.body;
     const table = new Uint8Array(body.length + 1);
@@ -127,17 +127,17 @@ export const XmlResponseBodyPayloadGenerator = class {
       i += step;
     }
     table[body.length] = lex.state;
-    this._table = table;
+    this.table = table;
     return table;
   }
 
   // A doctype or other declaration is not a reflection context.
   public contextAt(index: number): XmlContext | undefined {
-    const state = this._states()[Math.max(0, Math.min(index, this.body.length))] ?? DECL;
+    const state = this.states()[Math.max(0, Math.min(index, this.body.length))] ?? DECL;
     return state === DECL ? undefined : STATES[state];
   }
 
-  private _contextsOf(needle: string, offset: number): Set<XmlContext> {
+  private contextsOf(needle: string, offset: number): Set<XmlContext> {
     const out = new Set<XmlContext>();
     if (!needle) {
       return out;
@@ -155,8 +155,8 @@ export const XmlResponseBodyPayloadGenerator = class {
   public generate(sdk: LogSdk, reflectedValue: string): { payload: string[]; context: string[] } {
     const decoded = safeDecodeURIComponent(reflectedValue);
     const contexts = new Set([
-      ...this._contextsOf(reflectedValue, 0),
-      ...this._contextsOf(decoded, 0),
+      ...this.contextsOf(reflectedValue, 0),
+      ...this.contextsOf(decoded, 0),
     ]);
     if (contexts.size === 0) {
       contexts.add("xmlText");
@@ -178,17 +178,17 @@ export const XmlResponseBodyPayloadGenerator = class {
     payload: string,
     suffix: string,
   ): Array<{ char: string; context: string }> {
-    const found = this._contextsOf(`${prefix}${payload}${suffix}`, prefix.length);
+    const found = this.contextsOf(`${prefix}${payload}${suffix}`, prefix.length);
     sdk.console.log?.(
       `[Reflector++] XML detect payload=${payload} contexts=${[...found].join(", ")}`,
     );
     return [...found].map((context) => ({ char: payload, context }));
   }
-};
+}
 
 // Server-sent events (text/event-stream; Q16). A raw line break in a field value starts a
 // new field: the value can add its own event, id, retry or data lines.
-export const SseResponseBodyPayloadGenerator = class {
+export class SseResponseBodyPayloadGenerator {
   body: string;
 
   constructor(body: string) {
@@ -211,4 +211,4 @@ export const SseResponseBodyPayloadGenerator = class {
       ? [{ char: payload, context: "eventStream" }]
       : [];
   }
-};
+}

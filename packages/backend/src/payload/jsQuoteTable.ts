@@ -187,7 +187,7 @@ function wordStart(src: string, end: number): number {
 // same line within REGEX_MAX chars. A "/" inside a [...] class does not close it.
 export function regexEnd(src: string, slashAt: number): number {
   const limit = Math.min(src.length, slashAt + 1 + REGEX_MAX);
-  let inClass = false;
+  let isInClass = false;
   for (let j = slashAt + 1; j < limit; j++) {
     const char = src.charAt(j);
     if (LINE_TERMINATOR.test(char)) {
@@ -196,10 +196,10 @@ export function regexEnd(src: string, slashAt: number): number {
     if (char === "\\") {
       j++;
     } else if (char === "[") {
-      inClass = true;
+      isInClass = true;
     } else if (char === "]") {
-      inClass = false;
-    } else if (char === "/" && !inClass) {
+      isInClass = false;
+    } else if (char === "/" && !isInClass) {
       return j;
     }
   }

@@ -91,8 +91,8 @@ describe("text utilities", () => {
 });
 
 describe("matchTags", () => {
-  const META = /<meta\b[^>]*>/gi;
-  const JSON_SCRIPT = /<script[^>]*type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  const metaTag = /<meta\b[^>]*>/gi;
+  const jsonScript = /<script[^>]*type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/gi;
   function sticky(pattern: RegExp) {
     return new RegExp(pattern.source, "iy");
   }
@@ -133,8 +133,8 @@ describe("matchTags", () => {
   }
 
   const cases: Array<[RegExp, string]> = [
-    [META, "meta"],
-    [JSON_SCRIPT, "script"],
+    [metaTag, "meta"],
+    [jsonScript, "script"],
   ];
   test.each(cases)("matches matchAll on random bodies (%s)", (pattern, name) => {
     for (let round = 0; round < 4000; round++) {
