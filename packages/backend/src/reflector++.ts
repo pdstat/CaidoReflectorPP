@@ -44,17 +44,12 @@ type ReflectedParameter = AnalyzedReflectedParameter;
 const analyticsHostsSet = COMMON_ANALYTICS_HOSTS_SET;
 const analyticsEndpointsSet = COMMON_ANALYTICS_ENDPOINTS_SET;
 
-/**
- * @param {HttpInput} input
- * @param {SDK} sdk
- * @returns {MaybePromise<Data | undefined>}
- */
-// An aborted scan's partial results are discarded; it runs once more when its domain is idle.
 function firstHeaderValue(raw: unknown): string | undefined {
   const first: unknown = Array.isArray(raw) ? raw[0] : raw;
   return typeof first === "string" ? first : undefined;
 }
 
+// An aborted scan's partial results are discarded; it runs once more when its domain is idle.
 function dropAbortedScan(scan: Scan, sdk: SDK, input: HttpInput, attempt: number): void {
   for (const release of scan.onAbort) {
     release();
@@ -99,6 +94,11 @@ export async function retryDroppedScans(sdk: SDK): Promise<void> {
   }
 }
 
+/**
+ * @param {HttpInput} input
+ * @param {SDK} sdk
+ * @returns {MaybePromise<Data | undefined>}
+ */
 export async function run(input: HttpInput, sdk: SDK, attempt = 0): Promise<Data | undefined> {
   const { request, response } = input;
 
