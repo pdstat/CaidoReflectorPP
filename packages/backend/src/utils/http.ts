@@ -1,45 +1,19 @@
 import type { PageScheme } from "#analysis/redirectAnalysis";
+import type { CaidoRequest, ProbeSpec } from "#core/caido";
 import { configStore } from "#stores/configStore";
 
-interface EndpointParts {
-  getTls?: unknown;
-  getHost?: unknown;
-  getPath?: unknown;
-  toSpec?: unknown;
-}
+type EndpointSource = CaidoRequest | ProbeSpec | undefined;
 
-function endpointParts(target: unknown): EndpointParts {
-  if (target === null || target === undefined) {
-    throw new TypeError(`Cannot build an endpoint from ${String(target)}`);
+/** The request's scheme, host and path. Throws for a missing request, as it always has. */
+export const buildEndpoint = (target: EndpointSource): string => {
+  if (target === undefined) {
+    throw new TypeError("Cannot build an endpoint without a request");
   }
-  return typeof target === "object" ? target : {};
-}
-
-function callOr(owner: unknown, method: unknown, fallback: unknown): unknown {
-  return typeof method === "function" ? Reflect.apply(method, owner, []) : fallback;
-}
-
-// Build a canonical endpoint string. Some callers may pass a request wrapper that only exposes
-// toSpec(); in that case unwrap before reading connection details.
-export const buildEndpoint = (obj: unknown): string => {
-  let target = obj;
-  const wrapper = endpointParts(target);
-  if (typeof wrapper.getTls !== "function" && typeof wrapper.toSpec === "function") {
-    try {
-      target = callOr(target, wrapper.toSpec, undefined);
-    } catch {
-      /* ignore */
-    }
-  }
-  const parts = endpointParts(target);
-  const isTls = callOr(target, parts.getTls, false);
-  const host = callOr(target, parts.getHost, "");
-  const path = callOr(target, parts.getPath, "");
-  return (isTls ? "https://" : "http://") + String(host) + String(path);
+  return (target.getTls() ? "https://" : "http://") + target.getHost() + target.getPath();
 };
 
-export const pageSchemeOf = (obj: unknown): PageScheme =>
-  buildEndpoint(obj).startsWith("https://") ? "https" : "http";
+export const pageSchemeOf = (target: EndpointSource): PageScheme =>
+  buildEndpoint(target).startsWith("https://") ? "https" : "http";
 
 // Standalone JavaScript responses. Not HTML-sniffable, so passesContentTypeGating
 // rejects them, but their body is a prime reflected-XSS context (JSONP callbacks,

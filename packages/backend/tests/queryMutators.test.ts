@@ -1,5 +1,6 @@
 import { mutateParamValue } from "#utils/query";
 import type { ParamSource, RequestParameter } from "#core/types";
+import type { ProbeSpec } from "#core/caido";
 import { fakeSpec as caidoSpec } from "#fakes/caido";
 
 interface SpecInit {
@@ -27,11 +28,7 @@ function param(source: ParamSource, extra: Partial<RequestParameter> = {}): Requ
   return { key: "data", value: "1", source, method: "GET", code: 200, ...extra };
 }
 
-function mutate(
-  spec: Parameters<typeof mutateParamValue>[0],
-  target: RequestParameter,
-  value = "NEW",
-) {
+function mutate(spec: ProbeSpec, target: RequestParameter, value = "NEW") {
   const log = vi.fn<(msg: string) => void>();
   mutateParamValue(spec, target, value, { console: { log } });
   return log;
@@ -58,24 +55,12 @@ describe("mutateParamValue per source", () => {
       expect(spec.setHeader).not.toHaveBeenCalled();
       expect(log).not.toHaveBeenCalled();
     });
-
-    test("a spec without header methods is left alone without an error", () => {
-      expect(mutate({}, param("Cookie"))).not.toHaveBeenCalled();
-      const log = mutate({ getHeader: () => ["data=1"] }, param("Cookie"));
-      expect(log).not.toHaveBeenCalled();
-    });
   });
 
   describe("URL", () => {
-    test("a spec without getQuery is left alone without an error", () => {
-      const setQuery = vi.fn();
-      expect(mutate({ setQuery }, param("URL"))).not.toHaveBeenCalled();
-      expect(setQuery).not.toHaveBeenCalled();
-    });
-
     test("a failing setter is logged", () => {
       const spec = {
-        getQuery: () => "data=1",
+        ...fakeSpec({ query: "data=1" }),
         setQuery: () => {
           throw new Error("boom");
         },
@@ -194,10 +179,6 @@ describe("mutateParamValue per source", () => {
       const spec = fakeSpec({});
       mutate(spec, param("Header", { key: "x-header:y" }));
       expect(spec.setHeader).toHaveBeenCalledWith("x-header:y", "NEW");
-    });
-
-    test("a spec without setHeader is left alone without an error", () => {
-      expect(mutate({}, param("Header", { key: "header:X-Test" }))).not.toHaveBeenCalled();
     });
   });
 

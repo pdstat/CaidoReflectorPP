@@ -1,6 +1,6 @@
 import type { CaidoRequest, CaidoResponse } from "#core/caido";
 import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "#core/types";
-import { isScanAborted, type Scan, type ScanSdk } from "#net/probeLimiter";
+import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
 import { configStore } from "#stores/configStore";
 import { buildEndpoint } from "#utils/http";
 import { encodeForSource, mutateParamValue } from "#utils/query";
@@ -10,9 +10,6 @@ import { encodeForSource, mutateParamValue } from "#utils/query";
 // evaluated the expression. An error splits the polyglot into one probe per syntax, so an
 // engine that rejects one syntax can still evaluate another, and an engine error with no
 // product becomes a template-error gadget.
-
-// A scan registers its undo on abort; a caller outside a scan passes no scan.
-type ProbeSdk = Omit<ScanSdk, "scan"> & { scan?: Scan };
 
 export interface TemplateSyntax {
   open: string;
@@ -235,7 +232,7 @@ function outcomeOf(probe: SstiProbe, sent: Baseline, base: Baseline): ProbeOutco
 }
 
 async function sendSstiProbe(
-  sdk: ProbeSdk,
+  sdk: ScanSdk,
   request: CaidoRequest,
   param: RequestParameter,
   probe: SstiProbe,
@@ -288,7 +285,7 @@ function delimsOf(indices: number[]): string[] {
 // error message, or a 5xx caused by some syntaxes but not all, is a template-error gadget.
 // A 5xx on every syntax is a crash on any special character, not a template.
 async function probeParam(
-  sdk: ProbeSdk,
+  sdk: ScanSdk,
   request: CaidoRequest,
   param: RequestParameter,
   base: Baseline,
@@ -363,7 +360,7 @@ const probed = new Set<string>();
 export async function checkSsti(
   request: CaidoRequest,
   response: CaidoResponse,
-  sdk: ProbeSdk,
+  sdk: ScanSdk,
   reflected: RequestParameter[],
 ): Promise<AnalyzedReflectedParameter[]> {
   if (!configStore.get("extendedProbes") || reflected.length === 0) {
@@ -372,7 +369,7 @@ export async function checkSsti(
   const endpoint = buildEndpoint(request);
   const base: Baseline = { text: responseText(response), code: response.getCode() };
   const mine: string[] = [];
-  sdk.scan?.onAbort.push(() => {
+  sdk.scan.onAbort.push(() => {
     for (const k of mine) {
       probed.delete(k);
     }

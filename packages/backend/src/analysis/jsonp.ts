@@ -202,17 +202,10 @@ export interface JsonpEntry {
 const policies = new Map<string, Source[]>();
 const callbacks = new Map<string, JsonpEntry>();
 
-// The request members an origin is read from; a member a request lacks takes its default.
-interface OriginRequest {
-  getTls?: () => boolean;
-  getPort?: () => number;
-  getHost?: () => string;
-}
-
-export function originOf(request: OriginRequest): string {
-  const isTls = request.getTls?.() ?? false;
-  const port = request.getPort?.();
-  const host = request.getHost?.() ?? "";
+export function originOf(request: CaidoRequest): string {
+  const isTls = request.getTls();
+  const port = request.getPort();
+  const host = request.getHost();
   const [scheme, defaultPort] = schemeAndDefaultPort(isTls);
   const portPart = port && String(port) !== defaultPort ? `:${port}` : "";
   return `${scheme}://${host}${portPart}`;

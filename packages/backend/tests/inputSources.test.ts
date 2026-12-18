@@ -6,8 +6,7 @@ import { configStore } from "#stores/configStore";
 import type { RequestParameter } from "#core/types";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 import type { CaidoRequest, Exchange, ProbeSpec } from "#core/caido";
-import type { ScanSdk } from "#net/probeLimiter";
-import { fakeExchange, fakeRequest, fakeResponse, fakeSpec } from "#fakes/caido";
+import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk, fakeSpec } from "#fakes/caido";
 
 type Render = (query: string, body: string) => string;
 
@@ -58,17 +57,11 @@ function server(render: Render, path: string) {
       { url: `http://inputsources.test${path}`, method: state.method },
       { toSpec: () => specOf(state, path), getQuery: () => state.query },
     );
-  const sdk: ScanSdk = {
-    console: { log: () => {} },
-    requests: {
-      send: async (spec: ProbeSpec): Promise<Exchange> => {
-        sent++;
-        const state = stateOf(spec);
-        return fakeExchange(response(state.query, state.body), requestOf(state));
-      },
-    },
-    scan: { id: 0, startedAt: 0, log: () => {}, onAbort: [] },
-  };
+  const sdk = fakeScanSdk(async (spec: ProbeSpec): Promise<Exchange> => {
+    sent++;
+    const state = stateOf(spec);
+    return fakeExchange(response(state.query, state.body), requestOf(state));
+  });
   return { sdk, requestOf, sentCount: () => sent };
 }
 

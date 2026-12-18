@@ -1,7 +1,7 @@
 import type { CaidoRequest, CaidoResponse, Exchange } from "#core/caido";
 import type { AnalyzedReflectedParameter, RequestParameter } from "#core/types";
 import { configStore } from "#stores/configStore";
-import { isScanAborted, type Scan, type ScanSdk } from "#net/probeLimiter";
+import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
 import { buildEndpoint } from "#utils/http";
 import { addPair } from "#utils/query";
 import { randomValue } from "#utils/text";
@@ -12,9 +12,6 @@ import { checkBodyParams } from "#analysis/bodyReflection/bodyReflection";
 // body echoes the pair whole, the page reflects the raw query (source RawUrl); where it
 // echoes the name alone, a parameter name (source ParamName). Either is then probed through
 // the normal body pipeline, with the discovery response as the baseline.
-
-// A scan registers its undo on abort; a caller outside a scan passes no scan.
-type ProbeSdk = Omit<ScanSdk, "scan"> & { scan?: Scan };
 
 const PARAM_NAME_KEY = "(param name)";
 const RAW_QUERY_KEY = "(raw query)";
@@ -77,7 +74,7 @@ function evidenceOf(found: Discovery, p: AnalyzedReflectedParameter): string {
   return `added ${pair}: ...${around}...`;
 }
 
-async function discover(request: CaidoRequest, sdk: ProbeSdk): Promise<Discovery | undefined> {
+async function discover(request: CaidoRequest, sdk: ScanSdk): Promise<Discovery | undefined> {
   const name = randomValue();
   const value = randomValue();
   const spec = request.toSpec();
@@ -105,7 +102,7 @@ async function discover(request: CaidoRequest, sdk: ProbeSdk): Promise<Discovery
 
 export async function checkInputSources(
   request: CaidoRequest,
-  sdk: ProbeSdk,
+  sdk: ScanSdk,
   logUnconfirmed: boolean,
 ): Promise<AnalyzedReflectedParameter[]> {
   if (!configStore.get("extendedProbes")) {
@@ -116,7 +113,7 @@ export async function checkInputSources(
     return [];
   }
   discovered.add(endpoint);
-  sdk.scan?.onAbort.push(() => discovered.delete(endpoint));
+  sdk.scan.onAbort.push(() => discovered.delete(endpoint));
   const found = await discover(request, sdk);
   if (!found || found.params.length === 0) {
     return [];

@@ -12,8 +12,7 @@ import { gadgetFor } from "#analysis/gadgets";
 import { configStore } from "#stores/configStore";
 import type { Exchange } from "#core/caido";
 import type { RequestParameter } from "#core/types";
-import type { Scan, ScanSdk } from "#net/probeLimiter";
-import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
+import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 
 const ALL = TEMPLATE_SYNTAXES.map((_, i) => i);
 
@@ -151,17 +150,11 @@ describe("checkSsti", () => {
     const response = fakeResponse({ body: "" });
     const request = fakeRequest({ url: "http://ssti.test/abort?q=1" });
     let sends = 0;
-    const scan: Scan = { id: 0, startedAt: 0, log: () => {}, onAbort: [] };
-    const sdk: ScanSdk = {
-      console: { log: () => {} },
-      scan,
-      requests: {
-        send: async (): Promise<Exchange> => {
-          sends++;
-          return fakeExchange(response);
-        },
-      },
-    };
+    const sdk = fakeScanSdk(async (): Promise<Exchange> => {
+      sends++;
+      return fakeExchange(response);
+    });
+    const { scan } = sdk;
     const params: RequestParameter[] = [
       { key: "q", value: "1", source: "URL", method: "GET", code: 200 },
     ];
