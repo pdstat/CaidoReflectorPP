@@ -578,8 +578,10 @@ function inCode(char: string): string {
 }
 
 function jsUnicodeEscape(char: string): string {
-  return `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`;
+  return `\\u${char.charCodeAt(0).toString(HEX_RADIX).padStart(UNICODE_ESCAPE_DIGITS, "0")}`;
 }
+const HEX_RADIX = 16;
+const UNICODE_ESCAPE_DIGITS = 4;
 const CONTROL_NAMES: Record<string, string> = { "\t": "\\t", "\n": "\\n", "\r": "\\r" };
 
 // Code in a table cell: a control char written as its JS escape (a backslash in the form is
@@ -1250,7 +1252,15 @@ function pathTestPayload(position: RedirectPosition | undefined): string {
   }
 }
 
-function buildSnippets(matches: Array<[number, number]>, body: string, maxSnippets = 3): string[] {
+const MAX_SNIPPETS = 3;
+// Chars of page text kept each side of a reflection in a snippet.
+const SNIPPET_RADIUS = 40;
+
+function buildSnippets(
+  matches: Array<[number, number]>,
+  body: string,
+  maxSnippets = MAX_SNIPPETS,
+): string[] {
   if (!body) {
     return [];
   }
@@ -1260,8 +1270,8 @@ function buildSnippets(matches: Array<[number, number]>, body: string, maxSnippe
     if (start === end) {
       continue;
     }
-    const low = Math.max(0, start - 40);
-    const high = Math.min(body.length, end + 40);
+    const low = Math.max(0, start - SNIPPET_RADIUS);
+    const high = Math.min(body.length, end + SNIPPET_RADIUS);
     const prefix = low > 0 ? "..." : "";
     const suffix = high < body.length ? "..." : "";
     const slice = body.slice(low, high).replace(/\n/g, " ");
@@ -1361,12 +1371,14 @@ function reflectionCount(param: AnalyzedReflectedParameter): number {
   return param.reflectionCount ?? (Array.isArray(param.matches) ? param.matches.length : 0);
 }
 
+const VALUE_DISPLAY_MAX = 60;
+
 // A value is shown whenever it is present, the empty string included.
 function valueMeta(value: string | null | undefined): string | undefined {
   if (value === null || value === undefined) {
     return undefined;
   }
-  return `**Value:** \`${truncate(value, 60)}\``;
+  return `**Value:** \`${truncate(value, VALUE_DISPLAY_MAX)}\``;
 }
 
 function reportHeading(param: AnalyzedReflectedParameter): string {

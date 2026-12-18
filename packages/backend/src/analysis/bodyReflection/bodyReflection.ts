@@ -51,6 +51,11 @@ type ReflectedParameter = AnalyzedReflectedParameter;
 // a 'low' severity means no breakout was achieved, so the finding is not confirmed. Code
 // contexts (js/eventHandler/jsUri/importMap) are exploitable by the reflection itself and
 // are excluded; JSON string contexts are handled inside runProbes.
+// Chars of page text kept each side of the echoed value in an evidence line.
+const EVIDENCE_RADIUS = 40;
+const REDIRECT_CODES_START = 300;
+const REDIRECT_CODES_END = 400;
+
 const NEEDS_BREAKOUT = new Set<string>([
   CONTEXT.HTML,
   CONTEXT.HTML_COMMENT,
@@ -166,7 +171,10 @@ async function checkOwnBaseline(
   const body: string = response.getBody()?.toText() || "";
   const foundAt = body.indexOf(param.value ?? "");
   const around = body
-    .slice(Math.max(0, foundAt - 40), foundAt + (param.value ?? "").length + 40)
+    .slice(
+      Math.max(0, foundAt - EVIDENCE_RADIUS),
+      foundAt + (param.value ?? "").length + EVIDENCE_RADIUS,
+    )
     .replace(/\s+/g, " ");
   const evidence = `${param.key}=${param.value} got a ${response.getCode()}: ...${around}...`;
   return found.map((param) => ({ ...param, evidence }));
@@ -935,7 +943,11 @@ function correctedSeverity(
   severity: ReturnType<typeof classifySeverity>,
 ): ReturnType<typeof classifySeverity> {
   const { isNonRenderedBody, baselineCode } = scan;
-  if ((isNonRenderedBody || (baselineCode >= 300 && baselineCode < 400)) && severity !== "info") {
+  if (
+    (isNonRenderedBody ||
+      (baselineCode >= REDIRECT_CODES_START && baselineCode < REDIRECT_CODES_END)) &&
+    severity !== "info"
+  ) {
     return "low";
   }
   if (/^template html/i.test(resolvedCtx) && (severity === "high" || severity === "critical")) {

@@ -109,6 +109,12 @@ export interface ProbeResult {
 
 // Long enough that the count marker cannot collide with existing page text.
 const COUNT_MARKER_LEN = 12;
+// Random text around a probed char or form, so its arrival can be found.
+const AFFIX_LEN = 5;
+// Each of several markers that split one probe value into parts.
+const PART_MARKER_LEN = 6;
+// A marker sent alone.
+const MARKER_LEN = 8;
 
 export interface CountProbeResult {
   matches: Array<[number, number]>;
@@ -227,8 +233,8 @@ async function backslashQuoteCombo(
   param: RequestParameter,
   quote: string,
 ): Promise<ComboOutcome> {
-  const pre = randomValue(5);
-  const suf = randomValue(5);
+  const pre = randomValue(AFFIX_LEN);
+  const suf = randomValue(AFFIX_LEN);
   const probeSpec = request.toSpec();
   mutateParamValue(probeSpec, param, pre + encodeForSource(param, "\\" + quote) + suf, sdk);
   sdk.console.log(`[Reflector++] Combo probe \\${quote} for ${param.key}`);
@@ -275,7 +281,7 @@ async function scriptCloseOutcome(
   param: RequestParameter,
 ): Promise<ScriptCloseOutcome> {
   const forms = ["</script>", ...SCRIPT_CLOSE_FORMS.map((entry) => entry.form)];
-  const markers = [randomValue(5), ...forms.map(() => randomValue(5))];
+  const markers = [randomValue(AFFIX_LEN), ...forms.map(() => randomValue(AFFIX_LEN))];
   const probeSpec = request.toSpec();
   const value =
     markers[0] + forms.map((form, i) => encodeForSource(param, form) + markers[i + 1]).join("");
@@ -330,7 +336,7 @@ async function runSchemeLadder(
 ): Promise<SchemeHit[]> {
   const hits: SchemeHit[] = [];
   for (const variant of SCHEME_VARIANTS) {
-    const marker = randomValue(8);
+    const marker = randomValue(MARKER_LEN);
     const probeSpec = request.toSpec();
     mutateParamValue(probeSpec, param, encodeForSource(param, variant) + marker, sdk);
     sdk.console.log(`[Reflector++] Scheme probe ${JSON.stringify(variant)} for ${param.key}`);
@@ -441,7 +447,7 @@ async function runUrlControlProbe(
   request: CaidoRequest,
   param: RequestParameter,
 ): Promise<string | undefined> {
-  const marker = randomValue(8);
+  const marker = randomValue(MARKER_LEN);
   const probeSpec = request.toSpec();
   mutateParamValue(
     probeSpec,
@@ -613,7 +619,12 @@ async function runSinkProbe(
   request: CaidoRequest,
   param: RequestParameter,
 ): Promise<{ sink: JsSink; returned: string[] } | undefined> {
-  const [pre, mid, mid2, suf] = [randomValue(6), randomValue(6), randomValue(6), randomValue(6)];
+  const [pre, mid, mid2, suf] = [
+    randomValue(PART_MARKER_LEN),
+    randomValue(PART_MARKER_LEN),
+    randomValue(PART_MARKER_LEN),
+    randomValue(PART_MARKER_LEN),
+  ];
   sdk.console.log(`[Reflector++] Script sink probe for ${param.key}`);
   const found = await scriptsWith(sdk, request, param, `${pre}<${mid}'${mid2}"${suf}`, pre);
   for (const { script, index } of found ?? []) {
@@ -639,7 +650,7 @@ async function runJsUrlProbes(
   param: RequestParameter,
 ): Promise<string | undefined> {
   for (const variant of SCHEME_VARIANTS) {
-    const marker = randomValue(8);
+    const marker = randomValue(MARKER_LEN);
     const found = await scriptsWith(sdk, request, param, variant + marker, marker);
     if (!found) {
       return undefined;
@@ -652,7 +663,7 @@ async function runJsUrlProbes(
       return variant;
     }
   }
-  const marker = randomValue(8);
+  const marker = randomValue(MARKER_LEN);
   const found = await scriptsWith(
     sdk,
     request,
@@ -674,7 +685,12 @@ async function runAccessProbe(
   request: CaidoRequest,
   param: RequestParameter,
 ): Promise<string[]> {
-  const [pre, mid, mid2, suf] = [randomValue(6), randomValue(6), randomValue(6), randomValue(6)];
+  const [pre, mid, mid2, suf] = [
+    randomValue(PART_MARKER_LEN),
+    randomValue(PART_MARKER_LEN),
+    randomValue(PART_MARKER_LEN),
+    randomValue(PART_MARKER_LEN),
+  ];
   sdk.console.log(`[Reflector++] AngularJS expression probe for ${param.key}`);
   const found = await scriptsWith(sdk, request, param, `${pre}.${mid}[${mid2}]${suf}`, pre);
   const first = found?.[0];
@@ -795,11 +811,11 @@ async function applyCsti(
     return;
   }
   const marks = {
-    p: randomValue(6),
-    a: randomValue(6),
-    b: randomValue(6),
-    c: randomValue(6),
-    s: randomValue(6),
+    p: randomValue(PART_MARKER_LEN),
+    a: randomValue(PART_MARKER_LEN),
+    b: randomValue(PART_MARKER_LEN),
+    c: randomValue(PART_MARKER_LEN),
+    s: randomValue(PART_MARKER_LEN),
   };
   const probeSpec = request.toSpec();
   mutateParamValue(
@@ -896,8 +912,8 @@ function buildBatches(
     param,
     orderedPayload.map((char, j) => ({
       ch: char,
-      pre: randomValue(j === 0 ? COUNT_MARKER_LEN : 5),
-      suf: randomValue(5),
+      pre: randomValue(j === 0 ? COUNT_MARKER_LEN : AFFIX_LEN),
+      suf: randomValue(AFFIX_LEN),
     })),
   );
 }
@@ -1399,8 +1415,8 @@ async function runParenFreeProbe(
   request: CaidoRequest,
   param: RequestParameter,
 ): Promise<string[]> {
-  const first = randomValue(6);
-  const marks = [first, ...PAREN_FREE_CHARS.map(() => randomValue(6))];
+  const first = randomValue(PART_MARKER_LEN);
+  const marks = [first, ...PAREN_FREE_CHARS.map(() => randomValue(PART_MARKER_LEN))];
   const value = first + PAREN_FREE_CHARS.map((char, i) => char + (marks[i + 1] ?? "")).join("");
   const probeSpec = request.toSpec();
   mutateParamValue(probeSpec, param, encodeForSource(param, value), sdk);
@@ -1650,7 +1666,7 @@ async function bisectBlocked(
 ): Promise<{ live: Hit[]; refused: Marker[] }> {
   const live: Hit[] = [];
   const refused: Marker[] = [];
-  const plain: Marker = { ch: "", pre: randomValue(8), suf: "" };
+  const plain: Marker = { ch: "", pre: randomValue(MARKER_LEN), suf: "" };
   const settled = await sendGroup(run, [plain]).outcome;
   if ("error" in settled || !markersIn(settled.probe, [plain])) {
     return { live, refused };
@@ -1739,8 +1755,8 @@ function alternateMarkers(
         if (wire === undefined) {
           return [];
         }
-        const suf = (alternate.unterminated ? "-" : "") + randomValue(5);
-        return [{ ch: char, pre: randomValue(5), suf, wire, via: alternate.via }];
+        const suf = (alternate.unterminated ? "-" : "") + randomValue(AFFIX_LEN);
+        return [{ ch: char, pre: randomValue(AFFIX_LEN), suf, wire, via: alternate.via }];
       }),
     );
 }
