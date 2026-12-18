@@ -5,5 +5,18 @@ export default defineConfig({
     globals: true,
     environment: "node",
     include: ["tests/**/*.test.ts"],
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.ts"],
+      reporter: ["text-summary"],
+      // docs/adr/0020: thresholds sit at measured coverage, rounded down, and rise with it.
+      thresholds: {
+        autoUpdate: (measured: number): number => Math.floor(measured),
+        statements: 100,
+        branches: 100,
+        functions: 100,
+        lines: 100,
+      },
+    },
   },
 });

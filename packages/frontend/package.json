@@ -10,7 +10,7 @@
   },
   "scripts": {
     "typecheck": "vue-tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --coverage"
   },
   "dependencies": {
     "@caido/primevue": "0.1.2",
@@ -24,6 +24,7 @@
     "@caido/sdk-frontend": "0.59.0",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.28.1",
+    "@vitest/coverage-v8": "5.1.2",
     "backend": "workspace:*",
     "vitest": "5.1.2",
     "vue-tsc": "2.0.29"

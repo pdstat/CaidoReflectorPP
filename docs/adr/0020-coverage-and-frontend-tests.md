@@ -22,6 +22,10 @@ settings.
 - No coverage gate: mutation testing covers only the core.
 - Component tests: would mostly test the component library.
 
+Each package's `pnpm test` measures coverage with `@vitest/coverage-v8`. Its thresholds live in
+`vitest.config.ts`, and Vitest's `autoUpdate` rewrites them to the floor of a higher measurement,
+for the change to commit.
+
 ## Consequences
 
 Coverage cannot erode silently. Mutation testing remains the measure of test strength for the core.
