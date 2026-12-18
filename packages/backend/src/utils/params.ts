@@ -1,4 +1,4 @@
-import type { RequestParameter, Wrapping } from "#core/types";
+import type { ParamSource, RequestParameter, Wrapping } from "#core/types";
 import { buildEndpoint } from "#utils/http";
 import { reqParamsStore } from "#stores/paramStore";
 import type { TrackedParam } from "#stores/trackedParam";
@@ -113,6 +113,11 @@ function buildJsonPathDisplay(path: string[]): string {
   }, "");
 }
 
+function startsLikeJson(text: string): boolean {
+  const first = text.trimStart()[0];
+  return first === "{" || first === "[";
+}
+
 function extractJsonStringValues(parentKey: string, rawValue: string): JsonSubParam[] {
   let decoded: string;
   try {
@@ -120,8 +125,7 @@ function extractJsonStringValues(parentKey: string, rawValue: string): JsonSubPa
   } catch {
     return [];
   }
-  const first = decoded.trimStart()[0];
-  if (first !== "{" && first !== "[") {
+  if (!startsLikeJson(decoded)) {
     return [];
   }
   let parsed: unknown;
@@ -160,8 +164,7 @@ function extractWrappedValues(parentKey: string, rawValue: string): WrappedSubPa
     return [];
   }
   const tag = `${parentKey}[${found.wrapping === "jwt" ? "jwt" : "b64"}]`;
-  const first = found.text.trimStart()[0];
-  if (first === "{" || first === "[") {
+  if (startsLikeJson(found.text)) {
     let parsed: unknown;
     try {
       parsed = JSON.parse(found.text);
@@ -224,6 +227,270 @@ function collectJsonStringLeaves(parsed: unknown): JsonLeaf[] {
   return results;
 }
 
+interface RequestBody {
+  toText: () => string;
+}
+
+interface RequestSpec {
+  getMethod?: () => string;
+  getQuery?: () => string;
+  getHeader?: (name: string) => string[] | undefined;
+  getHeaders?: () => Record<string, string | string[]>;
+  getBody?: () => RequestBody;
+  getPath?: () => string;
+}
+
+interface EnumerationContext {
+  endpoint: string;
+  respCode: number;
+  store: ReturnType<typeof reqParamsStore.get>;
+  method: string;
+  isTracking: boolean;
+  params: RequestParameter[];
+}
+
+interface BaseParam {
+  key: string;
+  value: string;
+  source: ParamSource;
+}
+
+type ParamExtras = Pick<RequestParameter, "parentKey" | "jsonPath" | "wrapping">;
+
+interface PairSources {
+  plain: ParamSource;
+  wrapped: "UrlB64" | "BodyB64";
+  json: ParamSource;
+  shouldTrimKey: boolean;
+}
+
+function addParam(ctx: EnumerationContext, base: BaseParam, extras: ParamExtras): void {
+  const candidate: TrackedParam = { ...base, method: ctx.method, code: ctx.respCode };
+  if (ctx.isTracking) {
+    if (!candidate.key || ctx.store.paramTested(ctx.endpoint, candidate)) {
+      return;
+    }
+    ctx.store.addParam(ctx.endpoint, candidate);
+  }
+  ctx.params.push({
+    key: base.key,
+    value: base.value,
+    source: base.source,
+    method: ctx.method,
+    code: ctx.respCode,
+    ...extras,
+  });
+}
+
+function addWrappedParams(
+  ctx: EnumerationContext,
+  key: string,
+  value: string,
+  sources: PairSources,
+) {
+  for (const sub of extractWrappedValues(key, value)) {
+    addParam(
+      ctx,
+      { key: sub.key, value: sub.value, source: sources.wrapped },
+      {
+        parentKey: sub.parentKey,
+        wrapping: sub.wrapping,
+        ...(sub.jsonPath.length ? { jsonPath: sub.jsonPath } : {}),
+      },
+    );
+  }
+}
+
+function addJsonParams(ctx: EnumerationContext, key: string, value: string, sources: PairSources) {
+  for (const sub of extractJsonStringValues(key, value)) {
+    addParam(
+      ctx,
+      { key: sub.key, value: sub.value, source: sources.json },
+      { parentKey: sub.parentKey, jsonPath: sub.jsonPath },
+    );
+  }
+}
+
+// Query strings and urlencoded bodies: each key=value pair, then its wrapped and JSON leaves.
+function addEncodedPairs(ctx: EnumerationContext, text: string, sources: PairSources): void {
+  for (const pair of text.split("&")) {
+    if (!pair) {
+      continue;
+    }
+    const eq = pair.indexOf("=");
+    if (eq === -1) {
+      continue;
+    }
+    const rawKey = pair.slice(0, eq);
+    const key = sources.shouldTrimKey ? rawKey.trim() : rawKey;
+    const value = pair.slice(eq + 1);
+    addParam(ctx, { key, value, source: sources.plain }, {});
+    addWrappedParams(ctx, key, value, sources);
+    addJsonParams(ctx, key, value, sources);
+  }
+}
+
+function addQueryParams(ctx: EnumerationContext, spec: RequestSpec): void {
+  const rawQuery = spec.getQuery?.();
+  if (rawQuery) {
+    addEncodedPairs(ctx, rawQuery, {
+      plain: "URL",
+      wrapped: "UrlB64",
+      json: "UrlJson",
+      shouldTrimKey: false,
+    });
+  }
+}
+
+function addCookieParams(ctx: EnumerationContext, spec: RequestSpec): void {
+  const cookiesHeader = spec.getHeader?.("Cookie")?.join("; ") ?? "";
+  if (!cookiesHeader) {
+    return;
+  }
+  for (const cookie of cookiesHeader.split(";")) {
+    const eq = cookie.indexOf("=");
+    if (eq === -1) {
+      continue;
+    }
+    const key = cookie.slice(0, eq).trim();
+    const value = cookie.slice(eq + 1).trim();
+    addParam(ctx, { key, value, source: "Cookie" }, {});
+  }
+}
+
+// A raw application/json body: its string leaves, for JSON APIs that reflect body values.
+function addRawJsonBodyParams(ctx: EnumerationContext, text: string): void {
+  if (!startsLikeJson(text)) {
+    return;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = undefined;
+  }
+  if (!parsed || typeof parsed !== "object") {
+    return;
+  }
+  for (const leaf of collectJsonStringLeaves(parsed)) {
+    addParam(
+      ctx,
+      { key: `body.${leaf.display}`, value: leaf.value, source: "BodyJsonRaw" },
+      { jsonPath: leaf.jsonPath },
+    );
+  }
+}
+
+function firstHeaderValue(spec: RequestSpec, name: string): string {
+  return spec.getHeader?.(name)?.[0] ?? "";
+}
+
+function addBodyParams(ctx: EnumerationContext, spec: RequestSpec): void {
+  const bodyObj = ctx.method === "POST" ? spec.getBody?.() : undefined;
+  if (!bodyObj) {
+    return;
+  }
+  const contentType = firstHeaderValue(spec, "Content-Type");
+  if (contentType.includes("application/json")) {
+    addRawJsonBodyParams(ctx, bodyObj.toText());
+  }
+  if (contentType.includes("application/x-www-form-urlencoded")) {
+    addEncodedPairs(ctx, bodyObj.toText(), {
+      plain: "Body",
+      wrapped: "BodyB64",
+      json: "BodyJson",
+      shouldTrimKey: true,
+    });
+  }
+}
+
+interface HeaderScan {
+  ctx: EnumerationContext;
+  spec: RequestSpec;
+  seenHeaders: Set<string>;
+}
+
+function addHeaderParam(scan: HeaderScan, name: string): void {
+  const lower = name.toLowerCase();
+  if (scan.seenHeaders.has(lower)) {
+    return;
+  }
+  const vals = scan.spec.getHeader?.(name);
+  const value = Array.isArray(vals) ? vals[0] : vals;
+  if (!value || value.length < MIN_HEADER_VALUE_LEN) {
+    return;
+  }
+  scan.seenHeaders.add(lower);
+  addParam(scan.ctx, { key: `header:${name}`, value, source: "Header" }, {});
+}
+
+// Request headers reflected in the response body: the usual suspects, then any custom ones.
+function addHeaderParams(ctx: EnumerationContext, spec: RequestSpec): void {
+  if (!configStore.getCheckRequestHeaderReflections()) {
+    return;
+  }
+  const scan: HeaderScan = { ctx, spec, seenHeaders: new Set<string>() };
+  for (const name of CHECKED_REQUEST_HEADERS) {
+    addHeaderParam(scan, name);
+  }
+  const allHeaders: Record<string, string | string[]> =
+    typeof spec.getHeaders === "function" ? spec.getHeaders() : {};
+  for (const name of Object.keys(allHeaders)) {
+    const lower = name.toLowerCase();
+    if (SKIP_REQUEST_HEADERS.has(lower)) {
+      continue;
+    }
+    if (lower.startsWith("sec-")) {
+      continue;
+    }
+    addHeaderParam(scan, name);
+  }
+}
+
+function addPathParams(ctx: EnumerationContext, spec: RequestSpec): void {
+  if (!configStore.getCheckPathSegmentReflections()) {
+    return;
+  }
+  const path = spec.getPath?.() || "";
+  const segments = path.split("/").filter(Boolean);
+  for (const [index, segment] of segments.entries()) {
+    const seg = decodeURIComponent(segment);
+    if (seg.length < MIN_PATH_SEGMENT_LEN) {
+      continue;
+    }
+    if (COMMON_PATH_SEGMENTS.has(seg.toLowerCase())) {
+      continue;
+    }
+    if (/^\d+$/.test(seg)) {
+      continue;
+    }
+    addParam(ctx, { key: `path:${index}:${seg}`, value: seg, source: "Path" }, {});
+  }
+}
+
+interface ConsoleSdk {
+  console?: { log?: (message: string) => void };
+}
+
+function logNoParams(sdk: unknown): void {
+  (sdk as ConsoleSdk | null | undefined)?.console?.log?.("[Reflector++] No (new) parameters found");
+}
+
+function createContext(
+  spec: RequestSpec,
+  responseCode: number | undefined,
+  isTracking: boolean,
+): EnumerationContext {
+  return {
+    endpoint: buildEndpoint(spec),
+    respCode: typeof responseCode === "number" ? responseCode : 0,
+    store: reqParamsStore.get(),
+    method: spec.getMethod?.() || "GET",
+    isTracking,
+    params: [],
+  };
+}
+
 // Unified parameter enumeration (URL query, Cookie, body, request headers, path segments)
 // Set track=false to avoid paramStore mutations (e.g., header-only scans)
 export function enumerateRequestParameters(
@@ -232,274 +499,19 @@ export function enumerateRequestParameters(
   responseCode?: number,
   track: boolean = true,
 ): RequestParameter[] {
-  const spec = typeof requestOrSpec?.toSpec === "function" ? requestOrSpec.toSpec() : requestOrSpec;
+  const spec: RequestSpec | undefined =
+    typeof requestOrSpec?.toSpec === "function" ? requestOrSpec.toSpec() : requestOrSpec;
   if (!spec) {
     return [];
   }
-  const params: RequestParameter[] = [];
-  const endpoint = buildEndpoint(spec);
-  const respCode = typeof responseCode === "number" ? responseCode : 0;
-  const store = reqParamsStore.get();
-  const method = spec.getMethod?.() || "GET";
-
-  const push = (candidate: TrackedParam) => {
-    if (track) {
-      if (!candidate.key || store.paramTested(endpoint, candidate)) {
-        return;
-      }
-      store.addParam(endpoint, candidate);
-    }
-    params.push({
-      key: candidate.key,
-      value: candidate.value,
-      source: candidate.source as any,
-      method: candidate.method,
-      code: candidate.code,
-    });
-  };
-
-  const pushWrapped = (key: string, value: string, source: "UrlB64" | "BodyB64") => {
-    for (const sub of extractWrappedValues(key, value)) {
-      const candidate: TrackedParam = {
-        key: sub.key,
-        value: sub.value,
-        source,
-        method,
-        code: respCode,
-      };
-      if (track) {
-        if (store.paramTested(endpoint, candidate)) {
-          continue;
-        }
-        store.addParam(endpoint, candidate);
-      }
-      params.push({
-        key: sub.key,
-        value: sub.value,
-        source,
-        method,
-        code: respCode,
-        parentKey: sub.parentKey,
-        wrapping: sub.wrapping,
-        ...(sub.jsonPath.length ? { jsonPath: sub.jsonPath } : {}),
-      });
-    }
-  };
-
-  // Query
-  const rawQuery = spec.getQuery?.();
-  if (rawQuery) {
-    for (const pair of rawQuery.split("&")) {
-      if (!pair) {
-        continue;
-      }
-      const eq = pair.indexOf("=");
-      if (eq === -1) {
-        continue;
-      }
-      const key = pair.slice(0, eq);
-      const value = pair.slice(eq + 1);
-      push({ key, value, source: "URL", method, code: respCode });
-      pushWrapped(key, value, "UrlB64");
-
-      const jsonSubs = extractJsonStringValues(key, value);
-      for (const sub of jsonSubs) {
-        const candidate: TrackedParam = {
-          key: sub.key,
-          value: sub.value,
-          source: "UrlJson",
-          method,
-          code: respCode,
-        };
-        if (track) {
-          if (!candidate.key || store.paramTested(endpoint, candidate)) {
-            continue;
-          }
-          store.addParam(endpoint, candidate);
-        }
-        params.push({
-          key: sub.key,
-          value: sub.value,
-          source: "UrlJson",
-          method,
-          code: respCode,
-          parentKey: sub.parentKey,
-          jsonPath: sub.jsonPath,
-        });
-      }
-    }
+  const ctx = createContext(spec, responseCode, track);
+  addQueryParams(ctx, spec);
+  addCookieParams(ctx, spec);
+  addBodyParams(ctx, spec);
+  addHeaderParams(ctx, spec);
+  addPathParams(ctx, spec);
+  if (ctx.params.length === 0) {
+    logNoParams(sdk);
   }
-
-  // Cookies
-  const cookiesHeader = spec.getHeader?.("Cookie")?.join("; ") ?? "";
-  if (cookiesHeader) {
-    for (const cookie of cookiesHeader.split(";")) {
-      const eq = cookie.indexOf("=");
-      if (eq === -1) {
-        continue;
-      }
-      const key = cookie.slice(0, eq).trim();
-      const value = cookie.slice(eq + 1).trim();
-      push({ key, value, source: "Cookie", method, code: respCode });
-    }
-  }
-
-  // Body
-  if (method === "POST" && spec.getBody?.()) {
-    const bodyObj = spec.getBody();
-    const ct = spec.getHeader?.("Content-Type");
-    // Raw application/json body: walk the whole body and enumerate its string leaves. The
-    // plugin was blind to JSON APIs (RTB/GraphQL/etc.) that reflect request-body values.
-    if (ct && ct[0]?.includes("application/json")) {
-      const text = bodyObj.toText?.() ?? "";
-      const first = text.trimStart()[0];
-      if (first === "{" || first === "[") {
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(text);
-        } catch {
-          parsed = undefined;
-        }
-        if (parsed && typeof parsed === "object") {
-          for (const leaf of collectJsonStringLeaves(parsed)) {
-            const candidate: TrackedParam = {
-              key: `body.${leaf.display}`,
-              value: leaf.value,
-              source: "BodyJsonRaw",
-              method,
-              code: respCode,
-            };
-            if (track) {
-              if (!candidate.key || store.paramTested(endpoint, candidate)) {
-                continue;
-              }
-              store.addParam(endpoint, candidate);
-            }
-            params.push({
-              key: `body.${leaf.display}`,
-              value: leaf.value,
-              source: "BodyJsonRaw",
-              method,
-              code: respCode,
-              jsonPath: leaf.jsonPath,
-            });
-          }
-        }
-      }
-    }
-    if (ct && ct[0]?.includes("application/x-www-form-urlencoded")) {
-      for (const pair of bodyObj.toText().split("&")) {
-        if (!pair) {
-          continue;
-        }
-        const eq = pair.indexOf("=");
-        if (eq === -1) {
-          continue;
-        }
-        const key = pair.slice(0, eq).trim();
-        const value = pair.slice(eq + 1);
-        push({ key, value, source: "Body", method, code: respCode });
-        pushWrapped(key, value, "BodyB64");
-
-        const jsonSubs = extractJsonStringValues(key, value);
-        for (const sub of jsonSubs) {
-          const candidate: TrackedParam = {
-            key: sub.key,
-            value: sub.value,
-            source: "BodyJson",
-            method,
-            code: respCode,
-          };
-          if (track) {
-            if (!candidate.key || store.paramTested(endpoint, candidate)) {
-              continue;
-            }
-            store.addParam(endpoint, candidate);
-          }
-          params.push({
-            key: sub.key,
-            value: sub.value,
-            source: "BodyJson",
-            method,
-            code: respCode,
-            parentKey: sub.parentKey,
-            jsonPath: sub.jsonPath,
-          });
-        }
-      }
-    }
-  }
-
-  // Request headers reflected in response body
-  if (configStore.getCheckRequestHeaderReflections()) {
-    const seenHeaders = new Set<string>();
-
-    const tryHeader = (name: string) => {
-      const lower = name.toLowerCase();
-      if (seenHeaders.has(lower)) {
-        return;
-      }
-      const vals = spec.getHeader?.(name);
-      const value = Array.isArray(vals) ? vals[0] : vals;
-      if (!value || value.length < MIN_HEADER_VALUE_LEN) {
-        return;
-      }
-      seenHeaders.add(lower);
-      push({
-        key: `header:${name}`,
-        value,
-        source: "Header",
-        method,
-        code: respCode,
-      });
-    };
-
-    for (const name of CHECKED_REQUEST_HEADERS) {
-      tryHeader(name);
-    }
-
-    // Also check any custom/non-standard headers via getHeaders()
-    const allHeaders: Record<string, string | string[]> =
-      typeof spec.getHeaders === "function" ? spec.getHeaders() : {};
-    for (const name of Object.keys(allHeaders)) {
-      const lower = name.toLowerCase();
-      if (SKIP_REQUEST_HEADERS.has(lower)) {
-        continue;
-      }
-      if (lower.startsWith("sec-")) {
-        continue;
-      }
-      tryHeader(name);
-    }
-  }
-
-  // URL path segments reflected in response body
-  if (configStore.getCheckPathSegmentReflections()) {
-    const path = spec.getPath?.() || "";
-    const segments = path.split("/").filter(Boolean);
-    for (let i = 0; i < segments.length; i++) {
-      const seg = decodeURIComponent(segments[i]);
-      if (seg.length < MIN_PATH_SEGMENT_LEN) {
-        continue;
-      }
-      if (COMMON_PATH_SEGMENTS.has(seg.toLowerCase())) {
-        continue;
-      }
-      if (/^\d+$/.test(seg)) {
-        continue;
-      }
-      push({
-        key: `path:${i}:${seg}`,
-        value: seg,
-        source: "Path",
-        method,
-        code: respCode,
-      });
-    }
-  }
-
-  if (params.length === 0) {
-    sdk?.console?.log?.("[Reflector++] No (new) parameters found");
-  }
-  return params;
+  return ctx.params;
 }

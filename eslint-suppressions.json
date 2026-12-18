@@ -1368,46 +1368,28 @@
       "count": 1
     },
     "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 10
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 43
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-call": {
-      "count": 34
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 40
-    },
-    "@typescript-eslint/restrict-plus-operands": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
     },
     "complexity": {
-      "count": 3
-    },
-    "func-style": {
-      "count": 3
+      "count": 2
     },
     "id-length": {
-      "count": 6
+      "count": 4
     },
     "local/no-literal-comparison": {
-      "count": 8
-    },
-    "max-depth": {
       "count": 6
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
     }
   },
   "packages/backend/src/utils/query.ts": {
