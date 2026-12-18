@@ -11,11 +11,12 @@
     "watch": "caido-dev watch",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test:eslint-rules": "vitest run --root eslint-rules"
+    "test:eslint-rules": "vitest run --root eslint-rules",
+    "knip": "knip",
+    "duplication": "jscpd"
   },
   "devDependencies": {
     "@caido-community/dev": "0.1.6",
-    "@caido/plugin-manifest": "0.3.0",
     "@caido/tailwindcss": "0.0.1",
     "@eslint/js": "10.0.1",
     "@types/node": "22.20.8",
@@ -31,6 +32,8 @@
     "eslint-plugin-vue": "10.13.0",
     "globals": "17.15.0",
     "jiti": "2.7.0",
+    "jscpd": "5.4.3",
+    "knip": "6.56.2",
     "postcss-prefixwrap": "1.51.0",
     "prettier": "3.10.3",
     "tailwindcss": "3.4.13",

@@ -3,7 +3,6 @@
   "version": "0.0.0",
   "type": "module",
   "imports": {
-    "#plugins/*": "./src/plugins/*.ts",
     "#styles/*": "./src/styles/*",
     "#views/*": "./src/views/*",
     "#settings": "./src/settings.ts",

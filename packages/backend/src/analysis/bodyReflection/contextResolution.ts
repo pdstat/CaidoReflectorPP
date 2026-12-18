@@ -3,6 +3,7 @@
 
 import { getReflectionContext } from "#analysis/bodyReflection/context";
 
+/** @public param-repeater's scripts/reflector-parity imports this. */
 export function resolveBestContext(
   baselineMatches: Array<[number, number]>,
   bodyText: string,

@@ -20,6 +20,12 @@ repos:
         entry: pnpm exec eslint
         language: system
         files: \.(ts|vue)$
+      - id: duplication
+        name: jscpd
+        entry: pnpm exec jscpd
+        language: system
+        pass_filenames: false
+        files: \.(ts|vue)$
       - id: check-no-js
         name: no committed JavaScript
         entry: node scripts/check-no-js.ts

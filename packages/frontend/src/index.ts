@@ -2,7 +2,6 @@ import { Classic } from "@caido/primevue";
 import PrimeVue from "primevue/config";
 import { createApp } from "vue";
 
-import { SDKPlugin } from "#plugins/sdk";
 import { Reflector } from "#types";
 import "#styles/index.css";
 import type { FrontendSDK } from "#types";
@@ -23,9 +22,6 @@ export const init = (sdk: FrontendSDK) => {
     unstyled: true,
     pt: Classic,
   });
-
-  // Provide the FrontendSDK
-  app.use(SDKPlugin, sdk);
 
   // Create the root element for the app
   const root = document.createElement("div");

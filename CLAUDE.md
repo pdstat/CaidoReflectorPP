@@ -27,6 +27,10 @@ pnpm lint
 # After fixing frozen violations, shrink the suppressions file
 pnpm exec eslint . --prune-suppressions
 
+# Unused files, exports and dependencies (knip), and duplicated source (jscpd)
+pnpm knip
+pnpm duplication
+
 # Test the project's own lint rules (eslint-rules/)
 pnpm test:eslint-rules
 

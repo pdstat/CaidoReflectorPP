@@ -65,7 +65,7 @@ const SKIP_RESPONSE_HEADERS = new Set([
 // The probe value as it came back, from the canary through the last marker, so what follows
 // it is the header's own text (".site.com" after a subdomain, "/path" after a host). Just the
 // canary when the last marker did not come back intact.
-export function probedSpan(header: string, canary: string, valueEnd: string): string {
+function probedSpan(header: string, canary: string, valueEnd: string): string {
   const lower = header.toLowerCase();
   const start = lower.indexOf(canary.toLowerCase());
   const end = start < 0 ? -1 : lower.indexOf(valueEnd.toLowerCase(), start + canary.length);

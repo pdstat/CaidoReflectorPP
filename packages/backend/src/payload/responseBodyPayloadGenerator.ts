@@ -3428,4 +3428,5 @@ const ResponseBodyPayloadGenerator = class {
   }
 };
 
+/** @public param-repeater's scripts/reflector-parity imports this. */
 export default ResponseBodyPayloadGenerator;
