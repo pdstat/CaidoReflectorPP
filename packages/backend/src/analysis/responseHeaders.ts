@@ -4,6 +4,8 @@ import type { GadgetType, SeverityTier } from "#core/types";
 // Q11): Content-Disposition control, Link injection, reporting endpoints, and the headers
 // whose control is only a gadget.
 
+const ALLOW_ORIGIN_HEADER = "access-control-allow-origin";
+
 export type DispositionPosition = "type" | "filename";
 
 // A value that starts the header sets the disposition type (inline renders the body); one
@@ -113,7 +115,7 @@ export function responseHeaderGadget(headers: string[]): GadgetType | undefined 
       return gadget;
     }
   }
-  if (names.has("access-control-allow-origin") && CORS_LISTS.some((header) => names.has(header))) {
+  if (names.has(ALLOW_ORIGIN_HEADER) && CORS_LISTS.some((header) => names.has(header))) {
     return "cors-allow-list";
   }
   return undefined;

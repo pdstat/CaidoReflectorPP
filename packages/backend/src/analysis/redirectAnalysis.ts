@@ -1,5 +1,14 @@
 import type { RedirectPosition, SeverityTier } from "#core/types";
 
+const BACKSLASH = "\\";
+const FRAGMENT_MARK = "#";
+const PORT_SEPARATOR = ":";
+const QUERY_MARK = "?";
+const REFRESH_HEADER = "refresh";
+const SCHEME_SEPARATOR = "://";
+const SLASH = "/";
+const USERINFO_END = "@";
+
 const SUBDOMAIN_BREAKOUT_CHARS = ["?", "/", "#", "\\"];
 
 export function getSubdomainBreakoutChars(allowedChars: string[]): string[] {
@@ -7,7 +16,7 @@ export function getSubdomainBreakoutChars(allowedChars: string[]): string[] {
 }
 
 function extractUrl(headerValue: string, headerName: string): string {
-  if (headerName.toLowerCase() === "refresh") {
+  if (headerName.toLowerCase() === REFRESH_HEADER) {
     const match = headerValue.match(/;\s*url\s*=\s*/i);
     if (match?.index !== undefined) {
       return headerValue.substring(match.index + match[0].length);
@@ -43,7 +52,7 @@ export function detectRedirectPosition(
   const suffix = url.substring(idx + paramValue.length);
 
   if (!prefix.trim()) {
-    return suffix.startsWith("://") ? "scheme" : "full-url";
+    return suffix.startsWith(SCHEME_SEPARATOR) ? "scheme" : "full-url";
   }
   return classifyAfterPrefix(prefix, suffix, pageScheme);
 }
@@ -80,10 +89,10 @@ function classifySameSiteRelative(rest: string): RedirectPosition {
 
 // The fragment or query `text` opens, else `fallback`.
 function fragmentOrQuery(text: string, fallback: RedirectPosition): RedirectPosition {
-  if (text.includes("#")) {
+  if (text.includes(FRAGMENT_MARK)) {
     return "fragment";
   }
-  if (text.includes("?")) {
+  if (text.includes(QUERY_MARK)) {
     return "query";
   }
   return fallback;
@@ -91,10 +100,10 @@ function fragmentOrQuery(text: string, fallback: RedirectPosition): RedirectPosi
 
 function classifyRelative(prefix: string): RedirectPosition {
   // Right after the leading "/": a "/" or a backslash in the value makes a protocol-relative "//host".
-  if (prefix === "/") {
+  if (prefix === SLASH) {
     return "path-root";
   }
-  return fragmentOrQuery(prefix, prefix.startsWith("/") ? "path" : "unknown");
+  return fragmentOrQuery(prefix, prefix.startsWith(SLASH) ? "path" : "unknown");
 }
 
 // `afterAuth` is the text between "//" and the value. A browser ends the authority at the
@@ -109,14 +118,14 @@ function classifyAuthorityOrPath(afterAuth: string, suffix: string): RedirectPos
     return "userinfo";
   }
 
-  if (!afterAuth || afterAuth.endsWith("@")) {
+  if (!afterAuth || afterAuth.endsWith(USERINFO_END)) {
     if (/^\.[a-z0-9]/i.test(suffix)) {
       return "subdomain";
     }
     return "host";
   }
 
-  if (afterAuth.endsWith(":")) {
+  if (afterAuth.endsWith(PORT_SEPARATOR)) {
     return "unknown";
   }
   // The value ends the host ("https://site.comVAL/"): ".attacker.example" makes the host
@@ -128,7 +137,7 @@ function classifyAuthorityOrPath(afterAuth: string, suffix: string): RedirectPos
 }
 
 function leadingSlashSeverity(allowedChars: string[]): SeverityTier {
-  return allowedChars.includes("/") || allowedChars.includes("\\") ? "high" : "low";
+  return allowedChars.includes(SLASH) || allowedChars.includes(BACKSLASH) ? "high" : "low";
 }
 
 function breakoutSeverity(allowedChars: string[], fallback: SeverityTier): SeverityTier {
@@ -180,7 +189,7 @@ function otherPositionSeverity(
       return "low";
     case "unknown":
     default:
-      if (allowedChars.includes("/") || allowedChars.includes(":")) {
+      if (allowedChars.includes(SLASH) || allowedChars.includes(PORT_SEPARATOR)) {
         return "high";
       }
       return "medium";

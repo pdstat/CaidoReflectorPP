@@ -9,6 +9,8 @@ import { encodeForSource, mutateParamValue } from "#utils/query";
 // works when that header comes back as a separate response header. Matching raw CR/LF chars
 // in a header value cannot work: a parsed response never holds one.
 
+const LOCATION_HEADER = "location";
+
 export interface CrlfVariant {
   // The value the server must see once the source's transport decoding is undone.
   decoded: string;
@@ -85,11 +87,11 @@ function isFollowedRedirect(response: CaidoResponse): boolean {
   if (isOutsideRedirectRange(response.getCode())) {
     return false;
   }
-  return locationOf(response.getHeaders()) !== "";
+  return locationOf(response.getHeaders()).length > 0;
 }
 
 function locationOf(headers: Record<string, unknown>): string {
-  const key = Object.keys(headers).find((k) => k.toLowerCase() === "location");
+  const key = Object.keys(headers).find((k) => k.toLowerCase() === LOCATION_HEADER);
   return key === undefined ? "" : [headers[key]].flat().join("").trim();
 }
 

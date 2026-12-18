@@ -80,25 +80,16 @@
   "packages/backend/src/analysis/cache.ts": {
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
-    },
-    "local/no-literal-comparison": {
-      "count": 2
     }
   },
   "packages/backend/src/analysis/charsetMeta.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
-    },
-    "local/no-literal-comparison": {
-      "count": 9
     }
   },
   "packages/backend/src/analysis/contentType.ts": {
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
-    },
-    "local/no-literal-comparison": {
-      "count": 5
     }
   },
   "packages/backend/src/analysis/contextMap.ts": {
@@ -112,14 +103,6 @@
   "packages/backend/src/analysis/crlf.ts": {
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
-    },
-    "local/no-literal-comparison": {
-      "count": 2
-    }
-  },
-  "packages/backend/src/analysis/csti.ts": {
-    "local/no-literal-comparison": {
-      "count": 7
     }
   },
   "packages/backend/src/analysis/delivery.ts": {
@@ -146,9 +129,6 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 6
-    },
-    "local/no-literal-comparison": {
-      "count": 10
     }
   },
   "packages/backend/src/analysis/inputSources.ts": {
@@ -208,18 +188,12 @@
     }
   },
   "packages/backend/src/analysis/redirectAnalysis.ts": {
-    "local/no-literal-comparison": {
-      "count": 12
-    },
     "sonarjs/prefer-regexp-exec": {
       "count": 2
     }
   },
   "packages/backend/src/analysis/redirectShapes.ts": {
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 2
-    },
-    "local/no-literal-comparison": {
       "count": 2
     }
   },
@@ -244,11 +218,6 @@
     },
     "sonarjs/prefer-regexp-exec": {
       "count": 2
-    }
-  },
-  "packages/backend/src/analysis/responseHeaders.ts": {
-    "local/no-literal-comparison": {
-      "count": 1
     }
   },
   "packages/backend/src/analysis/scoring.ts": {
@@ -279,17 +248,11 @@
   "packages/backend/src/analysis/transforms.ts": {
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
-    },
-    "local/no-literal-comparison": {
-      "count": 1
     }
   },
   "packages/backend/src/analysis/xmlSse.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
-    },
-    "local/no-literal-comparison": {
-      "count": 5
     }
   },
   "packages/backend/src/core/constants.ts": {

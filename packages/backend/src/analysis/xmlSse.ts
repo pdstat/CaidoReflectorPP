@@ -4,6 +4,12 @@ import { detectRedirectPosition, type PageScheme } from "#analysis/redirectAnaly
 
 // XML and server-sent event responses (docs/reflection-gap-plan.md, Q16).
 
+const CARRIAGE_RETURN = "\r";
+const DOUBLE_QUOTE = '"';
+const LINE_FEED = "\n";
+const SINGLE_QUOTE = "'";
+const SLASH = "/";
+
 const XML: Record<XmlContext, string> = {
   xmlText: "XML Text",
   xmlTag: "XML Tag",
@@ -47,7 +53,7 @@ export function xmlSeverity(label: string, chars: string[]): SeverityTier {
     return "low";
   }
   const needed = ["<", ">", "=", ...XML_CLOSERS[ctx]];
-  const hasQuote = chars.includes('"') || chars.includes("'");
+  const hasQuote = chars.includes(DOUBLE_QUOTE) || chars.includes(SINGLE_QUOTE);
   return hasQuote && needed.every((char) => chars.includes(char)) ? "high" : "low";
 }
 
@@ -62,7 +68,7 @@ function hrefLoadsFrom(
   }
   const position = detectRedirectPosition(href, value, "location", page.scheme);
   const isHostControl = position === "host" || position === "host-suffix";
-  return isHostControl || (position === "full-url" && page.chars.includes("/"));
+  return isHostControl || (position === "full-url" && page.chars.includes(SLASH));
 }
 
 // A value that sets where an <?xml-stylesheet?> loads from: its host, or the whole URL with
@@ -88,7 +94,7 @@ export function stylesheetControl(
 }
 
 export function sseInjection(chars: string[]): boolean {
-  return chars.includes("\n") || chars.includes("\r");
+  return chars.includes(LINE_FEED) || chars.includes(CARRIAGE_RETURN);
 }
 
 const XHTML_SCRIPT = '<x:script xmlns:x="http://www.w3.org/1999/xhtml">alert(1)</x:script>';

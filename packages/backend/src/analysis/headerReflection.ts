@@ -30,6 +30,16 @@ import { safeDecodeURIComponent } from "#utils/decode";
 import { encodeForSource, mutateParamValue, setPathSegment } from "#utils/query";
 import { redirectNameParams } from "#analysis/redirectNames";
 
+const ALLOW_ORIGIN_HEADER = "access-control-allow-origin";
+const CONTENT_DISPOSITION_HEADER = "content-disposition";
+const CONTENT_TYPE_HEADER = "content-type";
+const CREDENTIALS_ALLOWED = "true";
+const IMAGE_MIME_PREFIX = "image/";
+const IPV6_LOOPBACK = "::1";
+const OPTIONS = "OPTIONS";
+const RESPONSE_HEADER_LABEL = "Response Header";
+const SLASH = "/";
+
 type ReflectedParameter = AnalyzedReflectedParameter;
 
 const SKIP_RESPONSE_HEADERS = new Set([
@@ -110,10 +120,10 @@ function readableData(spec: ProbeSpec, response: CaidoResponse): boolean {
   const code = statusOf(response);
   const type = contentTypeOf(response);
   return (
-    spec.getMethod() !== "OPTIONS" &&
+    spec.getMethod() !== OPTIONS &&
     isDataStatus(code) &&
     bodyLengthOf(response) > 0 &&
-    !type.startsWith("image/")
+    !type.startsWith(IMAGE_MIME_PREFIX)
   );
 }
 
@@ -138,7 +148,7 @@ export function isPrivateHost(host: string): boolean {
   return (
     PRIVATE_NAME.test(hostName) ||
     PRIVATE_IPV4.test(hostName) ||
-    hostName === "::1" ||
+    hostName === IPV6_LOOPBACK ||
     /^f[cd][0-9a-f]{2}:/.test(hostName)
   );
 }
@@ -173,10 +183,10 @@ function sentHeader(spec: ProbeSpec, name: string): string {
 function readableExposure(spec: ProbeSpec, hdrs: Map<string, string[]>): CorsExposure | undefined {
   const hasAllowCredentials = baselineHeader(hdrs, "access-control-allow-credentials")
     .toLowerCase()
-    .includes("true");
+    .includes(CREDENTIALS_ALLOWED);
   if (hasAllowCredentials) {
     const isCredentialed =
-      sentHeader(spec, "Cookie") !== "" || BROWSER_AUTH.test(sentHeader(spec, "Authorization"));
+      sentHeader(spec, "Cookie").length > 0 || BROWSER_AUTH.test(sentHeader(spec, "Authorization"));
     return isCredentialed ? "credentialed" : "credentials-unseen";
   }
   return isPrivateHost(spec.getHost()) ? "private-network" : undefined;
@@ -309,7 +319,7 @@ async function headerControlLabels(
   const { param, probe } = hit;
   const names = new Set(probe.confirmed.map((header) => header.toLowerCase()));
   const labels: string[] = [];
-  if (names.has("content-type")) {
+  if (names.has(CONTENT_TYPE_HEADER)) {
     const contentType = await contentTypeControl(
       scan.track.sdk,
       request,
@@ -321,7 +331,7 @@ async function headerControlLabels(
       labels.push(contentType);
     }
   }
-  if (names.has("content-disposition")) {
+  if (names.has(CONTENT_DISPOSITION_HEADER)) {
     const position = dispositionPosition(
       baselineHeader(hdrs, "content-disposition"),
       param.value ?? "",
@@ -390,7 +400,7 @@ function redirectKind(value: string): "absolute" | "relative" | "other" {
   if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(value)) {
     return "absolute";
   }
-  return value.startsWith("/") ? "relative" : "other";
+  return value.startsWith(SLASH) ? "relative" : "other";
 }
 
 // The value as the server decoded it: the last of a param's needles.
@@ -776,7 +786,7 @@ async function headerVerdict(
   const { hdrs } = scan;
   const { candidate, probe } = hit;
   const isAcaoReflected = probe.confirmed.some(
-    (name) => name.toLowerCase() === "access-control-allow-origin",
+    (name) => name.toLowerCase() === ALLOW_ORIGIN_HEADER,
   );
   const corsExposure = isAcaoReflected
     ? corsExposureOf(request, response, hdrs, probe.probeServed)
@@ -852,7 +862,7 @@ function crlfFindings(
   ];
   // The splitting finding says all a plain header reflection would; an open redirect or a
   // header the value controls (Content-Type, Content-Disposition) is a finding of its own.
-  if (verdict.redirectPosition || verdict.label !== "Response Header") {
+  if (verdict.redirectPosition || verdict.label !== RESPONSE_HEADER_LABEL) {
     findings.push(headerFinding);
   }
   return findings;

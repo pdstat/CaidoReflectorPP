@@ -14,6 +14,10 @@ import {
 // ISO-2022-JP escape sequences hide markup from the server's encoder; one that only reaches
 // the parameters is a gadget.
 
+const HTML_MIME = "text/html";
+const ISO_2022_JP = "iso-2022-jp";
+const PARAM_SEPARATOR = ";";
+
 export type ContentTypePosition = "mime" | "charset" | "param";
 
 // Where the value sits in the response Content-Type: at the very start (the MIME type),
@@ -63,7 +67,7 @@ async function probeContentType(
   baselineCt: string,
   position: "mime" | "charset",
 ): Promise<boolean> {
-  if (position === "mime" && mimeOf(baselineCt) === "text/html") {
+  if (position === "mime" && mimeOf(baselineCt) === HTML_MIME) {
     return false;
   }
   const spec = request.toSpec();
@@ -80,8 +84,8 @@ async function probeContentType(
     return false;
   }
   return position === "mime"
-    ? mimeOf(contentType) === "text/html"
-    : charsetOf(contentType) === "iso-2022-jp";
+    ? mimeOf(contentType) === HTML_MIME
+    : charsetOf(contentType) === ISO_2022_JP;
 }
 
 const LABEL = {
@@ -109,7 +113,7 @@ export async function contentTypeControl(
       return LABEL[position];
     }
   }
-  if (position === "param" || chars.includes(";")) {
+  if (position === "param" || chars.includes(PARAM_SEPARATOR)) {
     return LABEL.param;
   }
   return undefined;
@@ -138,7 +142,7 @@ function same(param: RequestParameter, identity: ParamIdentity) {
 }
 
 function isHtmlCarrying(contentType: string, body: string, needle: string): boolean {
-  return mimeOf(contentType) === "text/html" && body.includes(needle);
+  return mimeOf(contentType) === HTML_MIME && body.includes(needle);
 }
 
 // One request with the Content-Type param set to text/html and every other body-echoed param

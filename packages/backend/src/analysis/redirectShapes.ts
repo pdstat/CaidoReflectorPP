@@ -1,5 +1,8 @@
 import type { RequestParameter } from "#core/types";
 
+const DOUBLE_SLASH = "//";
+const SLASH = "/";
+
 // Values a redirect may accept when it refused the plain probe: a server that checks the
 // target before it redirects (is it a URL, is it relative, does it start with our origin)
 // refuses a canary followed by test chars, but can take one of these. Each carries the bare
@@ -31,7 +34,7 @@ export interface RedirectSite {
 
 // The redirect targets that name the canary's host, in the order they are tried.
 function targetValues(original: string, host: string, site: RedirectSite): string[] {
-  const isRelative = original.startsWith("/") && !original.startsWith("//");
+  const isRelative = original.startsWith(SLASH) && !original.startsWith(DOUBLE_SLASH);
   // A scheme and one "/" names a host when the scheme is not the page's own ("http:/host" on
   // an https page): a filter that looks for "://" or "//" lets it through.
   const otherScheme = site.https ? "http:" : "https:";

@@ -19,6 +19,8 @@ import { checkHeaderReflections } from "#analysis/headerReflection";
 // and path are sent with a marker each and a cache-buster pair. A marker that comes back
 // makes its header a normal Header source, probed from that request.
 
+const GET = "GET";
+
 // The routing headers rewrite the path, which would hide what the host headers do to the
 // page, so they go in a request of their own.
 const CACHE_PROBE_GROUPS: Array<Array<{ name: string; prefix: string }>> = [
@@ -141,7 +143,7 @@ export function applyCacheability(
   request: CaidoRequest,
   response: CaidoResponse,
 ): AnalyzedReflectedParameter[] {
-  if (request.getMethod() !== "GET" || !isCacheable(response)) {
+  if (request.getMethod() !== GET || !isCacheable(response)) {
     return reflections;
   }
   const vary = (headerText(response, "vary") ?? "").split(",").map((header) => header.trim());
@@ -219,7 +221,7 @@ async function discover(
   const spec = request.toSpec();
   const buster = randomValue();
   addPair(spec, buster, randomValue());
-  const base = { method: "GET", code: 0, cacheBuster: buster, source: "Header" as const };
+  const base = { method: GET, code: 0, cacheBuster: buster, source: "Header" as const };
   const params: RequestParameter[] = headers.map((header) => {
     const marker = randomValue();
     spec.setHeader(header.name, header.prefix + marker);
@@ -305,7 +307,7 @@ function isCacheProbingOn(): boolean {
 
 // Only a GET is probed, and only when its body or headers are scanned.
 function isProbeable(method: string, scan: { body: boolean; headers: boolean }): boolean {
-  return method === "GET" && (scan.body || scan.headers);
+  return method === GET && (scan.body || scan.headers);
 }
 
 // `scan` says which of the probe response's body and headers to look at, as for the request.

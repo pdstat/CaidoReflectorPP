@@ -7,6 +7,8 @@ import type { RequestParameter } from "#core/types";
 // a value URL-decoded once, and as the value the application then sees. Forms come in
 // catalogue order: the first that gets through is the one a report shows.
 
+const SPACE_CHAR = " ";
+
 export interface Alternate {
   via: string;
   wire: string;
@@ -176,7 +178,7 @@ export function alternatesFor(char: string): Alternate[] {
   }
   const code = char.charCodeAt(0);
   const out = [...urlForms(code), ...entityForms(char, code), ...escapeForms(code)];
-  if (char === " ") {
+  if (char === SPACE_CHAR) {
     out.push({ via: "plus", wire: "+" });
   }
   out.push(
