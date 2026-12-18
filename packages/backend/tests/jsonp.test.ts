@@ -10,6 +10,7 @@ import {
   runFixture,
   type ReplayFixture,
   DEFAULT_NO_SNIFF_CONTENT_TYPES,
+  required,
 } from "./replay/replayHarness.js";
 
 describe("callback position", () => {
@@ -229,10 +230,10 @@ describe("JSONP callbacks in the body scan", () => {
   beforeAll(() => configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES));
 
   test("a callback filtered to identifier chars and . is a jsonp-callback gadget", async () => {
-    const [f] = (await runFixture(fixture("dot", identifier))).body;
-    expect(f?.context).toBe("JSONP Callback");
-    expect(f?.severity).toBe("low");
-    expect(f?.aggressive).toEqual(["."]);
+    const f = required((await runFixture(fixture("dot", identifier))).body[0]);
+    expect(f.context).toBe("JSONP Callback");
+    expect(f.severity).toBe("low");
+    expect(f.aggressive).toEqual(["."]);
     expect(gadgetFor(f)).toBe("jsonp-callback");
     expect(generateReport(f)).toContain("same-origin method execution");
   });
@@ -250,10 +251,10 @@ describe("JSONP callbacks in the body scan", () => {
 
   test("a callback called first thing in a try block is a jsonp-callback gadget", async () => {
     const template = 'try{__REFLECT__({"ok":1});}catch(e){}';
-    const [f] = (await runFixture(fixture("try", identifier, template))).body;
-    expect(f?.context).toBe("JSONP Callback");
-    expect(f?.severity).toBe("low");
-    expect(f?.aggressive).toEqual(["."]);
+    const f = required((await runFixture(fixture("try", identifier, template))).body[0]);
+    expect(f.context).toBe("JSONP Callback");
+    expect(f.severity).toBe("low");
+    expect(f.aggressive).toEqual(["."]);
     expect(gadgetFor(f)).toBe("jsonp-callback");
   });
 

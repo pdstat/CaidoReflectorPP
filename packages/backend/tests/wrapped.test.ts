@@ -7,8 +7,8 @@ import { gadgetFor, selectReportable } from "#analysis/gadgets";
 import { generateReport } from "#analysis/reporting";
 import { configStore } from "#stores/configStore";
 import type { RequestParameter } from "#core/types";
-import type { CaidoResponse } from "#core/caido";
-import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
+import type { CaidoResponse, ProbeSpec } from "#core/caido";
+import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk, fakeSpec } from "#fakes/caido";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
 // This @types/node predates the "base64url" encoding name: convert through standard base64.
@@ -117,27 +117,17 @@ describe("unwrap", () => {
   });
 });
 
-function spec(query: string, body = "", ct = "") {
-  const s = { query, body };
-  return {
-    getQuery: () => s.query,
-    setQuery: (q: string) => {
-      s.query = q;
-    },
-    getBody: () => (s.body ? { toText: () => s.body } : undefined),
-    setBody: (b: string) => {
-      s.body = b;
-    },
-    getMethod: () => (body ? "POST" : "GET"),
-    getHost: () => "wrapped.test",
-    getPath: () => "/w",
-    getTls: () => false,
-    getPort: () => 80,
-    getHeaders: () => ({}),
-    setHeader: () => {},
-    getHeader: (n: string) => (n.toLowerCase() === "content-type" && ct ? [ct] : undefined),
-    state: s,
-  };
+function spec(query: string, body = "", ct = ""): ProbeSpec {
+  return fakeSpec({
+    url: query === "" ? "http://wrapped.test/w" : `http://wrapped.test/w?${query}`,
+    method: body === "" ? "GET" : "POST",
+    headers: ct === "" ? {} : { "Content-Type": ct },
+    ...(body === "" ? {} : { body }),
+  });
+}
+
+function bodyText(probe: ProbeSpec): string {
+  return probe.getBody()?.toText() ?? "";
 }
 
 describe("enumeration and probing", () => {
@@ -150,7 +140,7 @@ describe("enumeration and probing", () => {
     configStore.setCheckPathSegmentReflections(true);
   });
 
-  const wrapped = (s: ReturnType<typeof spec>) =>
+  const wrapped = (s: ProbeSpec) =>
     enumerateRequestParameters(s, undefined, 200, false).filter((p) => p.wrapping);
 
   test("a base64 JSON query value gives one param per string leaf", () => {
@@ -197,7 +187,7 @@ describe("enumeration and probing", () => {
   test("a probe of a JSON leaf is placed and wrapped again; other pairs keep their bytes", () => {
     const s = spec(`a=%2Fx&d=${encodeURIComponent(b64('{"user":{"name":"bobby"}}'))}`);
     mutateParamValue(s, param({ jsonPath: ["user", "name"], wrapping: "base64" }), "<x'\"", sdk);
-    const [a, d] = s.state.query.split("&");
+    const [a, d] = s.getQuery().split("&");
     expect(a).toBe("a=%2Fx");
     expect(fromB64(decodeURIComponent(defined(d).slice(2)))).toBe('{"user":{"name":"<x\'\\""}}');
   });
@@ -205,7 +195,7 @@ describe("enumeration and probing", () => {
   test("a probe of a whole base64url value replaces it", () => {
     const s = spec(`d=${b64("hello there", true)}`);
     mutateParamValue(s, param({ wrapping: "base64url" }), "<b>", sdk);
-    expect(fromB64(s.state.query.slice(2))).toBe("<b>");
+    expect(fromB64(s.getQuery().slice(2))).toBe("<b>");
   });
 
   test("a BodyB64 probe leaves a query pair of the same name alone", () => {
@@ -220,8 +210,8 @@ describe("enumeration and probing", () => {
       "new",
       sdk,
     );
-    expect(s.state.query).toBe(`m=${b64("query text1")}`);
-    expect(fromB64(decodeURIComponent(s.state.body.slice(2)))).toBe("new");
+    expect(s.getQuery()).toBe(`m=${b64("query text1")}`);
+    expect(fromB64(decodeURIComponent(bodyText(s).slice(2)))).toBe("new");
   });
 });
 

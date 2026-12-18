@@ -121,7 +121,7 @@ const configLimits = (): LimitSettings => ({
  *   header is absent or unparseable.
  */
 export function parseRetryAfter(value: unknown, now: number): number | undefined {
-  const raw = Array.isArray(value) ? value[0] : value;
+  const raw: unknown = Array.isArray(value) ? value[0] : value;
   if (typeof raw !== "string" || raw.trim() === "") {
     return undefined;
   }
