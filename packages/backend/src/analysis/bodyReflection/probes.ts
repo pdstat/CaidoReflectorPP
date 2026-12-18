@@ -105,7 +105,7 @@ async function tryBulkStabilise(run: AmbiguousRun): Promise<boolean> {
   });
   try {
     sdk.console.log(
-      `[Reflector++] Ambiguous params detected (${ambIdx.length}). Sending bulk stabilisation probe...`,
+      `[Reflector++] Ambiguous params detected (${String(ambIdx.length)}). Sending bulk stabilisation probe...`,
     );
     const bulkProbe = await sendProbe(sdk, run.input.request.toSpec(), bulkParams);
     if (isStableLikeBaseline(bulkProbe, run.baseline)) {
@@ -129,7 +129,7 @@ async function tryBulkStabilise(run: AmbiguousRun): Promise<boolean> {
       throw error;
     }
     sdk.console.log(
-      `[Reflector++] Bulk stabilisation probe failed (${error}); falling back to per-parameter refinement.`,
+      `[Reflector++] Bulk stabilisation probe failed (${String(error)}); falling back to per-parameter refinement.`,
     );
   }
   return false;

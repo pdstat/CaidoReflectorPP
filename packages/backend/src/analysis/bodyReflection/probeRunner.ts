@@ -264,7 +264,7 @@ async function backslashQuoteCombo(
     }
     return comboVerdict(generator, body, pre, suf);
   } catch (error) {
-    sdk.console.log(`[Reflector++] Combo probe error: ${error}`);
+    sdk.console.log(`[Reflector++] Combo probe error: ${String(error)}`);
     return "inconclusive";
   }
 }
@@ -317,7 +317,9 @@ async function scriptCloseOutcome(
     }
     return markers.every((marker) => body.includes(marker)) ? "escaped" : "inconclusive";
   } catch (error) {
-    sdk.console.log(`[Reflector++] Script-close combo probe error for ${param.key}: ${error}`);
+    sdk.console.log(
+      `[Reflector++] Script-close combo probe error for ${param.key}: ${String(error)}`,
+    );
     return "inconclusive";
   }
 }
@@ -366,7 +368,7 @@ async function runSchemeLadder(
         }
       }
     } catch (error) {
-      sdk.console.log(`[Reflector++] Scheme probe error for ${param.key}: ${error}`);
+      sdk.console.log(`[Reflector++] Scheme probe error for ${param.key}: ${String(error)}`);
       break;
     }
   }
@@ -476,7 +478,7 @@ async function runUrlControlProbe(
     const probe = await sdk.requests.send(probeSpec);
     body = probe.response.getBody()?.toText() || "";
   } catch (error) {
-    sdk.console.log(`[Reflector++] URL host probe error for ${param.key}: ${error}`);
+    sdk.console.log(`[Reflector++] URL host probe error for ${param.key}: ${String(error)}`);
     return undefined;
   }
   const found: Array<{ position: UrlControlPosition; sink: UrlSink }> = [];
@@ -617,7 +619,7 @@ async function scriptsWith(
       .map((script) => ({ script, index: script.indexOf(marker) }))
       .filter((hit) => hit.index >= 0);
   } catch (error) {
-    sdk.console.log(`[Reflector++] Script sink probe error for ${param.key}: ${error}`);
+    sdk.console.log(`[Reflector++] Script sink probe error for ${param.key}: ${String(error)}`);
     return undefined;
   }
 }
@@ -847,7 +849,7 @@ async function applyCsti(
     const probe = await sdk.requests.send(probeSpec);
     body = probe.response.getBody()?.toText() || "";
   } catch (error) {
-    sdk.console.log(`[Reflector++] Template probe error for ${param.key}: ${error}`);
+    sdk.console.log(`[Reflector++] Template probe error for ${param.key}: ${String(error)}`);
     return;
   }
   const page = new ResponseBodyPayloadGenerator(body);
@@ -1452,7 +1454,7 @@ async function runParenFreeProbe(
     if (isScanAborted(error)) {
       throw error;
     }
-    sdk.console.log(`[Reflector++] Paren-free call probe error for ${param.key}: ${error}`);
+    sdk.console.log(`[Reflector++] Paren-free call probe error for ${param.key}: ${String(error)}`);
     return [];
   }
 }
@@ -1556,7 +1558,7 @@ async function landedContext(
     if (isScanAborted(error)) {
       throw error;
     }
-    sdk.console.log(`[Reflector++] Context probe for ${param.key} failed: ${error}`);
+    sdk.console.log(`[Reflector++] Context probe for ${param.key} failed: ${String(error)}`);
     return undefined;
   }
   return landedAt(sdk, probe, marker);
@@ -1820,7 +1822,7 @@ async function runAlternates(
     const settled = await outcome;
     if ("error" in settled) {
       run.sdk.console.log(
-        `[Reflector++] Alternate probe error for ${run.param.key}: ${settled.error}`,
+        `[Reflector++] Alternate probe error for ${run.param.key}: ${String(settled.error)}`,
       );
       continue;
     }
@@ -1955,7 +1957,7 @@ async function readBatches(
       }
     } catch (error) {
       readout.hasBatchFailed = true;
-      target.sdk.console.log(`[Reflector++] Probe error for ${target.param.key}: ${error}`);
+      target.sdk.console.log(`[Reflector++] Probe error for ${target.param.key}: ${String(error)}`);
     }
   }
   return readout;
@@ -2228,10 +2230,12 @@ export async function runCountProbe(
   try {
     const probe = await sdk.requests.send(probeSpec);
     const result = countMarker(probe, marker, sdk);
-    sdk.console.log(`[Reflector++] Count probe found ${result.matches.length} reflection(s)`);
+    sdk.console.log(
+      `[Reflector++] Count probe found ${String(result.matches.length)} reflection(s)`,
+    );
     return result;
   } catch (error) {
-    sdk.console.log(`[Reflector++] Count probe error for ${param.key}: ${error}`);
+    sdk.console.log(`[Reflector++] Count probe error for ${param.key}: ${String(error)}`);
     return undefined;
   }
 }

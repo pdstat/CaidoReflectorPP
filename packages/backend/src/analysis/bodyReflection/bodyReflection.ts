@@ -180,7 +180,7 @@ async function checkOwnBaseline(
       foundAt + (param.value ?? "").length + EVIDENCE_RADIUS,
     )
     .replace(/\s+/g, " ");
-  const evidence = `${param.key}=${param.value} got a ${response.getCode()}: ...${around}...`;
+  const evidence = `${param.key}=${String(param.value)} got a ${String(response.getCode())}: ...${around}...`;
   return found.map((param) => ({ ...param, evidence }));
 }
 
@@ -388,7 +388,7 @@ async function probeReflection(
   baseline: BaselineMatch,
 ): Promise<ReflectedParameter | undefined> {
   scan.sdk.console.log(
-    `[Reflector++] Found ${baseline.matches.length} baseline reflection(s) for "${param.key}"`,
+    `[Reflector++] Found ${String(baseline.matches.length)} baseline reflection(s) for "${param.key}"`,
   );
   const analysis = await analyseBaseline(scan, baseline, param.source === "Header");
   // Reflected without confirming for several values in these same contexts already:
@@ -481,13 +481,13 @@ async function pathCountProbe(
   const result = await runCountProbe(sdk, scan.request, param);
   if (result && result.matches.length === 0) {
     sdk.console.log(
-      `[Reflector++] Path segment "${param.key}" — count probe found 0 reflections, suppressing false positive (baseline had ${baseline.matches.length} natural word matches)`,
+      `[Reflector++] Path segment "${param.key}" — count probe found 0 reflections, suppressing false positive (baseline had ${String(baseline.matches.length)} natural word matches)`,
     );
     return { result, isFalse: true };
   }
   if (result && result.code !== baselineCode) {
     sdk.console.log(
-      `[Reflector++] Path segment "${param.key}" — count probe returned ${result.code} (baseline ${baselineCode}), suppressing error-page reflection`,
+      `[Reflector++] Path segment "${param.key}" — count probe returned ${String(result.code)} (baseline ${String(baselineCode)}), suppressing error-page reflection`,
     );
     return { result, isFalse: true };
   }
@@ -911,7 +911,7 @@ function noteUnconfirmed(
   if (reqParamsStore.get().recordUnconfirmed(scan.endpoint, param, reflectedIn)) {
     scan.sdk.console.log(
       `[Reflector++] "${param.key}" on ${scan.endpoint} capped after ` +
-        `${UNCONFIRMED_VALUE_CAP} unconfirmed values in {${reflectedIn.join(", ")}}; ` +
+        `${String(UNCONFIRMED_VALUE_CAP)} unconfirmed values in {${reflectedIn.join(", ")}}; ` +
         `not probing new values there until reload`,
     );
   }

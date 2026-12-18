@@ -239,7 +239,7 @@ function hasQuoteChar(chars: string[]): boolean {
 }
 
 function responseSplittingAssessment(context: string, chars: string[]): string {
-  const via = chars.length ? ` via \`${chars[0]}\`` : "";
+  const via = chars.length ? ` via \`${String(chars[0])}\`` : "";
   return context.toLowerCase().includes(HEADERS_ONLY_MARK)
     ? `CRLF injection${via}: headers can be added, but not a body a browser renders ` +
         "(a second line break does not reach it, or the response redirects)"
@@ -791,7 +791,7 @@ function cstiAssessment(context: string): string {
   }
   if (lower.startsWith(FRAMEWORK_DIRECTIVE_LABEL)) {
     const [attr, framework] = inner.split(", ");
-    return `\`${attr}\` is evaluated as a ${framework} expression and \`(\` arrives: code execution`;
+    return `\`${String(attr)}\` is evaluated as a ${String(framework)} expression and \`(\` arrives: code execution`;
   }
   if (lower.startsWith(BOOTSTRAP_DATA_LABEL)) {
     return `\`${inner}\` is rendered as HTML (data-html=true) and \`<\` arrives`;
@@ -1245,7 +1245,7 @@ function pathRedirectNote(param: AnalyzedReflectedParameter): string {
 function subdomainTestPayload(chars: string[]): string {
   const breakouts = getSubdomainBreakoutChars(chars);
   if (breakouts.length > 0) {
-    return `evil.com${breakouts[0]}`;
+    return `evil.com${String(breakouts[0])}`;
   }
   return "evil";
 }
@@ -1324,7 +1324,7 @@ function buildSnippets(
     const prefix = low > 0 ? "..." : "";
     const suffix = high < body.length ? "..." : "";
     const slice = body.slice(low, high).replace(/\n/g, " ");
-    snippets.push(`\`${prefix}${escapeMarkdown(slice)}${suffix}\` (offset ${start})`);
+    snippets.push(`\`${prefix}${escapeMarkdown(slice)}${suffix}\` (offset ${String(start)})`);
   }
   return snippets;
 }
@@ -1442,7 +1442,7 @@ function reportHeading(param: AnalyzedReflectedParameter): string {
     meta.push(shownValue);
   }
   meta.push(param.confirmed ? "**Confirmed**" : "**Unconfirmed**");
-  meta.push(`${count} reflection${count === 1 ? "" : "s"}`);
+  meta.push(`${String(count)} reflection${count === 1 ? "" : "s"}`);
   if (param.gadget) {
     meta.push(`**Gadget:** \`${param.gadget}\``);
   }
@@ -1458,7 +1458,7 @@ function otherContextsLine(param: AnalyzedReflectedParameter): string {
     .sort((left, right) => right[1] - left[1])
     .map(([k, count]) => {
       const label = prettyPrintContext(k) ?? k;
-      return count > 1 ? `${label} ×${count}` : label;
+      return count > 1 ? `${label} ×${String(count)}` : label;
     })
     .join(", ");
   return others ? `Also in: ${others}\n` : "";
@@ -1481,7 +1481,7 @@ function reflectedDetails(param: AnalyzedReflectedParameter): string {
   }
   if (param.refusedForms) {
     out +=
-      `\n**Refused forms:** ${param.refusedForms} encoded form` +
+      `\n**Refused forms:** ${String(param.refusedForms)} encoded form` +
       `${param.refusedForms === 1 ? "" : "s"} made the server refuse the value\n`;
   }
   return out;
@@ -1600,7 +1600,7 @@ function snippetsSection(param: AnalyzedReflectedParameter, responseBody?: strin
   if (!snippets.length) {
     return "";
   }
-  const numbered = snippets.map((snippet, index) => `${index + 1}. ${snippet}\n`);
+  const numbered = snippets.map((snippet, index) => `${String(index + 1)}. ${snippet}\n`);
   return "\n**Snippets:**\n" + numbered.join("");
 }
 
@@ -1627,7 +1627,7 @@ export function generateReport(param: AnalyzedReflectedParameter, responseBody?:
 }
 
 export function buildRequestContextLine(ctx: RequestContext): string {
-  const parts = [`\`${ctx.method}\``, `\`${ctx.url}\``, `\`${ctx.statusCode}\``];
+  const parts = [`\`${ctx.method}\``, `\`${ctx.url}\``, `\`${String(ctx.statusCode)}\``];
   if (ctx.contentType) {
     const [mimeType = ""] = ctx.contentType.split(";");
     parts.push(`\`${mimeType.trim()}\``);
@@ -1681,7 +1681,7 @@ export function buildEncodedSignalsSection(
         return decoded ? `\`${sample}\`→\`${decoded}\`` : `\`${sample}\``;
       })
       .join(", ");
-    out += `- **${name}** → ${prettyContexts} (≈${count} matches · ${pairs})\n`;
+    out += `- **${name}** → ${prettyContexts} (≈${String(count)} matches · ${pairs})\n`;
   }
   return out;
 }
@@ -1752,7 +1752,7 @@ function headerContextLabel(param: AnalyzedReflectedParameter): string {
     return prettyPrintContext(param.context) ?? param.context;
   }
   const headerList = param.headers.slice(0, 2).join(", ");
-  const extra = param.headers.length > 2 ? ` +${param.headers.length - 2}` : "";
+  const extra = param.headers.length > 2 ? ` +${String(param.headers.length - 2)}` : "";
   return `${headerList}${extra} Header`;
 }
 
