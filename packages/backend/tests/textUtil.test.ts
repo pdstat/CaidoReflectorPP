@@ -10,9 +10,9 @@ import {
 describe("text utilities", () => {
   describe("randomValue", () => {
     test("produces string of requested length and allowed charset", () => {
-      const v = randomValue(32);
-      expect(v).toHaveLength(32);
-      expect(/^[a-z0-9]+$/.test(v)).toBe(true);
+      const value = randomValue(32);
+      expect(value).toHaveLength(32);
+      expect(/^[a-z0-9]+$/.test(value)).toBe(true);
     });
 
     test("always starts with a letter, so a marker in a tag-name position opens a tag", () => {
@@ -22,10 +22,10 @@ describe("text utilities", () => {
     });
 
     test("different calls are likely different (statistical)", () => {
-      const a = randomValue(16);
-      const b = randomValue(16);
+      const first = randomValue(16);
+      const second = randomValue(16);
       // Very small chance of collision; acceptable for unit test heuristic
-      expect(a).not.toBe(b);
+      expect(first).not.toBe(second);
     });
 
     test("default length is 8", () => {
@@ -91,17 +91,21 @@ describe("text utilities", () => {
 });
 
 describe("matchTags", () => {
-  const META = /<meta\b[^>]*>/gi;
-  const JSON_SCRIPT = /<script[^>]*type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/gi;
-  const sticky = (re: RegExp) => new RegExp(re.source, "iy");
-  const shape = (ms: RegExpExecArray[] | RegExpMatchArray[]) => ms.map((m) => [m.index, ...m]);
+  const metaTag = /<meta\b[^>]*>/gi;
+  const jsonScript = /<script[^>]*type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  function sticky(pattern: RegExp) {
+    return new RegExp(pattern.source, "iy");
+  }
+  function shape(matches: RegExpExecArray[] | RegExpMatchArray[]) {
+    return matches.map((match) => [match.index, ...match]);
+  }
 
   // Deterministic PRNG so a failure reproduces.
   let seed = 3;
-  const next = () => {
+  function next() {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 2 ** 32;
-  };
+  }
   const pieces = [
     "<",
     ">",
@@ -121,32 +125,38 @@ describe("matchTags", () => {
     "<meta<meta>",
     "<scriptx>",
   ];
-  const body = () =>
-    Array.from(
+  function body() {
+    return Array.from(
       { length: Math.floor(next() * 16) },
       () => pieces[Math.floor(next() * pieces.length)],
     ).join("");
+  }
 
   const cases: Array<[RegExp, string]> = [
-    [META, "meta"],
-    [JSON_SCRIPT, "script"],
+    [metaTag, "meta"],
+    [jsonScript, "script"],
   ];
-  test.each(cases)("matches matchAll on random bodies (%s)", (re, name) => {
-    for (let n = 0; n < 4000; n++) {
-      const b = body();
-      expect([b, shape(matchTags(b, name, sticky(re)))]).toEqual([b, shape([...b.matchAll(re)])]);
+  test.each(cases)("matches matchAll on random bodies (%s)", (pattern, name) => {
+    for (let round = 0; round < 4000; round++) {
+      const text = body();
+      expect([text, shape(matchTags(text, name, sticky(pattern)))]).toEqual([
+        text,
+        shape([...text.matchAll(pattern)]),
+      ]);
     }
   });
 });
 
 describe("findBaselineMatches (server-decoded values, gap plan E6)", () => {
-  const page = (inner: string) => `<html><body><p>${inner}</p></body></html>`;
+  function page(inner: string) {
+    return `<html><body><p>${inner}</p></body></html>`;
+  }
 
   test("a literal reflection keeps the value as the needle, with no decoder", () => {
-    const r = findBaselineMatches(page("hello"), "hello", "URL");
-    expect(r.matches).toHaveLength(1);
-    expect(r.needle).toBe("hello");
-    expect(r.decodedBy).toBeUndefined();
+    const result = findBaselineMatches(page("hello"), "hello", "URL");
+    expect(result.matches).toHaveLength(1);
+    expect(result.needle).toBe("hello");
+    expect(result.decodedBy).toBeUndefined();
   });
 
   // Found by tests/textMatches.property.test.ts: the needle stayed "%22" while the body held '"'.
@@ -160,9 +170,9 @@ describe("findBaselineMatches (server-decoded values, gap plan E6)", () => {
   });
 
   test('"+" reflected as a space', () => {
-    const r = findBaselineMatches(page("two words"), "two+words", "URL");
-    expect(r).toMatchObject({ needle: "two words", decodedBy: "plus" });
-    expect(r.matches).toHaveLength(1);
+    const result = findBaselineMatches(page("two words"), "two+words", "URL");
+    expect(result).toMatchObject({ needle: "two words", decodedBy: "plus" });
+    expect(result.matches).toHaveLength(1);
   });
 
   test("a third URL decode", () => {

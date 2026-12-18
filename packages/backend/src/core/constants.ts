@@ -1,7 +1,7 @@
 // Centralized constant collections used across the reflector++ workflow
 // Keeping both array and Set forms where membership tests occur frequently.
 
-export const KEY_WORDS = ['\",\"', "<script", "<div", '""', "[]"];
+export const KEY_WORDS = ['","', "<script", "<div", '""', "[]"];
 
 const COMMON_ANALYTICS_HOSTS = [
   "google-analytics.com",

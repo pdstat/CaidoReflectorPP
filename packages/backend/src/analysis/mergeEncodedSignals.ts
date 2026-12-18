@@ -24,19 +24,19 @@ export function mergeEncodedSignals(
   if (!signals) {
     return out;
   }
-  for (const s of signals) {
-    const existing = out.get(s.name);
+  for (const signal of signals) {
+    const existing = out.get(signal.name);
     if (existing) {
-      s.contexts.forEach((c) => existing.contexts.add(c));
-      s.evidence.forEach((e) => existing.evidence.add(e));
-      existing.count += s.count;
+      signal.contexts.forEach((context) => existing.contexts.add(context));
+      signal.evidence.forEach((evidence) => existing.evidence.add(evidence));
+      existing.count += signal.count;
     } else {
-      out.set(s.name, {
-        name: s.name,
-        source: s.source,
-        contexts: new Set(s.contexts),
-        evidence: new Set(s.evidence),
-        count: s.count,
+      out.set(signal.name, {
+        name: signal.name,
+        source: signal.source,
+        contexts: new Set(signal.contexts),
+        evidence: new Set(signal.evidence),
+        count: signal.count,
       });
     }
   }

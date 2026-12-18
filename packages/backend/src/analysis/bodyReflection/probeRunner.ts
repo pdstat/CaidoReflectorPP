@@ -56,6 +56,22 @@ import { resolveBestContext } from "#analysis/bodyReflection/contextResolution";
 import { yieldToHost } from "#utils/schedule";
 import { isScanAborted, probeLimiter, type ScanSdk } from "#net/probeLimiter";
 
+const LESS_THAN = "<";
+const CONTENT_TYPE_HEADER = "Content-Type";
+const DOUBLE_QUOTE = '"';
+const SINGLE_QUOTE = "'";
+const BACKTICK = "`";
+const BACKSLASH = "\\";
+const OPEN_PAREN = "(";
+const URL_HOST_LABEL = "URL Host";
+const HOST_CONTROL = "host";
+const JSON_MIME = "application/json";
+const NESTED_STRING_TRAP = "NestedString";
+const LINE_COMMENT_TRAP = "LineComment";
+const SRCDOC_NESTED_ATTR_FLAG = "srcdocNestedAttr:";
+const ESCAPED_OUTCOME = "escaped";
+const JSON_IN_QUOTE = "jsonInQuote";
+
 // The SDK surface the probe runner uses: logging, and probes sent through the limiter.
 type ProbeSdk = Pick<ScanSdk, "console" | "requests">;
 
@@ -109,6 +125,12 @@ export interface ProbeResult {
 
 // Long enough that the count marker cannot collide with existing page text.
 const COUNT_MARKER_LEN = 12;
+// Random text around a probed char or form, so its arrival can be found.
+const AFFIX_LEN = 5;
+// Each of several markers that split one probe value into parts.
+const PART_MARKER_LEN = 6;
+// A marker sent alone.
+const MARKER_LEN = 8;
 
 export interface CountProbeResult {
   matches: Array<[number, number]>;
@@ -159,7 +181,7 @@ const LIVE_PREFERENCE = [
   "htmlBaseInjection",
   "rawtextElement",
   "htmlComment",
-].map((c) => prettyPrintContext(c) ?? c);
+].map((ctx) => prettyPrintContext(ctx) ?? ctx);
 
 // `contextLabel` must be a display label (e.g. "HTML Comment", "Script String (\")"),
 // not a raw detection key -- classifySeverity reads the enclosing quote from the label,
@@ -208,7 +230,7 @@ const SCRIPT_TAG_ESCAPE_CONTEXTS = new Set<string>([
 ]);
 
 function needsScriptCloseProbe(bestContext: string, chars: Set<string>): boolean {
-  if (!chars.has("<")) {
+  if (!chars.has(LESS_THAN)) {
     return false;
   }
   const canonical = toCanonical(bestContext) ?? bestContext;
@@ -227,34 +249,36 @@ async function backslashQuoteCombo(
   param: RequestParameter,
   quote: string,
 ): Promise<ComboOutcome> {
-  const pre = randomValue(5);
-  const suf = randomValue(5);
+  const pre = randomValue(AFFIX_LEN);
+  const suf = randomValue(AFFIX_LEN);
   const probeSpec = request.toSpec();
   mutateParamValue(probeSpec, param, pre + encodeForSource(param, "\\" + quote) + suf, sdk);
   sdk.console.log(`[Reflector++] Combo probe \\${quote} for ${param.key}`);
   try {
     const probe = await sdk.requests.send(probeSpec);
     const body: string = probe.response.getBody()?.toText() || "";
-    const pg = isJsContentType(probe.response.getHeader("Content-Type"))
+    const generator = isJsContentType(probe.response.getHeader(CONTENT_TYPE_HEADER))
       ? new JsResponseBodyPayloadGenerator(body)
       : new ResponseBodyPayloadGenerator(body);
-    if (pg instanceof JsResponseBodyPayloadGenerator && body.includes(suf)) {
-      await pg.prepare();
+    if (generator instanceof JsResponseBodyPayloadGenerator && body.includes(suf)) {
+      await generator.prepare();
     }
-    return comboVerdict(pg, body, pre, suf);
-  } catch (e) {
-    sdk.console.log(`[Reflector++] Combo probe error: ${e}`);
+    return comboVerdict(generator, body, pre, suf);
+  } catch (error) {
+    sdk.console.log(`[Reflector++] Combo probe error: ${String(error)}`);
     return "inconclusive";
   }
 }
 
 function comboVerdict(
-  pg: InstanceType<typeof ResponseBodyPayloadGenerator | typeof JsResponseBodyPayloadGenerator>,
+  generator: InstanceType<
+    typeof ResponseBodyPayloadGenerator | typeof JsResponseBodyPayloadGenerator
+  >,
   body: string,
   pre: string,
   suf: string,
 ): ComboOutcome {
-  if (pg.isInScriptOutsideString(suf)) {
+  if (generator.isInScriptOutsideString(suf)) {
     return "breakout";
   }
   return body.includes(pre) && body.includes(suf) ? "sealed" : "inconclusive";
@@ -272,28 +296,32 @@ async function scriptCloseOutcome(
   request: CaidoRequest,
   param: RequestParameter,
 ): Promise<ScriptCloseOutcome> {
-  const forms = ["</script>", ...SCRIPT_CLOSE_FORMS.map((f) => f.form)];
-  const markers = [randomValue(5), ...forms.map(() => randomValue(5))];
+  const forms = ["</script>", ...SCRIPT_CLOSE_FORMS.map((entry) => entry.form)];
+  const markers = [randomValue(AFFIX_LEN), ...forms.map(() => randomValue(AFFIX_LEN))];
   const probeSpec = request.toSpec();
   const value =
-    markers[0] + forms.map((f, i) => encodeForSource(param, f) + markers[i + 1]).join("");
+    String(markers[0]) +
+    forms.map((form, i) => encodeForSource(param, form) + String(markers[i + 1])).join("");
   mutateParamValue(probeSpec, param, value, sdk);
   sdk.console.log(`[Reflector++] Script-close combo probe for ${param.key}`);
   try {
     const probe = await sdk.requests.send(probeSpec);
     const body: string = probe.response.getBody()?.toText() || "";
-    const survived = (i: number) =>
-      body.includes(`${markers[i] ?? ""}${forms[i] ?? ""}${markers[i + 1] ?? ""}`);
+    function survived(i: number) {
+      return body.includes(`${markers[i] ?? ""}${forms[i] ?? ""}${markers[i + 1] ?? ""}`);
+    }
     if (survived(0)) {
       return "live";
     }
-    const other = SCRIPT_CLOSE_FORMS.find((_, i) => survived(i + 1));
+    const other = SCRIPT_CLOSE_FORMS.find((form, i) => survived(i + 1));
     if (other) {
       return other;
     }
-    return markers.every((m) => body.includes(m)) ? "escaped" : "inconclusive";
-  } catch (e) {
-    sdk.console.log(`[Reflector++] Script-close combo probe error for ${param.key}: ${e}`);
+    return markers.every((marker) => body.includes(marker)) ? "escaped" : "inconclusive";
+  } catch (error) {
+    sdk.console.log(
+      `[Reflector++] Script-close combo probe error for ${param.key}: ${String(error)}`,
+    );
     return "inconclusive";
   }
 }
@@ -307,7 +335,7 @@ const PLAIN_SCHEME = SCHEME_VARIANTS[0] ?? "javascript:";
 type SchemeTarget = (typeof SCHEME_TARGETS)[number];
 
 function schemeTargetOf(ctxArr: string[]): SchemeTarget | undefined {
-  return SCHEME_TARGETS.find((t) => ctxArr.includes("schemeTarget:" + t));
+  return SCHEME_TARGETS.find((target) => ctxArr.includes("schemeTarget:" + target));
 }
 
 // Sends each javascript: variant at position 0 of the value, one request each, and returns
@@ -327,7 +355,7 @@ async function runSchemeLadder(
 ): Promise<SchemeHit[]> {
   const hits: SchemeHit[] = [];
   for (const variant of SCHEME_VARIANTS) {
-    const marker = randomValue(8);
+    const marker = randomValue(MARKER_LEN);
     const probeSpec = request.toSpec();
     mutateParamValue(probeSpec, param, encodeForSource(param, variant) + marker, sdk);
     sdk.console.log(`[Reflector++] Scheme probe ${JSON.stringify(variant)} for ${param.key}`);
@@ -341,8 +369,8 @@ async function runSchemeLadder(
           break;
         }
       }
-    } catch (e) {
-      sdk.console.log(`[Reflector++] Scheme probe error for ${param.key}: ${e}`);
+    } catch (error) {
+      sdk.console.log(`[Reflector++] Scheme probe error for ${param.key}: ${String(error)}`);
       break;
     }
   }
@@ -410,8 +438,8 @@ function adoptFinding(state: Verdict, label: string, chars: Iterable<string>): v
   state.confirmed = true;
   state.bestContext = label;
   state.chars.clear();
-  for (const c of chars) {
-    state.chars.add(c);
+  for (const char of chars) {
+    state.chars.add(char);
   }
 }
 
@@ -438,7 +466,7 @@ async function runUrlControlProbe(
   request: CaidoRequest,
   param: RequestParameter,
 ): Promise<string | undefined> {
-  const marker = randomValue(8);
+  const marker = randomValue(MARKER_LEN);
   const probeSpec = request.toSpec();
   mutateParamValue(
     probeSpec,
@@ -451,8 +479,8 @@ async function runUrlControlProbe(
   try {
     const probe = await sdk.requests.send(probeSpec);
     body = probe.response.getBody()?.toText() || "";
-  } catch (e) {
-    sdk.console.log(`[Reflector++] URL host probe error for ${param.key}: ${e}`);
+  } catch (error) {
+    sdk.console.log(`[Reflector++] URL host probe error for ${param.key}: ${String(error)}`);
     return undefined;
   }
   const found: Array<{ position: UrlControlPosition; sink: UrlSink }> = [];
@@ -536,17 +564,20 @@ async function applyUrlControl(
     urlHost: string | undefined;
   },
 ): Promise<void> {
-  if (!URL_SINK_CONTEXTS.some((c) => ctxArr.includes(c))) {
+  if (!URL_SINK_CONTEXTS.some((ctx) => ctxArr.includes(ctx))) {
     return;
   }
   const probed = configStore.get("extendedProbes")
     ? await runUrlControlProbe(sdk, request, param)
     : undefined;
-  const rankOf = (l: string) =>
-    SEVERITY_RANK[urlControlSeverity(l)] * 2 + (l.startsWith("URL Host") ? 1 : 0);
+  function rankOf(label: string) {
+    return (
+      SEVERITY_RANK[urlControlSeverity(label)] * 2 + (label.startsWith(URL_HOST_LABEL) ? 1 : 0)
+    );
+  }
   const label = [probed, state.urlHost]
-    .filter((l): l is string => !!l)
-    .sort((a, b) => rankOf(b) - rankOf(a))[0];
+    .filter((label): label is string => !!label)
+    .sort((left, right) => rankOf(right) - rankOf(left))[0];
   if (!label) {
     return;
   }
@@ -556,7 +587,7 @@ async function applyUrlControl(
   sdk.console.log(`[Reflector++] ${param.key}: ${label}`);
   state.confirmed = true;
   state.bestContext = label;
-  if (label === probed && label.startsWith("URL Host")) {
+  if (label === probed && label.startsWith(URL_HOST_LABEL)) {
     state.chars.clear();
     state.chars.add("//");
   }
@@ -568,7 +599,7 @@ const JS_STRING_CONTEXTS = ["jsInQuote", "jsTemplateLiteral"];
 // executable scripts.
 function scriptsOf(probe: Exchange): string[] {
   const body: string = probe.response.getBody()?.toText() || "";
-  if (isJsContentType(probe.response.getHeader("Content-Type"))) {
+  if (isJsContentType(probe.response.getHeader(CONTENT_TYPE_HEADER))) {
     return [body];
   }
   return new ResponseBodyPayloadGenerator(body).executableScriptTexts();
@@ -588,18 +619,18 @@ async function scriptsWith(
     const probe = await sdk.requests.send(probeSpec);
     return scriptsOf(probe)
       .map((script) => ({ script, index: script.indexOf(marker) }))
-      .filter((s) => s.index >= 0);
-  } catch (e) {
-    sdk.console.log(`[Reflector++] Script sink probe error for ${param.key}: ${e}`);
+      .filter((hit) => hit.index >= 0);
+  } catch (error) {
+    sdk.console.log(`[Reflector++] Script sink probe error for ${param.key}: ${String(error)}`);
     return undefined;
   }
 }
 
 // Text between two markers of a probe, e.g. how "<" came back: "<", a JS escape or "&lt;".
-function between(text: string, a: string, b: string): string | undefined {
-  const i = text.indexOf(a);
-  const j = i < 0 ? -1 : text.indexOf(b, i + a.length);
-  return j < 0 ? undefined : text.slice(i + a.length, j);
+function between(text: string, startMarker: string, endMarker: string): string | undefined {
+  const i = text.indexOf(startMarker);
+  const j = i < 0 ? -1 : text.indexOf(endMarker, i + startMarker.length);
+  return j < 0 ? undefined : text.slice(i + startMarker.length, j);
 }
 
 // Sends pre<mid'mid2"suf once: finds the sink the string feeds and how "<", "'" and '"'
@@ -609,7 +640,12 @@ async function runSinkProbe(
   request: CaidoRequest,
   param: RequestParameter,
 ): Promise<{ sink: JsSink; returned: string[] } | undefined> {
-  const [pre, mid, mid2, suf] = [randomValue(6), randomValue(6), randomValue(6), randomValue(6)];
+  const [pre, mid, mid2, suf] = [
+    randomValue(PART_MARKER_LEN),
+    randomValue(PART_MARKER_LEN),
+    randomValue(PART_MARKER_LEN),
+    randomValue(PART_MARKER_LEN),
+  ];
   sdk.console.log(`[Reflector++] Script sink probe for ${param.key}`);
   const found = await scriptsWith(sdk, request, param, `${pre}<${mid}'${mid2}"${suf}`, pre);
   for (const { script, index } of found ?? []) {
@@ -619,7 +655,10 @@ async function runSinkProbe(
     }
     const rest = script.slice(index);
     const returned = [between(rest, pre, mid), between(rest, mid, mid2), between(rest, mid2, suf)];
-    return { sink, returned: returned.filter((r): r is string => r !== undefined && r !== "") };
+    return {
+      sink,
+      returned: returned.filter((form): form is string => form !== undefined && form.length > 0),
+    };
   }
   return undefined;
 }
@@ -632,20 +671,20 @@ async function runJsUrlProbes(
   param: RequestParameter,
 ): Promise<string | undefined> {
   for (const variant of SCHEME_VARIANTS) {
-    const marker = randomValue(8);
+    const marker = randomValue(MARKER_LEN);
     const found = await scriptsWith(sdk, request, param, variant + marker, marker);
     if (!found) {
       return undefined;
     }
-    const hit = found.some(({ script, index }) => {
+    const isHit = found.some(({ script, index }) => {
       const lit = literalAround(script, index);
       return lit !== undefined && urlSchemeIsJavascript(decodeJsString(lit.before));
     });
-    if (hit) {
+    if (isHit) {
       return variant;
     }
   }
-  const marker = randomValue(8);
+  const marker = randomValue(MARKER_LEN);
   const found = await scriptsWith(
     sdk,
     request,
@@ -653,11 +692,11 @@ async function runJsUrlProbes(
     "//" + marker + URL_CONTROL_PROBE_SUFFIX,
     marker,
   );
-  const host = (found ?? []).some(({ script, index }) => {
+  const hasHost = (found ?? []).some(({ script, index }) => {
     const lit = literalAround(script, index);
     return lit !== undefined && urlControlPosition(decodeJsString(lit.whole), marker) === "host";
   });
-  return host ? "host" : undefined;
+  return hasHost ? "host" : undefined;
 }
 
 // Sends pre.mid[mid2]suf once: which of ".", "[" and "]" arrive in the script, literal or as a
@@ -667,7 +706,12 @@ async function runAccessProbe(
   request: CaidoRequest,
   param: RequestParameter,
 ): Promise<string[]> {
-  const [pre, mid, mid2, suf] = [randomValue(6), randomValue(6), randomValue(6), randomValue(6)];
+  const [pre, mid, mid2, suf] = [
+    randomValue(PART_MARKER_LEN),
+    randomValue(PART_MARKER_LEN),
+    randomValue(PART_MARKER_LEN),
+    randomValue(PART_MARKER_LEN),
+  ];
   sdk.console.log(`[Reflector++] AngularJS expression probe for ${param.key}`);
   const found = await scriptsWith(sdk, request, param, `${pre}.${mid}[${mid2}]${suf}`, pre);
   const first = found?.[0];
@@ -676,7 +720,7 @@ async function runAccessProbe(
   }
   const rest = first.script.slice(first.index);
   const returned = [between(rest, pre, mid), between(rest, mid, mid2), between(rest, mid2, suf)];
-  return returned.filter((r): r is string => r !== undefined && r !== "");
+  return returned.filter((form): form is string => form !== undefined && form.length > 0);
 }
 
 // The chars an AngularJS expression sink is scored on: call parens and braces from the
@@ -688,8 +732,10 @@ async function angularSinkChars(
   literal: Set<string>,
 ): Promise<string[]> {
   const access = await runAccessProbe(sdk, request, param);
-  const wanted = ["(", ")", "{", "}"].filter((c) => literal.has(c));
-  const arrived = access.filter((r) => ANGULAR_EXPRESSION_CHARS.some((c) => arrivesAs([r], c)));
+  const wanted = ["(", ")", "{", "}"].filter((char) => literal.has(char));
+  const arrived = access.filter((form) =>
+    ANGULAR_EXPRESSION_CHARS.some((char) => arrivesAs([form], char)),
+  );
   return [...wanted, ...arrived];
 }
 
@@ -706,7 +752,7 @@ async function jsSinkFinding(
   if (sink.kind === "html") {
     return {
       label: jsSinkLabel(sink),
-      chars: [...returned.filter((r) => arrivesAs([r], "<")), ...quotes],
+      chars: [...returned.filter((form) => arrivesAs([form], "<")), ...quotes],
     };
   }
   if (sink.kind === "code" && isAngularSink(sink.name)) {
@@ -716,11 +762,11 @@ async function jsSinkFinding(
   if (sink.kind === "code") {
     return {
       label: jsSinkLabel(sink),
-      chars: [...quotes, ...CALL_CHARS.filter((c) => literal.has(c))],
+      chars: [...quotes, ...CALL_CHARS.filter((char) => literal.has(char))],
     };
   }
   const url = sink.atStart ? await runJsUrlProbes(sdk, request, param) : undefined;
-  if (url === "host") {
+  if (url === HOST_CONTROL) {
     return { label: jsSinkLabel(sink, { host: true }), chars: ["//"] };
   }
   return { label: jsSinkLabel(sink), chars: url ? [url] : [] };
@@ -728,7 +774,7 @@ async function jsSinkFinding(
 
 // The returned chars that arrive as the sink string's own quote.
 function quotesBack(returned: string[], quote: JsSink["quote"]): string[] {
-  return quote ? returned.filter((r) => arrivesAs([r], quote)) : [];
+  return quote ? returned.filter((form) => arrivesAs([form], quote)) : [];
 }
 
 // A script string (Extended probes) is checked for the sink it feeds. A sink result becomes
@@ -741,7 +787,10 @@ async function applyJsSink(
   ctxArr: string[],
   state: { confirmed: boolean; bestContext: string; chars: Set<string> },
 ): Promise<void> {
-  if (!configStore.get("extendedProbes") || !JS_STRING_CONTEXTS.some((c) => ctxArr.includes(c))) {
+  if (
+    !configStore.get("extendedProbes") ||
+    !JS_STRING_CONTEXTS.some((ctx) => ctxArr.includes(ctx))
+  ) {
     return;
   }
   const probed = await runSinkProbe(sdk, request, param);
@@ -779,21 +828,21 @@ async function applyCsti(
   ctxArr: string[],
   state: { confirmed: boolean; bestContext: string; chars: Set<string> },
 ): Promise<void> {
-  if (!TEMPLATE_CONTEXTS.some((c) => ctxArr.includes(c))) {
+  if (!TEMPLATE_CONTEXTS.some((ctx) => ctxArr.includes(ctx))) {
     return;
   }
-  const m = {
-    p: randomValue(6),
-    a: randomValue(6),
-    b: randomValue(6),
-    c: randomValue(6),
-    s: randomValue(6),
+  const marks = {
+    p: randomValue(PART_MARKER_LEN),
+    a: randomValue(PART_MARKER_LEN),
+    b: randomValue(PART_MARKER_LEN),
+    c: randomValue(PART_MARKER_LEN),
+    s: randomValue(PART_MARKER_LEN),
   };
   const probeSpec = request.toSpec();
   mutateParamValue(
     probeSpec,
     param,
-    encodeForSource(param, `${m.p}{{${m.a}}}${m.b}(${m.c}<%${m.s}`),
+    encodeForSource(param, `${marks.p}{{${marks.a}}}${marks.b}(${marks.c}<%${marks.s}`),
     sdk,
   );
   sdk.console.log(`[Reflector++] Template probe for ${param.key}`);
@@ -801,12 +850,12 @@ async function applyCsti(
   try {
     const probe = await sdk.requests.send(probeSpec);
     body = probe.response.getBody()?.toText() || "";
-  } catch (e) {
-    sdk.console.log(`[Reflector++] Template probe error for ${param.key}: ${e}`);
+  } catch (error) {
+    sdk.console.log(`[Reflector++] Template probe error for ${param.key}: ${String(error)}`);
     return;
   }
   const page = new ResponseBodyPayloadGenerator(body);
-  const found = cstiFinding(page.templateProbeHits(m), page.pageLibraries());
+  const found = cstiFinding(page.templateProbeHits(marks), page.pageLibraries());
   if (!found) {
     return;
   }
@@ -821,27 +870,27 @@ async function applyCsti(
 // otherwise be unconfirmed (sealed HTML text or attribute value).
 function keepsOverTemplate(state: Verdict, rank: number): boolean {
   const current = SEVERITY_RANK[severityOf(state.bestContext, state.chars)];
-  const sealed = SEALED_WITHOUT_BREAKOUT.has(toCanonical(state.bestContext) ?? "");
+  const isSealed = SEALED_WITHOUT_BREAKOUT.has(toCanonical(state.bestContext) ?? "");
   return (
     state.confirmed &&
-    (rank < current || (rank === current && !(current === SEVERITY_RANK.low && sealed)))
+    (rank < current || (rank === current && !(current === SEVERITY_RANK.low && isSealed)))
   );
 }
 
 export function orderPayloadBreakoutFirst(payload: string[]): string[] {
-  return [...payload].sort((a, b) => {
-    const ia = BREAKOUT_FIRST.indexOf(a);
-    const ib = BREAKOUT_FIRST.indexOf(b);
-    if (ia === ib) {
+  return [...payload].sort((left, right) => {
+    const leftIndex = BREAKOUT_FIRST.indexOf(left);
+    const rightIndex = BREAKOUT_FIRST.indexOf(right);
+    if (leftIndex === rightIndex) {
       return 0;
     } // both absent (-1) or same char: preserve order (stable)
-    if (ia === -1) {
+    if (leftIndex === -1) {
       return 1;
     }
-    if (ib === -1) {
+    if (rightIndex === -1) {
       return -1;
     }
-    return ia - ib;
+    return leftIndex - rightIndex;
   });
 }
 
@@ -882,10 +931,10 @@ function buildBatches(
     sdk,
     request,
     param,
-    orderedPayload.map((ch, j) => ({
-      ch,
-      pre: randomValue(j === 0 ? COUNT_MARKER_LEN : 5),
-      suf: randomValue(5),
+    orderedPayload.map((char, j) => ({
+      ch: char,
+      pre: randomValue(j === 0 ? COUNT_MARKER_LEN : AFFIX_LEN),
+      suf: randomValue(AFFIX_LEN),
     })),
   );
 }
@@ -900,9 +949,11 @@ function sendMarkerBatches(
   const out: SentBatch[] = [];
   for (let i = 0; i < all.length; i += size) {
     const markers = all.slice(i, i + size);
-    const batch = markers.map((m) => (m.via ? `${m.ch} (${m.via})` : m.ch));
+    const batch = markers.map((marker) =>
+      marker.via ? `${marker.ch} (${marker.via})` : marker.ch,
+    );
     const injected = markers
-      .map((m) => m.pre + (m.wire ?? encodeForSource(param, m.ch)) + m.suf)
+      .map((marker) => marker.pre + (marker.wire ?? encodeForSource(param, marker.ch)) + marker.suf)
       .join("");
     const probeSpec = request.toSpec();
     mutateParamValue(probeSpec, param, injected, sdk);
@@ -957,11 +1008,11 @@ function detectorFor(probe: Exchange): Detector {
 }
 
 function newDetector(probe: Exchange): Detector {
-  const ctHeader = probe.response.getHeader("Content-Type");
+  const ctHeader = probe.response.getHeader(CONTENT_TYPE_HEADER);
   const probeBody = probe.response.getBody()?.toText() || "";
   const normalizedContentType = nonBlankHeaderValue(ctHeader) ?? "";
   const contentType = normalizedContentType.toLowerCase();
-  if (contentType.startsWith("application/json")) {
+  if (contentType.startsWith(JSON_MIME)) {
     return new JsonResponseBodyPayloadGenerator(probeBody);
   }
   if (isJsContentType(contentType)) {
@@ -996,7 +1047,7 @@ async function readyToAnalyse(probe: Exchange, markers: Marker[]): Promise<void>
   await yieldToHost();
   if (
     !bodyScannable(
-      probe.response.getHeader("Content-Type"),
+      probe.response.getHeader(CONTENT_TYPE_HEADER),
       probe.response.getHeader("X-Content-Type-Options"),
     )
   ) {
@@ -1020,27 +1071,33 @@ function liveEncodedDetections(
   sdk: ProbeSdk,
   detectPg: Detector,
   contextInfo: ProbeContextInfo,
-  m: Marker,
+  marker: Marker,
   body: string,
 ): Detections {
-  const entity = body.includes(m.pre + "&");
-  const percent = body.includes(m.pre + "%");
-  if (!entity && !percent) {
+  const hasEntity = body.includes(marker.pre + "&");
+  const hasPercent = body.includes(marker.pre + "%");
+  if (!hasEntity && !hasPercent) {
     return [];
   }
   const out = detectPg
-    .detect({ console: sdk.console }, { context: contextInfo.context }, m.pre, m.ch, m.suf)
+    .detect(
+      { console: sdk.console },
+      { context: contextInfo.context },
+      marker.pre,
+      marker.ch,
+      marker.suf,
+    )
     .filter(
-      (d) =>
-        (entity && ENTITY_DECODED_CONTEXTS.has(d.context)) ||
-        (percent && PERCENT_DECODED_CONTEXTS.has(d.context)),
+      (detection) =>
+        (hasEntity && ENTITY_DECODED_CONTEXTS.has(detection.context)) ||
+        (hasPercent && PERCENT_DECODED_CONTEXTS.has(detection.context)),
     );
   const svgScript =
-    entity && "svgScriptContextOf" in detectPg
-      ? detectPg.svgScriptContextOf(m.pre + m.ch + m.suf)
+    hasEntity && "svgScriptContextOf" in detectPg
+      ? detectPg.svgScriptContextOf(marker.pre + marker.ch + marker.suf)
       : undefined;
   if (svgScript) {
-    out.push({ char: m.ch, context: svgScript });
+    out.push({ char: marker.ch, context: svgScript });
   }
   return out;
 }
@@ -1057,15 +1114,15 @@ interface Hit {
 // The browser decoded a form only when the response holds it as it was sent. A server that
 // decoded the form and wrote its own encoding back (%u003B in, %3b out) did the decoding,
 // though the browser then decodes that encoding.
-function hitLayer(body: string, m: Marker, foundDecoded: boolean): EncodingVariant["layer"] {
-  if (foundDecoded) {
+function hitLayer(body: string, marker: Marker, isFoundDecoded: boolean): EncodingVariant["layer"] {
+  if (isFoundDecoded) {
     return "server";
   }
-  if (!m.via) {
+  if (!marker.via) {
     return "browser";
   }
-  const form = alternateText(m.ch, m.via);
-  return form !== undefined && body.includes(m.pre + form) ? "browser" : "server";
+  const form = alternateText(marker.ch, marker.via);
+  return form !== undefined && body.includes(marker.pre + form) ? "browser" : "server";
 }
 
 // What the probe responses of a param are read against, and the state they update.
@@ -1121,7 +1178,7 @@ function landedInJsonString(state: ProbeState, detectPg: Detector, probeStart: s
 }
 
 function analyseProbe(reader: ProbeReader, markers: Marker[], probe: Exchange): Hit[] {
-  const ctHeader = probe.response.getHeader("Content-Type");
+  const ctHeader = probe.response.getHeader(CONTENT_TYPE_HEADER);
   const nosniffHeader = probe.response.getHeader("X-Content-Type-Options");
   if (!bodyScannable(ctHeader, nosniffHeader)) {
     reader.sdk.console.log(
@@ -1292,20 +1349,20 @@ const JS_TRAPPED_CHARS = [";", "(", ")", " ", "\\", '"', "'", "//"];
 const JS_TRAP = /^(?:eventHandler|jsUri)(NestedString|LineComment):(.*)$/s;
 
 function jsTrapLeavesExploitable(ctxArr: string[], successfulChars: Set<string>): boolean {
-  let gated = false;
-  for (const c of ctxArr) {
-    const trap = jsTrapFlag(c);
+  let isGated = false;
+  for (const ctx of ctxArr) {
+    const trap = jsTrapFlag(ctx);
     if (!trap || (trap.escape !== undefined && successfulChars.has(trap.escape))) {
       continue;
     }
-    for (const sc of JS_TRAPPED_CHARS) {
-      if (sc !== trap.attrBreaker) {
-        successfulChars.delete(sc);
+    for (const trapped of JS_TRAPPED_CHARS) {
+      if (trapped !== trap.attrBreaker) {
+        successfulChars.delete(trapped);
       }
     }
-    gated = true;
+    isGated = true;
   }
-  return !gated || [...successfulChars].some((c) => c !== "");
+  return !isGated || [...successfulChars].some((char) => char.length > 0);
 }
 
 // The char that frees the value from a trap flag, and the attribute's breaker.
@@ -1316,9 +1373,9 @@ function jsTrapFlag(
   if (!trap) {
     return undefined;
   }
-  const inString = trap.kind === "NestedString";
-  const escape = inString ? trap.rest[0] : "\n";
-  const attrBreaker = inString ? trap.rest[1] : trap.rest[0];
+  const isInString = trap.kind === NESTED_STRING_TRAP;
+  const escape = isInString ? trap.rest[0] : "\n";
+  const attrBreaker = isInString ? trap.rest[1] : trap.rest[0];
   return { escape, attrBreaker };
 }
 
@@ -1337,8 +1394,8 @@ function jsTrapOf(ctxArr: string[], bestContext: string): JsTrap | undefined {
   if (kind === undefined) {
     return undefined;
   }
-  for (const c of ctxArr) {
-    const trap = jsTrapOfFlag(c, kind);
+  for (const ctx of ctxArr) {
+    const trap = jsTrapOfFlag(ctx, kind);
     if (trap) {
       return trap;
     }
@@ -1362,11 +1419,11 @@ function jsTrapOfFlag(flag: string, kind: "jsUri" | "eventHandler"): JsTrap | un
   if (!trap || !flag.startsWith(kind)) {
     return undefined;
   }
-  if (trap.kind === "LineComment") {
+  if (trap.kind === LINE_COMMENT_TRAP) {
     return "comment";
   }
   const delim = trap.rest[0];
-  if (delim === "'" || delim === '"' || delim === "`") {
+  if (delim === SINGLE_QUOTE || delim === DOUBLE_QUOTE || delim === BACKTICK) {
     return delim;
   }
   return undefined;
@@ -1379,9 +1436,9 @@ async function runParenFreeProbe(
   request: CaidoRequest,
   param: RequestParameter,
 ): Promise<string[]> {
-  const first = randomValue(6);
-  const marks = [first, ...PAREN_FREE_CHARS.map(() => randomValue(6))];
-  const value = first + PAREN_FREE_CHARS.map((c, i) => c + (marks[i + 1] ?? "")).join("");
+  const first = randomValue(PART_MARKER_LEN);
+  const marks = [first, ...PAREN_FREE_CHARS.map(() => randomValue(PART_MARKER_LEN))];
+  const value = first + PAREN_FREE_CHARS.map((char, i) => char + (marks[i + 1] ?? "")).join("");
   const probeSpec = request.toSpec();
   mutateParamValue(probeSpec, param, encodeForSource(param, value), sdk);
   sdk.console.log(`[Reflector++] Paren-free call probe for ${param.key}`);
@@ -1393,13 +1450,13 @@ async function runParenFreeProbe(
       return [];
     }
     return PAREN_FREE_CHARS.filter(
-      (c, i) => between(src, marks[i] ?? "", marks[i + 1] ?? "") === c,
+      (char, i) => between(src, marks[i] ?? "", marks[i + 1] ?? "") === char,
     );
-  } catch (e) {
-    if (isScanAborted(e)) {
-      throw e;
+  } catch (error) {
+    if (isScanAborted(error)) {
+      throw error;
     }
-    sdk.console.log(`[Reflector++] Paren-free call probe error for ${param.key}: ${e}`);
+    sdk.console.log(`[Reflector++] Paren-free call probe error for ${param.key}: ${String(error)}`);
     return [];
   }
 }
@@ -1418,9 +1475,9 @@ async function applyJsTrap(
     return undefined;
   }
   const escape = trap === "comment" ? "\n" : trap;
-  if (state.chars.has(escape) && !state.chars.has("(")) {
-    for (const c of await runParenFreeProbe(sdk, request, param)) {
-      state.chars.add(c);
+  if (state.chars.has(escape) && !state.chars.has(OPEN_PAREN)) {
+    for (const char of await runParenFreeProbe(sdk, request, param)) {
+      state.chars.add(char);
     }
   }
   return trap;
@@ -1437,7 +1494,9 @@ function srcdocNestedLabel(
   if (!/^iframe srcdoc/i.test(bestContext)) {
     return bestContext;
   }
-  const flag = ctxArr.find((c) => typeof c === "string" && c.startsWith("srcdocNestedAttr:"));
+  const flag = ctxArr.find(
+    (ctx) => typeof ctx === "string" && ctx.startsWith(SRCDOC_NESTED_ATTR_FLAG),
+  );
   const quote = flag?.slice("srcdocNestedAttr:".length);
   if (!quote || !successfulChars.has(quote)) {
     return bestContext;
@@ -1445,17 +1504,17 @@ function srcdocNestedLabel(
   return `Iframe Srcdoc nested attribute (${quote})`;
 }
 
-function addLive(state: ProbeState, label: string, ch: string): void {
-  addTo(state.liveElsewhere, label, ch);
+function addLive(state: ProbeState, label: string, char: string): void {
+  addTo(state.liveElsewhere, label, char);
 }
 
-function addTo(byLabel: Map<string, Set<string>>, label: string, ch: string): void {
+function addTo(byLabel: Map<string, Set<string>>, label: string, char: string): void {
   let chars = byLabel.get(label);
   if (!chars) {
     chars = new Set<string>();
     byLabel.set(label, chars);
   }
-  chars.add(ch);
+  chars.add(char);
 }
 
 // Where a marker's literal detections came back: in a context bestContext takes, or only
@@ -1464,16 +1523,16 @@ function noteLanding(
   state: ProbeState,
   detections: Detections,
   acceptedCtx: Set<string>,
-  ch: string,
+  char: string,
 ): void {
-  for (const d of detections) {
-    if (!isLiteralContext(d.context)) {
+  for (const detection of detections) {
+    if (!isLiteralContext(detection.context)) {
       continue;
     }
-    if (acceptedCtx.size === 0 || acceptedCtx.has(d.context)) {
+    if (acceptedCtx.size === 0 || acceptedCtx.has(detection.context)) {
       state.inChosen = true;
     } else {
-      addTo(state.landed, d.context, ch);
+      addTo(state.landed, detection.context, char);
     }
   }
 }
@@ -1497,11 +1556,11 @@ async function landedContext(
   let probe: Exchange;
   try {
     probe = await sdk.requests.send(spec);
-  } catch (e) {
-    if (isScanAborted(e)) {
-      throw e;
+  } catch (error) {
+    if (isScanAborted(error)) {
+      throw error;
     }
-    sdk.console.log(`[Reflector++] Context probe for ${param.key} failed: ${e}`);
+    sdk.console.log(`[Reflector++] Context probe for ${param.key} failed: ${String(error)}`);
     return undefined;
   }
   return landedAt(sdk, probe, marker);
@@ -1578,47 +1637,47 @@ function attributeQuoteBreakout(
   detectPg: Detector,
   detections: Detections,
   acceptedCtx: Set<string>,
-  m: Marker,
+  marker: Marker,
 ): string | undefined {
   if (acceptedCtx.size === 0 || acceptedCtx.has(CONTEXT.ATTRIBUTE_IN_QUOTE)) {
     return undefined;
   }
-  if (!detections.some((d) => d.context === CONTEXT.ATTRIBUTE_IN_QUOTE)) {
+  if (!detections.some((detection) => detection.context === CONTEXT.ATTRIBUTE_IN_QUOTE)) {
     return undefined;
   }
   if (!("quoteEndingAttrAt" in detectPg)) {
     return undefined;
   }
-  if (detectPg.quoteEndingAttrAt(m.pre) !== m.ch) {
+  if (detectPg.quoteEndingAttrAt(marker.pre) !== marker.ch) {
     return undefined;
   }
-  return `Tag Attribute (${m.ch}) Value`;
+  return `Tag Attribute (${marker.ch}) Value`;
 }
 
 // Whether an ISO-2022-JP escape sent in the normal batch came back raw; undefined when none
 // was sent.
 function takeCharsetEscapes(state: ProbeState, payload: string[]): boolean | undefined {
-  if (!CHARSET_ESCAPES.some((e) => payload.includes(e))) {
+  if (!CHARSET_ESCAPES.some((escape) => payload.includes(escape))) {
     return undefined;
   }
-  return CHARSET_ESCAPES.some((e) => state.literalChars.has(e));
+  return CHARSET_ESCAPES.some((escape) => state.literalChars.has(escape));
 }
 
-const markersIn = (probe: Exchange, markers: Marker[]): boolean => {
+function markersIn(probe: Exchange, markers: Marker[]): boolean {
   const body = probe.response.getBody()?.toText() || "";
-  return markers.some((m) => body.includes(m.pre));
-};
+  return markers.some((marker) => body.includes(marker.pre));
+}
 
 const BISECT_SINGLES = 3;
 
 // A group of a refused request re-sent: halves, or one form at a time once three or fewer.
-const bisected = (group: Marker[]): Marker[][] => {
+function bisected(group: Marker[]): Marker[][] {
   if (group.length <= BISECT_SINGLES) {
-    return group.map((m) => [m]);
+    return group.map((marker) => [marker]);
   }
   const half = Math.ceil(group.length / 2);
   return [group.slice(0, half), group.slice(half)];
-};
+}
 
 // A request none of whose markers came back, while a plain marker does: one of its chars or
 // forms makes the server refuse the value (a filter's error page), hiding the rest. It is split
@@ -1630,7 +1689,7 @@ async function bisectBlocked(
 ): Promise<{ live: Hit[]; refused: Marker[] }> {
   const live: Hit[] = [];
   const refused: Marker[] = [];
-  const plain: Marker = { ch: "", pre: randomValue(8), suf: "" };
+  const plain: Marker = { ch: "", pre: randomValue(MARKER_LEN), suf: "" };
   const settled = await sendGroup(run, [plain]).outcome;
   if ("error" in settled || !markersIn(settled.probe, [plain])) {
     return { live, refused };
@@ -1638,10 +1697,10 @@ async function bisectBlocked(
   run.sdk.console.log(
     `[Reflector++] ${run.param.key}: a request was refused; splitting it to find what passes`,
   );
-  let pending = blocked.filter((g) => g.length > 1);
-  refused.push(...blocked.filter((g) => g.length === 1).flat());
+  let pending = blocked.filter((group) => group.length > 1);
+  refused.push(...blocked.filter((group) => group.length === 1).flat());
   while (pending.length) {
-    const sent = pending.flatMap(bisected).map((g) => sendGroup(run, g));
+    const sent = pending.flatMap(bisected).map((group) => sendGroup(run, group));
     pending = [];
     for (const { markers, outcome } of sent) {
       const one = await outcome;
@@ -1667,15 +1726,15 @@ async function bisectBlocked(
 // line break in a // comment, the quote of a srcdoc's inner attribute.
 function trapEscapes(ctxArr: string[]): Set<string> {
   const out = new Set<string>();
-  for (const c of ctxArr) {
-    if (typeof c !== "string") {
+  for (const ctx of ctxArr) {
+    if (typeof ctx !== "string") {
       continue;
     }
-    const nested = /^(?:(?:eventHandler|jsUri)NestedString|srcdocNestedAttr):(.)/s.exec(c);
+    const nested = /^(?:(?:eventHandler|jsUri)NestedString|srcdocNestedAttr):(.)/s.exec(ctx);
     if (nested?.[1] !== undefined) {
       out.add(nested[1]);
     }
-    if (/^(?:eventHandler|jsUri)LineComment:/.test(c)) {
+    if (/^(?:eventHandler|jsUri)LineComment:/.test(ctx)) {
       out.add("\n");
     }
   }
@@ -1697,9 +1756,10 @@ function sweepChars(
   const escapes = trapEscapes(contextInfo.context);
   const base = SEVERITY_RANK[severityOf(state.bestContext, state.successfulChars)];
   return payload.filter(
-    (c) =>
-      escapes.has(c) ||
-      SEVERITY_RANK[severityOf(state.bestContext, new Set([...state.successfulChars, c]))] > base,
+    (char) =>
+      escapes.has(char) ||
+      SEVERITY_RANK[severityOf(state.bestContext, new Set([...state.successfulChars, char]))] >
+        base,
   );
 }
 
@@ -1711,15 +1771,15 @@ function alternateMarkers(
   payload: string[],
 ): AlternateMarker[] {
   return payload
-    .filter((ch) => !state.successfulChars.has(ch))
-    .flatMap((ch) =>
-      alternatesFor(ch).flatMap((a) => {
-        const wire = alternateInjection(param, a);
+    .filter((char) => !state.successfulChars.has(char))
+    .flatMap((char) =>
+      alternatesFor(char).flatMap((alternate) => {
+        const wire = alternateInjection(param, alternate);
         if (wire === undefined) {
           return [];
         }
-        const suf = (a.unterminated ? "-" : "") + randomValue(5);
-        return [{ ch, pre: randomValue(5), suf, wire, via: a.via }];
+        const suf = (alternate.unterminated ? "-" : "") + randomValue(AFFIX_LEN);
+        return [{ ch: char, pre: randomValue(AFFIX_LEN), suf, wire, via: alternate.via }];
       }),
     );
 }
@@ -1728,11 +1788,11 @@ function alternateMarkers(
 // rejects, alone, so it cannot spoil the value the others ride in.
 function alternateRequests(markers: AlternateMarker[]): Marker[][] {
   const unsafe = new Set<string>(PARSER_UNSAFE_FORMS);
-  const groups: Marker[][] = [markers.filter((m) => !unsafe.has(m.via))];
+  const groups: Marker[][] = [markers.filter((marker) => !unsafe.has(marker.via))];
   for (const form of PARSER_UNSAFE_FORMS) {
-    groups.push(markers.filter((m) => m.via === form));
+    groups.push(markers.filter((marker) => marker.via === form));
   }
-  return groups.filter((g) => g.length > 0);
+  return groups.filter((group) => group.length > 0);
 }
 
 interface AlternatesOutcome {
@@ -1759,12 +1819,12 @@ async function runAlternates(
   const markers = alternateMarkers(run.param, run.state, chars);
   const live = new Map<Marker, Hit["layer"]>();
   const blocked: Marker[][] = [];
-  const sent = alternateRequests(markers).map((g) => sendGroup(run, g));
+  const sent = alternateRequests(markers).map((group) => sendGroup(run, group));
   for (const { markers: batch, outcome } of sent) {
     const settled = await outcome;
     if ("error" in settled) {
       run.sdk.console.log(
-        `[Reflector++] Alternate probe error for ${run.param.key}: ${settled.error}`,
+        `[Reflector++] Alternate probe error for ${run.param.key}: ${String(settled.error)}`,
       );
       continue;
     }
@@ -1791,8 +1851,8 @@ function sweepsAlternates(
 }
 
 function noteLive(live: Map<Marker, Hit["layer"]>, hits: Hit[]): void {
-  for (const h of hits) {
-    live.set(h.marker, h.layer);
+  for (const hit of hits) {
+    live.set(hit.marker, hit.layer);
   }
 }
 
@@ -1802,13 +1862,15 @@ function liveVariants(
   live: Map<Marker, Hit["layer"]>,
 ): Record<string, EncodingVariant[]> {
   const variants: Record<string, EncodingVariant[]> = {};
-  for (const m of markers) {
-    const layer = live.get(m);
+  for (const marker of markers) {
+    const layer = live.get(marker);
     if (!layer) {
       continue;
     }
-    const form = alternateText(m.ch, m.via) ?? m.wire;
-    (variants[m.ch] ??= []).push({ form, via: m.via, layer });
+    const form = alternateText(marker.ch, marker.via) ?? marker.wire;
+    const entries = variants[marker.ch] ?? [];
+    entries.push({ form, via: marker.via, layer });
+    variants[marker.ch] = entries;
   }
   return variants;
 }
@@ -1897,9 +1959,9 @@ async function readBatches(
       if (markers.length > 1 && !markersIn(settled.probe, markers)) {
         readout.blocked.push(markers);
       }
-    } catch (e) {
+    } catch (error) {
       readout.hasBatchFailed = true;
-      target.sdk.console.log(`[Reflector++] Probe error for ${target.param.key}: ${e}`);
+      target.sdk.console.log(`[Reflector++] Probe error for ${target.param.key}: ${String(error)}`);
     }
   }
   return readout;
@@ -1910,11 +1972,11 @@ async function readBatches(
 // per-char probe was an escaped (e.g. nested-serialized) copy, not a live one.
 async function checkBackslashCombo(target: ProbeTarget, verdict: Verdict): Promise<void> {
   const successfulChars = verdict.chars;
-  const enclosingQuote = verdict.bestContext.match(/\((['"])\)$/)?.[1];
+  const enclosingQuote = /\((['"])\)$/.exec(verdict.bestContext)?.[1];
   if (
     verdict.confirmed &&
     enclosingQuote &&
-    successfulChars.has("\\") &&
+    successfulChars.has(BACKSLASH) &&
     !successfulChars.has(enclosingQuote)
   ) {
     const outcome = await backslashQuoteCombo(
@@ -1945,7 +2007,7 @@ async function checkScriptClose(
     verdict.confirmed && needsScriptCloseProbe(bestContext, successfulChars)
       ? await scriptCloseOutcome(target.sdk, target.request, target.param)
       : undefined;
-  if (scriptClose === "escaped") {
+  if (scriptClose === ESCAPED_OUTCOME) {
     // A templating script type renders its body as HTML, where a lone "<" still injects
     // markup: there the escaped "</" only rules out the "</script>" breakout.
     const isTemplate = /\(template\)/i.test(bestContext);
@@ -1973,13 +2035,13 @@ async function checkScriptClose(
 function jsonStringSealed(ctxArr: string[], successfulChars: Set<string>): boolean {
   const jsonStrCtxs = new Set(["jsonString", "jsonInQuote"]);
   const jsonStructCtxs = new Set(["jsonStructure", "json"]);
-  const hasJsonStr = ctxArr.some((c: string) => jsonStrCtxs.has(c));
-  const hasJsonStruct = ctxArr.some((c: string) => jsonStructCtxs.has(c));
+  const hasJsonStr = ctxArr.some((ctx: string) => jsonStrCtxs.has(ctx));
+  const hasJsonStruct = ctxArr.some((ctx: string) => jsonStructCtxs.has(ctx));
   if (!hasJsonStr || hasJsonStruct) {
     return false;
   }
-  const isQuoteBreakable = successfulChars.has('"') || successfulChars.has("\\");
-  const isScriptBreakable = ctxArr.includes("jsonInQuote") && successfulChars.has("<");
+  const isQuoteBreakable = successfulChars.has(DOUBLE_QUOTE) || successfulChars.has(BACKSLASH);
+  const isScriptBreakable = ctxArr.includes(JSON_IN_QUOTE) && successfulChars.has(LESS_THAN);
   return !isQuoteBreakable && !isScriptBreakable;
 }
 
@@ -1988,10 +2050,10 @@ function dropSealedJsonChars(ctxArr: string[], verdict: Verdict): void {
   if (!jsonStringSealed(ctxArr, successfulChars)) {
     return;
   }
-  for (const sc of [",", "}", "]", ":", "/"]) {
-    successfulChars.delete(sc);
+  for (const structChar of [",", "}", "]", ":", "/"]) {
+    successfulChars.delete(structChar);
   }
-  const hasExploitable = [...successfulChars].some((c) => c !== "");
+  const hasExploitable = [...successfulChars].some((char) => char.length > 0);
   if (!hasExploitable) {
     verdict.confirmed = false;
   }
@@ -2017,9 +2079,9 @@ function dropRefererChars(
     return;
   }
   for (const set of [verdict.chars, ...liveElsewhere.values()]) {
-    for (const c of [...set]) {
-      if (refererDrops(c)) {
-        set.delete(c);
+    for (const char of [...set]) {
+      if (refererDrops(char)) {
+        set.delete(char);
       }
     }
   }
@@ -2036,8 +2098,8 @@ function escalateVerdict(verdict: Verdict, liveElsewhere: Map<string, Set<string
   if (escalated) {
     verdict.bestContext = escalated.label;
     verdict.chars.clear();
-    for (const c of escalated.chars) {
-      verdict.chars.add(c);
+    for (const char of escalated.chars) {
+      verdict.chars.add(char);
     }
   }
 }
@@ -2069,8 +2131,8 @@ export async function runProbes(
   if (readout.blocked.length) {
     await bisectBlocked(run, readout.blocked);
   }
-  const charsetEscapes = takeCharsetEscapes(state, orderedPayload);
-  const breakoutPayload = orderedPayload.filter((c) => !CHARSET_ESCAPES.includes(c));
+  const wasCharsetEscapeLive = takeCharsetEscapes(state, orderedPayload);
+  const breakoutPayload = orderedPayload.filter((char) => !CHARSET_ESCAPES.includes(char));
   const alternates = readout.hasBatchFailed ? undefined : await runAlternates(run, breakoutPayload);
   const variants = alternateVariantsOf(alternates);
   const verdict: Verdict = {
@@ -2078,7 +2140,7 @@ export async function runProbes(
     bestContext: state.bestContext,
     chars: successfulChars,
   };
-  const { reflected } = state;
+  const { reflected: wasReflected } = state;
   await checkBackslashCombo(target, verdict);
   await checkScriptClose(target, verdict, variants);
   const ctxArr = contextInfo.context;
@@ -2097,14 +2159,14 @@ export async function runProbes(
   await applyCsti(sdk, request, param, ctxArr, scheme);
   const jsTrap = await applyJsTrap(sdk, request, param, ctxArr, scheme);
   return probeResult({
-    reflected,
+    reflected: wasReflected,
     successfulChars,
     literalChars: state.literalChars,
     scheme,
     readout,
     variants,
     alternates,
-    charsetEscapes,
+    charsetEscapes: wasCharsetEscapeLive,
     jsTrap,
   });
 }
@@ -2135,7 +2197,7 @@ interface ProbeFindings {
 
 function probeResult(found: ProbeFindings): ProbeResult {
   const { successfulChars, scheme, readout, alternates, jsTrap } = found;
-  const kept = Object.entries(found.variants).filter(([c]) => successfulChars.has(c));
+  const kept = Object.entries(found.variants).filter(([char]) => successfulChars.has(char));
   if (scheme.schemeForms) {
     kept.push([PLAIN_SCHEME, scheme.schemeForms]);
   }
@@ -2172,10 +2234,12 @@ export async function runCountProbe(
   try {
     const probe = await sdk.requests.send(probeSpec);
     const result = countMarker(probe, marker, sdk);
-    sdk.console.log(`[Reflector++] Count probe found ${result.matches.length} reflection(s)`);
+    sdk.console.log(
+      `[Reflector++] Count probe found ${String(result.matches.length)} reflection(s)`,
+    );
     return result;
-  } catch (e) {
-    sdk.console.log(`[Reflector++] Count probe error for ${param.key}: ${e}`);
+  } catch (error) {
+    sdk.console.log(`[Reflector++] Count probe error for ${param.key}: ${String(error)}`);
     return undefined;
   }
 }

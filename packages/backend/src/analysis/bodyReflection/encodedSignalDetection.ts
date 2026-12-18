@@ -8,9 +8,9 @@ import type { LogSdk } from "#core/types";
 
 // Decodes JSON \uXXXX escapes. An escaped backslash (\\) is kept as is, so "\\u0041" stays
 // the literal text \u0041 rather than becoming "A".
-function decodeJsonUnicodeEscapes(s: string): string {
-  return s.replace(/\\(\\|u([0-9a-fA-F]{4}))/g, (m: string, _esc: string, hex?: string) =>
-    hex ? String.fromCharCode(parseInt(hex, 16)) : m,
+function decodeJsonUnicodeEscapes(text: string): string {
+  return text.replace(/\\(\\|u([0-9a-fA-F]{4}))/g, (escape: string, _esc: string, hex?: string) =>
+    hex ? String.fromCharCode(parseInt(hex, 16)) : escape,
   );
 }
 
@@ -31,10 +31,10 @@ interface EncodedHits {
 
 function jsonUnicodeHitCount(sdk: LogSdk, value: string, bodyText: string): number {
   let count = 0;
-  for (const m of matchTags(bodyText, "script", JSON_SCRIPT)) {
+  for (const tag of matchTags(bodyText, "script", JSON_SCRIPT)) {
     // The value has no literal echo anywhere in the body (the caller checked), so a match
     // in the unescaped JSON is an echo that went through at least one \uXXXX escape.
-    const txt = m[1] || "";
+    const txt = tag[1] || "";
     const decoded = decodeJsonUnicodeEscapes(txt);
     if (decoded !== txt) {
       count += findMatches(decoded, value, false, sdk).length;

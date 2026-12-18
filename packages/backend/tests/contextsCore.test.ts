@@ -1,5 +1,10 @@
 import { isLiteralContext, allowedDetectionContextsFor } from "#utils/contexts";
 
+// Default sort order: UTF-16 code units.
+function byCodeUnit(left: string, right: string): number {
+  return left < right ? -1 : Number(left > right);
+}
+
 describe("isLiteralContext", () => {
   const trueCases = [
     "js",
@@ -11,8 +16,8 @@ describe("isLiteralContext", () => {
     "cssInQuote",
     "css",
   ];
-  test.each(trueCases)("%s => true", (c) => {
-    expect(isLiteralContext(c)).toBe(true);
+  test.each(trueCases)("%s => true", (label) => {
+    expect(isLiteralContext(label)).toBe(true);
   });
 
   const falseCases = [
@@ -21,8 +26,8 @@ describe("isLiteralContext", () => {
     "jsonScript",
     "", // empty
   ];
-  test.each(falseCases)("%s => false", (c) => {
-    expect(isLiteralContext(c)).toBe(false);
+  test.each(falseCases)("%s => false", (label) => {
+    expect(isLiteralContext(label)).toBe(false);
   });
 
   test("undefined => false", () => {
@@ -32,36 +37,40 @@ describe("isLiteralContext", () => {
 
 describe("allowedDetectionContextsFor", () => {
   test("script variants", () => {
-    expect(Array.from(allowedDetectionContextsFor("Script").values()).sort()).toEqual(
-      ["js", "jsInQuote"].sort(),
+    expect(Array.from(allowedDetectionContextsFor("Script").values()).sort(byCodeUnit)).toEqual(
+      ["js", "jsInQuote"].sort(byCodeUnit),
     );
-    expect(Array.from(allowedDetectionContextsFor('script string (")').values()).sort()).toEqual(
-      ["js", "jsInQuote"].sort(),
-    );
+    expect(
+      Array.from(allowedDetectionContextsFor('script string (")').values()).sort(byCodeUnit),
+    ).toEqual(["js", "jsInQuote"].sort(byCodeUnit));
   });
 
   test("style variants", () => {
-    expect(Array.from(allowedDetectionContextsFor("Style").values()).sort()).toEqual(
-      ["css", "cssInQuote"].sort(),
+    expect(Array.from(allowedDetectionContextsFor("Style").values()).sort(byCodeUnit)).toEqual(
+      ["css", "cssInQuote"].sort(byCodeUnit),
     );
-    expect(Array.from(allowedDetectionContextsFor("style string (')").values()).sort()).toEqual(
-      ["css", "cssInQuote"].sort(),
-    );
+    expect(
+      Array.from(allowedDetectionContextsFor("style string (')").values()).sort(byCodeUnit),
+    ).toEqual(["css", "cssInQuote"].sort(byCodeUnit));
   });
 
   test("event handler", () => {
     expect(
-      Array.from(allowedDetectionContextsFor("Event Handler Attribute").values()).sort(),
-    ).toEqual(["eventHandler", "eventHandlerAttr", "eventHandlerAttrInQuote"].sort());
+      Array.from(allowedDetectionContextsFor("Event Handler Attribute").values()).sort(byCodeUnit),
+    ).toEqual(["eventHandler", "eventHandlerAttr", "eventHandlerAttrInQuote"].sort(byCodeUnit));
   });
 
   test("attribute variants", () => {
     expect(
-      Array.from(allowedDetectionContextsFor("Tag Attribute (quoted) Value").values()).sort(),
-    ).toEqual(["attribute", "attributeInQuote"].sort());
+      Array.from(allowedDetectionContextsFor("Tag Attribute (quoted) Value").values()).sort(
+        byCodeUnit,
+      ),
+    ).toEqual(["attribute", "attributeInQuote"].sort(byCodeUnit));
     expect(
-      Array.from(allowedDetectionContextsFor("Tag Attribute (unquoted) Value").values()).sort(),
-    ).toEqual(["attribute", "attributeInQuote"].sort());
+      Array.from(allowedDetectionContextsFor("Tag Attribute (unquoted) Value").values()).sort(
+        byCodeUnit,
+      ),
+    ).toEqual(["attribute", "attributeInQuote"].sort(byCodeUnit));
   });
 
   test("html / body", () => {
@@ -71,20 +80,22 @@ describe("allowedDetectionContextsFor", () => {
 
   test("url attribute variants", () => {
     expect(
-      Array.from(allowedDetectionContextsFor("URL Attribute (quoted)").values()).sort(),
-    ).toEqual(["attributeInQuote", "urlAttr", "urlAttrInQuote"].sort());
+      Array.from(allowedDetectionContextsFor("URL Attribute (quoted)").values()).sort(byCodeUnit),
+    ).toEqual(["attributeInQuote", "urlAttr", "urlAttrInQuote"].sort(byCodeUnit));
     expect(
-      Array.from(allowedDetectionContextsFor("URL Attribute (unquoted)").values()).sort(),
-    ).toEqual(["attributeInQuote", "urlAttr", "urlAttrInQuote"].sort());
+      Array.from(allowedDetectionContextsFor("URL Attribute (unquoted)").values()).sort(byCodeUnit),
+    ).toEqual(["attributeInQuote", "urlAttr", "urlAttrInQuote"].sort(byCodeUnit));
   });
 
   test("style attribute variants", () => {
     expect(
-      Array.from(allowedDetectionContextsFor("Style Attribute (quoted)").values()).sort(),
-    ).toEqual(["styleAttr", "styleAttrInQuote"].sort());
+      Array.from(allowedDetectionContextsFor("Style Attribute (quoted)").values()).sort(byCodeUnit),
+    ).toEqual(["styleAttr", "styleAttrInQuote"].sort(byCodeUnit));
     expect(
-      Array.from(allowedDetectionContextsFor("Style Attribute (unquoted)").values()).sort(),
-    ).toEqual(["styleAttr", "styleAttrInQuote"].sort());
+      Array.from(allowedDetectionContextsFor("Style Attribute (unquoted)").values()).sort(
+        byCodeUnit,
+      ),
+    ).toEqual(["styleAttr", "styleAttrInQuote"].sort(byCodeUnit));
   });
 
   test("css url", () => {
@@ -93,20 +104,22 @@ describe("allowedDetectionContextsFor", () => {
 
   test("srcset", () => {
     expect(
-      Array.from(allowedDetectionContextsFor("Srcset Attribute (quoted)").values()).sort(),
-    ).toEqual(["attributeInQuote", "srcsetUrl", "srcsetUrlInQuote"].sort());
+      Array.from(allowedDetectionContextsFor("Srcset Attribute (quoted)").values()).sort(
+        byCodeUnit,
+      ),
+    ).toEqual(["attributeInQuote", "srcsetUrl", "srcsetUrlInQuote"].sort(byCodeUnit));
   });
 
   test("meta refresh", () => {
-    expect(Array.from(allowedDetectionContextsFor("Meta Refresh URL").values()).sort()).toEqual(
-      ["attributeInQuote", "metaRefresh"].sort(),
-    );
+    expect(
+      Array.from(allowedDetectionContextsFor("Meta Refresh URL").values()).sort(byCodeUnit),
+    ).toEqual(["attributeInQuote", "metaRefresh"].sort(byCodeUnit));
   });
 
   test("iframe srcdoc", () => {
     expect(
-      Array.from(allowedDetectionContextsFor("Iframe Srcdoc (quoted)").values()).sort(),
-    ).toEqual(["srcdocHtml", "srcdocHtmlInQuote"].sort());
+      Array.from(allowedDetectionContextsFor("Iframe Srcdoc (quoted)").values()).sort(byCodeUnit),
+    ).toEqual(["srcdocHtml", "srcdocHtmlInQuote"].sort(byCodeUnit));
   });
 
   test("template html", () => {
@@ -123,8 +136,10 @@ describe("allowedDetectionContextsFor", () => {
 
   test("json script block", () => {
     expect(
-      Array.from(allowedDetectionContextsFor("JSON Script Block (string)").values()).sort(),
-    ).toEqual(["json", "jsonInQuote"].sort());
+      Array.from(allowedDetectionContextsFor("JSON Script Block (string)").values()).sort(
+        byCodeUnit,
+      ),
+    ).toEqual(["json", "jsonInQuote"].sort(byCodeUnit));
   });
 
   test("unknown context => empty", () => {

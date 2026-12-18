@@ -53,7 +53,7 @@ function dropAbortedScan(scan: Scan, sdk: PluginSdk, input: Exchange, attempt: n
   }
   const outcome = scanRetries.dropped(input, attempt);
   sdk.console.log(
-    `[Reflector++] Scan ${scan.id} dropped (${scan.abortReason}); ` +
+    `[Reflector++] Scan ${String(scan.id)} dropped (${String(scan.abortReason)}); ` +
       (outcome === "pending"
         ? "it runs again when the domain is idle"
         : "missed, not retried again"),
@@ -65,12 +65,12 @@ function dropAbortedScan(scan: Scan, sdk: PluginSdk, input: Exchange, attempt: n
  * none is ready. Called from the response handler: Caido only runs plugin work while an
  * event handler is pending, so a timer could not drive these.
  */
-let retrying = false;
+let isRetrying = false;
 export async function retryDroppedScans(sdk: PluginSdk): Promise<void> {
-  if (retrying) {
+  if (isRetrying) {
     return;
   }
-  retrying = true;
+  isRetrying = true;
   try {
     for (;;) {
       const ready = scanRetries.takeReady((host) => probeLimiter.isIdle(host));
@@ -78,16 +78,16 @@ export async function retryDroppedScans(sdk: PluginSdk): Promise<void> {
         return;
       }
       await Promise.all(
-        ready.map((d) => {
-          sdk.console.log(`[Reflector++] Retrying dropped scan of ${d.label}`);
-          return run(d.input, sdk, 1).catch((e: unknown) => {
-            sdk.console.error(`[Reflector++] Retry failed for ${d.label}: ${String(e)}`);
+        ready.map((dropped) => {
+          sdk.console.log(`[Reflector++] Retrying dropped scan of ${dropped.label}`);
+          return run(dropped.input, sdk, 1).catch((error: unknown) => {
+            sdk.console.error(`[Reflector++] Retry failed for ${dropped.label}: ${String(error)}`);
           });
         }),
       );
     }
   } finally {
-    retrying = false;
+    isRetrying = false;
   }
 }
 
@@ -182,6 +182,8 @@ function logScanStart(sdk: PluginSdk, shouldLogUnconfirmed: boolean): void {
   sdk.console.log("=====================================");
 }
 
+const SCANNED_METHODS = new Set(["GET", "POST"]);
+
 function isBodyScanWanted(request: CaidoRequest, response: CaidoResponse): boolean {
   if (
     !bodyScannable(response.getHeader("Content-Type"), response.getHeader("X-Content-Type-Options"))
@@ -189,7 +191,7 @@ function isBodyScanWanted(request: CaidoRequest, response: CaidoResponse): boole
     return false;
   }
   const reqMethod = request.getMethod();
-  if (reqMethod !== "GET" && reqMethod !== "POST") {
+  if (!SCANNED_METHODS.has(reqMethod)) {
     return false;
   }
   if (analyticsHostsSet.has(request.getHost())) {
@@ -198,7 +200,7 @@ function isBodyScanWanted(request: CaidoRequest, response: CaidoResponse): boole
   if (analyticsEndpointsSet.has(request.getPath())) {
     return false;
   }
-  if (response.getBody()?.toText() === "") {
+  if (response.getBody()?.toText().length === 0) {
     return false;
   }
   return true;
@@ -333,13 +335,13 @@ function appendEncodedSignals(
     return;
   }
   const merged = mergeEncodedSignals(encodedSignals);
-  for (const [name, m] of merged.entries()) {
-    const ctx = escapedContext(m.contexts);
+  for (const [name, signal] of merged.entries()) {
+    const ctx = escapedContext(signal.contexts);
     reflectedParameters.push({
       name,
-      matches: new Array(m.count).fill([0, 0]) as Array<[number, number]>,
+      matches: new Array(signal.count).fill([0, 0]) as Array<[number, number]>,
       context: prettyPrintContext(ctx) ?? ctx,
-      source: m.source as ReflectedParameter["source"],
+      source: signal.source as ReflectedParameter["source"],
       confirmed: false,
       severity: "info",
     });
@@ -373,10 +375,12 @@ function findingDescription(
   });
   description += "\n\n---\n\n";
 
-  reflectedParameters.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
+  reflectedParameters.sort(
+    (left, right) => SEVERITY_ORDER[left.severity] - SEVERITY_ORDER[right.severity],
+  );
 
-  for (const p of reflectedParameters) {
-    description += generateReport(p, bodyText) + "\n\n---\n\n";
+  for (const param of reflectedParameters) {
+    description += generateReport(param, bodyText) + "\n\n---\n\n";
   }
 
   if (encodedSignals?.length) {
@@ -396,11 +400,11 @@ function dedupeKeyOf(
 ): string {
   const keyParts = reflectedParameters
     .map(
-      (r) =>
-        `${r.name}@${(r.context || "").toLowerCase()}` +
-        (r.redirectPosition ? `#${r.redirectPosition}` : ""),
+      (param) =>
+        `${param.name}@${(param.context || "").toLowerCase()}` +
+        (param.redirectPosition ? `#${param.redirectPosition}` : ""),
     )
-    .sort();
+    .sort((left, right) => (left < right ? -1 : Number(left > right)));
   return `${target.method}:${target.endpoint}|${keyParts.join(",")}`;
 }
 
@@ -422,7 +426,9 @@ async function createFinding(
     sdk.console.log("[Reflector++] No reflected parameters found");
     return;
   }
-  sdk.console.log(`[Reflector++] Found ${reflectedParameters.length} reflected parameter(s)`);
+  sdk.console.log(
+    `[Reflector++] Found ${String(reflectedParameters.length)} reflected parameter(s)`,
+  );
 
   const target = { method: request.getMethod() || "GET", endpoint: buildEndpoint(request) };
   const description = findingDescription(response, target, reflectedParameters, encodedSignals);

@@ -17,17 +17,34 @@ import { configStore } from "#stores/configStore";
 // trip a circuit breaker. A scan that hits a block, a deadline or an open breaker is
 // aborted: every further send for it rejects with ScanAbortedError.
 
+const MS_PER_SECOND = 1000;
+const MS_PER_MINUTE = 60_000;
+const QUEUE_WAIT_MINUTES = 5;
+const SCAN_DEADLINE_SECONDS = 90;
+const RETRY_AFTER_CAP_MINUTES = 5;
+const FIRST_BACKOFF_SECONDS = 10;
+const SECOND_BACKOFF_SECONDS = 30;
+const LAST_BACKOFF_SECONDS = 90;
+const BREAKER_THRESHOLD = 3;
+const BREAKER_MINUTES = 15;
+const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_SERVICE_UNAVAILABLE = 503;
+
 export const LIMITS = {
-  queueWaitMs: 5 * 60_000,
-  scanDeadlineMs: 90_000,
-  retryAfterCapMs: 5 * 60_000,
-  backoffMs: [10_000, 30_000, 90_000],
-  breakerWindowMs: 2 * 60_000,
-  breakerThreshold: 3,
-  breakerMs: 15 * 60_000,
+  queueWaitMs: QUEUE_WAIT_MINUTES * MS_PER_MINUTE,
+  scanDeadlineMs: SCAN_DEADLINE_SECONDS * MS_PER_SECOND,
+  retryAfterCapMs: RETRY_AFTER_CAP_MINUTES * MS_PER_MINUTE,
+  backoffMs: [
+    FIRST_BACKOFF_SECONDS * MS_PER_SECOND,
+    SECOND_BACKOFF_SECONDS * MS_PER_SECOND,
+    LAST_BACKOFF_SECONDS * MS_PER_SECOND,
+  ],
+  breakerWindowMs: 2 * MS_PER_MINUTE,
+  breakerThreshold: BREAKER_THRESHOLD,
+  breakerMs: BREAKER_MINUTES * MS_PER_MINUTE,
   // A domain whose oldest queued probe has waited this long is backlogged: scans there skip
   // probes that only add detail.
-  backlogMs: 60_000,
+  backlogMs: MS_PER_MINUTE,
 };
 
 // Per-probe timeouts passed to sdk.requests.send. A timed-out probe rejects like any
@@ -41,8 +58,8 @@ export class ScanAbortedError extends Error {
   }
 }
 
-export function isScanAborted(e: unknown): e is ScanAbortedError {
-  return e instanceof ScanAbortedError;
+export function isScanAborted(error: unknown): error is ScanAbortedError {
+  return error instanceof ScanAbortedError;
 }
 
 type Log = (msg: string) => void;
@@ -104,14 +121,18 @@ interface HostState {
 
 const realClock: Clock = {
   now: () => Date.now(),
-  setTimeout: (fn, ms) => setTimeout(fn, ms),
-  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
+  clearTimeout: (handle) => {
+    clearTimeout(handle as ReturnType<typeof setTimeout>);
+  },
 };
 
-const configLimits = (): LimitSettings => ({
-  concurrency: configStore.get("probeConcurrency"),
-  rps: configStore.get("probeRatePerSecond"),
-});
+function configLimits(): LimitSettings {
+  return {
+    concurrency: configStore.get("probeConcurrency"),
+    rps: configStore.get("probeRatePerSecond"),
+  };
+}
 
 /**
  * Parses a Retry-After header value (delta-seconds or an HTTP date).
@@ -122,15 +143,17 @@ const configLimits = (): LimitSettings => ({
  */
 export function parseRetryAfter(value: unknown, now: number): number | undefined {
   const raw: unknown = Array.isArray(value) ? value[0] : value;
-  if (typeof raw !== "string" || raw.trim() === "") {
+  if (typeof raw !== "string" || raw.trim().length === 0) {
     return undefined;
   }
   const trimmed = raw.trim();
-  const ms = /^\d+$/.test(trimmed) ? Number(trimmed) * 1000 : Date.parse(trimmed) - now;
-  if (Number.isNaN(ms)) {
+  const delayMs = /^\d+$/.test(trimmed)
+    ? Number(trimmed) * MS_PER_SECOND
+    : Date.parse(trimmed) - now;
+  if (Number.isNaN(delayMs)) {
     return undefined;
   }
-  return Math.min(Math.max(ms, 0), LIMITS.retryAfterCapMs);
+  return Math.min(Math.max(delayMs, 0), LIMITS.retryAfterCapMs);
 }
 
 interface BlockSignal {
@@ -141,10 +164,10 @@ interface BlockSignal {
 function blockSignal(response: CaidoResponse, now: number): BlockSignal | undefined {
   const code = response.getCode();
   const retryAfterMs = parseRetryAfter(response.getHeader("Retry-After"), now);
-  if (code === 429) {
+  if (code === HTTP_TOO_MANY_REQUESTS) {
     return { code, retryAfterMs };
   }
-  if (code === 503 && retryAfterMs !== undefined) {
+  if (code === HTTP_SERVICE_UNAVAILABLE && retryAfterMs !== undefined) {
     return { code, retryAfterMs };
   }
   return undefined;
@@ -198,18 +221,18 @@ export class ProbeLimiter {
   throttledHosts(): ThrottledHost[] {
     const now = this.clock.now();
     const out: ThrottledHost[] = [];
-    for (const s of this.hosts.values()) {
-      const open = s.breakerUntil > now;
-      if (!open && s.cooldownUntil <= now) {
+    for (const state of this.hosts.values()) {
+      const isOpen = state.breakerUntil > now;
+      if (!isOpen && state.cooldownUntil <= now) {
         continue;
       }
       out.push({
-        host: s.key,
-        state: open ? "circuit-open" : "cooldown",
-        remainingMs: (open ? s.breakerUntil : s.cooldownUntil) - now,
-        queued: s.queue.length,
-        inFlight: s.inFlight,
-        recentBlocks: s.blockTimes.filter((t) => now - t < LIMITS.breakerWindowMs).length,
+        host: state.key,
+        state: isOpen ? "circuit-open" : "cooldown",
+        remainingMs: (isOpen ? state.breakerUntil : state.cooldownUntil) - now,
+        queued: state.queue.length,
+        inFlight: state.inFlight,
+        recentBlocks: state.blockTimes.filter((time) => now - time < LIMITS.breakerWindowMs).length,
       });
     }
     return out;
@@ -222,7 +245,7 @@ export class ProbeLimiter {
       return false;
     }
     const now = this.clock.now();
-    return state.queue.some((q) => now - q.queuedAt > LIMITS.backlogMs);
+    return state.queue.some((queued) => now - queued.queuedAt > LIMITS.backlogMs);
   }
 
   /** Whether `host`'s domain has no probe queued or in flight and is not throttled. */
@@ -279,11 +302,11 @@ export class ProbeLimiter {
   }
 
   private enqueue(state: HostState, entry: Pending): void {
-    const at = state.queue.findIndex((q) => q.scan.id > entry.scan.id);
-    if (at === -1) {
+    const index = state.queue.findIndex((queued) => queued.scan.id > entry.scan.id);
+    if (index === -1) {
       state.queue.push(entry);
     } else {
-      state.queue.splice(at, 0, entry);
+      state.queue.splice(index, 0, entry);
     }
     this.armDeadline(state, entry);
   }
@@ -304,15 +327,17 @@ export class ProbeLimiter {
   private abort(state: HostState, scan: Scan, reason: string): ScanAbortedError {
     if (!scan.abortReason) {
       scan.abortReason = reason;
-      scan.log(`[Reflector++] Scan ${scan.id} aborted: ${reason}`);
+      scan.log(`[Reflector++] Scan ${String(scan.id)} aborted: ${reason}`);
     }
     const err = new ScanAbortedError(scan.abortReason);
     const kept: Pending[] = [];
-    for (const q of state.queue) {
-      if (q.scan === scan) {
-        this.settle(q, () => q.reject(err));
+    for (const queued of state.queue) {
+      if (queued.scan === scan) {
+        this.settle(queued, () => {
+          queued.reject(err);
+        });
       } else {
-        kept.push(q);
+        kept.push(queued);
       }
     }
     state.queue = kept;
@@ -337,7 +362,9 @@ export class ProbeLimiter {
       const now = this.clock.now();
       const readyAt = Math.max(state.cooldownUntil, rps > 0 ? state.nextDispatchAt : 0);
       if (readyAt > now) {
-        state.wakeTimer = this.clock.setTimeout(() => this.pump(state), readyAt - now);
+        state.wakeTimer = this.clock.setTimeout(() => {
+          this.pump(state);
+        }, readyAt - now);
         return;
       }
       const entry = state.queue.shift() as Pending;
@@ -361,11 +388,13 @@ export class ProbeLimiter {
       entry.scan.firstDispatchAt = now;
     }
     if (rps > 0) {
-      state.nextDispatchAt = now + 1000 / rps;
+      state.nextDispatchAt = now + MS_PER_SECOND / rps;
     }
     entry.rawSend(entry.spec, { timeouts: SEND_TIMEOUTS }).then(
-      (result) => this.onResult(state, entry, result),
-      (error) => {
+      (result) => {
+        this.onResult(state, entry, result);
+      },
+      (error: unknown) => {
         state.inFlight--;
         entry.reject(error);
         this.pump(state);
@@ -378,7 +407,9 @@ export class ProbeLimiter {
     const block = blockSignal(result.response, this.clock.now());
     if (block) {
       this.recordBlock(state, block, entry.scan.log);
-      entry.reject(this.abort(state, entry.scan, `${state.key} answered HTTP ${block.code}`));
+      entry.reject(
+        this.abort(state, entry.scan, `${state.key} answered HTTP ${String(block.code)}`),
+      );
     } else {
       state.consecutiveBlocks = 0;
       entry.resolve(result);
@@ -388,28 +419,28 @@ export class ProbeLimiter {
 
   private recordBlock(state: HostState, block: BlockSignal, log: Log): void {
     const now = this.clock.now();
-    state.blockTimes = state.blockTimes.filter((t) => now - t < LIMITS.breakerWindowMs);
+    state.blockTimes = state.blockTimes.filter((time) => now - time < LIMITS.breakerWindowMs);
     state.blockTimes.push(now);
     state.consecutiveBlocks++;
     if (state.blockTimes.length >= LIMITS.breakerThreshold) {
       state.breakerUntil = now + LIMITS.breakerMs;
       log(
-        `[Reflector++] Circuit breaker open for ${state.key}: ${state.blockTimes.length} block ` +
-          `signals in ${LIMITS.breakerWindowMs / 1000}s; pausing probes for ` +
-          `${LIMITS.breakerMs / 60_000} min`,
+        `[Reflector++] Circuit breaker open for ${state.key}: ${String(state.blockTimes.length)} block ` +
+          `signals in ${String(LIMITS.breakerWindowMs / MS_PER_SECOND)}s; pausing probes for ` +
+          `${String(LIMITS.breakerMs / MS_PER_MINUTE)} min`,
       );
-      for (const q of [...state.queue]) {
-        this.abort(state, q.scan, `circuit breaker open for ${state.key}`);
+      for (const queued of [...state.queue]) {
+        this.abort(state, queued.scan, `circuit breaker open for ${state.key}`);
       }
       return;
     }
     const backoff =
       LIMITS.backoffMs[Math.min(state.consecutiveBlocks, LIMITS.backoffMs.length) - 1];
-    const wait = block.retryAfterMs ?? (backoff as number);
+    const wait = block.retryAfterMs ?? backoff ?? LAST_BACKOFF_SECONDS * MS_PER_SECOND;
     state.cooldownUntil = Math.max(state.cooldownUntil, now + wait);
     log(
-      `[Reflector++] ${state.key} answered HTTP ${block.code}; cooling down for ` +
-        `${Math.round(wait / 1000)}s`,
+      `[Reflector++] ${state.key} answered HTTP ${String(block.code)}; cooling down for ` +
+        `${String(Math.round(wait / MS_PER_SECOND))}s`,
     );
   }
 
@@ -417,14 +448,14 @@ export class ProbeLimiter {
   // map does not grow with every host ever probed.
   private pruneIfIdle(state: HostState): void {
     const now = this.clock.now();
-    const idle =
+    const isIdle =
       state.queue.length === 0 &&
       state.inFlight === 0 &&
       state.cooldownUntil <= now &&
       state.breakerUntil <= now &&
       state.nextDispatchAt <= now &&
-      state.blockTimes.every((t) => now - t >= LIMITS.breakerWindowMs);
-    if (idle) {
+      state.blockTimes.every((time) => now - time >= LIMITS.breakerWindowMs);
+    if (isIdle) {
       this.hosts.delete(state.key);
     }
   }
@@ -444,7 +475,9 @@ export interface ScanSdk {
  * `limiter`, so no analysis code can send a probe that bypasses the per-domain limits.
  */
 export function scanSdk(sdk: PluginSdk, scan: Scan, limiter: ProbeLimiter = probeLimiter): ScanSdk {
-  const rawSend: RawSend = (spec, options) => sendSpec(sdk, spec, options);
+  function rawSend(spec: ProbeSpec, options: SendOptions): Promise<Exchange> {
+    return sendSpec(sdk, spec, options);
+  }
   return {
     console: sdk.console,
     requests: { send: (spec) => limiter.send(rawSend, spec, scan) },

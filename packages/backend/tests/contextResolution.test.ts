@@ -2,7 +2,7 @@ import { resolveBestContext } from "#analysis/bodyReflection/contextResolution";
 
 describe("resolveBestContext", () => {
   const html = `<div>REF</div>`;
-  const matches = [[5, 8]] as Array<[number, number]>;
+  const matches: Array<[number, number]> = [[5, 8]];
 
   test("uses baseline classification when no contextInfo", () => {
     const best = resolveBestContext(matches, html, undefined, undefined);
@@ -79,13 +79,13 @@ describe("resolveBestContext", () => {
   });
 
   test("names the quote enclosing a srcdoc value", () => {
-    const dq = resolveBestContext(matches, html, undefined, {
+    const doubleQuoted = resolveBestContext(matches, html, undefined, {
       context: ["srcdocHtmlInQuote", "attrInDQuote"],
     });
-    const sq = resolveBestContext(matches, html, undefined, {
+    const singleQuoted = resolveBestContext(matches, html, undefined, {
       context: ["srcdocHtmlInQuote", "attrInSQuote"],
     });
-    expect([dq, sq]).toEqual(['Iframe Srcdoc (")', "Iframe Srcdoc (')"]);
+    expect([doubleQuoted, singleQuoted]).toEqual(['Iframe Srcdoc (")', "Iframe Srcdoc (')"]);
   });
 
   test("maps templateHtml to Template HTML", () => {

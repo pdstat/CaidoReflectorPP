@@ -30,9 +30,9 @@ describe("configStore probe limits", () => {
   test.each([0, -1, 1.5, 51, Number.NaN])(
     "rejects concurrency %s and keeps the old value",
     (value) => {
-      expect(() => configStore.set("probeConcurrency", value)).toThrow(
-        /Probes in flight per domain/,
-      );
+      expect(() => {
+        configStore.set("probeConcurrency", value);
+      }).toThrow(/Probes in flight per domain/);
       expect(configStore.get("probeConcurrency")).toBe(2);
     },
   );
@@ -40,7 +40,9 @@ describe("configStore probe limits", () => {
   test.each([-1, 1001, Number.NaN, Number.POSITIVE_INFINITY])(
     "rejects rate %s and keeps the old value",
     (value) => {
-      expect(() => configStore.set("probeRatePerSecond", value)).toThrow(/Requests per second/);
+      expect(() => {
+        configStore.set("probeRatePerSecond", value);
+      }).toThrow(/Requests per second/);
       expect(configStore.get("probeRatePerSecond")).toBe(5);
     },
   );

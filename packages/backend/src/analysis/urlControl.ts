@@ -62,15 +62,18 @@ export function collapseSlashes(url: string): string {
 // "http(s)://"): the whole host, or part of it (a subdomain, a label). undefined: anywhere
 // else, in the userinfo, or beside whitespace (no host holds it).
 export function hostPositionIn(url: string, value: string): "host" | "subdomain" | undefined {
-  const at = url.indexOf(value);
-  if (at < 0 || !value) {
+  const offset = url.indexOf(value);
+  if (offset < 0 || !value) {
     return undefined;
   }
   const authority = /^\s*(?:https?:)?[\\/]{2,}/i.exec(url);
-  if (!authority || at < authority[0].length) {
+  if (!authority || offset < authority[0].length) {
     return undefined;
   }
-  return hostPositionBetween(url.slice(authority[0].length, at), url.slice(at + value.length));
+  return hostPositionBetween(
+    url.slice(authority[0].length, offset),
+    url.slice(offset + value.length),
+  );
 }
 
 // The host position of a value between `authorityStart` (the authority up to it) and `rest`.
@@ -122,18 +125,18 @@ const LABEL_RE = /^url (host|subdomain|path) control \((.+)\)$/i;
 export function parseUrlControlLabel(
   label: string,
 ): { position: UrlControlPosition; sink: UrlSink } | undefined {
-  const m = LABEL_RE.exec(label.trim());
-  if (!m?.[1] || !m[2]) {
+  const match = LABEL_RE.exec(label.trim());
+  if (!match?.[1] || !match[2]) {
     return undefined;
   }
-  const sinkText = m[2].toLowerCase();
+  const sinkText = match[2].toLowerCase();
   const sink = (Object.keys(SINK_LABEL) as UrlSink[]).find(
-    (s) => SINK_LABEL[s].toLowerCase() === sinkText,
+    (sinkKey) => SINK_LABEL[sinkKey].toLowerCase() === sinkText,
   );
   if (!sink) {
     return undefined;
   }
-  return { position: m[1].toLowerCase() as UrlControlPosition, sink };
+  return { position: match[1].toLowerCase() as UrlControlPosition, sink };
 }
 
 // Host control scores the sink's tier; subdomain or path control one tier lower, so a path

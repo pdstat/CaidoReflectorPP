@@ -5,6 +5,14 @@ import type { PageLibraries, SeverityTier, TemplateHit } from "#core/types";
 // the generator reports where it landed and what arrived (TemplateHit); this module turns
 // that into the finding.
 
+const NG_NON_BINDABLE = "ng-non-bindable";
+const HX_VALS = "hx-vals";
+const DATA_BIND = "data-bind";
+// Label prefixes, lowercased, by severity.
+const TEMPLATE_INJECTION_LABEL = "client-side template injection";
+const DIRECTIVE_LABEL = "framework directive";
+const BOOTSTRAP_LABEL = "bootstrap html data attribute";
+
 export interface CstiFinding {
   label: string;
   chars: string[];
@@ -33,7 +41,7 @@ function vueOrAlpine(name: string, scopes: TemplateHit["scopes"], libs: PageLibr
 
 function scopedFramework(name: string, hit: TemplateHit, libs: PageLibraries): string | undefined {
   const scopes = hit.scopes;
-  if (/^(?:data-|x-)?ng-/.test(name) && name !== "ng-non-bindable") {
+  if (/^(?:data-|x-)?ng-/.test(name) && name !== NG_NON_BINDABLE) {
     return scopes.includes("AngularJS") ? "AngularJS" : "";
   }
   if (/^x-/.test(name)) {
@@ -46,10 +54,10 @@ function scopedFramework(name: string, hit: TemplateHit, libs: PageLibraries): s
 }
 
 function libraryFramework(name: string, libs: PageLibraries): string | undefined {
-  if (/^hx-on/.test(name) || name === "hx-vals") {
+  if (/^hx-on/.test(name) || name === HX_VALS) {
     return libs.htmx ? "htmx" : "";
   }
-  if (name === "data-bind") {
+  if (name === DATA_BIND) {
     return libs.knockout ? "Knockout" : "";
   }
   return undefined;
@@ -107,7 +115,9 @@ function interpolation(hit: TemplateHit): CstiFinding | undefined {
   if (!hit.braces) {
     return undefined;
   }
-  const scope = hit.scopes.find((s) => s === "AngularJS" || s === "petite-vue");
+  const scope = hit.scopes.find(
+    (candidate) => candidate === "AngularJS" || candidate === "petite-vue",
+  );
   if (scope) {
     return {
       label: `Client-Side Template Injection (${scope})`,
@@ -133,7 +143,7 @@ function attrFinding(hit: TemplateHit, libs: PageLibraries): CstiFinding | undef
         }
       : undefined;
   }
-  if (framework === "") {
+  if (framework !== undefined) {
     return { label: `Library Data Attribute (${hit.name})`, chars: [] };
   }
   if (BOOTSTRAP_HTML_ATTRS.test(hit.name)) {
@@ -180,16 +190,18 @@ const RANK: Record<SeverityTier, number> = {
   high: 3,
   critical: 4,
 };
-const rank = (s: SeverityTier): number => RANK[s];
+function rank(tier: SeverityTier): number {
+  return RANK[tier];
+}
 
 // Template injection and a live directive run code (critical); Bootstrap's data-html
 // attributes inject HTML (high); bare delimiters and library attributes are gadgets (low).
 export function cstiSeverity(label: string): SeverityTier {
-  const l = label.trim().toLowerCase();
-  if (l.startsWith("client-side template injection") || l.startsWith("framework directive")) {
+  const lower = label.trim().toLowerCase();
+  if (lower.startsWith(TEMPLATE_INJECTION_LABEL) || lower.startsWith(DIRECTIVE_LABEL)) {
     return "critical";
   }
-  if (l.startsWith("bootstrap html data attribute")) {
+  if (lower.startsWith(BOOTSTRAP_LABEL)) {
     return "high";
   }
   return "low";

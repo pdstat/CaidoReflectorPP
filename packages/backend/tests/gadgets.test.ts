@@ -1,17 +1,19 @@
 import { gadgetFor, selectReportable } from "#analysis/gadgets";
 import type { AnalyzedReflectedParameter, SeverityTier } from "#core/types";
 
-const param = (
+function param(
   context: string,
   severity: SeverityTier,
-  confirmed = true,
-): AnalyzedReflectedParameter => ({
-  name: "q",
-  matches: [[0, 1]],
-  context,
-  severity,
-  confirmed,
-});
+  isConfirmed = true,
+): AnalyzedReflectedParameter {
+  return {
+    name: "q",
+    matches: [[0, 1]],
+    context,
+    severity,
+    confirmed: isConfirmed,
+  };
+}
 
 describe("gadgetFor", () => {
   test.each(["Tag Name", "Attribute Name", "Attribute Name (partial)"])(
@@ -49,13 +51,13 @@ describe("selectReportable", () => {
 
   test("hides low findings but keeps low gadgets by default settings", () => {
     const out = selectReportable([lowPlain, lowGadget, high], { logLow: false, logGadgets: true });
-    expect(out.map((p) => p.context)).toEqual(["Tag Name", "Script"]);
+    expect(out.map((param) => param.context)).toEqual(["Tag Name", "Script"]);
     expect(out[0]?.gadget).toBe("name-control");
   });
 
   test("hides low gadgets too when gadget logging is off", () => {
     const out = selectReportable([lowPlain, lowGadget, high], { logLow: false, logGadgets: false });
-    expect(out.map((p) => p.context)).toEqual(["Script"]);
+    expect(out.map((param) => param.context)).toEqual(["Script"]);
   });
 
   test("logging low findings keeps everything, still flagging the gadget", () => {

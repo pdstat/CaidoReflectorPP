@@ -19,12 +19,14 @@ class TestedParamStore {
   // nameKey -> context-set key -> values that reflected there without confirming
   private unconfirmed = new Map<string, Map<string, Set<string>>>();
 
-  private nameKey(endpoint: string, p: TrackedParam): string {
-    return [endpoint, p.key, p.source, p.method, p.code].join("\u0000");
+  private nameKey(endpoint: string, param: TrackedParam): string {
+    return [endpoint, param.key, param.source, param.method, param.code].join("\u0000");
   }
 
   private static contextKey(contexts: string[]): string {
-    return [...new Set(contexts)].sort().join("|");
+    return [...new Set(contexts)]
+      .sort((left, right) => (left < right ? -1 : Number(left > right)))
+      .join("|");
   }
 
   paramTested(endpoint: string, candidate: TrackedParam): boolean {
@@ -94,9 +96,9 @@ class TestedParamStore {
    * next request carrying them is probed again instead of being deduped.
    */
   release(endpoint: string, params: TrackedParam[]): void {
-    for (const p of params) {
-      const name = this.nameKey(endpoint, p);
-      const value = p.value ?? "";
+    for (const param of params) {
+      const name = this.nameKey(endpoint, param);
+      const value = param.value ?? "";
       this.forgetSeenValue(name, value);
       this.confirmed.delete(name);
       this.forgetUnconfirmedValue(name, value);
@@ -120,15 +122,17 @@ class TestedParamStore {
 
 type StoreHolder = { _store: TestedParamStore | undefined; get(): TestedParamStore };
 
-const holder = (): StoreHolder => ({
-  _store: undefined,
-  get() {
-    if (!this._store) {
-      this._store = new TestedParamStore();
-    }
-    return this._store;
-  },
-});
+function holder(): StoreHolder {
+  return {
+    _store: undefined,
+    get() {
+      if (!this._store) {
+        this._store = new TestedParamStore();
+      }
+      return this._store;
+    },
+  };
+}
 
 /** Params probed by the body reflection check. */
 export const reqParamsStore = holder();

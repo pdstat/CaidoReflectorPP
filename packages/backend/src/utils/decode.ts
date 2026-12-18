@@ -13,6 +13,9 @@ export function decodeBasicHtmlEntities(value: string): string {
   return value.replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&amp;/gi, "&");
 }
 
+// The highest Unicode code point.
+const MAX_CODE_POINT = 0x10ffff;
+
 const ONCE_NAMED: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
 
 // Entities decoded the way the HTML parser does it, in one pass: "&amp;#39;" is "&#39;",
@@ -20,39 +23,39 @@ const ONCE_NAMED: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '
 export function decodeHtmlEntitiesOnce(value: string): string {
   return value.replace(
     /&(?:#(\d+);?|#x([0-9a-f]+);?|(lt|gt|amp|quot);?|(apos);)/gi,
-    (m: string, dec?: string, hex?: string, legacy?: string, apos?: string) => {
+    (match: string, dec?: string, hex?: string, legacy?: string, apos?: string) => {
       if (dec) {
         return String.fromCharCode(parseInt(dec, 10));
       }
       if (hex) {
         return String.fromCharCode(parseInt(hex, 16));
       }
-      return ONCE_NAMED[(legacy ?? apos ?? "").toLowerCase()] ?? m;
+      return ONCE_NAMED[(legacy ?? apos ?? "").toLowerCase()] ?? match;
     },
   );
 }
 
 export function decodeHtmlEntities(value: string): string {
   return decodeBasicHtmlEntities(value)
-    .replace(/&#(\d+);/g, (_m, digits: string) => String.fromCharCode(parseInt(digits, 10)))
-    .replace(/&#x([0-9a-f]+);/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+    .replace(/&#(\d+);/g, (_match, digits: string) => String.fromCharCode(parseInt(digits, 10)))
+    .replace(/&#x([0-9a-f]+);/gi, (_match, hex: string) => String.fromCharCode(parseInt(hex, 16)));
 }
 
 // A \u{} escape above U+10FFFF is a JS syntax error, not a character: keep its text.
 export function decodeCodePointEscape(escape: string, hex: string): string {
-  const cp = parseInt(hex, 16);
-  return cp > 0x10ffff ? escape : String.fromCodePoint(cp);
+  const codePoint = parseInt(hex, 16);
+  return codePoint > MAX_CODE_POINT ? escape : String.fromCodePoint(codePoint);
 }
 
 export function decodeJsHexUnicodeEscapes(value: string): string {
   return value
-    .replace(/\\x([0-9a-f]{2})/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\x([0-9a-f]{2})/gi, (_match, hex: string) => String.fromCharCode(parseInt(hex, 16)))
     .replace(/\\u\{([0-9a-f]+)\}/gi, decodeCodePointEscape)
-    .replace(/\\u([0-9a-f]{4})/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+    .replace(/\\u([0-9a-f]{4})/gi, (_match, hex: string) => String.fromCharCode(parseInt(hex, 16)));
 }
 
 export function decodeJsEscapes(value: string): string {
-  return decodeJsHexUnicodeEscapes(value).replace(/\\([0-3]?[0-7]{1,2})/g, (_m, oct: string) =>
+  return decodeJsHexUnicodeEscapes(value).replace(/\\([0-3]?[0-7]{1,2})/g, (_match, oct: string) =>
     String.fromCharCode(parseInt(oct, 8)),
   );
 }
@@ -64,7 +67,7 @@ export function decodeCssEscapes(value: string): string {
 
 // The non-standard %uXXXX escapes (JS escape(), IIS and some WAF decoders).
 export function decodePercentU(value: string): string {
-  return value.replace(/%u([0-9a-f]{4})/gi, (_m, hex: string) =>
+  return value.replace(/%u([0-9a-f]{4})/gi, (_match, hex: string) =>
     String.fromCharCode(parseInt(hex, 16)),
   );
 }

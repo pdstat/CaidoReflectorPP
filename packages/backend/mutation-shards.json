@@ -1,7 +1,7 @@
 {
   "split": {
     "file": "src/payload/responseBodyPayloadGenerator.ts",
-    "cutBefore": ["_detectJsInQuote", "_detectSpecializedPayload", "_markerInEventHandler"]
+    "cutBefore": ["detectJsInQuote", "detectSpecializedPayload", "markerInEventHandler"]
   },
   "groups": [
     [

@@ -5,72 +5,77 @@ describe("ResponseHeaderPayloadGenerator.buildPlan", () => {
     const plan = ResponseHeaderPayloadGenerator.buildPlan(["Location"]);
     // Expected base chars for Location header (from implementation)
     const expected = new Set([":", "/", "?", "#", "&", "=", "%", " ", "<", '"', "'", "\\"]);
-    const chars = plan.markers.map((m) => m.ch);
+    const chars = plan.markers.map((marker) => marker.ch);
     // All expected present
-    for (const ch of expected) {
-      expect(chars).toContain(ch);
+    for (const char of expected) {
+      expect(chars).toContain(char);
     }
     // No duplicate characters
     expect(new Set(chars).size).toBe(chars.length);
     // injectedValue is concatenation of all marker needles in order
-    const concatenated = plan.markers.map((m) => m.needle).join("");
+    const concatenated = plan.markers.map((marker) => marker.needle).join("");
     expect(plan.injectedValue).toBe(concatenated);
     // Each marker needle should wrap an encoded char (encodeURIComponent) between random pre/suf
-    for (const m of plan.markers) {
+    for (const marker of plan.markers) {
       // Basic shape: pre + encoded(ch) + suf
-      expect(m.needle.startsWith(m.pre)).toBe(true);
-      expect(m.needle.endsWith(m.suf)).toBe(true);
-      const inner = m.needle.slice(m.pre.length, m.needle.length - m.suf.length);
+      expect(marker.needle.startsWith(marker.pre)).toBe(true);
+      expect(marker.needle.endsWith(marker.suf)).toBe(true);
+      const inner = marker.needle.slice(
+        marker.pre.length,
+        marker.needle.length - marker.suf.length,
+      );
       expect(inner.length).toBeGreaterThan(0); // encoded char length may vary
     }
   });
 
   test("multiple headers merge charsets & extraChars deduped", () => {
     const plan = ResponseHeaderPayloadGenerator.buildPlan(["Location", "Set-Cookie"], ["X", ";"]);
-    const chars = new Set(plan.markers.map((m) => m.ch));
+    const chars = new Set(plan.markers.map((marker) => marker.ch));
     // From Location + Set-Cookie we expect semicolon, comma, etc.
-    [";", ",", ":", "/", "?", "#", "&", "=", "%", " ", "<", '"', "'", "\\", "X"].forEach((ch) => {
-      expect(chars.has(ch)).toBe(true);
+    [";", ",", ":", "/", "?", "#", "&", "=", "%", " ", "<", '"', "'", "\\", "X"].forEach((char) => {
+      expect(chars.has(char)).toBe(true);
     });
     // Ensure only one semicolon (dedup)
-    expect(plan.markers.filter((m) => m.ch === ";").length).toBe(1);
+    expect(plan.markers.filter((marker) => marker.ch === ";").length).toBe(1);
     // Ensure extra char X present exactly once
-    expect(plan.markers.filter((m) => m.ch === "X").length).toBe(1);
+    expect(plan.markers.filter((marker) => marker.ch === "X").length).toBe(1);
   });
 });
 
 describe("ResponseHeaderPayloadGenerator.detect", () => {
   test("detects the reflected chars", () => {
     const plan = ResponseHeaderPayloadGenerator.buildPlan(["Location"], []);
-    const colon = plan.markers.find((m) => m.ch === ":");
-    const slash = plan.markers.find((m) => m.ch === "/");
+    const colon = plan.markers.find((marker) => marker.ch === ":");
+    const slash = plan.markers.find((marker) => marker.ch === "/");
     expect(colon && slash).toBeTruthy();
     if (!colon || !slash) {
       throw new Error("the plan has no : or / marker");
     }
     // Server reflected decoded characters, so construct literal needles using pre + ch + suf
-    const headerValue = [colon, slash].map((m) => m.pre + m.ch + m.suf).join("");
-    const headers = { location: headerValue } as Record<string, string>;
+    const headerValue = [colon, slash]
+      .map((marker) => marker.pre + marker.ch + marker.suf)
+      .join("");
+    const headers: Record<string, string> = { location: headerValue };
     const result = ResponseHeaderPayloadGenerator.detect(headers, plan.markers);
     expect(new Set(result.allowedChars)).toEqual(new Set([":", "/"]));
   });
 
   test("CR and LF are not char-probed: CRLF is detected structurally (analysis/crlf.ts)", () => {
     const plan = ResponseHeaderPayloadGenerator.buildPlan(["Location", "X-Custom"], []);
-    expect(plan.markers.some((m) => m.ch === "\n" || m.ch === "\r")).toBe(false);
+    expect(plan.markers.some((marker) => marker.ch === "\n" || marker.ch === "\r")).toBe(false);
   });
 
   test("case-insensitive alphabetic detection when reflected char changes case", () => {
     const plan = ResponseHeaderPayloadGenerator.buildPlan(["Access-Control-Allow-Credentials"], []);
     // Choose one alphabetic marker, e.g., 't'
-    const markerT = plan.markers.find((m) => m.ch === "t");
+    const markerT = plan.markers.find((marker) => marker.ch === "t");
     expect(markerT).toBeTruthy();
     if (!markerT) {
       throw new Error("the plan has no t marker");
     }
     // Simulate server reflecting uppercase 'T' instead of lowercase
     const headerValue = markerT.pre + "T" + markerT.suf;
-    const headers = { "access-control-allow-credentials": headerValue } as Record<string, string>;
+    const headers: Record<string, string> = { "access-control-allow-credentials": headerValue };
     const result = ResponseHeaderPayloadGenerator.detect(headers, plan.markers);
     expect(result.allowedChars).toContain("t");
   });

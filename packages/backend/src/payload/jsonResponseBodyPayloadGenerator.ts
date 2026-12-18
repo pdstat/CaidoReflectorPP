@@ -6,9 +6,14 @@ import {
   safeDecodeURIComponent,
 } from "#utils/decode";
 
-const JsonResponseBodyPayloadGenerator = class {
+const QUOTE = '"';
+const BACKSLASH = "\\";
+
+type JsonContext = "jsonString" | "jsonStructure";
+
+class JsonResponseBodyPayloadGenerator {
   body: string;
-  private _inStringTable?: Uint8Array;
+  private inStringTable?: Uint8Array;
 
   constructor(body: string) {
     this.body = body;
@@ -16,9 +21,9 @@ const JsonResponseBodyPayloadGenerator = class {
 
   // For every body position, whether it is inside a JSON string: each '"' not preceded by
   // an odd run of backslashes toggles the state. Computed once per body.
-  private _inStringStates(): Uint8Array {
-    if (this._inStringTable) {
-      return this._inStringTable;
+  private inStringStates(): Uint8Array {
+    if (this.inStringTable) {
+      return this.inStringTable;
     }
     const body = this.body;
     const table = new Uint8Array(body.length + 1);
@@ -26,19 +31,19 @@ const JsonResponseBodyPayloadGenerator = class {
     let backslashes = 0;
     for (let i = 0; i < body.length; i += 1) {
       table[i] = inString;
-      const ch = body[i];
-      if (ch === '"' && backslashes % 2 === 0) {
+      const char = body[i];
+      if (char === QUOTE && backslashes % 2 === 0) {
         inString ^= 1;
       }
-      backslashes = ch === "\\" ? backslashes + 1 : 0;
+      backslashes = char === BACKSLASH ? backslashes + 1 : 0;
     }
     table[body.length] = inString;
-    this._inStringTable = table;
+    this.inStringTable = table;
     return table;
   }
 
-  private _isInsideJsonString(index: number): boolean {
-    return this._inStringStates()[Math.max(0, Math.min(index, this.body.length))] === 1;
+  private isInsideJsonString(index: number): boolean {
+    return this.inStringStates()[Math.max(0, Math.min(index, this.body.length))] === 1;
   }
 
   // Whether `text` occurs in the body and every occurrence sits inside a JSON string.
@@ -46,18 +51,18 @@ const JsonResponseBodyPayloadGenerator = class {
     if (!text) {
       return false;
     }
-    let found = false;
+    let hasMatch = false;
     let idx = -1;
     while ((idx = this.body.indexOf(text, idx + 1)) !== -1) {
-      if (!this._isInsideJsonString(idx)) {
+      if (!this.isInsideJsonString(idx)) {
         return false;
       }
-      found = true;
+      hasMatch = true;
     }
-    return found;
+    return hasMatch;
   }
 
-  private _variantsOf(value: string): string[] {
+  private variantsOf(value: string): string[] {
     const set = new Set<string>();
     const once = safeDecodeURIComponent(value);
     const twice = safeDecodeURIComponent(once);
@@ -70,8 +75,8 @@ const JsonResponseBodyPayloadGenerator = class {
     return Array.from(set);
   }
 
-  private _recordContext(index: number, contextSet: Set<string>): void {
-    const ctx = this._isInsideJsonString(index) ? "jsonString" : "jsonStructure";
+  private recordContext(index: number, contextSet: Set<JsonContext>): void {
+    const ctx = this.isInsideJsonString(index) ? "jsonString" : "jsonStructure";
     contextSet.add(ctx);
   }
 
@@ -88,15 +93,15 @@ const JsonResponseBodyPayloadGenerator = class {
      * payloads like `"` and `\` with context `jsonString`.
      */
     const payloadSet = new Set<string>(['"', ",", "}", "]", ":"]);
-    const contextSet = new Set<string>();
+    const contextSet = new Set<JsonContext>();
     const markerBase = safeDecodeURIComponent(safeDecodeURIComponent(reflectedValue));
-    for (const marker of this._variantsOf(markerBase)) {
+    for (const marker of this.variantsOf(markerBase)) {
       if (!marker) {
         continue;
       }
       let idx = -1;
       while ((idx = this.body.indexOf(marker, idx + 1)) !== -1) {
-        this._recordContext(idx, contextSet);
+        this.recordContext(idx, contextSet);
       }
     }
     if (contextSet.has("jsonString")) {
@@ -105,7 +110,7 @@ const JsonResponseBodyPayloadGenerator = class {
     if (contextSet.size === 0) {
       contextSet.add("jsonStructure");
     }
-    sdk.console.log?.(
+    sdk.console.log(
       `[Reflector++] Json payload generation contexts: ${Array.from(contextSet).join(", ")}`,
     );
     return { payload: Array.from(payloadSet), context: Array.from(contextSet) };
@@ -127,7 +132,7 @@ const JsonResponseBodyPayloadGenerator = class {
      * Example: body `{ "count": REF }` with prefix "", payload "REF", suffix "}"
      * returns { context: "jsonStructure", char: "REF" }.
      */
-    sdk.console.log?.(
+    sdk.console.log(
       `[Reflector++] Json detect looking for payload=${payload} with prefix=${prefix} and suffix=${suffix}`,
     );
     const resultContexts = new Set<string>();
@@ -135,21 +140,21 @@ const JsonResponseBodyPayloadGenerator = class {
     if (!marker) {
       return [];
     }
-    for (const variant of this._variantsOf(marker)) {
+    for (const variant of this.variantsOf(marker)) {
       if (!variant) {
         continue;
       }
       let idx = -1;
       while ((idx = this.body.indexOf(variant, idx + 1)) !== -1) {
-        const ctx = this._isInsideJsonString(idx) ? "jsonString" : "jsonStructure";
+        const ctx = this.isInsideJsonString(idx) ? "jsonString" : "jsonStructure";
         resultContexts.add(ctx);
       }
     }
-    sdk.console.log?.(
+    sdk.console.log(
       `[Reflector++] Json detect payload=${payload} contexts=${Array.from(resultContexts).join(", ")}`,
     );
     return Array.from(resultContexts).map((ctx) => ({ char: payload, context: ctx }));
   }
-};
+}
 
 export default JsonResponseBodyPayloadGenerator;

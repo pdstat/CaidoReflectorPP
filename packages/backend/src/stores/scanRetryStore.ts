@@ -46,7 +46,7 @@ export class ScanRetryStore<Input extends ScanInput = ScanInput> {
     const label = requestLabel(input.request);
     const host = input.request.getHost();
     // The same request already waiting covers this one.
-    if (attempt === 0 && this.pending.some((d) => d.label === label)) {
+    if (attempt === 0 && this.pending.some((dropped) => dropped.label === label)) {
       return "pending";
     }
     if (attempt > 0 || this.pending.length >= MAX_PENDING || this.domainFull(host)) {
@@ -61,8 +61,8 @@ export class ScanRetryStore<Input extends ScanInput = ScanInput> {
   private domainFull(host: string): boolean {
     const key = hostKey(host);
     let count = 0;
-    for (const d of this.pending) {
-      if (hostKey(d.host) === key) {
+    for (const dropped of this.pending) {
+      if (hostKey(dropped.host) === key) {
         count++;
       }
     }
@@ -73,12 +73,12 @@ export class ScanRetryStore<Input extends ScanInput = ScanInput> {
   takeReady(isIdle: (host: string) => boolean): Array<DroppedScan<Input>> {
     const ready: Array<DroppedScan<Input>> = [];
     const hosts = new Set<string>();
-    this.pending = this.pending.filter((d) => {
-      if (hosts.has(d.host) || !isIdle(d.host)) {
+    this.pending = this.pending.filter((dropped) => {
+      if (hosts.has(dropped.host) || !isIdle(dropped.host)) {
         return true;
       }
-      hosts.add(d.host);
-      ready.push(d);
+      hosts.add(dropped.host);
+      ready.push(dropped);
       return false;
     });
     this.retried += ready.length;

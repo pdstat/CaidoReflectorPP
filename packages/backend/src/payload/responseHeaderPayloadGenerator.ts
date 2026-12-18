@@ -30,26 +30,27 @@ const HEADER_CHARSETS: Record<string, string[]> = {
   link: ["<", ">", ",", ";", "=", '"'],
 };
 
+// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- tests spy on its methods
 export class ResponseHeaderPayloadGenerator {
   static buildPlan(headerNames: string[], extraChars: string[] = []): HeaderProbePlan {
     const needed = new Set<string>();
-    for (const h of headerNames) {
-      const cs = HEADER_CHARSETS[h.toLowerCase()];
-      if (cs) {
-        cs.forEach((c) => needed.add(c));
+    for (const headerName of headerNames) {
+      const charset = HEADER_CHARSETS[headerName.toLowerCase()];
+      if (charset) {
+        charset.forEach((char) => needed.add(char));
       }
     }
-    extraChars.forEach((c) => needed.add(c));
+    extraChars.forEach((char) => needed.add(char));
     // Deterministic order
     const chars = Array.from(needed.values());
-    const markers: HeaderProbeMarker[] = chars.map((ch) => {
+    const markers: HeaderProbeMarker[] = chars.map((char) => {
       const pre = randomValue();
       const suf = randomValue();
       // Raw: the caller encodes the whole probe once, as its source needs (encodeForSource).
-      const needle = pre + ch + suf;
-      return { ch, pre, suf, needle };
+      const needle = pre + char + suf;
+      return { ch: char, pre, suf, needle };
     });
-    const injectedValue = markers.map((m) => m.needle).join("");
+    const injectedValue = markers.map((marker) => marker.needle).join("");
     return { markers, injectedValue };
   }
 
@@ -60,25 +61,25 @@ export class ResponseHeaderPayloadGenerator {
     const allowed = new Set<string>();
     // Normalize header values to array of raw strings
     const norm: Array<string> = [];
-    for (const v of Object.values(headers)) {
-      if (Array.isArray(v)) {
-        v.forEach((x) => typeof x === "string" && norm.push(x));
-      } else if (typeof v === "string") {
-        norm.push(v);
+    for (const value of Object.values(headers)) {
+      if (Array.isArray(value)) {
+        value.forEach((x) => typeof x === "string" && norm.push(x));
+      } else if (typeof value === "string") {
+        norm.push(value);
       }
     }
     const joined = norm.join("\n");
     const lowerJoined = joined.toLowerCase();
-    for (const m of markers) {
-      if (joined.includes(m.needle)) {
-        allowed.add(m.ch);
+    for (const marker of markers) {
+      if (joined.includes(marker.needle)) {
+        allowed.add(marker.ch);
         continue;
       }
       // Check case-insensitive for alphabetic chars that might have transformed case
-      if (/^[a-z]$/i.test(m.ch)) {
-        const alt = m.pre + m.ch.toLowerCase() + m.suf;
+      if (/^[a-z]$/i.test(marker.ch)) {
+        const alt = marker.pre + marker.ch.toLowerCase() + marker.suf;
         if (lowerJoined.includes(alt.toLowerCase())) {
-          allowed.add(m.ch.toLowerCase());
+          allowed.add(marker.ch.toLowerCase());
         }
       }
     }

@@ -12,15 +12,16 @@ import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk, fakeSpec } from "
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
 // This @types/node predates the "base64url" encoding name: convert through standard base64.
-const toUrl = (b: string) =>
-  b
+function toUrl(base64: string) {
+  return base64
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/(?<!=)=+$/, "");
-const b64 = (s: string, url = false) => {
-  const std = Buffer.from(s, "utf8").toString("base64");
-  return url ? toUrl(std) : std;
-};
+}
+function b64(text: string, isUrlSafe = false) {
+  const std = Buffer.from(text, "utf8").toString("base64");
+  return isUrlSafe ? toUrl(std) : std;
+}
 function defined<T>(value: T | undefined): T {
   if (value === undefined) {
     throw new Error("expected a value, got undefined");
@@ -35,8 +36,9 @@ function nameIn(json: string): string {
   return isObject && "name" in parsed ? String(parsed.name) : "undefined";
 }
 
-const fromB64 = (s: string) =>
-  Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
+function fromB64(encoded: string) {
+  return Buffer.from(encoded.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
+}
 
 // A deterministic PRNG, so the round-trip property runs over the same inputs every time.
 function rng(seed: number) {
@@ -50,19 +52,19 @@ const SAMPLE = ["a", "Z", "0", "<", '"', "'", "{", "é", "€", "𝄞", "\u0000"
 describe("base64 and UTF-8 codecs", () => {
   test("round-trip and agree with Node's Buffer over random strings", () => {
     const rand = rng(7);
-    for (let n = 0; n < 500; n++) {
-      let s = "";
+    for (let round = 0; round < 500; round++) {
+      let text = "";
       const len = Math.floor(rand() * 20);
       for (let i = 0; i < len; i++) {
-        s += SAMPLE[Math.floor(rand() * SAMPLE.length)];
+        text += SAMPLE[Math.floor(rand() * SAMPLE.length)] ?? "";
       }
-      const bytes = encodeUtf8(s);
-      expect(Buffer.from(bytes).toString("utf8")).toBe(s);
-      expect(decodeUtf8(bytes)).toBe(s);
-      expect(encodeBase64(bytes, false)).toBe(b64(s));
-      expect(encodeBase64(bytes, true)).toBe(b64(s, true));
-      expect(decodeUtf8(defined(decodeBase64(b64(s))))).toBe(s);
-      expect(decodeUtf8(defined(decodeBase64(b64(s, true))))).toBe(s);
+      const bytes = encodeUtf8(text);
+      expect(Buffer.from(bytes).toString("utf8")).toBe(text);
+      expect(decodeUtf8(bytes)).toBe(text);
+      expect(encodeBase64(bytes, false)).toBe(b64(text));
+      expect(encodeBase64(bytes, true)).toBe(b64(text, true));
+      expect(decodeUtf8(defined(decodeBase64(b64(text))))).toBe(text);
+      expect(decodeUtf8(defined(decodeBase64(b64(text, true))))).toBe(text);
     }
   });
 
@@ -81,8 +83,9 @@ describe("base64 and UTF-8 codecs", () => {
   });
 });
 
-const jwtOf = (payload: object, header: object = { alg: "HS256", typ: "JWT" }) =>
-  `${b64(JSON.stringify(header), true)}.${b64(JSON.stringify(payload), true)}.c2lnbmF0dXJl`;
+function jwtOf(payload: object, header: object = { alg: "HS256", typ: "JWT" }) {
+  return `${b64(JSON.stringify(header), true)}.${b64(JSON.stringify(payload), true)}.c2lnbmF0dXJl`;
+}
 
 describe("unwrap", () => {
   test.each([
@@ -110,18 +113,18 @@ describe("unwrap", () => {
   test("rewrap keeps a JWT's header and signature", () => {
     const token = jwtOf({ sub: "alice" });
     const out = rewrap("jwt", token, '{"sub":"eve"}');
-    const [h, p, s] = out.split(".");
-    expect(h).toBe(token.split(".")[0]);
-    expect(s).toBe("c2lnbmF0dXJl");
-    expect(fromB64(defined(p))).toBe('{"sub":"eve"}');
+    const [header, payload, signature] = out.split(".");
+    expect(header).toBe(token.split(".")[0]);
+    expect(signature).toBe("c2lnbmF0dXJl");
+    expect(fromB64(defined(payload))).toBe('{"sub":"eve"}');
   });
 });
 
-function spec(query: string, body = "", ct = ""): ProbeSpec {
+function spec(query: string, body = "", contentType = ""): ProbeSpec {
   return fakeSpec({
     url: query === "" ? "http://wrapped.test/w" : `http://wrapped.test/w?${query}`,
     method: body === "" ? "GET" : "POST",
-    headers: ct === "" ? {} : { "Content-Type": ct },
+    headers: contentType === "" ? {} : { "Content-Type": contentType },
     ...(body === "" ? {} : { body }),
   });
 }
@@ -140,8 +143,11 @@ describe("enumeration and probing", () => {
     configStore.setCheckPathSegmentReflections(true);
   });
 
-  const wrapped = (s: ProbeSpec) =>
-    enumerateRequestParameters(s, undefined, 200, false).filter((p) => p.wrapping);
+  function wrapped(probeSpec: ProbeSpec) {
+    return enumerateRequestParameters(probeSpec, undefined, 200, false).filter(
+      (param) => param.wrapping,
+    );
+  }
 
   test("a base64 JSON query value gives one param per string leaf", () => {
     const value = encodeURIComponent(b64('{"user":{"name":"bobby"},"n":5}'));
@@ -158,60 +164,69 @@ describe("enumeration and probing", () => {
   });
 
   test("a base64 text form value is a BodyB64 param", () => {
-    const s = spec(
+    const probeSpec = spec(
       "",
       `msg=${encodeURIComponent(b64("hello there"))}`,
       "application/x-www-form-urlencoded",
     );
-    expect(wrapped(s)).toEqual([
+    expect(wrapped(probeSpec)).toEqual([
       expect.objectContaining({ key: "msg[b64]", value: "hello there", source: "BodyB64" }),
     ]);
   });
 
   test("a JWT gives its string claims", () => {
     const params = wrapped(spec(`t=${jwtOf({ sub: "alice", name: "Alice A", iat: 1 })}`));
-    expect(params.map((p) => p.key)).toEqual(["t[jwt].sub", "t[jwt].name"]);
+    expect(params.map((param) => param.key)).toEqual(["t[jwt].sub", "t[jwt].name"]);
   });
 
-  const param = (over: Partial<RequestParameter>): RequestParameter => ({
-    key: "k",
-    value: "v",
-    source: "UrlB64",
-    method: "GET",
-    code: 200,
-    parentKey: "d",
-    ...over,
-  });
+  function param(over: Partial<RequestParameter>): RequestParameter {
+    return {
+      key: "k",
+      value: "v",
+      source: "UrlB64",
+      method: "GET",
+      code: 200,
+      parentKey: "d",
+      ...over,
+    };
+  }
   const sdk = { console: { log: () => {} } };
 
   test("a probe of a JSON leaf is placed and wrapped again; other pairs keep their bytes", () => {
-    const s = spec(`a=%2Fx&d=${encodeURIComponent(b64('{"user":{"name":"bobby"}}'))}`);
-    mutateParamValue(s, param({ jsonPath: ["user", "name"], wrapping: "base64" }), "<x'\"", sdk);
-    const [a, d] = s.getQuery().split("&");
-    expect(a).toBe("a=%2Fx");
-    expect(fromB64(decodeURIComponent(defined(d).slice(2)))).toBe('{"user":{"name":"<x\'\\""}}');
+    const probeSpec = spec(`a=%2Fx&d=${encodeURIComponent(b64('{"user":{"name":"bobby"}}'))}`);
+    mutateParamValue(
+      probeSpec,
+      param({ jsonPath: ["user", "name"], wrapping: "base64" }),
+      "<x'\"",
+      sdk,
+    );
+    const [first, second] = probeSpec.getQuery().split("&");
+    expect(first).toBe("a=%2Fx");
+    expect(fromB64(decodeURIComponent(defined(second).slice(2)))).toBe(
+      '{"user":{"name":"<x\'\\""}}',
+    );
   });
 
   test("a probe of a whole base64url value replaces it", () => {
-    const s = spec(`d=${b64("hello there", true)}`);
-    mutateParamValue(s, param({ wrapping: "base64url" }), "<b>", sdk);
-    expect(fromB64(s.getQuery().slice(2))).toBe("<b>");
+    const probeSpec = spec(`d=${b64("hello there", true)}`);
+    mutateParamValue(probeSpec, param({ wrapping: "base64url" }), "<b>", sdk);
+    expect(fromB64(probeSpec.getQuery().slice(2))).toBe("<b>");
   });
 
   test("a BodyB64 probe leaves a query pair of the same name alone", () => {
-    const s = spec(
+    const probeSpec = spec(
       `m=${b64("query text1")}`,
       `m=${encodeURIComponent(b64("body text22"))}`,
       "application/x-www-form-urlencoded",
     );
     mutateParamValue(
-      s,
+      probeSpec,
       param({ source: "BodyB64", parentKey: "m", wrapping: "base64" }),
       "new",
       sdk,
     );
-    expect(s.getQuery()).toBe(`m=${b64("query text1")}`);
-    expect(fromB64(decodeURIComponent(bodyText(s).slice(2)))).toBe("new");
+    expect(probeSpec.getQuery()).toBe(`m=${b64("query text1")}`);
+    expect(fromB64(decodeURIComponent(bodyText(probeSpec).slice(2)))).toBe("new");
   });
 });
 
@@ -228,28 +243,32 @@ describe("checkBodyReflections on wrapped values", () => {
 
   // The server reads `d` from the query and renders the body from it.
   function scan(host: string, query: string, render: (d: string) => string) {
-    const respond = (q: string): CaidoResponse => {
-      const d = decodeURIComponent(/(?:^|&)d=([^&]*)/.exec(q)?.[1] ?? "");
-      const body = `<html><body>${render(d)}</body></html>`;
+    function respond(query: string): CaidoResponse {
+      const value = decodeURIComponent(/(?:^|&)d=([^&]*)/.exec(query)?.[1] ?? "");
+      const body = `<html><body>${render(value)}</body></html>`;
       return fakeResponse({ headers: { "Content-Type": "text/html" }, body });
-    };
+    }
     const request = fakeRequest({ url: `http://${host}/w?${query}` });
-    const sdk = fakeScanSdk(async (s) => fakeExchange(respond(s.getQuery()), request));
+    const sdk = fakeScanSdk((probeSpec) =>
+      Promise.resolve(fakeExchange(respond(probeSpec.getQuery()), request)),
+    );
     return checkBodyReflections({ request, response: respond(query) }, sdk, true);
   }
 
-  const claim = (token: string): string => nameIn(fromB64(defined(token.split(".")[1])));
+  function claim(token: string): string {
+    return nameIn(fromB64(defined(token.split(".")[1])));
+  }
 
   test("a base64 JSON leaf decoded into HTML text delivers <", async () => {
     const found = await scan(
       "b64.test",
       `d=${encodeURIComponent(b64('{"name":"bobby"}'))}`,
-      (d) => `<p>${nameIn(fromB64(d))}</p>`,
+      (value) => `<p>${nameIn(fromB64(value))}</p>`,
     );
-    const f = found.find((p) => p.source === "UrlB64");
-    expect(f?.confirmed).toBe(true);
-    expect(f?.aggressive).toContain("<");
-    expect(f?.severity).toBe("high");
+    const finding = found.find((param) => param.source === "UrlB64");
+    expect(finding?.confirmed).toBe(true);
+    expect(finding?.aggressive).toContain("<");
+    expect(finding?.severity).toBe("high");
   });
 
   test("a JWT claim reflected after a change is an unverified-jwt gadget, even with no char", async () => {
@@ -257,32 +276,32 @@ describe("checkBodyReflections on wrapped values", () => {
     const found = await scan(
       "jwt1.test",
       `d=${token}`,
-      (d) => `<p>${claim(d).replace(/[^\w ]/g, "")}</p>`,
+      (value) => `<p>${claim(value).replace(/[^\w ]/g, "")}</p>`,
     );
-    const f = defined(found.find((p) => p.source === "UrlB64"));
-    expect(f.confirmed).toBe(true);
-    expect(f.severity).toBe("low");
-    expect(gadgetFor(f)).toBe("unverified-jwt");
-    expect(selectReportable([f], { logLow: false, logGadgets: true })).toHaveLength(1);
-    expect(generateReport(f)).toContain("does not verify the JWT's signature");
+    const finding = defined(found.find((param) => param.source === "UrlB64"));
+    expect(finding.confirmed).toBe(true);
+    expect(finding.severity).toBe("low");
+    expect(gadgetFor(finding)).toBe("unverified-jwt");
+    expect(selectReportable([finding], { logLow: false, logGadgets: true })).toHaveLength(1);
+    expect(generateReport(finding)).toContain("does not verify the JWT's signature");
   });
 
   test("an unverified claim that also breaks out keeps its severity and the gadget", async () => {
     const found = await scan(
       "jwt2.test",
       `d=${jwtOf({ name: "Alice A" })}`,
-      (d) => `<p>${claim(d)}</p>`,
+      (value) => `<p>${claim(value)}</p>`,
     );
-    const f = defined(found.find((p) => p.source === "UrlB64"));
-    expect(f.severity).toBe("high");
-    expect(gadgetFor(f)).toBe("unverified-jwt");
+    const finding = defined(found.find((param) => param.source === "UrlB64"));
+    expect(finding.severity).toBe("high");
+    expect(gadgetFor(finding)).toBe("unverified-jwt");
   });
 
   test("a server that verifies the signature reflects no changed claim: no finding", async () => {
     const token = jwtOf({ name: "Alice A" });
-    const found = await scan("jwt3.test", `d=${token}`, (d) =>
-      d === token ? `<p>${claim(d)}</p>` : "<p>invalid token</p>",
+    const found = await scan("jwt3.test", `d=${token}`, (value) =>
+      value === token ? `<p>${claim(value)}</p>` : "<p>invalid token</p>",
     );
-    expect(found.filter((p) => p.source === "UrlB64")).toEqual([]);
+    expect(found.filter((param) => param.source === "UrlB64")).toEqual([]);
   });
 });

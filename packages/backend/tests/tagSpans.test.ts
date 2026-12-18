@@ -17,12 +17,13 @@ function found(
       body: template.replace(/__REFLECT__/g, "refval123"),
     },
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
-  }).then((r) => r.body);
+  }).then((result) => result.body);
 }
 
-const stripQuoteAndAngles: EscapeSpec = { custom: (v) => v.replace(/['<>]/g, "") };
-const charsOf = (out: AnalyzedReflectedParameter[]): string[] | undefined =>
-  out.find((p) => p.confirmed)?.aggressive;
+const stripQuoteAndAngles: EscapeSpec = { custom: (value) => value.replace(/['<>]/g, "") };
+function charsOf(out: AnalyzedReflectedParameter[]): string[] | undefined {
+  return out.find((param) => param.confirmed)?.aggressive;
+}
 
 describe("start tags with a > in an earlier attribute value", () => {
   test("style attribute", async () => {
@@ -45,7 +46,7 @@ describe("start tags with a > in an earlier attribute value", () => {
 
   test("javascript: URL", async () => {
     const out = await found("jsuri", `<a title="a>b" href="javascript:go('__REFLECT__')">x</a>`, {
-      custom: (v) => v.replace(/['<>();]/g, ""),
+      custom: (value) => value.replace(/['<>();]/g, ""),
     });
     expect(charsOf(out)).toContain('"');
   });

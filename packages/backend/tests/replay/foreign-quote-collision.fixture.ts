@@ -17,7 +17,7 @@ const fixture: ReplayFixture = {
     source: "URL",
     param: "oq",
     bodyTemplate: `<html><body><script>var a='display:none';var h="<a href=\\"/search?q=playstation&oq=__REFLECT__\\">x</a>";</script></body></html>`,
-    escape: { custom: (v) => encodeURIComponent(v) },
+    escape: { custom: (value) => encodeURIComponent(value) },
   },
 };
 

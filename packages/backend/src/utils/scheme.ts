@@ -29,5 +29,6 @@ export const SCHEME_VARIANT_NAMES: Readonly<Record<string, string>> = {
 export function urlSchemeIsJavascript(prefix: string): boolean {
   // eslint-disable-next-line no-control-regex -- C0 controls are what browsers trim here
   const trimmed = prefix.replace(/^[\u0000- ]+/, "").replace(/[\t\n\r]/g, "");
-  return trimmed.toLowerCase() === "javascript:";
+  const javascriptScheme = "javascript:";
+  return trimmed.toLowerCase() === javascriptScheme;
 }

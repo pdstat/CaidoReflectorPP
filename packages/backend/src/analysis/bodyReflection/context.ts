@@ -3,6 +3,8 @@
 
 import { isJsSpace } from "#payload/tagPositions";
 
+const SCRIPT_TAG = "script";
+
 export interface Tag {
   start: number;
   end: number;
@@ -10,14 +12,10 @@ export interface Tag {
 }
 
 // Scan for <tag ...> occurrences; naive but fast for reflection classification purposes.
-export const getTags = (body: string): Tag[] => {
+export function getTags(body: string): Tag[] {
   const tags: Tag[] = [];
-  let start = 0;
-  while (true) {
-    start = body.indexOf("<", start);
-    if (start === -1) {
-      break;
-    }
+  let start = body.indexOf("<");
+  while (start !== -1) {
     const end = body.indexOf(">", start);
     if (end === -1) {
       break;
@@ -28,37 +26,43 @@ export const getTags = (body: string): Tag[] => {
     }
     const name = body.slice(start + 1, nameEnd).toLowerCase();
     tags.push({ start, end: end + 1, name });
-    start = end + 1;
+    start = body.indexOf("<", end + 1);
   }
   return tags;
-};
+}
 
 // Determine whether the reflection range lies inside a quoted attribute or script string.
-export const inQuotes = (body: string, start: number, end: number, tag: Tag, quoteChar: string) => {
-  let inQuote = false;
+export function inQuotes(
+  body: string,
+  start: number,
+  end: number,
+  tag: Tag,
+  quoteChar: string,
+): boolean {
+  let isInQuote = false;
   for (let i = tag.start; i < start; i++) {
     if (body[i] === quoteChar) {
-      inQuote = !inQuote;
+      isInQuote = !isInQuote;
     }
   }
-  if (!inQuote) {
+  if (!isInQuote) {
     return false;
   }
   for (let i = start; i < end; i++) {
     if (body[i] === quoteChar) {
-      inQuote = !inQuote;
+      isInQuote = !isInQuote;
     }
   }
-  return inQuote; // true only if we never closed before end
-};
+  return isInQuote; // true only if we never closed before end
+}
 
 // Classify reflection context based on surrounding tag / quotes.
-export const getReflectionContext = (
+export function getReflectionContext(
   matches: Array<[number, number]>,
   body: string,
   precomputedTags?: Tag[],
-): string => {
-  const CONTEXTS = {
+): string {
+  const contexts = {
     OUT_OF_TAG: "HTML",
     TAG_UNQUOTED: "Tag",
     TAG_DQUOTE: 'Tag Attribute (") Value',
@@ -71,25 +75,25 @@ export const getReflectionContext = (
 
   const tags = precomputedTags ?? getTags(body);
 
-  const classifyInsideTag = (tag: Tag, start: number, end: number): string => {
-    const isScript = tag.name === "script";
-    const dQuoted = inQuotes(body, start, end, tag, '"');
-    if (dQuoted) {
-      return isScript ? CONTEXTS.SCRIPT_DQUOTE : CONTEXTS.TAG_DQUOTE;
+  function classifyInsideTag(tag: Tag, start: number, end: number): string {
+    const isScript = tag.name === SCRIPT_TAG;
+    const isDoubleQuoted = inQuotes(body, start, end, tag, '"');
+    if (isDoubleQuoted) {
+      return isScript ? contexts.SCRIPT_DQUOTE : contexts.TAG_DQUOTE;
     }
-    const sQuoted = inQuotes(body, start, end, tag, "'");
-    if (sQuoted) {
-      return isScript ? CONTEXTS.SCRIPT_SQUOTE : CONTEXTS.TAG_SQUOTE;
+    const isSingleQuoted = inQuotes(body, start, end, tag, "'");
+    if (isSingleQuoted) {
+      return isScript ? contexts.SCRIPT_SQUOTE : contexts.TAG_SQUOTE;
     }
-    return isScript ? CONTEXTS.SCRIPT_UNQUOTED : CONTEXTS.TAG_UNQUOTED;
-  };
+    return isScript ? contexts.SCRIPT_UNQUOTED : contexts.TAG_UNQUOTED;
+  }
 
   for (const [start, end] of matches) {
-    const containing = tags.find((t) => t.start < start && t.end > end);
+    const containing = tags.find((tag) => tag.start < start && tag.end > end);
     if (!containing) {
-      return CONTEXTS.OUT_OF_TAG;
+      return contexts.OUT_OF_TAG;
     }
     return classifyInsideTag(containing, start, end);
   }
-  return CONTEXTS.FALLBACK; // no matches -> fallback
-};
+  return contexts.FALLBACK; // no matches -> fallback
+}

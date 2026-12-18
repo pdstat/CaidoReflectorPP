@@ -20,3 +20,89 @@ e46de75858c786d4f042f44bbdc403c2d6ae7762
 
 # Import node-html-parser types with import type
 4257824e105b83e4269a4bdb5e7ac18bf3904e5a
+
+# Clear the frozen style lint, one commit per rule and area (PR3, ADR-0022)
+# Lengthen short identifiers in the response body payload generator
+e2a2fdee9543ca4c70937cb540711f882effd4b1
+# Use function declarations in the response body payload generator
+c943d82c91aaff5bba9cfb02acac70d59fb6bf07
+# Follow the naming conventions in the response body payload generator
+1fd30079073b574b64729cdb6d63df0fb2572a2b
+# Name the magic numbers in the response body payload generator
+35c909e75fd810bd3b9a6041fbeba0ae1d42f5da
+# Compare against named constants in the response body payload generator
+a21fb021216bf330fb22dd1aa34a10d7ebc01f73
+# Stringify booleans in the response body payload generator's log lines
+c9b878b09c580d2025faac875f0b131c77675524
+# Clear the remaining lint in the response body payload generator
+58d571e909d5839343f00a24f6d00d30309a12a9
+# Lengthen short identifiers in the probes and reporting
+ec65dd50ce4e6ba6aba85f4926c384303ec9f0b8
+# Declare functions in the probes and reporting
+a388284c013a33f10ece8c065959ea313026de98
+# Name booleans and locals by convention in the probes and reporting
+b57e308bbd64550fc8c9049659ca321f194912c0
+# Name the numeric constants in the probes and reporting
+4c8abb58a575f8ece87e65e55cb986880518e4e0
+# Compare against named constants in the probes and reporting
+c25696d7e41b4a68280856e9eef14abd58f94d22
+# Convert template expressions to strings in the probes and reporting
+2aaa185a29eb3327f0f326580e9ab40cd750c31c
+# Clear the remaining lint in the probes and reporting
+16609e7faa674a4137c0f28ca13341ee81dd44dc
+# Lengthen short identifiers in the payload and text utils
+3df3759a6f2a30112a70188a24e8b8f243ffac0d
+# Declare functions instead of arrow consts in the payload and text utils
+151a191ce98158502f84b6c90b5abd692d48bb79
+# Follow the naming convention in the payload and text utils
+d6092ee119dd28e88f64827b6946d94b83b4658e
+# Name the numeric constants in the payload and text utils
+df9c7bab5fa97d9748fa60acaafcf780b7de6fbe
+# Compare against named constants in the payload and text utils
+ebfd9a8a686c8723b002fb01f02f81a0c3de0f9d
+# Stringify template values explicitly in the payload and wrapped utils
+7c7e88880481cffe89dd7b2ce7755f792a906a96
+# Clear the remaining lint in the payload and text utils
+dffc14cd63ad826642af2899c67d6f602822b003
+# Lengthen short identifiers in the header and redirect analysis
+2c442e7176e80213f7cfafb8ee2b57b46899ba8b
+# Declare helper functions in the header and redirect analysis
+5ca2c0652d6aa5ddb095d7334967c3aff597e0f1
+# Prefix booleans and case constants in the header and redirect analysis
+2cf56d3528208c1ff816b77e4546cf73c868357d
+# Name numeric constants in the header and redirect analysis
+2bfaac38f8ce4ec97c4036c37428f953e37aee3f
+# Compare against named strings in the header and redirect analysis
+dad330ac56b292fc9306471e9b352f81e7c3bfb9
+# Stringify template values in the header and redirect analysis
+6e2920fd73c88ee6c3d1ecb1085e3e069660c17c
+# Clear the remaining lint in the header and redirect analysis
+82671a63e611c90affc8c6a74d6e431cc0595bb8
+# Lengthen short identifiers in the run, utils and stores area
+dfba01962bd05a072e51e649509f3cc57f603c8c
+# Use function declarations in the run, utils and stores area
+bebaa26479a139999a18dd8d6c8d3703e87aba44
+# Name booleans and classes by convention in run, utils and stores
+02fb4cc532903f95495665cfd44bc679cf49fb3b
+# Name the numeric constants in run, utils and stores
+23d6d19266edca26e2bef2b224423c8c01608d39
+# Compare against named or typed literals in run, utils and stores
+35b635803a75b05c42a5e56ac019a7b64a5ad261
+# Stringify template expressions in run, utils and stores
+31a731bd8560637c0c5fe2e1c1bdd2af6186c6b3
+# Clear the remaining small lint rules in run, utils and stores
+d661f620b3c15fa0120807817588c4242149122c
+# Lengthen short identifiers in the replay harness, tests and frontend
+d9dc43f3b2ed0567082baff5fd894ff657ff9f82
+# Declare functions instead of arrow consts in the replay harness and tests
+2537f9bf88b760bc6601b528ff9b17da5403fcff
+# Follow the naming conventions in the replay tests and plugin config
+5a194f5f044a28e522dcbae455c317f30a4df3b2
+# Name the magic numbers in the scripts and throttled hosts card
+a2c76206c9abca645d01de54e6b94047955613ba
+# Compare against named constants in the ADR check
+0210c0399774a5bab406b8fcba4a7750e979a4a2
+# Convert template expressions to strings in the scripts and tests
+941283cbe81f2d05ea36e6a2b4ce95ce2d8e7514
+# Clear the remaining lint in the replay tests, frontend and scripts
+439b16b1e24c7eba2d1285d723ea5e935c01b748

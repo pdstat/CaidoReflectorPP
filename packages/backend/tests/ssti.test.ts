@@ -14,59 +14,63 @@ import type { Exchange } from "#core/caido";
 import type { RequestParameter } from "#core/types";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 
-const ALL = TEMPLATE_SYNTAXES.map((_, i) => i);
+const ALL = TEMPLATE_SYNTAXES.map((_syntax, i) => i);
 
 // A fixed sequence, so every factor is the same and products would collide without the bump.
-const fixed = () => 0.5;
+function fixed() {
+  return 0.5;
+}
 
 describe("buildSstiProbe", () => {
   test("one expression per syntax, Razor first, separated by a letter", () => {
-    const p = buildSstiProbe(ALL, fixed);
-    expect(p.value).toBe(
+    const probe = buildSstiProbe(ALL, fixed);
+    expect(probe.value).toBe(
       "@(5505*5500)z{{5500*5500}}z${5501*5500}z<%= 5502*5500 %>z#{5503*5500}z[[${5504*5500}]]",
     );
   });
 
   test("products are unique even when the factors repeat", () => {
-    const p = buildSstiProbe(ALL, fixed);
-    expect(new Set(p.products.values()).size).toBe(ALL.length);
-    expect(p.products.get(0)).toBe(String(5500 * 5500));
+    const probe = buildSstiProbe(ALL, fixed);
+    expect(new Set(probe.products.values()).size).toBe(ALL.length);
+    expect(probe.products.get(0)).toBe(String(5500 * 5500));
   });
 
   test("a single-syntax probe carries only that expression", () => {
-    const p = buildSstiProbe([2], fixed);
-    expect(p.value).toBe("<%= 5500*5500 %>");
-    expect([...p.products.keys()]).toEqual([2]);
+    const probe = buildSstiProbe([2], fixed);
+    expect(probe.value).toBe("<%= 5500*5500 %>");
+    expect([...probe.products.keys()]).toEqual([2]);
   });
 });
 
 describe("evaluatedSyntax", () => {
-  const p = buildSstiProbe(ALL, fixed);
-  const product = (i: number) => p.products.get(i) as string;
+  const probe = buildSstiProbe(ALL, fixed);
+  function product(i: number) {
+    return probe.products.get(i) as string;
+  }
 
   test("finds the product of the syntax the server evaluated", () => {
-    expect(evaluatedSyntax(p, `Hello ${product(3)}!`, "Hello x")).toBe(3);
+    expect(evaluatedSyntax(probe, `Hello ${product(3)}!`, "Hello x")).toBe(3);
   });
 
   test("the first syntax in priority order wins", () => {
-    expect(evaluatedSyntax(p, `${product(4)} ${product(1)}`, "")).toBe(1);
+    expect(evaluatedSyntax(probe, `${product(4)} ${product(1)}`, "")).toBe(1);
   });
 
   test("a product already in the baseline is not evidence", () => {
-    expect(evaluatedSyntax(p, `id=${product(0)}`, `id=${product(0)}`)).toBeUndefined();
+    expect(evaluatedSyntax(probe, `id=${product(0)}`, `id=${product(0)}`)).toBeUndefined();
   });
 
   test("a product inside a longer number is not a match", () => {
-    expect(evaluatedSyntax(p, `9${product(0)}1`, "")).toBeUndefined();
+    expect(evaluatedSyntax(probe, `9${product(0)}1`, "")).toBeUndefined();
   });
 
   test("a product at the start or end of the body is a match", () => {
-    expect(evaluatedSyntax(p, product(0), "")).toBe(0);
-    expect(evaluatedSyntax(p, `x ${product(0)}`, "")).toBe(0);
+    expect(evaluatedSyntax(probe, product(0), "")).toBe(0);
+    expect(evaluatedSyntax(probe, `x ${product(0)}`, "")).toBe(0);
   });
 
   test("a later standalone occurrence matches after one inside a longer number", () => {
-    expect(evaluatedSyntax(p, `9${product(0)} ${product(0)}`, "")).toBe(0);
+    expect(evaluatedSyntax(probe, `9${product(0)} ${product(0)}`, "")).toBe(0);
   });
 });
 
@@ -150,9 +154,9 @@ describe("checkSsti", () => {
     const response = fakeResponse({ body: "" });
     const request = fakeRequest({ url: "http://ssti.test/abort?q=1" });
     let sends = 0;
-    const sdk = fakeScanSdk(async (): Promise<Exchange> => {
+    const sdk = fakeScanSdk((): Promise<Exchange> => {
       sends++;
-      return fakeExchange(response);
+      return Promise.resolve(fakeExchange(response));
     });
     const { scan } = sdk;
     const params: RequestParameter[] = [

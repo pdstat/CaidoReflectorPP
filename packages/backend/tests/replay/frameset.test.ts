@@ -10,15 +10,18 @@ const ENTITIES = {
   "&": "htmlentity",
 } as const;
 
-const framePage = (src: (v: string) => string, value: string, escaped: boolean): ReplayFixture => {
-  const page = (v: string) =>
-    `<html><head><title>Portal</title></head>` +
-    `<frameset rows="100%"><frame src="${src(v)}" name="main"></frameset></html>`;
+function framePage(src: (v: string) => string, value: string, isEscaped: boolean): ReplayFixture {
+  function page(input: string) {
+    return (
+      `<html><head><title>Portal</title></head>` +
+      `<frameset rows="100%"><frame src="${src(input)}" name="main"></frameset></html>`
+    );
+  }
   return {
     name: `frameset-${value}`,
     request: {
       query: `w=${encodeURIComponent(value)}`,
-      host: `frames-${escaped}.example`,
+      host: `frames-${String(isEscaped)}.example`,
       path: "/frame",
     },
     baseline: { code: 200, headers: { "Content-Type": "text/html" }, body: page(value) },
@@ -26,15 +29,17 @@ const framePage = (src: (v: string) => string, value: string, escaped: boolean):
       source: "URL",
       param: "w",
       bodyTemplate: page("__REFLECT__"),
-      ...(escaped ? { escape: { map: ENTITIES } } : {}),
+      ...(isEscaped ? { escape: { map: ENTITIES } } : {}),
     },
   };
-};
+}
 
 describe("a value in a frame's src", () => {
   test("the whole src, entity-encoded: a javascript: URL, critical", async () => {
-    const { body } = await runFixture(framePage((v) => v, "https://site.example/home", true));
-    expect(body.find((p) => p.name === "w")).toMatchObject({
+    const { body } = await runFixture(
+      framePage((value) => value, "https://site.example/home", true),
+    );
+    expect(body.find((param) => param.name === "w")).toMatchObject({
       confirmed: true,
       severity: "critical",
       context: "JavaScript URI",
@@ -42,8 +47,12 @@ describe("a value in a frame's src", () => {
   });
 
   test("after a fixed path, a raw quote: a URL attribute breakout, high", async () => {
-    const { body } = await runFixture(framePage((v) => `/view?page=${v}`, "homepage", false));
-    expect(body.find((p) => p.name === "w" && /URL Attribute/.test(p.context))).toMatchObject({
+    const { body } = await runFixture(
+      framePage((value) => `/view?page=${value}`, "homepage", false),
+    );
+    expect(
+      body.find((param) => param.name === "w" && /URL Attribute/.test(param.context)),
+    ).toMatchObject({
       confirmed: true,
       severity: "high",
     });

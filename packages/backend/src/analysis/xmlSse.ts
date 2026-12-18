@@ -4,6 +4,12 @@ import { detectRedirectPosition, type PageScheme } from "#analysis/redirectAnaly
 
 // XML and server-sent event responses (docs/reflection-gap-plan.md, Q16).
 
+const CARRIAGE_RETURN = "\r";
+const DOUBLE_QUOTE = '"';
+const LINE_FEED = "\n";
+const SINGLE_QUOTE = "'";
+const SLASH = "/";
+
 const XML: Record<XmlContext, string> = {
   xmlText: "XML Text",
   xmlTag: "XML Tag",
@@ -32,7 +38,7 @@ const PRIORITY: XmlContext[] = [
 ];
 
 export function xmlLabel(contexts: string[]): string {
-  const best = PRIORITY.find((c) => contexts.includes(c)) ?? "xmlText";
+  const best = PRIORITY.find((context) => contexts.includes(context)) ?? "xmlText";
   return XML[best];
 }
 
@@ -42,13 +48,13 @@ export function xmlSeverity(label: string, chars: string[]): SeverityTier {
   if (label === STYLESHEET) {
     return "high";
   }
-  const ctx = (Object.keys(XML) as XmlContext[]).find((c) => XML[c] === label);
+  const ctx = (Object.keys(XML) as XmlContext[]).find((context) => XML[context] === label);
   if (!ctx) {
     return "low";
   }
   const needed = ["<", ">", "=", ...XML_CLOSERS[ctx]];
-  const quote = chars.includes('"') || chars.includes("'");
-  return quote && needed.every((c) => chars.includes(c)) ? "high" : "low";
+  const hasQuote = chars.includes(DOUBLE_QUOTE) || chars.includes(SINGLE_QUOTE);
+  return hasQuote && needed.every((char) => chars.includes(char)) ? "high" : "low";
 }
 
 function hrefLoadsFrom(
@@ -61,8 +67,8 @@ function hrefLoadsFrom(
     return false;
   }
   const position = detectRedirectPosition(href, value, "location", page.scheme);
-  const host = position === "host" || position === "host-suffix";
-  return host || (position === "full-url" && page.chars.includes("/"));
+  const isHostControl = position === "host" || position === "host-suffix";
+  return isHostControl || (position === "full-url" && page.chars.includes(SLASH));
 }
 
 // A value that sets where an <?xml-stylesheet?> loads from: its host, or the whole URL with
@@ -73,12 +79,14 @@ export function stylesheetControl(
   matches: Array<[number, number]>,
   page: { chars: string[]; scheme: PageScheme },
 ): string | undefined {
-  for (const m of body.matchAll(/<\?xml-stylesheet\b[^?]*\?>/gi)) {
-    const start = m.index ?? 0;
-    if (!matches.some(([s]) => s >= start && s < start + m[0].length)) {
+  for (const match of body.matchAll(/<\?xml-stylesheet\b[^?]*\?>/gi)) {
+    const start = match.index;
+    if (
+      !matches.some(([matchStart]) => matchStart >= start && matchStart < start + match[0].length)
+    ) {
       continue;
     }
-    if (hrefLoadsFrom(m[0], value, page)) {
+    if (hrefLoadsFrom(match[0], value, page)) {
       return STYLESHEET;
     }
   }
@@ -86,7 +94,7 @@ export function stylesheetControl(
 }
 
 export function sseInjection(chars: string[]): boolean {
-  return chars.includes("\n") || chars.includes("\r");
+  return chars.includes(LINE_FEED) || chars.includes(CARRIAGE_RETURN);
 }
 
 const XHTML_SCRIPT = '<x:script xmlns:x="http://www.w3.org/1999/xhtml">alert(1)</x:script>';

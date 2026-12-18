@@ -17,7 +17,7 @@ function found(
       body: page.replace(/__REFLECT__/g, "refval123"),
     },
     reflection: { source: "URL", param: "q", bodyTemplate: page, escape },
-  }).then((r) => r.body);
+  }).then((response) => response.body);
 }
 
 const sealed: EscapeSpec = {
@@ -36,8 +36,8 @@ describe("a stray < before a sealed value", () => {
     ["incomment", `<html><body><!-- <b __REFLECT__ --></body></html>`],
   ])("%s: no attribute-name finding", async (name, page) => {
     const out = await found(name, page, sealed);
-    expect(out.filter((p) => p.context === "Attribute Name")).toEqual([]);
-    expect(out.filter((p) => p.confirmed && p.severity !== "info")).toEqual([]);
+    expect(out.filter((finding) => finding.context === "Attribute Name")).toEqual([]);
+    expect(out.filter((finding) => finding.confirmed && finding.severity !== "info")).toEqual([]);
   });
 
   test("a real attribute-name reflection after one is still found", async () => {

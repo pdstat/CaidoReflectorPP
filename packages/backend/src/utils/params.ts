@@ -15,6 +15,7 @@ const CHECKED_REQUEST_HEADERS = [
   "Accept-Language",
 ];
 
+const FETCH_METADATA_PREFIX = "sec-";
 const SKIP_REQUEST_HEADERS = new Set([
   "host",
   "cookie",
@@ -106,17 +107,18 @@ interface JsonSubParam {
 }
 
 function buildJsonPathDisplay(path: string[]): string {
-  return path.reduce((acc, p) => {
-    if (/^\d+$/.test(p)) {
-      return `${acc}[${p}]`;
+  return path.reduce((acc, segment) => {
+    if (/^\d+$/.test(segment)) {
+      return `${acc}[${segment}]`;
     }
-    return acc ? `${acc}.${p}` : p;
+    return acc ? `${acc}.${segment}` : segment;
   }, "");
 }
 
+const JSON_OPENERS = new Set(["{", "["]);
+
 function startsLikeJson(text: string): boolean {
-  const first = text.trimStart()[0];
-  return first === "{" || first === "[";
+  return JSON_OPENERS.has(text.trimStart()[0] ?? "");
 }
 
 function extractJsonStringValues(parentKey: string, rawValue: string): JsonSubParam[] {
@@ -216,8 +218,8 @@ function collectJsonStringLeaves(parsed: unknown): JsonLeaf[] {
       }
       return;
     }
-    for (const [k, v] of childEntries(obj)) {
-      walk(v, [...path, k], depth + 1);
+    for (const [k, child] of childEntries(obj)) {
+      walk(child, [...path, k], depth + 1);
     }
   }
   walk(parsed, [], 0);
@@ -316,13 +318,13 @@ function addEncodedPairs(ctx: EnumerationContext, text: string, sources: PairSou
     if (!pair) {
       continue;
     }
-    const eq = pair.indexOf("=");
-    if (eq === -1) {
+    const eqIndex = pair.indexOf("=");
+    if (eqIndex === -1) {
       continue;
     }
-    const rawKey = pair.slice(0, eq);
+    const rawKey = pair.slice(0, eqIndex);
     const key = sources.shouldTrimKey ? rawKey.trim() : rawKey;
-    const value = pair.slice(eq + 1);
+    const value = pair.slice(eqIndex + 1);
     addParam(ctx, { key, value, source: sources.plain }, {});
     addWrappedParams(ctx, key, value, sources);
     addJsonParams(ctx, key, value, sources);
@@ -347,12 +349,12 @@ function addCookieParams(ctx: EnumerationContext, spec: ProbeSpec): void {
     return;
   }
   for (const cookie of cookiesHeader.split(";")) {
-    const eq = cookie.indexOf("=");
-    if (eq === -1) {
+    const eqIndex = cookie.indexOf("=");
+    if (eqIndex === -1) {
       continue;
     }
-    const key = cookie.slice(0, eq).trim();
-    const value = cookie.slice(eq + 1).trim();
+    const key = cookie.slice(0, eqIndex).trim();
+    const value = cookie.slice(eqIndex + 1).trim();
     addParam(ctx, { key, value, source: "Cookie" }, {});
   }
 }
@@ -384,16 +386,20 @@ function firstHeaderValue(spec: ProbeSpec, name: string): string {
   return spec.getHeader(name)?.[0] ?? "";
 }
 
+const POST_METHOD = "POST";
+const JSON_CONTENT_TYPE = "application/json";
+const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
+
 function addBodyParams(ctx: EnumerationContext, spec: ProbeSpec): void {
-  const bodyObj = ctx.method === "POST" ? spec.getBody() : undefined;
+  const bodyObj = ctx.method === POST_METHOD ? spec.getBody() : undefined;
   if (!bodyObj) {
     return;
   }
   const contentType = firstHeaderValue(spec, "Content-Type");
-  if (contentType.includes("application/json")) {
+  if (contentType.includes(JSON_CONTENT_TYPE)) {
     addRawJsonBodyParams(ctx, bodyObj.toText());
   }
-  if (contentType.includes("application/x-www-form-urlencoded")) {
+  if (contentType.includes(FORM_CONTENT_TYPE)) {
     addEncodedPairs(ctx, bodyObj.toText(), {
       plain: "Body",
       wrapped: "BodyB64",
@@ -438,7 +444,7 @@ function addHeaderParams(ctx: EnumerationContext, spec: ProbeSpec): void {
     if (SKIP_REQUEST_HEADERS.has(lower)) {
       continue;
     }
-    if (lower.startsWith("sec-")) {
+    if (lower.startsWith(FETCH_METADATA_PREFIX)) {
       continue;
     }
     addHeaderParam(scan, name);
@@ -462,7 +468,7 @@ function addPathParams(ctx: EnumerationContext, spec: ProbeSpec): void {
     if (/^\d+$/.test(seg)) {
       continue;
     }
-    addParam(ctx, { key: `path:${index}:${seg}`, value: seg, source: "Path" }, {});
+    addParam(ctx, { key: `path:${String(index)}:${seg}`, value: seg, source: "Path" }, {});
   }
 }
 
@@ -491,10 +497,10 @@ export function enumerateRequestParameters(
   requestOrSpec: CaidoRequest | ProbeSpec,
   sdk: LogSdk | undefined,
   responseCode?: number,
-  track: boolean = true,
+  shouldTrack: boolean = true,
 ): RequestParameter[] {
   const spec = "toSpec" in requestOrSpec ? requestOrSpec.toSpec() : requestOrSpec;
-  const ctx = createContext(spec, responseCode, track);
+  const ctx = createContext(spec, responseCode, shouldTrack);
   addQueryParams(ctx, spec);
   addCookieParams(ctx, spec);
   addBodyParams(ctx, spec);

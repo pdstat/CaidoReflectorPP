@@ -7,10 +7,10 @@ import prefixwrap from "postcss-prefixwrap";
 
 const PLUGIN_VERSION = "0.1.0";
 
-const id = "reflector";
+const PLUGIN_ID = "reflector";
 
 export default defineConfig({
-  id,
+  id: PLUGIN_ID,
   name: "Reflector++",
   description:
     "Generates findings for reflected parameters in HTTP responses, including encoded reflections.",
@@ -58,7 +58,7 @@ export default defineConfig({
             plugins: [
               // This plugin wraps the root element in a unique ID
               // This is necessary to prevent styling conflicts between plugins
-              prefixwrap(`#plugin--${id}`),
+              prefixwrap(`#plugin--${PLUGIN_ID}`),
 
               tailwindcss({
                 corePlugins: {

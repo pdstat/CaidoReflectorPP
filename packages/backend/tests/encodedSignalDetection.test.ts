@@ -1,24 +1,27 @@
 import { detectEncodedOnly } from "#analysis/bodyReflection/encodedSignalDetection";
 import { getEncodedSignals } from "#analysis/encodedSignalsStore";
 
-const sdk = { console: { log: (_: string): void => {} } };
+const sdk = { console: { log: (): void => {} } };
 
 // Runs detection for one param and returns its recorded JSON-escaped hit count (0 if none).
 function jsonEscapedCount(value: string, body: string): number {
   const input = {};
   detectEncodedOnly(sdk, input, { key: "p", source: "URL", value }, body);
-  const signal = getEncodedSignals(input)?.find((s) => s.contexts.includes("jsonEscaped"));
+  const signal = getEncodedSignals(input)?.find((found) => found.contexts.includes("jsonEscaped"));
   return signal?.count ?? 0;
 }
 
-const jsonBlock = (json: string): string => `<script type="application/json">${json}</script>`;
-const uEscape = (s: string, upper = false): string =>
-  [...s]
-    .map((c) => {
-      const hex = c.charCodeAt(0).toString(16).padStart(4, "0");
-      return "\\u" + (upper ? hex.toUpperCase() : hex);
+function jsonBlock(json: string): string {
+  return `<script type="application/json">${json}</script>`;
+}
+function uEscape(text: string, isUpper = false): string {
+  return Array.from(text)
+    .map((char) => {
+      const hex = char.charCodeAt(0).toString(16).padStart(4, "0");
+      return "\\u" + (isUpper ? hex.toUpperCase() : hex);
     })
     .join("");
+}
 
 describe("detectEncodedOnly: JSON \\uXXXX echoes", () => {
   test("a fully \\u-escaped value is one echo", () => {

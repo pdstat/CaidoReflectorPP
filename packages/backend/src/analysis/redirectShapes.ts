@@ -1,5 +1,8 @@
 import type { RequestParameter } from "#core/types";
 
+const DOUBLE_SLASH = "//";
+const SLASH = "/";
+
 // Values a redirect may accept when it refused the plain probe: a server that checks the
 // target before it redirects (is it a URL, is it relative, does it start with our origin)
 // refuses a canary followed by test chars, but can take one of these. Each carries the bare
@@ -31,7 +34,7 @@ export interface RedirectSite {
 
 // The redirect targets that name the canary's host, in the order they are tried.
 function targetValues(original: string, host: string, site: RedirectSite): string[] {
-  const isRelative = original.startsWith("/") && !original.startsWith("//");
+  const isRelative = original.startsWith(SLASH) && !original.startsWith(DOUBLE_SLASH);
   // A scheme and one "/" names a host when the scheme is not the page's own ("http:/host" on
   // an https page): a filter that looks for "://" or "//" lets it through.
   const otherScheme = site.https ? "http:" : "https:";
@@ -52,14 +55,14 @@ export function redirectShapes(
   canary: string,
   site: RedirectSite,
 ): RedirectShape[] {
-  const { https } = site;
+  const { https: isHttps } = site;
   // A redirect that copies the path along (an added trailing "/") leaves the site when the
   // path starts "//". The canary has no dot: a server that skips paths with an extension
   // ("/style.css") still redirects it, so the test's dot is percent-encoded: the browser
   // decodes it in the host. Caido sends such a path over HTTPS only (502 on plain HTTP), so
   // it is not tried there.
   if (param.source === "Path") {
-    return https ? [{ value: `/${canary}`, end: canary, test: "/evil%2ecom", raw: true }] : [];
+    return isHttps ? [{ value: `/${canary}`, end: canary, test: "/evil%2ecom", raw: true }] : [];
   }
   if (original.length < MIN_TARGET_LEN && !/[/:]/.test(original)) {
     return [];
@@ -71,7 +74,11 @@ export function redirectShapes(
     const [whole, scheme, own] = origin;
     // A check on the host after the last "@" reads the site's own; a browser reads "\" as
     // the end of the host, so it goes to the canary's.
-    values.push(`${whole}.${host}`, `${whole}@${host}`, `${scheme}${canary}.invalid\\@${own}/`);
+    values.push(
+      `${whole}.${host}`,
+      `${whole}@${host}`,
+      `${String(scheme)}${canary}.invalid\\@${String(own)}/`,
+    );
   }
   return values.map((value) => ({
     value,

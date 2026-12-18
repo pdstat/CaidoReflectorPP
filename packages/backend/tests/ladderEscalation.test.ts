@@ -24,22 +24,24 @@ function found(
       escape,
       ...(attrEscape ? { extraSentinels: { __REFLECT_ATTR__: attrEscape } } : {}),
     },
-  }).then((r) => r.body);
+  }).then((response) => response.body);
 }
 
 const sealedJs: EscapeSpec = {
-  custom: (v) => JSON.stringify(v).slice(1, -1).replace(/</g, "\\u003c").replace(/'/g, "\\u0027"),
+  custom: (value) =>
+    JSON.stringify(value).slice(1, -1).replace(/</g, "\\u003c").replace(/'/g, "\\u0027"),
 };
-function entCompatText(v: string): string {
-  return v
+function entCompatText(value: string): string {
+  return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 }
 const entCompat: EscapeSpec = { custom: entCompatText };
-const confirmed = (out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined =>
-  out.find((p) => p.confirmed);
+function confirmed(out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined {
+  return out.find((finding) => finding.confirmed);
+}
 
 describe("sealed script string beside a live attribute", () => {
   test("single-quoted attribute with a raw ' is a high attribute breakout", async () => {
@@ -61,20 +63,22 @@ describe("sealed script string beside a live attribute", () => {
       sealedJs,
       entCompat,
     );
-    expect(out.some((p) => p.confirmed && p.severity === "high")).toBe(false);
+    expect(out.some((finding) => finding.confirmed && finding.severity === "high")).toBe(false);
   });
 
   test("a raw ' in the script string alone is no attribute breakout", async () => {
     const jsOnlyQuote: EscapeSpec = {
-      custom: (v) => JSON.stringify(v).slice(1, -1).replace(/</g, "\\u003c"),
+      custom: (value) => JSON.stringify(value).slice(1, -1).replace(/</g, "\\u003c"),
     };
-    const entQuotes: EscapeSpec = { custom: (v) => entCompatText(v).replace(/'/g, "&#039;") };
+    const entQuotes: EscapeSpec = {
+      custom: (value) => entCompatText(value).replace(/'/g, "&#039;"),
+    };
     const out = await found(
       "jsq",
       `<script>var a="__REFLECT__";</script><input value="__REFLECT_ATTR__">`,
       jsOnlyQuote,
       entQuotes,
     );
-    expect(out.some((p) => /Tag Attribute/.test(p.context))).toBe(false);
+    expect(out.some((finding) => /Tag Attribute/.test(finding.context))).toBe(false);
   });
 });

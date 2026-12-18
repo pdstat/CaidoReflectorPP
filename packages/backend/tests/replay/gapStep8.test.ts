@@ -25,62 +25,64 @@ function refererFixture(name: string, template: string): ReplayFixture {
   };
 }
 
-async function referer(f: ReplayFixture) {
-  const { body } = await runFixture(f);
-  return body.find((p) => p.name === "header:Referer");
+async function referer(replay: ReplayFixture) {
+  const { body } = await runFixture(replay);
+  return body.find((param) => param.name === "header:Referer");
 }
 
-afterEach(() => configStore.setCheckRequestHeaderReflections(true));
+afterEach(() => {
+  configStore.setCheckRequestHeaderReflections(true);
+});
 
 describe("Referer sources", () => {
   test("a quote that never arrives does not outrank host control of a link", async () => {
-    const f = required(
+    const finding = required(
       await referer(
         refererFixture("href", `<html><body><a href="__REFLECT__">back</a></body></html>`),
       ),
     );
-    expect(f.confirmed).toBe(true);
-    expect(f.context).toBe("URL Host Control (link)");
-    expect(f.severity).toBe("medium");
+    expect(finding.confirmed).toBe(true);
+    expect(finding.context).toBe("URL Host Control (link)");
+    expect(finding.severity).toBe("medium");
   });
 
   test("no javascript: scheme is tried for a Referer", async () => {
-    const f = required(
+    const finding = required(
       await referer(
         refererFixture("js", `<html><body><a href="__REFLECT__">back</a></body></html>`),
       ),
     );
-    expect(f.context).not.toMatch(/JavaScript URI/);
+    expect(finding.context).not.toMatch(/JavaScript URI/);
   });
 
   test("' arrives raw, so a single-quoted script string breaks out", async () => {
-    const f = required(
+    const finding = required(
       await referer(
         refererFixture("jssq", `<html><body><script>var r = '__REFLECT__';</script></body></html>`),
       ),
     );
-    expect(f.confirmed).toBe(true);
-    expect(f.context).toBe("Script String (')");
-    expect(f.aggressive).toContain("'");
-    expect(f.severity).toBe("critical");
+    expect(finding.confirmed).toBe(true);
+    expect(finding.context).toBe("Script String (')");
+    expect(finding.aggressive).toContain("'");
+    expect(finding.severity).toBe("critical");
   });
 
   test("' arrives raw, so a single-quoted attribute breaks out", async () => {
-    const f = required(
+    const finding = required(
       await referer(
         refererFixture("attrsq", `<html><body><div title='__REFLECT__'>x</div></body></html>`),
       ),
     );
-    expect(f.confirmed).toBe(true);
-    expect(f.aggressive).toContain("'");
-    expect(f.aggressive ?? []).not.toContain('"');
+    expect(finding.confirmed).toBe(true);
+    expect(finding.aggressive).toContain("'");
+    expect(finding.aggressive ?? []).not.toContain('"');
   });
 
   test("< never arrives, so HTML text with only a Referer is low", async () => {
-    const f = required(
+    const finding = required(
       await referer(refererFixture("text", `<html><body><p>From __REFLECT__</p></body></html>`)),
     );
-    expect(f.aggressive ?? []).not.toContain("<");
-    expect(f.severity).toBe("low");
+    expect(finding.aggressive ?? []).not.toContain("<");
+    expect(finding.severity).toBe("low");
   });
 });

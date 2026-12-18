@@ -45,10 +45,10 @@ function reference(src: string): Int32Array {
 }
 
 function rng(seed: number): () => number {
-  let s = seed >>> 0;
+  let state = seed >>> 0;
   return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 2 ** 32;
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 2 ** 32;
   };
 }
 
@@ -69,7 +69,7 @@ describe("buildQuoteOpenTable", () => {
   test("matches the character loop on random scripts", () => {
     const next = rng(5);
     const alphabet = ['"', "'", "`", "\\", "\n", "\r", "a", " ", ";"];
-    for (let n = 0; n < 3000; n++) {
+    for (let round = 0; round < 3000; round++) {
       const src = randomScript(next, alphabet);
       expect([src, Array.from(buildQuoteOpenTable(src))]).toEqual([
         src,
@@ -284,7 +284,9 @@ describe("JsLexer", () => {
   });
 
   // State at the offset of the first `mark`, as JsResponseBodyPayloadGenerator reads it.
-  const stateAt = (src: string, mark: string): number => lexAll(src)[src.indexOf(mark) + 1] ?? -1;
+  function stateAt(src: string, mark: string): number {
+    return lexAll(src)[src.indexOf(mark) + 1] ?? -1;
+  }
 
   test.each([
     ['t = `a${f("VAL")}b`', 1],
@@ -333,7 +335,7 @@ describe("JsLexer", () => {
       "]",
       "=",
     ];
-    for (let n = 0; n < 5000; n++) {
+    for (let round = 0; round < 5000; round++) {
       const src = randomScript(next, alphabet);
       expect([src, Array.from(lexAll(src))]).toEqual([src, Array.from(referenceLexStates(src))]);
     }
@@ -342,7 +344,7 @@ describe("JsLexer", () => {
   test("builds the same table when advanced a few transitions at a time", () => {
     const next = rng(13);
     const alphabet = ['"', "'", "`", "\\", "/", "*", "\n", "a", " ", "$", "{", "}", "(", "["];
-    for (let n = 0; n < 3000; n++) {
+    for (let round = 0; round < 3000; round++) {
       const src = randomScript(next, alphabet);
       const lexer = new JsLexer(src);
       const steps = 1 + Math.floor(next() * 3);

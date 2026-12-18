@@ -19,6 +19,8 @@ import { checkHeaderReflections } from "#analysis/headerReflection";
 // and path are sent with a marker each and a cache-buster pair. A marker that comes back
 // makes its header a normal Header source, probed from that request.
 
+const GET = "GET";
+
 // The routing headers rewrite the path, which would hide what the host headers do to the
 // page, so they go in a request of their own.
 const CACHE_PROBE_GROUPS: Array<Array<{ name: string; prefix: string }>> = [
@@ -74,8 +76,8 @@ function servedFromCache(response: CaidoResponse): boolean {
   if (Number(headerText(response, "age")) > 0) {
     return true;
   }
-  return CACHE_STATUS_HEADERS.some((h) => {
-    const last = headerText(response, h)?.split(",").pop() ?? "";
+  return CACHE_STATUS_HEADERS.some((header) => {
+    const last = headerText(response, header)?.split(",").pop() ?? "";
     return /hit|stale/.test(last);
   });
 }
@@ -87,22 +89,22 @@ export function isCacheable(response: CaidoResponse): boolean {
   if (headerText(response, "vary")?.includes("*")) {
     return false;
   }
-  const cc = headerText(response, "cache-control") ?? "";
-  if (/no-store|private/.test(cc)) {
+  const cacheControl = headerText(response, "cache-control") ?? "";
+  if (/no-store|private/.test(cacheControl)) {
     return servedFromCache(response);
   }
   if (headerText(response, "age") !== undefined) {
     return true;
   }
-  const status = CACHE_STATUS_HEADERS.map((h) => headerText(response, h))
+  const status = CACHE_STATUS_HEADERS.map((header) => headerText(response, header))
     .filter(Boolean)
     .join(" ");
   if (/hit|miss|stale|expired|revalidated|updating/.test(status)) {
     return true;
   }
-  const fresh = freshFor(cc);
-  if (fresh !== undefined) {
-    return fresh;
+  const isFresh = freshFor(cacheControl);
+  if (isFresh !== undefined) {
+    return isFresh;
   }
   return isUnexpired(headerText(response, "expires"), headerText(response, "date"));
 }
@@ -118,17 +120,20 @@ function isUnexpired(expiresText: string | undefined, dateText: string | undefin
 // visitor's browser only shows the attacker's origin its resource timing.
 const CACHE_INERT_HEADERS = new Set(["timing-allow-origin"]);
 
-function onlyCacheInert(p: AnalyzedReflectedParameter): boolean {
-  return !!p.headers?.length && p.headers.every((h) => CACHE_INERT_HEADERS.has(h.toLowerCase()));
+function onlyCacheInert(reflection: AnalyzedReflectedParameter): boolean {
+  return (
+    !!reflection.headers?.length &&
+    reflection.headers.every((header) => CACHE_INERT_HEADERS.has(header.toLowerCase()))
+  );
 }
 
 // The request header (or "cookie") a reflection's value comes from.
-function inputHeader(p: AnalyzedReflectedParameter): string | undefined {
-  if (p.source === "Cookie") {
+function inputHeader(reflection: AnalyzedReflectedParameter): string | undefined {
+  if (reflection.source === "Cookie") {
     return "cookie";
   }
-  if (p.source === "Header") {
-    return p.name.replace(/^header:/i, "").toLowerCase();
+  if (reflection.source === "Header") {
+    return reflection.name.replace(/^header:/i, "").toLowerCase();
   }
   return undefined;
 }
@@ -138,16 +143,16 @@ export function applyCacheability(
   request: CaidoRequest,
   response: CaidoResponse,
 ): AnalyzedReflectedParameter[] {
-  if (request.getMethod() !== "GET" || !isCacheable(response)) {
+  if (request.getMethod() !== GET || !isCacheable(response)) {
     return reflections;
   }
-  const vary = (headerText(response, "vary") ?? "").split(",").map((h) => h.trim());
-  return reflections.map((p) => {
-    const header = inputHeader(p);
-    if (!p.confirmed || !header || vary.includes(header) || onlyCacheInert(p)) {
-      return p;
+  const vary = (headerText(response, "vary") ?? "").split(",").map((header) => header.trim());
+  return reflections.map((reflection) => {
+    const header = inputHeader(reflection);
+    if (!reflection.confirmed || !header || vary.includes(header) || onlyCacheInert(reflection)) {
+      return reflection;
     }
-    return { ...p, gadget: "cache-poison-candidate" };
+    return { ...reflection, gadget: "cache-poison-candidate" };
   });
 }
 
@@ -168,20 +173,20 @@ function headerValues(response: CaidoResponse): string {
 }
 
 // Characters of body lowercased per turn by containsIgnoringCase: about 25 ms in QuickJS.
-const LOWERCASE_SLICE = 1 << 20;
+const LOWERCASE_SLICE = 1_048_576;
 
 // For each lowercase needle, whether body.toLowerCase() contains it. An exact match settles
 // a needle at once; the rest are looked for one lowercased slice per turn, the slices
 // overlapping by a needle's length so a match across a boundary is found. Lowercasing a
 // multi-megabyte body in one call holds QuickJS for hundreds of milliseconds.
 export async function containsIgnoringCase(body: string, needles: string[]): Promise<boolean[]> {
-  const found = needles.map((n) => body.includes(n));
-  const overlap = Math.max(0, ...needles.map((n) => n.length));
-  for (let at = 0; at < body.length && !found.every(Boolean); at += LOWERCASE_SLICE) {
+  const found = needles.map((needle) => body.includes(needle));
+  const overlap = Math.max(0, ...needles.map((needle) => needle.length));
+  for (let offset = 0; offset < body.length && !found.every(Boolean); offset += LOWERCASE_SLICE) {
     await yieldToHost();
-    const lower = body.slice(Math.max(0, at - overlap), at + LOWERCASE_SLICE).toLowerCase();
-    needles.forEach((n, i) => {
-      if (!found[i] && lower.includes(n)) {
+    const lower = body.slice(Math.max(0, offset - overlap), offset + LOWERCASE_SLICE).toLowerCase();
+    needles.forEach((needle, i) => {
+      if (!found[i] && lower.includes(needle)) {
         found[i] = true;
       }
     });
@@ -200,7 +205,7 @@ async function hitsIn(response: CaidoResponse, params: RequestParameter[]): Prom
       inBody: inBody[i] === true,
       inHeaders: headers.includes(markers[i] ?? ""),
     }))
-    .filter((h) => h.inBody || h.inHeaders);
+    .filter((hit) => hit.inBody || hit.inHeaders);
 }
 
 async function discover(
@@ -208,41 +213,43 @@ async function discover(
   sdk: ScanSdk,
   group: (typeof CACHE_PROBE_GROUPS)[number],
 ): Promise<Discovery | undefined> {
-  const carried = new Set(Object.keys(request.getHeaders()).map((h) => h.toLowerCase()));
-  const headers = group.filter((h) => !carried.has(h.name.toLowerCase()));
+  const carried = new Set(Object.keys(request.getHeaders()).map((header) => header.toLowerCase()));
+  const headers = group.filter((header) => !carried.has(header.name.toLowerCase()));
   if (!headers.length) {
     return undefined;
   }
   const spec = request.toSpec();
   const buster = randomValue();
   addPair(spec, buster, randomValue());
-  const base = { method: "GET", code: 0, cacheBuster: buster, source: "Header" as const };
-  const params: RequestParameter[] = headers.map((h) => {
+  const base = { method: GET, code: 0, cacheBuster: buster, source: "Header" as const };
+  const params: RequestParameter[] = headers.map((header) => {
     const marker = randomValue();
-    spec.setHeader(h.name, h.prefix + marker);
-    return { ...base, key: `header:${h.name}`, value: marker, valuePrefix: h.prefix };
+    spec.setHeader(header.name, header.prefix + marker);
+    return { ...base, key: `header:${header.name}`, value: marker, valuePrefix: header.prefix };
   });
   try {
     const probe = await sdk.requests.send(spec);
     const code = probe.response.getCode();
     const found = await hitsIn(probe.response, params);
-    const hits = found.map((h) => ({ ...h, param: { ...h.param, code } }));
+    const hits = found.map((hit) => ({ ...hit, param: { ...hit.param, code } }));
     return hits.length ? { input: probe, hits } : undefined;
-  } catch (e) {
-    if (isScanAborted(e)) {
-      throw e;
+  } catch (error) {
+    if (isScanAborted(error)) {
+      throw error;
     }
-    sdk.console.log(`[Reflector++] Cache header probe failed for ${buildEndpoint(request)}: ${e}`);
+    sdk.console.log(
+      `[Reflector++] Cache header probe failed for ${buildEndpoint(request)}: ${String(error)}`,
+    );
     return undefined;
   }
 }
 
 // The header sent and where the probe response echoed its marker.
-function evidenceOf(found: Discovery, p: AnalyzedReflectedParameter): string {
-  const hit = found.hits.find((h) => h.param.key === p.name);
+function evidenceOf(found: Discovery, reflection: AnalyzedReflectedParameter): string {
+  const hit = found.hits.find((candidate) => candidate.param.key === reflection.name);
   const marker = hit?.param.value ?? "";
-  const sent = `${p.name.replace(/^header:/, "")}: ${hit?.param.valuePrefix ?? ""}${marker}`;
-  const inHeader = p.headers?.length ? headerEvidence(found, marker) : undefined;
+  const sent = `${reflection.name.replace(/^header:/, "")}: ${hit?.param.valuePrefix ?? ""}${marker}`;
+  const inHeader = reflection.headers?.length ? headerEvidence(found, marker) : undefined;
   if (inHeader) {
     return `sent ${sent}: ${inHeader}`;
   }
@@ -251,8 +258,8 @@ function evidenceOf(found: Discovery, p: AnalyzedReflectedParameter): string {
 
 // The first probe response header that echoed the marker, as "name: value".
 function headerEvidence(found: Discovery, marker: string): string | undefined {
-  for (const [name, v] of Object.entries(found.input.response.getHeaders())) {
-    const value = [v].flat().find((s) => s.toLowerCase().includes(marker));
+  for (const [name, headerValue] of Object.entries(found.input.response.getHeaders())) {
+    const value = [headerValue].flat().find((item) => item.toLowerCase().includes(marker));
     if (value) {
       return `${name}: ${value}`;
     }
@@ -260,28 +267,38 @@ function headerEvidence(found: Discovery, marker: string): string | undefined {
   return undefined;
 }
 
+// Characters of body shown either side of the echoed marker.
+const EVIDENCE_CONTEXT = 40;
+
 function bodyEvidence(found: Discovery, marker: string): string {
   const body = found.input.response.getBody()?.toText() ?? "";
-  const at = body.toLowerCase().indexOf(marker);
-  const around = body.slice(Math.max(0, at - 40), at + marker.length + 40).replace(/\s+/g, " ");
+  const offset = body.toLowerCase().indexOf(marker);
+  const around = body
+    .slice(Math.max(0, offset - EVIDENCE_CONTEXT), offset + marker.length + EVIDENCE_CONTEXT)
+    .replace(/\s+/g, " ");
   return `...${around}...`;
 }
 
 async function probeFound(
   found: Discovery,
   sdk: ScanSdk,
-  logUnconfirmed: boolean,
+  shouldLogUnconfirmed: boolean,
   scan: { body: boolean; headers: boolean },
 ): Promise<AnalyzedReflectedParameter[]> {
-  const inBody = found.hits.filter((h) => h.inBody).map((h) => h.param);
-  const inHeaders = found.hits.filter((h) => h.inHeaders).map((h) => h.param);
+  const inBody = found.hits.filter((hit) => hit.inBody).map((hit) => hit.param);
+  const inHeaders = found.hits.filter((hit) => hit.inHeaders).map((hit) => hit.param);
   const [body, headers] = await Promise.all([
-    scan.body && inBody.length ? checkBodyParams(found.input, sdk, inBody, logUnconfirmed) : [],
+    scan.body && inBody.length
+      ? checkBodyParams(found.input, sdk, inBody, shouldLogUnconfirmed)
+      : [],
     scan.headers && inHeaders.length
       ? checkHeaderReflections(found.input.request, found.input.response, sdk, [], inHeaders)
       : [],
   ]);
-  return [...headers, ...body].map((p) => ({ ...p, evidence: evidenceOf(found, p) }));
+  return [...headers, ...body].map((reflection) => ({
+    ...reflection,
+    evidence: evidenceOf(found, reflection),
+  }));
 }
 
 function isCacheProbingOn(): boolean {
@@ -290,14 +307,14 @@ function isCacheProbingOn(): boolean {
 
 // Only a GET is probed, and only when its body or headers are scanned.
 function isProbeable(method: string, scan: { body: boolean; headers: boolean }): boolean {
-  return method === "GET" && (scan.body || scan.headers);
+  return method === GET && (scan.body || scan.headers);
 }
 
 // `scan` says which of the probe response's body and headers to look at, as for the request.
 export async function checkCacheHeaders(
   request: CaidoRequest,
   sdk: ScanSdk,
-  logUnconfirmed: boolean,
+  shouldLogUnconfirmed: boolean,
   scan: { body: boolean; headers: boolean },
 ): Promise<AnalyzedReflectedParameter[]> {
   if (!isCacheProbingOn()) {
@@ -319,9 +336,9 @@ export async function checkCacheHeaders(
       continue;
     }
     sdk.console.log(
-      `[Reflector++] ${endpoint} reflects ${found.hits.map((h) => h.param.key).join(", ")}`,
+      `[Reflector++] ${endpoint} reflects ${found.hits.map((hit) => hit.param.key).join(", ")}`,
     );
-    out.push(...(await probeFound(found, sdk, logUnconfirmed, scan)));
+    out.push(...(await probeFound(found, sdk, shouldLogUnconfirmed, scan)));
   }
   return out;
 }

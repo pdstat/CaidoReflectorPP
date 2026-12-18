@@ -1,18 +1,27 @@
 import JsonResponseBodyPayloadGenerator from "#payload/jsonResponseBodyPayloadGenerator";
 
-const sdk = () => ({ console: { log: vi.fn() } });
+// Default sort order: UTF-16 code units.
+function byCodeUnit(left: string, right: string): number {
+  return left < right ? -1 : Number(left > right);
+}
 
-const det = (body: string, ctx: string[], prefix: string, payload: string, suffix: string) =>
-  new JsonResponseBodyPayloadGenerator(body).detect(
+function sdk() {
+  return { console: { log: vi.fn() } };
+}
+
+function det(body: string, ctx: string[], prefix: string, payload: string, suffix: string) {
+  return new JsonResponseBodyPayloadGenerator(body).detect(
     sdk(),
     { context: ctx },
     prefix,
     payload,
     suffix,
   );
+}
 
-const gen = (body: string, reflected = "REF") =>
-  new JsonResponseBodyPayloadGenerator(body).generate(sdk(), reflected);
+function gen(body: string, reflected = "REF") {
+  return new JsonResponseBodyPayloadGenerator(body).generate(sdk(), reflected);
+}
 
 describe("JsonResponseBodyPayloadGenerator.generate()", () => {
   test("reports jsonString when the reflected value is quoted", () => {
@@ -34,19 +43,19 @@ describe("JsonResponseBodyPayloadGenerator.generate()", () => {
 describe("JsonResponseBodyPayloadGenerator.detect()", () => {
   test("finds jsonString context for quoted reflections", () => {
     const res = det(`{"key":"REF"}`, [], "", "REF", "");
-    expect(res.map((r) => r.context)).toContain("jsonString");
-    expect(res.map((r) => r.char)).toContain("REF");
+    expect(res.map((result) => result.context)).toContain("jsonString");
+    expect(res.map((result) => result.char)).toContain("REF");
   });
 
   test("observes jsonStructure when mirror is outside quotes", () => {
     const res = det(`{"count":REF}`, ["jsonStructure"], "", "REF", "}");
-    expect(res.map((r) => r.context)).toContain("jsonStructure");
-    expect(res.map((r) => r.char)).toContain("REF");
+    expect(res.map((result) => result.context)).toContain("jsonStructure");
+    expect(res.map((result) => result.char)).toContain("REF");
   });
 
   test("reports all contexts where marker is found (no gating)", () => {
     const res = det(`{"key":"REF","other":REF}`, ["jsonString"], "", "REF", "");
-    const ctxs = res.map((r) => r.context).sort();
+    const ctxs = res.map((result) => result.context).sort(byCodeUnit);
     expect(ctxs).toEqual(["jsonString", "jsonStructure"]);
   });
 
@@ -63,16 +72,17 @@ describe("JsonResponseBodyPayloadGenerator.detect()", () => {
     const gen = new JsonResponseBodyPayloadGenerator(body);
     const commaRes = gen.detect(sdk(), { context: ["jsonStructure"] }, "PRE", ",", "SUF");
     expect(commaRes.length).toBeGreaterThan(0);
-    // Even if _isInsideJsonString says "jsonString" due to the " marker,
+    // Even if isInsideJsonString says "jsonString" due to the " marker,
     // detect() now reports it without filtering
-    const allContexts = commaRes.map((r) => r.context);
+    const allContexts = commaRes.map((result) => result.context);
     expect(allContexts.length).toBeGreaterThan(0);
   });
 });
 
 describe("JsonResponseBodyPayloadGenerator.isOnlyInsideString()", () => {
-  const inside = (body: string, text: string) =>
-    new JsonResponseBodyPayloadGenerator(body).isOnlyInsideString(text);
+  function inside(body: string, text: string) {
+    return new JsonResponseBodyPayloadGenerator(body).isOnlyInsideString(text);
+  }
 
   test("true when every occurrence is inside a string, escaped quotes included", () => {
     expect(inside(`{"error":"bad value [PRE\\"x,y}]"}`, "PRE")).toBe(true);

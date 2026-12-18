@@ -60,17 +60,21 @@ interface Discovery {
   value: string;
 }
 
+const EVIDENCE_RADIUS = 40;
+
 // The added pair and where the discovery response echoed it: the finding was found in that
 // response, not the one it is reported on.
-function evidenceOf(found: Discovery, p: AnalyzedReflectedParameter): string {
+function evidenceOf(found: Discovery, param: AnalyzedReflectedParameter): string {
   const pair = `${found.name}=${found.value}`;
   const body = found.input.response.getBody()?.toText() ?? "";
-  const needle = p.source === "RawUrl" ? pair : found.name;
-  const at =
-    p.source === "RawUrl"
+  const needle = param.source === "RawUrl" ? pair : found.name;
+  const location =
+    param.source === "RawUrl"
       ? body.indexOf(pair)
       : body.split(pair).join(" ".repeat(pair.length)).indexOf(needle);
-  const around = body.slice(Math.max(0, at - 40), at + needle.length + 40).replace(/\s+/g, " ");
+  const around = body
+    .slice(Math.max(0, location - EVIDENCE_RADIUS), location + needle.length + EVIDENCE_RADIUS)
+    .replace(/\s+/g, " ");
   return `added ${pair}: ...${around}...`;
 }
 
@@ -89,12 +93,12 @@ async function discover(request: CaidoRequest, sdk: ScanSdk): Promise<Discovery 
       value,
     );
     return { input: probe, params, name, value };
-  } catch (e) {
-    if (isScanAborted(e)) {
-      throw e;
+  } catch (error) {
+    if (isScanAborted(error)) {
+      throw error;
     }
     sdk.console.log(
-      `[Reflector++] Input source discovery failed for ${buildEndpoint(request)}: ${String(e)}`,
+      `[Reflector++] Input source discovery failed for ${buildEndpoint(request)}: ${String(error)}`,
     );
     return undefined;
   }
@@ -103,7 +107,7 @@ async function discover(request: CaidoRequest, sdk: ScanSdk): Promise<Discovery 
 export async function checkInputSources(
   request: CaidoRequest,
   sdk: ScanSdk,
-  logUnconfirmed: boolean,
+  shouldLogUnconfirmed: boolean,
 ): Promise<AnalyzedReflectedParameter[]> {
   if (!configStore.get("extendedProbes")) {
     return [];
@@ -119,8 +123,8 @@ export async function checkInputSources(
     return [];
   }
   sdk.console.log(
-    `[Reflector++] ${endpoint} reflects ${found.params.map((p) => p.key).join(", ")}`,
+    `[Reflector++] ${endpoint} reflects ${found.params.map((param) => param.key).join(", ")}`,
   );
-  const results = await checkBodyParams(found.input, sdk, found.params, logUnconfirmed);
-  return results.map((p) => ({ ...p, evidence: evidenceOf(found, p) }));
+  const results = await checkBodyParams(found.input, sdk, found.params, shouldLogUnconfirmed);
+  return results.map((param) => ({ ...param, evidence: evidenceOf(found, param) }));
 }

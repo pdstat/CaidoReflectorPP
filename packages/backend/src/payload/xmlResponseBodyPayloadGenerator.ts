@@ -20,18 +20,23 @@ const STATES: XmlContext[] = [
 ];
 const TEXT = 0,
   TAG = 1,
-  DQ = 2,
-  SQ = 3,
+  ATTR_DQUOTE = 2,
+  ATTR_SQUOTE = 3,
   CDATA = 4,
   COMMENT = 5,
-  PI = 6,
+  PROC_INSTRUCTION = 6,
   DECL = 7;
+
+const LESS_THAN = "<";
+const GREATER_THAN = ">";
+const DOUBLE_QUOTE = '"';
+const SINGLE_QUOTE = "'";
 
 // Each construct and the text that ends it, from text state.
 const OPENERS: Array<[string, number, string]> = [
   ["<![CDATA[", CDATA, "]]>"],
   ["<!--", COMMENT, "-->"],
-  ["<?", PI, "?>"],
+  ["<?", PROC_INSTRUCTION, "?>"],
   ["<!", DECL, ">"],
 ];
 
@@ -63,7 +68,7 @@ function xmlStep(lex: XmlLex, body: string, i: number): number {
     lex.state = tagStateAfter(char);
     return 1;
   }
-  if (lex.state === DQ || lex.state === SQ) {
+  if (lex.state === ATTR_DQUOTE || lex.state === ATTR_SQUOTE) {
     lex.state = quotedStateAfter(lex.state, char);
     return 1;
   }
@@ -86,32 +91,32 @@ function enterMarkup(lex: XmlLex, body: string, i: number): number {
 }
 
 function tagStateAfter(char: string | undefined): number {
-  if (char === '"') {
-    return DQ;
+  if (char === DOUBLE_QUOTE) {
+    return ATTR_DQUOTE;
   }
-  if (char === "'") {
-    return SQ;
+  if (char === SINGLE_QUOTE) {
+    return ATTR_SQUOTE;
   }
-  return char === ">" ? TEXT : TAG;
+  return char === GREATER_THAN ? TEXT : TAG;
 }
 
 function quotedStateAfter(state: number, char: string | undefined): number {
-  const quote = state === DQ ? '"' : "'";
+  const quote = state === ATTR_DQUOTE ? DOUBLE_QUOTE : SINGLE_QUOTE;
   return char === quote ? TAG : state;
 }
 
-export const XmlResponseBodyPayloadGenerator = class {
+export class XmlResponseBodyPayloadGenerator {
   body: string;
-  private _table?: Uint8Array;
+  private table?: Uint8Array;
 
   constructor(body: string) {
     this.body = body;
   }
 
   // The lexer state before every body position, in one pass.
-  private _states(): Uint8Array {
-    if (this._table) {
-      return this._table;
+  private states(): Uint8Array {
+    if (this.table) {
+      return this.table;
     }
     const body = this.body;
     const table = new Uint8Array(body.length + 1);
@@ -120,24 +125,24 @@ export const XmlResponseBodyPayloadGenerator = class {
     while (i < body.length) {
       const state = lex.state;
       table[i] = state;
-      const step = state === TEXT && body[i] !== "<" ? 1 : xmlStep(lex, body, i);
+      const step = state === TEXT && body[i] !== LESS_THAN ? 1 : xmlStep(lex, body, i);
       for (let k = 1; k < step && i + k < body.length; k++) {
         table[i + k] = state;
       }
       i += step;
     }
     table[body.length] = lex.state;
-    this._table = table;
+    this.table = table;
     return table;
   }
 
   // A doctype or other declaration is not a reflection context.
   public contextAt(index: number): XmlContext | undefined {
-    const state = this._states()[Math.max(0, Math.min(index, this.body.length))] ?? DECL;
+    const state = this.states()[Math.max(0, Math.min(index, this.body.length))] ?? DECL;
     return state === DECL ? undefined : STATES[state];
   }
 
-  private _contextsOf(needle: string, offset: number): Set<XmlContext> {
+  private contextsOf(needle: string, offset: number): Set<XmlContext> {
     const out = new Set<XmlContext>();
     if (!needle) {
       return out;
@@ -155,19 +160,19 @@ export const XmlResponseBodyPayloadGenerator = class {
   public generate(sdk: LogSdk, reflectedValue: string): { payload: string[]; context: string[] } {
     const decoded = safeDecodeURIComponent(reflectedValue);
     const contexts = new Set([
-      ...this._contextsOf(reflectedValue, 0),
-      ...this._contextsOf(decoded, 0),
+      ...this.contextsOf(reflectedValue, 0),
+      ...this.contextsOf(decoded, 0),
     ]);
     if (contexts.size === 0) {
       contexts.add("xmlText");
     }
     const payload = new Set(["<", ">", "=", '"', "'", "/", ":"]);
-    for (const c of contexts) {
-      for (const ch of XML_CLOSERS[c]) {
-        payload.add(ch);
+    for (const context of contexts) {
+      for (const char of XML_CLOSERS[context]) {
+        payload.add(char);
       }
     }
-    sdk.console.log?.(`[Reflector++] XML payload generation contexts: ${[...contexts].join(", ")}`);
+    sdk.console.log(`[Reflector++] XML payload generation contexts: ${[...contexts].join(", ")}`);
     return { payload: [...payload], context: [...contexts] };
   }
 
@@ -178,17 +183,17 @@ export const XmlResponseBodyPayloadGenerator = class {
     payload: string,
     suffix: string,
   ): Array<{ char: string; context: string }> {
-    const found = this._contextsOf(`${prefix}${payload}${suffix}`, prefix.length);
-    sdk.console.log?.(
+    const found = this.contextsOf(`${prefix}${payload}${suffix}`, prefix.length);
+    sdk.console.log(
       `[Reflector++] XML detect payload=${payload} contexts=${[...found].join(", ")}`,
     );
     return [...found].map((context) => ({ char: payload, context }));
   }
-};
+}
 
 // Server-sent events (text/event-stream; Q16). A raw line break in a field value starts a
 // new field: the value can add its own event, id, retry or data lines.
-export const SseResponseBodyPayloadGenerator = class {
+export class SseResponseBodyPayloadGenerator {
   body: string;
 
   constructor(body: string) {
@@ -196,7 +201,7 @@ export const SseResponseBodyPayloadGenerator = class {
   }
 
   public generate(sdk: LogSdk, _reflectedValue: string): { payload: string[]; context: string[] } {
-    sdk.console.log?.("[Reflector++] Event stream payload generation");
+    sdk.console.log("[Reflector++] Event stream payload generation");
     return { payload: ["\n", "\r"], context: ["eventStream"] };
   }
 
@@ -211,4 +216,4 @@ export const SseResponseBodyPayloadGenerator = class {
       ? [{ char: payload, context: "eventStream" }]
       : [];
   }
-};
+}

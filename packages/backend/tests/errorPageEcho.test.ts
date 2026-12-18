@@ -9,10 +9,11 @@ import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
 // `errorPage` builds from the value. Each test uses its own host: the limiter keeps per-domain
 // state.
 function makeServer(host: string, query: string, errorPage: (v: string) => string) {
-  const response = (code: number, type: string, body: string) =>
-    fakeResponse({ code, body, headers: { "Content-Type": [type] } });
-  const reflect = (q: string) => {
-    const raw = /(?:^|&)pageNo=([^&]*)/.exec(q)?.[1] ?? "";
+  function response(code: number, type: string, body: string) {
+    return fakeResponse({ code, body, headers: { "Content-Type": [type] } });
+  }
+  function reflect(query: string) {
+    const raw = /(?:^|&)pageNo=([^&]*)/.exec(query)?.[1] ?? "";
     let value = raw.replace(/\+/g, " ");
     try {
       value = decodeURIComponent(value);
@@ -27,30 +28,34 @@ function makeServer(host: string, query: string, errorPage: (v: string) => strin
       );
     }
     return response(500, "text/html; charset=utf-8", errorPage(value));
-  };
+  }
   const request = fakeRequest({ url: `http://${host}/api/list?${query}` });
   const sdk = {
     console: { log: vi.fn(), error: vi.fn() },
     requests: {
-      send: vi.fn(async (s: ProbeSpec, _options?: SendOptions): Promise<Exchange> =>
-        fakeExchange(reflect(s.getQuery())),
+      send: vi.fn((spec: ProbeSpec, _options?: SendOptions): Promise<Exchange> =>
+        Promise.resolve(fakeExchange(reflect(spec.getQuery()))),
       ),
     },
-    findings: { create: vi.fn(async (_f: FindingSpec): Promise<undefined> => undefined) },
+    findings: {
+      create: vi.fn((_finding: FindingSpec): Promise<undefined> => Promise.resolve(undefined)),
+    },
   };
   return { input: { request, response: reflect(query) }, sdk };
 }
 
 function reported(sdk: ReturnType<typeof makeServer>["sdk"]): Array<Record<string, unknown>> {
-  return sdk.findings.create.mock.calls.flatMap(([f]) => {
-    const data = /<!-- REFLECTOR_DATA([\s\S]*?)-->/.exec(f.description ?? "")?.[1];
+  return sdk.findings.create.mock.calls.flatMap(([finding]) => {
+    const data = /<!-- REFLECTOR_DATA([\s\S]*?)-->/.exec(finding.description ?? "")?.[1];
     return data === undefined
       ? []
       : (JSON.parse(data.trimStart()) as Array<Record<string, unknown>>);
   });
 }
 
-const page = (inner: string) => `<html><body><h1>Server Error</h1>${inner}</body></html>`;
+function page(inner: string) {
+  return `<html><body><h1>Server Error</h1>${inner}</body></html>`;
+}
 
 beforeAll(() => {
   configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES);
@@ -65,11 +70,11 @@ beforeEach(() => {
 
 describe("a short value that reflects only in the error page another value gets", () => {
   test("is probed against that page and reported with it as evidence", async () => {
-    const { input, sdk } = makeServer("errpage.test", "pageNo=1", (v) =>
-      page(`<p>Invalid page number: ${v}</p>`),
+    const { input, sdk } = makeServer("errpage.test", "pageNo=1", (value) =>
+      page(`<p>Invalid page number: ${value}</p>`),
     );
     await run(input, sdk);
-    expect(reported(sdk).find((e) => e["param"] === "pageNo")).toMatchObject({
+    expect(reported(sdk).find((entry) => entry["param"] === "pageNo")).toMatchObject({
       context: "html",
       severity: "high",
       confirmed: true,
@@ -82,14 +87,19 @@ describe("a short value that reflects only in the error page another value gets"
   });
 
   test("an error page that escapes the value gives no finding", async () => {
-    const escape = (v: string) =>
-      v.replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-    const { input, sdk } = makeServer("errpage-escaped.test", "pageNo=1", (v) =>
-      page(`<p>Invalid page number: ${escape(v)}</p>`),
+    function escape(value: string) {
+      return value
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+    const { input, sdk } = makeServer("errpage-escaped.test", "pageNo=1", (value) =>
+      page(`<p>Invalid page number: ${escape(value)}</p>`),
     );
     await run(input, sdk);
     // "{{" and "}}" still reflect raw: the template-delimiter gadget, low.
-    expect(reported(sdk).filter((e) => e["severity"] !== "low")).toEqual([]);
+    expect(reported(sdk).filter((entry) => entry["severity"] !== "low")).toEqual([]);
   });
 
   test("an error page that does not echo the value sends no probes after the swaps", async () => {
@@ -101,7 +111,7 @@ describe("a short value that reflects only in the error page another value gets"
     // The bulk and per-param swaps; the other request is input-source discovery.
     const swaps = sdk.requests.send.mock.calls
       .map(([spec]) => spec.getQuery())
-      .filter((q) => !q.startsWith("pageNo=1&"));
+      .filter((query) => !query.startsWith("pageNo=1&"));
     expect(swaps).toEqual([
       expect.stringMatching(/^pageNo=[a-z0-9]{8}$/),
       expect.stringMatching(/^pageNo=[a-z0-9]{8}$/),

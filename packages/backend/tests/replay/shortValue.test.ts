@@ -6,22 +6,25 @@ import { runFixture, type ReplayFixture } from "./replayHarness.js";
 // A matcher is typed any; held as unknown it goes into toMatchObject without an unsafe assignment.
 const URL_ATTRIBUTE_CONTEXT: unknown = expect.stringMatching(/URL Attribute/);
 
-const canonicalPage = (value: string): ReplayFixture => {
-  const page = (v: string) =>
-    `<html><head><link rel="canonical" href="https://news.example/list?page=${v}"></head>` +
-    `<body><p>Page 2 of 12</p><a href="?page=3">next</a></body></html>`;
+function canonicalPage(value: string): ReplayFixture {
+  function page(input: string) {
+    return (
+      `<html><head><link rel="canonical" href="https://news.example/list?page=${input}"></head>` +
+      `<body><p>Page 2 of 12</p><a href="?page=3">next</a></body></html>`
+    );
+  }
   return {
     name: `short-value-${value}`,
     request: { query: `page=${value}`, host: `short-${value}.example`, path: "/list" },
     baseline: { code: 200, headers: { "Content-Type": "text/html" }, body: page(value) },
     reflection: { source: "URL", param: "page", bodyTemplate: page("__REFLECT__") },
   };
-};
+}
 
 describe("a short value", () => {
   test.each(["2", "12"])("page=%s in a quoted href is found and confirmed", async (value) => {
     const { body } = await runFixture(canonicalPage(value));
-    expect(body.find((p) => p.name === "page")).toMatchObject({
+    expect(body.find((param) => param.name === "page")).toMatchObject({
       confirmed: true,
       severity: "high",
       context: URL_ATTRIBUTE_CONTEXT,
@@ -40,6 +43,9 @@ describe("a short value", () => {
       reflection: { source: "URL", param: "q", bodyTemplate: "<p>Results for __REFLECT__</p>" },
     };
     const { body } = await runFixture(fixture);
-    expect(body.find((p) => p.name === "q")).toMatchObject({ confirmed: true, severity: "high" });
+    expect(body.find((param) => param.name === "q")).toMatchObject({
+      confirmed: true,
+      severity: "high",
+    });
   });
 });

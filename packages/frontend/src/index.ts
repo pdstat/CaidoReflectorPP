@@ -2,20 +2,22 @@ import { Classic } from "@caido/primevue";
 import PrimeVue from "primevue/config";
 import { createApp } from "vue";
 
-import { Reflector } from "#types";
+import { initPluginContext, pluginSettings } from "#types";
 import "#styles/index.css";
 import type { FrontendSDK } from "#types";
-import Settings from "#views/Settings.vue";
+import SettingsPage from "#views/SettingsPage.vue";
 
 // This is the entry point for the frontend plugin
-export const init = (sdk: FrontendSDK) => {
-  Reflector.init(sdk);
-  Reflector.settings.sendAllToBackend().catch((error: unknown) => {
-    console.error(
-      `[Reflector++] Could not send the stored settings to the backend: ${String(error)}`,
-    );
-  });
-  const app = createApp(Settings);
+export function init(sdk: FrontendSDK): void {
+  initPluginContext(sdk);
+  pluginSettings()
+    .sendAllToBackend()
+    .catch((error: unknown) => {
+      console.error(
+        `[Reflector++] Could not send the stored settings to the backend: ${String(error)}`,
+      );
+    });
+  const app = createApp(SettingsPage);
 
   // Load the PrimeVue component library
   app.use(PrimeVue, {
@@ -48,4 +50,4 @@ export const init = (sdk: FrontendSDK) => {
   sdk.sidebar.registerItem("Reflector++", "/reflector-config", {
     icon: "fas fa-biohazard",
   });
-};
+}

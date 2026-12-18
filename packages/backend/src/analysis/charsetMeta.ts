@@ -5,6 +5,16 @@ import { matchTags } from "#utils/text";
 // A page with no declared charset (docs/reflection-gap-plan.md, Q13) and values reflected in
 // a <meta> tag (Q22).
 
+const BYTE_ORDER_MARK = "\ufeff";
+const CONTENT_TYPE_EQUIV = "content-type";
+const CSP_EQUIV = "content-security-policy";
+const DIRECTIVE_SEPARATOR = ";";
+const GET = "GET";
+const HEAD = "HEAD";
+const HTML_MIME = "text/html";
+const POST = "POST";
+const REFERRER_NAME = "referrer";
+
 // ISO-2022-JP escapes: ESC ( J makes "\" a yen sign (a backslash escape stops escaping);
 // ESC $ B switches to two-byte JIS X 0208 and swallows the next char (a closing quote).
 export const CHARSET_ESCAPES = ["\u001b$B", "\u001b(J"];
@@ -25,11 +35,11 @@ function contentTypeOf(message: CaidoResponse | ProbeSpec): string {
 // An HTML response that declares no charset in its Content-Type, a <meta> or a BOM: the
 // browser guesses one, and escape sequences in reflected text can make it pick ISO-2022-JP.
 export function lacksCharset(response: CaidoResponse, body: string): boolean {
-  const ct = contentTypeOf(response).toLowerCase();
-  if (!ct.startsWith("text/html")) {
+  const contentType = contentTypeOf(response).toLowerCase();
+  if (!contentType.startsWith(HTML_MIME)) {
     return false;
   }
-  if (/charset\s*=/.test(ct) || body.startsWith("\uFEFF")) {
+  if (/charset\s*=/.test(contentType) || body.startsWith(BYTE_ORDER_MARK)) {
     return false;
   }
   return !/<meta\b[^>]*charset\s*=/i.test(body);
@@ -53,14 +63,14 @@ export function loadableAsPage(request: CaidoRequest | ProbeSpec): boolean {
   if (isSafeMethod(method)) {
     return true;
   }
-  if (method !== "POST") {
+  if (method !== POST) {
     return false;
   }
   return isFormBodyType(contentTypeOf(spec));
 }
 
 function isSafeMethod(method: string): boolean {
-  return method === "GET" || method === "HEAD";
+  return method === GET || method === HEAD;
 }
 
 function isFormBodyType(contentType: string): boolean {
@@ -69,10 +79,10 @@ function isFormBodyType(contentType: string): boolean {
   return !base || FORM_BODY_TYPES.has(base);
 }
 
-// `escapes`: whether either escape came back raw. A quoted attribute or JS string is where a
+// `hasRawEscape`: whether either escape came back raw. A quoted attribute or JS string is where a
 // swallowed quote or a dead backslash breaks out.
-export function charsetLabel(escapes: boolean, context: string): string {
-  if (!escapes) {
+export function charsetLabel(hasRawEscape: boolean, context: string): string {
+  if (!hasRawEscape) {
     return CHARSET.none;
   }
   return /\((["'])\)/.test(context) ? CHARSET.quoted : CHARSET.other;
@@ -102,8 +112,8 @@ export const META_LABEL =
 export type MetaKind = "charset" | "referrer" | "csp";
 
 function attr(tag: string, name: string): string | undefined {
-  const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]*))`, "i").exec(tag);
-  return m ? (m[1] ?? m[2] ?? m[3] ?? "") : undefined;
+  const match = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]*))`, "i").exec(tag);
+  return match ? (match[1] ?? match[2] ?? match[3] ?? "") : undefined;
 }
 
 const META_TAG = /<meta\b[^>]*>/iy;
@@ -112,11 +122,11 @@ function declaresCharset(tag: string, value: string, equiv: string | undefined):
   if (attr(tag, "charset")?.includes(value)) {
     return true;
   }
-  return equiv === "content-type" && /charset\s*=/i.test(attr(tag, "content") ?? "");
+  return equiv === CONTENT_TYPE_EQUIV && /charset\s*=/i.test(attr(tag, "content") ?? "");
 }
 
 function cspMeta(content: string, value: string): { kind: MetaKind; reportUri: boolean } {
-  const directive = content.split(";").find((d) => d.includes(value)) ?? "";
+  const directive = content.split(";").find((part) => part.includes(value)) ?? "";
   return { kind: "csp", reportUri: /^\s*report-(?:uri|to)\b/i.test(directive) };
 }
 
@@ -128,10 +138,10 @@ function metaKindOf(
   if (declaresCharset(tag, value, equiv)) {
     return { kind: "charset", reportUri: false };
   }
-  if (attr(tag, "name")?.toLowerCase() === "referrer") {
+  if (attr(tag, "name")?.toLowerCase() === REFERRER_NAME) {
     return { kind: "referrer", reportUri: false };
   }
-  if (equiv === "content-security-policy") {
+  if (equiv === CSP_EQUIV) {
     return cspMeta(attr(tag, "content") ?? "", value);
   }
   return undefined;
@@ -143,13 +153,13 @@ export function metaTagAt(
   value: string,
   matches: Array<[number, number]>,
 ): { kind: MetaKind; reportUri: boolean } | undefined {
-  for (const m of matchTags(body, "meta", META_TAG)) {
-    const start = m.index ?? 0;
-    const end = start + m[0].length;
-    if (!matches.some(([s]) => s >= start && s < end)) {
+  for (const match of matchTags(body, "meta", META_TAG)) {
+    const start = match.index;
+    const end = start + match[0].length;
+    if (!matches.some(([matchStart]) => matchStart >= start && matchStart < end)) {
       continue;
     }
-    const found = metaKindOf(m[0], value);
+    const found = metaKindOf(match[0], value);
     if (found) {
       return found;
     }
@@ -165,12 +175,12 @@ export function metaLabel(found: { kind: MetaKind; reportUri: boolean }, chars: 
   if (found.kind === "referrer") {
     return META.referrer;
   }
-  return found.reportUri || chars.includes(";") ? META.cspReport : META.csp;
+  return found.reportUri || chars.includes(DIRECTIVE_SEPARATOR) ? META.cspReport : META.csp;
 }
 
 // A meta charset is high once something else in the body can be re-read in the new charset.
-export function metaWithBody(label: string, otherReflection: boolean): string {
-  return label === META.charset && otherReflection ? META.charsetBody : label;
+export function metaWithBody(label: string, hasOtherReflection: boolean): string {
+  return label === META.charset && hasOtherReflection ? META.charsetBody : label;
 }
 
 export function metaSeverity(label: string): SeverityTier {

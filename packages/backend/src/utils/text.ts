@@ -8,9 +8,13 @@ import {
   safeDecodeURIComponent,
 } from "#utils/decode";
 
+const DEFAULT_RANDOM_LENGTH = 8;
+// Setting this bit lower-cases an ASCII letter.
+const ASCII_LOWER_BIT = 0x20;
+
 // Starts with a letter: a marker that lands in a tag-name position ("<VAL") must still
 // open a tag, and "<" followed by a digit is parsed as text.
-export const randomValue = (length = 8): string => {
+export function randomValue(length = DEFAULT_RANDOM_LENGTH): string {
   const letters = "abcdefghijklmnopqrstuvwxyz";
   const chars = letters + "0123456789";
   let out = length > 0 ? letters.charAt(Math.floor(Math.random() * letters.length)) : "";
@@ -18,24 +22,24 @@ export const randomValue = (length = 8): string => {
     out += chars.charAt(Math.floor(Math.random() * chars.length));
   }
   return out;
-};
+}
 
-const containsUrlEncodedValues = (str: unknown): boolean => {
+function containsUrlEncodedValues(str: unknown): boolean {
   if (typeof str !== "string" || str.length === 0) {
     return false;
   }
   // case-insensitive: handles %2a, %2A, etc.
   return /%[0-9A-F]{2}/i.test(str);
-};
+}
 
-const findAll = (text: string, needle: string): Array<[number, number]> => {
+function findAll(text: string, needle: string): Array<[number, number]> {
   const out: Array<[number, number]> = [];
   if (needle.length === 0) {
     return out;
   }
 
   let startIndex = 0;
-  while (true) {
+  for (;;) {
     const start = text.indexOf(needle, startIndex);
     if (start === -1) {
       break;
@@ -45,17 +49,17 @@ const findAll = (text: string, needle: string): Array<[number, number]> => {
     startIndex = end; // non-overlapping, same behavior as your original
   }
   return out;
-};
+}
 
-// Whether `name` (lowercase ASCII) follows the "<" at body[at], ASCII case-insensitively.
-const opensTag = (body: string, at: number, name: string): boolean => {
+// Whether `name` (lowercase ASCII) follows the "<" at body[ltAt], ASCII case-insensitively.
+function opensTag(body: string, ltAt: number, name: string): boolean {
   for (let i = 0; i < name.length; i++) {
-    if ((body.charCodeAt(at + 1 + i) | 0x20) !== name.charCodeAt(i)) {
+    if ((body.charCodeAt(ltAt + 1 + i) | ASCII_LOWER_BIT) !== name.charCodeAt(i)) {
       return false;
     }
   }
   return true;
-};
+}
 
 /**
  * Every match of a /gi regex whose matches all start with "<" + name, the same matches
@@ -70,28 +74,28 @@ const opensTag = (body: string, at: number, name: string): boolean => {
  */
 export function matchTags(body: string, name: string, sticky: RegExp): RegExpExecArray[] {
   const out: RegExpExecArray[] = [];
-  let at = body.indexOf("<");
-  while (at !== -1) {
-    let next = at + 1;
-    if (opensTag(body, at, name)) {
-      sticky.lastIndex = at;
-      const m = sticky.exec(body);
-      if (m) {
-        out.push(m);
-        next = at + Math.max(m[0].length, 1);
+  let ltAt = body.indexOf("<");
+  while (ltAt !== -1) {
+    let next = ltAt + 1;
+    if (opensTag(body, ltAt, name)) {
+      sticky.lastIndex = ltAt;
+      const match = sticky.exec(body);
+      if (match) {
+        out.push(match);
+        next = ltAt + Math.max(match[0].length, 1);
       }
     }
-    at = body.indexOf("<", next);
+    ltAt = body.indexOf("<", next);
   }
   return out;
 }
 
-export const findMatches = (
+export function findMatches(
   text: string | undefined,
   substring: string,
-  fromProbe = false,
+  isFromProbe = false,
   sdk?: LogSdk,
-): Array<[number, number]> => {
+): Array<[number, number]> {
   if (!text) {
     return [];
   }
@@ -103,7 +107,7 @@ export const findMatches = (
   }
 
   // If trying to find matches from a probe, no need to try decoding
-  if (fromProbe) {
+  if (isFromProbe) {
     return [];
   }
 
@@ -119,11 +123,11 @@ export const findMatches = (
   }
 
   return decodedMatches(text, substring);
-};
+}
 
 // Matches of `substring` URL-decoded once, else twice (a double-encoded input).
 function decodedMatches(text: string, substring: string): Array<[number, number]> {
-  let onceDecoded: string | null = null;
+  let onceDecoded: string;
   try {
     onceDecoded = decodeURIComponent(substring);
   } catch {
@@ -168,6 +172,10 @@ const DECODED_SOURCES = new Set<ParamSource>([
   "BodyJsonRaw",
   "Path",
 ]);
+// The characters that start the escapes a server may decode.
+const PLUS = "+";
+const AMPERSAND = "&";
+const BACKSLASH = "\\";
 // As short a decoded text as a JSON leaf may be: shorter ones match by chance.
 const MIN_DECODED_LEN = 4;
 
@@ -177,22 +185,22 @@ const MIN_DECODED_LEN = 4;
 type DecodedForm = { needle: string; decodedBy: ServerDecoder };
 
 function serverDecodedForms(value: string, source: ParamSource): DecodedForm[] {
-  const wire = WIRE_SOURCES.has(source);
+  const isWire = WIRE_SOURCES.has(source);
   const plusAsSpace = safeDecodeURIComponent(value.replace(/\+/g, " "));
   let base = value;
-  if (wire) {
+  if (isWire) {
     base = PLUS_SPACE_SOURCES.has(source) ? plusAsSpace : safeDecodeURIComponent(value);
   }
-  const forms: DecodedForm[] = wire ? wireDecodedForms(value, base, plusAsSpace) : [];
+  const forms: DecodedForm[] = isWire ? wireDecodedForms(value, base, plusAsSpace) : [];
   forms.push(...escapeDecodedForms(base));
   forms.push({ needle: base.toUpperCase(), decodedBy: "upper" });
   forms.push({ needle: base.toLowerCase(), decodedBy: "lower" });
-  const seen = new Set([value, wire ? safeDecodeURIComponent(value) : value]);
-  return forms.filter((f) => {
-    if (f.needle.length < MIN_DECODED_LEN || seen.has(f.needle)) {
+  const seen = new Set([value, isWire ? safeDecodeURIComponent(value) : value]);
+  return forms.filter((form) => {
+    if (form.needle.length < MIN_DECODED_LEN || seen.has(form.needle)) {
       return false;
     }
-    seen.add(f.needle);
+    seen.add(form.needle);
     return true;
   });
 }
@@ -200,7 +208,7 @@ function serverDecodedForms(value: string, source: ParamSource): DecodedForm[] {
 // The forms of a wire value (see WIRE_SOURCES) a server decoding "+" or a third layer reflects.
 function wireDecodedForms(value: string, base: string, plusAsSpace: string): DecodedForm[] {
   const forms: DecodedForm[] = [];
-  if (value.includes("+")) {
+  if (value.includes(PLUS)) {
     forms.push({ needle: plusAsSpace, decodedBy: "plus" });
   }
   if (/%25/i.test(value)) {
@@ -212,10 +220,10 @@ function wireDecodedForms(value: string, base: string, plusAsSpace: string): Dec
 // The forms a server decoding the entities, escapes or Unicode the value holds reflects.
 function escapeDecodedForms(base: string): DecodedForm[] {
   const forms: DecodedForm[] = [];
-  if (base.includes("&")) {
+  if (base.includes(AMPERSAND)) {
     forms.push({ needle: decodeHtmlEntitiesOnce(base), decodedBy: "entity" });
   }
-  if (base.includes("\\")) {
+  if (base.includes(BACKSLASH)) {
     forms.push({ needle: decodeJsEscapes(base), decodedBy: "js" });
     forms.push({ needle: decodeCssEscapes(base), decodedBy: "css" });
   }

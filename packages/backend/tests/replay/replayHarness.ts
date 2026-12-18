@@ -114,8 +114,8 @@ export interface ReplayFixture {
 
 const SENTINEL = "__REFLECT__";
 
-const htmlEntity = (ch: string): string => {
-  switch (ch) {
+function htmlEntity(char: string): string {
+  switch (char) {
     case "<":
       return "&lt;";
     case ">":
@@ -127,33 +127,33 @@ const htmlEntity = (ch: string): string => {
     case "'":
       return "&#39;";
     default:
-      return ch;
+      return char;
   }
-};
+}
 
-const transformChar = (ch: string, mode: EscapeMode): string => {
+function transformChar(char: string, mode: EscapeMode): string {
   switch (mode) {
     case "raw":
-      return ch;
+      return char;
     case "drop":
       return "";
     case "htmlentity":
-      return htmlEntity(ch);
+      return htmlEntity(char);
     case "backslash":
-      return "\\" + ch;
+      return "\\" + char;
     case "percent":
-      return encodeURIComponent(ch);
+      return encodeURIComponent(char);
     default:
-      return ch;
+      return char;
   }
-};
+}
 
 function escapeChars(value: string, escape: EscapeSpec | undefined): string {
   const map = escape?.map ?? {};
   const def: EscapeMode = escape?.default ?? "raw";
   let out = "";
-  for (const ch of value) {
-    out += transformChar(ch, map[ch] ?? def);
+  for (const char of value) {
+    out += transformChar(char, map[char] ?? def);
   }
   return out;
 }
@@ -174,16 +174,18 @@ function replaceSequences(value: string, sequences: Record<string, string>): str
   return out;
 }
 
-const applyEscape = (value: string, escape?: EscapeSpec): string => {
+function applyEscape(value: string, escape?: EscapeSpec): string {
   let out = escapeChars(value, escape);
   out = jsonStringEscape(out, escape?.jsonStringLayers ?? 0);
   out = replaceSequences(out, escape?.sequences ?? {});
   return escape?.custom ? escape.custom(out) : out;
-};
+}
 
 // Decodes as Express does (querystring.unescape): a malformed sequence such as an overlong
 // %C0%BC becomes U+FFFD instead of failing the whole value.
-const safeDecode = (v: string): string => lenientUnescape(v.replace(/\+/g, "%20"));
+function safeDecode(value: string): string {
+  return lenientUnescape(value.replace(/\+/g, "%20"));
+}
 
 function bodyText(spec: ProbeSpec): string {
   return spec.getBody()?.toText() || "";
@@ -208,9 +210,9 @@ function bodyJsonRawValue(spec: ProbeSpec, jsonPath: string[]): string | undefin
 // A cookie parser URL-decodes the value but leaves "+"; a router decodes a path segment.
 function cookieValue(spec: ProbeSpec, name: string): string | undefined {
   for (const pair of (spec.getHeader("Cookie")?.[0] ?? "").split(/;\s*/)) {
-    const eq = pair.indexOf("=");
-    if (eq !== -1 && pair.slice(0, eq) === name) {
-      return lenientUnescape(pair.slice(eq + 1));
+    const eqIndex = pair.indexOf("=");
+    if (eqIndex !== -1 && pair.slice(0, eqIndex) === name) {
+      return lenientUnescape(pair.slice(eqIndex + 1));
     }
   }
   return undefined;
@@ -223,12 +225,12 @@ function pathSegmentValue(spec: ProbeSpec, index: string): string | undefined {
 
 function formValue(raw: string, name: string): string | undefined {
   for (const pair of raw.split("&")) {
-    const eq = pair.indexOf("=");
-    if (eq === -1) {
+    const eqIndex = pair.indexOf("=");
+    if (eqIndex === -1) {
       continue;
     }
-    if (pair.slice(0, eq) === name) {
-      return safeDecode(pair.slice(eq + 1));
+    if (pair.slice(0, eqIndex) === name) {
+      return safeDecode(pair.slice(eqIndex + 1));
     }
   }
   return undefined;
@@ -239,7 +241,7 @@ function formText(spec: ProbeSpec, source: ReflectionSpec["source"]): string {
 }
 
 /** Extract the current value of the reflected param from a mutated request spec. */
-const extractInjected = (spec: ProbeSpec, reflection: ReflectionSpec): string | undefined => {
+function extractInjected(spec: ProbeSpec, reflection: ReflectionSpec): string | undefined {
   if (reflection.source === "BodyJsonRaw") {
     return bodyJsonRawValue(spec, reflection.jsonPath ?? []);
   }
@@ -253,15 +255,15 @@ const extractInjected = (spec: ProbeSpec, reflection: ReflectionSpec): string | 
     return pathSegmentValue(spec, reflection.param);
   }
   return formValue(formText(spec, reflection.source), reflection.param);
-};
+}
 
-const substitute = (template: string, injected: string, r: ReflectionSpec): string => {
+function substitute(template: string, injected: string, probe: ReflectionSpec): string {
   let out = template;
-  for (const [sentinel, spec] of Object.entries(r.extraSentinels ?? {})) {
+  for (const [sentinel, spec] of Object.entries(probe.extraSentinels ?? {})) {
     out = out.split(sentinel).join(applyEscape(injected, spec));
   }
-  return out.split(SENTINEL).join(applyEscape(injected, r.escape));
-};
+  return out.split(SENTINEL).join(applyEscape(injected, probe.escape));
+}
 
 function probeResponseBody(fixture: ReplayFixture, injected: string): string {
   const reflection = fixture.reflection;
@@ -279,8 +281,8 @@ function probeResponseHeaders(
 ): Record<string, string | string[]> {
   const reflection = fixture.reflection;
   const headers: Record<string, string | string[]> = {};
-  for (const [k, v] of Object.entries(fixture.baseline.headers ?? {})) {
-    headers[k] = v;
+  for (const [k, value] of Object.entries(fixture.baseline.headers ?? {})) {
+    headers[k] = value;
   }
   for (const [k, tpl] of Object.entries(reflection.headerTemplates ?? {})) {
     headers[k] = substitute(tpl, injected, reflection);
@@ -316,14 +318,18 @@ function replayResponse(
  * it reads the probe's injected value, transforms it per the escape map, and reflects it
  * into the body/header templates. This is what makes confirmation deterministic offline.
  */
-export const buildReplaySdk = (fixture: ReplayFixture): ScanSdk =>
-  fakeScanSdk(async (spec: ProbeSpec): Promise<Exchange> => {
-    const injected = extractInjected(spec, fixture.reflection) ?? "";
-    const code = fixture.probeCode?.(injected) ?? fixture.baseline.code ?? 200;
-    const body = probeResponseBody(fixture, injected);
-    const headers = probeResponseHeaders(fixture, injected);
-    return { request: sentRequest(spec), response: replayResponse(code, body, headers) };
-  });
+export function buildReplaySdk(fixture: ReplayFixture): ScanSdk {
+  return fakeScanSdk(
+    (spec: ProbeSpec): Promise<Exchange> =>
+      new Promise((resolve) => {
+        const injected = extractInjected(spec, fixture.reflection) ?? "";
+        const code = fixture.probeCode?.(injected) ?? fixture.baseline.code ?? 200;
+        const body = probeResponseBody(fixture, injected);
+        const headers = probeResponseHeaders(fixture, injected);
+        resolve({ request: sentRequest(spec), response: replayResponse(code, body, headers) });
+      }),
+  );
+}
 
 function fixtureHeader(
   fixture: ReplayFixture,
@@ -416,7 +422,7 @@ function baselineResponse(fixture: ReplayFixture): CaidoResponse {
  * (AnalyzedReflectedParameter[]). Assert on context / severity / confirmed / chars to
  * regression-test a captured real-world case without the live target.
  */
-export const runFixture = async (fixture: ReplayFixture): Promise<ReplayResult> => {
+export async function runFixture(fixture: ReplayFixture): Promise<ReplayResult> {
   // Seed plugin config to match the environment the finding was produced in.
   configStore.set(
     "noSniffContentTypes",
@@ -437,7 +443,7 @@ export const runFixture = async (fixture: ReplayFixture): Promise<ReplayResult> 
     buildStructuredDataBlock(found);
   }
   return { body, header, ssti };
-};
+}
 
 /** The finding a test expects to exist; throws when there is none, failing the test. */
 export function required<T>(finding: T | undefined): T {

@@ -21,24 +21,24 @@ export class ProbeSendError extends Error {
   }
 }
 
-export const sendProbe = async (
+export async function sendProbe(
   sdk: SDKLike,
   requestSpec: ProbeSpec,
   params: RequestParameter[],
-): Promise<Exchange> => {
+): Promise<Exchange> {
   try {
     for (const param of params) {
       mutateParamValue(requestSpec, param, param.value ?? "", sdk);
     }
     sdk.console.log(`[Reflector++] Sending probe request...`);
     return await sdk.requests.send(requestSpec);
-  } catch (e) {
-    if (isScanAborted(e)) {
-      throw e;
+  } catch (error) {
+    if (isScanAborted(error)) {
+      throw error;
     }
-    throw new ProbeSendError(e);
+    throw new ProbeSendError(error);
   }
-};
+}
 
 // A param whose random value got a response unlike the baseline but echoing it, e.g. the
 // verbose error page a non-numeric page number gets: that response is the param's baseline.
@@ -47,13 +47,13 @@ export interface OwnBaseline {
   response: CaidoResponse;
 }
 
-const echoes = (response: CaidoResponse, value: string): boolean => {
+function echoes(response: CaidoResponse, value: string): boolean {
   const type = response.getHeader("Content-Type");
   if (!bodyScannable(type, response.getHeader("X-Content-Type-Options"))) {
     return false;
   }
   return (response.getBody()?.toText() || "").includes(value);
-};
+}
 
 interface Baseline {
   code: number;
@@ -75,8 +75,8 @@ function isStableLikeBaseline(probe: Exchange, baseline: Baseline): boolean {
   if (!bodyScannable(ctHeader, nosniffHeader)) {
     return false;
   }
-  const codeEqual = probe.response.getCode() === baseline.code;
-  if (!codeEqual) {
+  const isCodeEqual = probe.response.getCode() === baseline.code;
+  if (!isCodeEqual) {
     return false;
   }
   const body = probe.response.getBody()?.toText() || "";
@@ -99,13 +99,13 @@ async function tryBulkStabilise(run: AmbiguousRun): Promise<boolean> {
   for (const idx of ambIdx) {
     randomised.set(idx, randomValue());
   }
-  const bulkParams: RequestParameter[] = params.map((p, idx) => {
+  const bulkParams: RequestParameter[] = params.map((param, idx) => {
     const value = randomised.get(idx);
-    return value === undefined ? p : { ...p, value };
+    return value === undefined ? param : { ...param, value };
   });
   try {
     sdk.console.log(
-      `[Reflector++] Ambiguous params detected (${ambIdx.length}). Sending bulk stabilisation probe...`,
+      `[Reflector++] Ambiguous params detected (${String(ambIdx.length)}). Sending bulk stabilisation probe...`,
     );
     const bulkProbe = await sendProbe(sdk, run.input.request.toSpec(), bulkParams);
     if (isStableLikeBaseline(bulkProbe, run.baseline)) {
@@ -124,12 +124,12 @@ async function tryBulkStabilise(run: AmbiguousRun): Promise<boolean> {
     sdk.console.log(
       "[Reflector++] Bulk stabilisation not stable; falling back to per-parameter refinement.",
     );
-  } catch (e) {
-    if (isScanAborted(e)) {
-      throw e;
+  } catch (error) {
+    if (isScanAborted(error)) {
+      throw error;
     }
     sdk.console.log(
-      `[Reflector++] Bulk stabilisation probe failed (${e}); falling back to per-parameter refinement.`,
+      `[Reflector++] Bulk stabilisation probe failed (${String(error)}); falling back to per-parameter refinement.`,
     );
   }
   return false;
@@ -145,7 +145,7 @@ async function refineEachAmbiguous(run: AmbiguousRun): Promise<void> {
       continue;
     }
     const value = randomValue();
-    const mutated = params.map((p, idx) => (idx === i ? { ...p, value } : p));
+    const mutated = params.map((param, idx) => (idx === i ? { ...param, value } : param));
     try {
       const probe = await sendProbe(sdk, run.input.request.toSpec(), mutated);
       if (isStableLikeBaseline(probe, run.baseline)) {
@@ -160,10 +160,10 @@ async function refineEachAmbiguous(run: AmbiguousRun): Promise<void> {
       } else {
         errStore.addParam(endpoint, param);
       }
-    } catch (e) {
+    } catch (error) {
       // An aborted scan says nothing about the param itself; don't blocklist it.
-      if (isScanAborted(e)) {
-        throw e;
+      if (isScanAborted(error)) {
+        throw error;
       }
       errStore.addParam(endpoint, param);
     }
@@ -176,15 +176,15 @@ async function stabiliseAmbiguous(run: AmbiguousRun): Promise<void> {
   }
 }
 
-export const modifyAmbiguousParameters = async (
+export async function modifyAmbiguousParameters(
   sdk: SDKLike,
   input: Exchange,
   params: RequestParameter[],
-): Promise<[Exchange, RequestParameter[], OwnBaseline[]]> => {
+): Promise<[Exchange, RequestParameter[], OwnBaseline[]]> {
   const own: OwnBaseline[] = [];
   const ambIdx: number[] = [];
-  params.forEach((p, i) => {
-    if ((p.value || "").length <= 2) {
+  params.forEach((param, i) => {
+    if ((param.value || "").length <= 2) {
       ambIdx.push(i);
     }
   });
@@ -200,4 +200,4 @@ export const modifyAmbiguousParameters = async (
   const run: AmbiguousRun = { sdk, input, params, ambIdx, baseline, own };
   await stabiliseAmbiguous(run);
   return [run.input, params, own];
-};
+}

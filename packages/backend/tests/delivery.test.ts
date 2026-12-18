@@ -27,114 +27,114 @@ function deliveredOne(input: AnalyzedReflectedParameter): AnalyzedReflectedParam
 
 describe("Referer", () => {
   test("chars a browser percent-encodes are dropped and the finding re-scored", () => {
-    const p = deliveredOne(finding({ aggressive: ["<", ">", '"'] }));
-    expect(p.aggressive).toBeUndefined();
-    expect(p.severity).toBe("low");
+    const param = deliveredOne(finding({ aggressive: ["<", ">", '"'] }));
+    expect(param.aggressive).toBeUndefined();
+    expect(param.severity).toBe("low");
   });
 
   test("a backtick arrives raw, so a template literal breakout stays critical", () => {
-    const p = deliveredOne(
+    const param = deliveredOne(
       finding({
         context: "JS Template Literal",
         severity: "critical",
         aggressive: ["`", "<", "/"],
       }),
     );
-    expect(p.aggressive).toEqual(["`", "/"]);
-    expect(p.severity).toBe("critical");
+    expect(param.aggressive).toEqual(["`", "/"]);
+    expect(param.severity).toBe("critical");
   });
 
   test("a single quote arrives raw in the path, so a single-quoted string breakout stays critical", () => {
-    const p = deliveredOne(
+    const param = deliveredOne(
       finding({
         context: "Script String (')",
         severity: "critical",
         aggressive: ["'", "<", ";"],
       }),
     );
-    expect(p.aggressive).toEqual(["'", ";"]);
-    expect(p.severity).toBe("critical");
+    expect(param.aggressive).toEqual(["'", ";"]);
+    expect(param.severity).toBe("critical");
   });
 
   test("a javascript: scheme never arrives in a Referer", () => {
-    const p = deliveredOne(
+    const param = deliveredOne(
       finding({
         context: "Script String into URL Sink (location)",
         severity: "critical",
         aggressive: ["javascript:"],
       }),
     );
-    expect(p.severity).toBe("low");
+    expect(param.severity).toBe("low");
   });
 
   test("re-scoring never raises a capped severity", () => {
-    const p = deliveredOne(
+    const param = deliveredOne(
       finding({
         context: "JS Template Literal",
         severity: "medium",
         aggressive: ["`", "<"],
       }),
     );
-    expect(p.severity).toBe("medium");
+    expect(param.severity).toBe("medium");
   });
 
   test("nothing dropped leaves the finding as it is", () => {
-    const f = finding({ aggressive: ["(", ")"] });
-    expect(applyRequestHeaderDelivery([f])[0]).toBe(f);
+    const original = finding({ aggressive: ["(", ")"] });
+    expect(applyRequestHeaderDelivery([original])[0]).toBe(original);
   });
 });
 
 describe("other request headers", () => {
   test("a User-Agent finding above low is capped as a header-source gadget", () => {
-    const p = deliveredOne(finding({ name: "header:User-Agent", severity: "critical" }));
-    expect(p.severity).toBe("low");
-    expect(gadgetFor(p)).toBe("header-source");
-    expect(selectReportable([p], { logLow: false, logGadgets: true })).toHaveLength(1);
+    const param = deliveredOne(finding({ name: "header:User-Agent", severity: "critical" }));
+    expect(param.severity).toBe("low");
+    expect(gadgetFor(param)).toBe("header-source");
+    expect(selectReportable([param], { logLow: false, logGadgets: true })).toHaveLength(1);
   });
 
   test("the gadget survives a context that has its own low gadget", () => {
-    const p = deliveredOne(
+    const param = deliveredOne(
       finding({
         name: "header:X-Forwarded-For",
         context: "Script Data Block",
         severity: "critical",
       }),
     );
-    expect(gadgetFor(p)).toBe("header-source");
+    expect(gadgetFor(param)).toBe("header-source");
   });
 
   test("a low finding stays as it is", () => {
-    const f = finding({ name: "header:User-Agent", severity: "low" });
-    expect(applyRequestHeaderDelivery([f])[0]).toBe(f);
+    const original = finding({ name: "header:User-Agent", severity: "low" });
+    expect(applyRequestHeaderDelivery([original])[0]).toBe(original);
   });
 
   test("server-side template injection is exempt: the attacker sends that request", () => {
-    const f = finding({
+    const original = finding({
       name: "header:User-Agent",
       context: "Server-Side Template Injection ({{ }}, Jinja2/Twig/Nunjucks)",
       severity: "critical",
     });
-    expect(applyRequestHeaderDelivery([f])[0]).toBe(f);
+    expect(applyRequestHeaderDelivery([original])[0]).toBe(original);
   });
 
   test("Origin is scored as it stands", () => {
-    const f = finding({
+    const original = finding({
       name: "header:Origin",
       context: "Response Header",
       severity: "critical",
       headers: ["Access-Control-Allow-Origin"],
     });
-    expect(applyRequestHeaderDelivery([f])[0]).toBe(f);
+    expect(applyRequestHeaderDelivery([original])[0]).toBe(original);
   });
 
   test("URL and cookie sources are untouched", () => {
-    const f = finding({ name: "q", source: "URL", severity: "critical" });
-    expect(applyRequestHeaderDelivery([f])[0]).toBe(f);
+    const original = finding({ name: "q", source: "URL", severity: "critical" });
+    expect(applyRequestHeaderDelivery([original])[0]).toBe(original);
   });
 
   test("the report says the header is not sent by a victim's browser", () => {
-    const p = deliveredOne(finding({ name: "header:User-Agent", severity: "high" }));
-    expect(generateReport(p)).toContain(
+    const param = deliveredOne(finding({ name: "header:User-Agent", severity: "high" }));
+    expect(generateReport(param)).toContain(
       "A victim's browser does not send a chosen value in this request header",
     );
   });

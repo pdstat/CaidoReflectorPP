@@ -15,7 +15,7 @@ interface WithEncodedSignals {
   [STORE_KEY]?: EncodedSignal[];
 }
 
-export function addEncodedSignal(holder: object, signal: EncodedSignal) {
+export function addEncodedSignal(holder: object, signal: EncodedSignal): void {
   const target = holder as WithEncodedSignals;
   const bucket = target[STORE_KEY] ?? (target[STORE_KEY] = []);
   bucket.push({

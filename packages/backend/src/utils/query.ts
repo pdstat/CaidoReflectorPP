@@ -26,24 +26,28 @@ const RAW_QUERY_CHARS = new Set([
   "`",
 ]);
 
+const HEX_RADIX = 16;
+
 // encodeURIComponent leaves ' ! ( ) * raw: percent-encode whichever of them a browser does.
-function percentEncode(c: string): string {
-  return encodeURIComponent(c).replace(
+function percentEncode(char: string): string {
+  return encodeURIComponent(char).replace(
     /[!'()*]/g,
-    (m) => `%${m.charCodeAt(0).toString(16).toUpperCase()}`,
+    (match) => `%${match.charCodeAt(0).toString(HEX_RADIX).toUpperCase()}`,
   );
 }
 
 function encodeAsBrowserQuery(raw: string): string {
-  return [...raw].map((c) => (RAW_QUERY_CHARS.has(c) ? c : percentEncode(c))).join("");
+  return Array.from(raw)
+    .map((char) => (RAW_QUERY_CHARS.has(char) ? char : percentEncode(char)))
+    .join("");
 }
 
 const POST = "POST";
 const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
 
 function isFormPost(spec: ProbeSpec): boolean {
-  const ct = spec.getHeader("Content-Type")?.[0] ?? "";
-  return spec.getMethod() === POST && ct.includes(FORM_CONTENT_TYPE);
+  const contentType = spec.getHeader("Content-Type")?.[0] ?? "";
+  return spec.getMethod() === POST && contentType.includes(FORM_CONTENT_TYPE);
 }
 
 // Appends `name=value` to the form body of a form POST, else to the query.
@@ -62,35 +66,38 @@ function withPair(pairs: string, pair: string): string {
   return pairs ? `${pairs}&${pair}` : pair;
 }
 
-// `rewrite` gets undefined for a pair with no "=" (`?https://site.example/`). `every` rewrites
-// each pair of that name, not just the first.
+// `rewrite` gets undefined for a pair with no "=" (`?https://site.example/`). With
+// `isEveryPair` it rewrites each pair of that name, not just the first.
 function rewriteIn(
   raw: string,
   name: string,
   rewrite: (value: string | undefined) => string,
-  every = false,
+  isEveryPair = false,
 ): string | undefined {
-  let done = false;
+  let rewrites = 0;
   const pairs = raw.split("&").map((pair) => {
-    const eq = pair.indexOf("=");
-    if ((done && !every) || (eq === -1 ? pair : pair.slice(0, eq)) !== name) {
+    const eqIndex = pair.indexOf("=");
+    if (
+      (rewrites > 0 && !isEveryPair) ||
+      (eqIndex === -1 ? pair : pair.slice(0, eqIndex)) !== name
+    ) {
       return pair;
     }
-    done = true;
-    return rewrite(eq === -1 ? undefined : pair.slice(eq + 1));
+    rewrites += 1;
+    return rewrite(eqIndex === -1 ? undefined : pair.slice(eqIndex + 1));
   });
-  return done ? pairs.join("&") : undefined;
+  return rewrites > 0 ? pairs.join("&") : undefined;
 }
 
 // Rewrites the first pair named `name` (raw, not decoded) in the query, else the body,
-// leaving every other pair byte for byte. `bodyOnly` skips the query.
+// leaving every other pair byte for byte. `isBodyOnly` skips the query.
 export function rewritePair(
   spec: ProbeSpec,
   name: string,
   rewrite: (value: string | undefined) => string,
-  bodyOnly = false,
+  isBodyOnly = false,
 ): void {
-  const query = bodyOnly ? undefined : rewriteIn(spec.getQuery(), name, rewrite);
+  const query = isBodyOnly ? undefined : rewriteIn(spec.getQuery(), name, rewrite);
   if (query !== undefined) {
     spec.setQuery(query);
     return;
@@ -190,7 +197,7 @@ export function setPathSegment(
   const segments = requestSpec.getPath().split("/");
   let realIdx = 0;
   for (let j = 0; j < segments.length; j++) {
-    if (segments[j] === "") {
+    if (segments[j]?.length === 0) {
       continue;
     }
     if (realIdx === segIdx) {
@@ -425,7 +432,7 @@ export function mutateParamValue(
   }
   try {
     mutatorFor(param.source)?.(requestSpec, param, newValue);
-  } catch (e) {
-    sdk.console.log(`[Reflector++] mutateParamValue error: ${String(e)}`);
+  } catch (error) {
+    sdk.console.log(`[Reflector++] mutateParamValue error: ${String(error)}`);
   }
 }

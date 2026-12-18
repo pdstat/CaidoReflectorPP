@@ -6,15 +6,27 @@ import {
 } from "#analysis/transforms";
 import { generateReport, buildStructuredDataBlock } from "#analysis/reporting";
 import { configStore } from "#stores/configStore";
-import type { AnalyzedReflectedParameter, ReflectedParameter } from "#core/types";
+import type { AnalyzedReflectedParameter, ReflectedParameter, RequestParameter } from "#core/types";
 import { runFixture, type ReplayFixture } from "./replay/replayHarness.js";
 import { unescape as lenientUnescape } from "node:querystring";
-const firstVia = (f: ReflectedParameter | undefined, ch: string): string | undefined =>
-  f?.variants?.[ch]?.[0]?.via;
+function firstVia(finding: ReflectedParameter | undefined, char: string): string | undefined {
+  return finding?.variants?.[char]?.[0]?.via;
+}
+
+function injectedForms(source: RequestParameter["source"]): Record<string, string | undefined> {
+  return Object.fromEntries(
+    alternatesFor("<").map((alternate) => [
+      alternate.via,
+      alternateInjection({ source }, alternate),
+    ]),
+  );
+}
 
 describe("alternatesFor", () => {
   test("< in every form, in catalogue order, as the application sees it", () => {
-    expect(alternatesFor("<").map((a) => [a.via, a.value ?? a.wire])).toEqual([
+    expect(
+      alternatesFor("<").map((alternate) => [alternate.via, alternate.value ?? alternate.wire]),
+    ).toEqual([
       ["double-url", "%3C"],
       ["triple-url", "%253C"],
       ["fullwidth-nfkc", "\uFF1C"],
@@ -40,7 +52,9 @@ describe("alternatesFor", () => {
   });
 
   test("forms go on the wire URL-encoded once", () => {
-    const wire = Object.fromEntries(alternatesFor("<").map((a) => [a.via, a.wire]));
+    const wire = Object.fromEntries(
+      alternatesFor("<").map((alternate) => [alternate.via, alternate.wire]),
+    );
     expect(wire).toMatchObject({
       "double-url": "%253C",
       "html-entity": "%26%2360%3B",
@@ -51,8 +65,8 @@ describe("alternatesFor", () => {
   test("only the forms with no terminator are flagged", () => {
     expect(
       alternatesFor("<")
-        .filter((a) => a.unterminated)
-        .map((a) => a.via),
+        .filter((alternate) => alternate.unterminated)
+        .map((alternate) => alternate.via),
     ).toEqual([
       "html-entity-named-nosemi",
       "html-entity-nosemi",
@@ -62,28 +76,34 @@ describe("alternatesFor", () => {
   });
 
   test("a char with no named entity has no named form", () => {
-    expect(alternatesFor("~").map((a) => a.via)).not.toContain("html-entity-named");
+    expect(alternatesFor("~").map((alternate) => alternate.via)).not.toContain("html-entity-named");
   });
 
   test("a named entity with no legacy form has no ;-less spelling", () => {
-    expect(alternatesFor("'").map((a) => a.via)).not.toContain("html-entity-named-nosemi");
+    expect(alternatesFor("'").map((alternate) => alternate.via)).not.toContain(
+      "html-entity-named-nosemi",
+    );
   });
 
   test("a three-digit octal code has one octal form", () => {
     expect(
       alternatesFor("\\")
-        .filter((a) => a.via.startsWith("js-octal"))
-        .map((a) => a.value),
+        .filter((alternate) => alternate.via.startsWith("js-octal"))
+        .map((alternate) => alternate.value),
     ).toEqual(["\\134"]);
   });
 
   test("a space also goes as + and as an ideographic space", () => {
-    const forms = Object.fromEntries(alternatesFor(" ").map((a) => [a.via, a.value ?? a.wire]));
+    const forms = Object.fromEntries(
+      alternatesFor(" ").map((alternate) => [alternate.via, alternate.value ?? alternate.wire]),
+    );
     expect(forms).toMatchObject({ plus: "+", "fullwidth-nfkc": "\u3000", "html-entity": "&#32;" });
   });
 
   test("a line break has no fullwidth form but the others", () => {
-    const forms = Object.fromEntries(alternatesFor("\n").map((a) => [a.via, a.value ?? a.wire]));
+    const forms = Object.fromEntries(
+      alternatesFor("\n").map((alternate) => [alternate.via, alternate.value ?? alternate.wire]),
+    );
     expect(forms).not.toHaveProperty("fullwidth-nfkc");
     expect(forms).toMatchObject({
       "double-url": "%0A",
@@ -98,8 +118,8 @@ describe("alternatesFor", () => {
     expect(alternateText("<", "</SCRIPT>")).toBeUndefined();
   });
 
-  test.each([[""], ["</"], ["é"], ["\u0001"]])("%j has none", (ch) => {
-    expect(alternatesFor(ch)).toEqual([]);
+  test.each([[""], ["</"], ["é"], ["\u0001"]])("%j has none", (char) => {
+    expect(alternatesFor(char)).toEqual([]);
   });
 
   test("values URL-decoded once, carried in JSON, or in a cookie or path segment take them", () => {
@@ -115,13 +135,11 @@ describe("alternatesFor", () => {
   });
 
   test("a cookie gets the wire form; a path segment the decoded one, wire-only forms skipped", () => {
-    const forms = (source: "Cookie" | "Path") =>
-      Object.fromEntries(alternatesFor("<").map((a) => [a.via, alternateInjection({ source }, a)]));
-    expect(forms("Cookie")).toMatchObject({
+    expect(injectedForms("Cookie")).toMatchObject({
       "html-entity-named": "%26lt%3B",
       "overlong-utf8": "%C0%BC",
     });
-    expect(forms("Path")).toMatchObject({
+    expect(injectedForms("Path")).toMatchObject({
       "html-entity-named": "&lt;",
       "double-url": "%3C",
       "overlong-utf8": undefined,
@@ -129,10 +147,8 @@ describe("alternatesFor", () => {
   });
 
   test("a JSON-carried value gets the decoded form; wire-only forms are skipped", () => {
-    const forms = (source: "URL" | "UrlJson" | "Header") =>
-      Object.fromEntries(alternatesFor("<").map((a) => [a.via, alternateInjection({ source }, a)]));
-    expect(forms("URL")["html-entity-named"]).toBe("%26lt%3B");
-    expect(forms("UrlJson")).toMatchObject({
+    expect(injectedForms("URL")["html-entity-named"]).toBe("%26lt%3B");
+    expect(injectedForms("UrlJson")).toMatchObject({
       "fullwidth-nfkc": "\uFF1C",
       "overlong-utf8": undefined,
       "percent-u": "%u003C",
@@ -140,7 +156,7 @@ describe("alternatesFor", () => {
       "html-entity": "&#60;",
       "js-hex": "\\x3c",
     });
-    expect(Object.values(forms("Header")).every((f) => f === undefined)).toBe(true);
+    expect(Object.values(injectedForms("Header")).every((form) => form === undefined)).toBe(true);
   });
 });
 
@@ -175,8 +191,10 @@ function fixture(
   };
 }
 
-async function finding(f: ReplayFixture): Promise<AnalyzedReflectedParameter | undefined> {
-  const { body } = await runFixture(f);
+async function finding(
+  fixtureCase: ReplayFixture,
+): Promise<AnalyzedReflectedParameter | undefined> {
+  const { body } = await runFixture(fixtureCase);
   return body[0];
 }
 
@@ -188,79 +206,86 @@ async function definiteFinding(replay: ReplayFixture): Promise<AnalyzedReflected
   return found;
 }
 
-const decodeEntities = (v: string) =>
-  v.replace(/&#(\d+);/g, (_m, n: string) => String.fromCharCode(+n)).replace(/&lt;/g, "<");
+function decodeEntities(value: string) {
+  return value
+    .replace(/&#(\d+);/g, (match, code: string) => String.fromCharCode(+code))
+    .replace(/&lt;/g, "<");
+}
 
 describe("second pass through the body scan", () => {
-  afterEach(() => configStore.set("extendedProbes", true));
+  afterEach(() => {
+    configStore.set("extendedProbes", true);
+  });
 
   test.each([
-    ["nfkc", (v: string) => v.normalize("NFKC"), "fullwidth-nfkc"],
-    ["double", (v: string) => lenientUnescape(v), "double-url"],
+    ["nfkc", (value: string) => value.normalize("NFKC"), "fullwidth-nfkc"],
+    ["double", (value: string) => lenientUnescape(value), "double-url"],
     ["entity", decodeEntities, "html-entity"],
     [
       "jshex",
-      (v: string) =>
-        v.replace(/\\x([0-9a-f]{2})/g, (_m, h: string) => String.fromCharCode(parseInt(h, 16))),
+      (value: string) =>
+        value.replace(/\\x([0-9a-f]{2})/g, (match, hex: string) =>
+          String.fromCharCode(parseInt(hex, 16)),
+        ),
       "js-hex",
     ],
-    ["overlong", (v: string) => v.replace(/��/g, "<"), "overlong-utf8"],
+    ["overlong", (value: string) => value.replace(/��/g, "<"), "overlong-utf8"],
   ])("a server that turns %s back into < is high, via that form", async (name, transform, via) => {
-    const f = await finding(fixture(name, transform));
-    expect(f?.confirmed).toBe(true);
-    expect(f?.aggressive).toContain("<");
-    expect(f?.severity).toBe("high");
-    expect(firstVia(f, "<")).toBe(via);
+    const result = await finding(fixture(name, transform));
+    expect(result?.confirmed).toBe(true);
+    expect(result?.aggressive).toContain("<");
+    expect(result?.severity).toBe("high");
+    expect(firstVia(result, "<")).toBe(via);
   });
 
   // "{{" still arrives raw (a template-delimiter gadget); "<" must not.
   test("a server that turns nothing back gets no <", async () => {
-    const f = await finding(fixture("none", (v) => v));
-    expect(f?.aggressive ?? []).not.toContain("<");
-    expect(f?.variants).toBeUndefined();
+    const result = await finding(fixture("none", (value) => value));
+    expect(result?.aggressive ?? []).not.toContain("<");
+    expect(result?.variants).toBeUndefined();
   });
 
   test("with Extended probes off no alternate is tried", async () => {
     configStore.set("extendedProbes", false);
-    const f = await finding(fixture("off", (v) => v.normalize("NFKC")));
-    expect(f?.aggressive ?? []).not.toContain("<");
-    expect(f?.variants).toBeUndefined();
+    const result = await finding(fixture("off", (value) => value.normalize("NFKC")));
+    expect(result?.aggressive ?? []).not.toContain("<");
+    expect(result?.variants).toBeUndefined();
   });
 
   test("a request-header value takes no alternates", async () => {
     configStore.setCheckRequestHeaderReflections(true);
     const sent: string[] = [];
-    const f = fixture(
+    const fixtureCase = fixture(
       "hdr",
-      (v) => {
-        sent.push(v);
-        return v.normalize("NFKC");
+      (value) => {
+        sent.push(value);
+        return value.normalize("NFKC");
       },
       "Header",
     );
-    const { body } = await runFixture(f);
-    expect(body.find((p) => p.source === "Header")?.variants).toBeUndefined();
-    expect(sent.some((v) => v.includes("%EF%BC%9C"))).toBe(false);
+    const { body } = await runFixture(fixtureCase);
+    expect(body.find((finding) => finding.source === "Header")?.variants).toBeUndefined();
+    expect(sent.some((value) => value.includes("%EF%BC%9C"))).toBe(false);
   });
 
   test("a char that already arrives raw is not tried in other forms", async () => {
     const sent: string[] = [];
-    const f = fixture("raw", (v) => v);
-    f.reflection.escape = {
+    const fixtureCase = fixture("raw", (value) => value);
+    fixtureCase.reflection.escape = {
       default: "raw",
-      custom: (v) => {
-        sent.push(v);
-        return v;
+      custom: (value) => {
+        sent.push(value);
+        return value;
       },
     };
-    expect((await finding(f))?.aggressive).toContain("<");
-    expect(sent.some((v) => v.includes("＜"))).toBe(false);
+    expect((await finding(fixtureCase))?.aggressive).toContain("<");
+    expect(sent.some((value) => value.includes("＜"))).toBe(false);
   });
 
   // KDP report shape: a raw tag start is refused, entities are decoded before output.
   test("a JSON body value whose entities are decoded is high, via an entity", async () => {
     const template = "<html><body><td>__REFLECT__</td></body></html>";
-    const f = await finding({
+    const result = await finding({
       name: "jsonentity",
       request: {
         host: "jsonentity.step10.example.com",
@@ -282,17 +307,17 @@ describe("second pass through the body scan", () => {
         escape: { map: { "<": "drop", ">": "drop" }, custom: decodeEntities },
       },
     });
-    expect(f?.confirmed).toBe(true);
-    expect(f?.aggressive).toContain("<");
-    expect(f?.severity).toBe("high");
-    expect(firstVia(f, "<")).toMatch(/^html-entity/);
+    expect(result?.confirmed).toBe(true);
+    expect(result?.aggressive).toContain("<");
+    expect(result?.severity).toBe("high");
+    expect(firstVia(result, "<")).toMatch(/^html-entity/);
   });
 
   // KDP report shape over a query param: "<" then a letter gets {"exception":true} for the
   // whole value, so the batch carrying "<" reflects nothing until its chars go alone.
   test("a value refused whole for one char is probed char by char, then via an entity", async () => {
     const template = "<html><body><td>__REFLECT__</td></body></html>";
-    const f = await finding({
+    const result = await finding({
       name: "refused",
       request: { host: "refused.step10.example.com", path: "/p", query: "q=hello1234" },
       baseline: {
@@ -300,7 +325,7 @@ describe("second pass through the body scan", () => {
         headers: { "Content-Type": "text/html" },
         body: template.replace("__REFLECT__", "hello1234"),
       },
-      probeBody: (v) => (/<[a-z]/i.test(v) ? '{"exception":true}' : undefined),
+      probeBody: (value) => (/<[a-z]/i.test(value) ? '{"exception":true}' : undefined),
       reflection: {
         source: "URL",
         param: "q",
@@ -308,10 +333,10 @@ describe("second pass through the body scan", () => {
         escape: { custom: decodeEntities },
       },
     });
-    expect(f?.confirmed).toBe(true);
-    expect(f?.aggressive).toEqual(expect.arrayContaining(["<", "'", '"']));
-    expect(f?.severity).toBe("high");
-    expect(firstVia(f, "<")).toMatch(/^html-entity/);
+    expect(result?.confirmed).toBe(true);
+    expect(result?.aggressive).toEqual(expect.arrayContaining(["<", "'", '"']));
+    expect(result?.severity).toBe("high");
+    expect(firstVia(result, "<")).toMatch(/^html-entity/);
   });
 
   test("a value no probe reflects gets one plain check, not a probe per char", async () => {
@@ -325,27 +350,27 @@ describe("second pass through the body scan", () => {
         headers: { "Content-Type": "text/html" },
         body: template.replace("__REFLECT__", "hello1234"),
       },
-      probeBody: (v) => {
-        sent.push(v);
+      probeBody: (value) => {
+        sent.push(value);
         return "<html><body>nothing</body></html>";
       },
       reflection: { source: "URL", param: "q", bodyTemplate: template },
     });
-    expect(sent.filter((v) => /^[a-z0-9]{8}$/.test(v))).toHaveLength(1);
-    expect(sent.filter((v) => /^[a-z0-9]{5}<[a-z0-9]{5}$/.test(v))).toHaveLength(0);
+    expect(sent.filter((value) => /^[a-z0-9]{8}$/.test(value))).toHaveLength(1);
+    expect(sent.filter((value) => /^[a-z0-9]{5}<[a-z0-9]{5}$/.test(value))).toHaveLength(0);
   });
 
   test("the report's test payload writes < in the form that got through", async () => {
-    const f = await definiteFinding(fixture("payload", decodeEntities));
-    expect(generateReport(f)).toContain("Test: `&#60;img src=x onerror=alert(1)&#62;`");
+    const finding = await definiteFinding(fixture("payload", decodeEntities));
+    expect(generateReport(finding)).toContain("Test: `&#60;img src=x onerror=alert(1)&#62;`");
   });
 
   test("the report and REFLECTOR_DATA say which form got through", async () => {
-    const f = await definiteFinding(fixture("report", (v) => v.normalize("NFKC")));
-    const report = generateReport(f);
+    const finding = await definiteFinding(fixture("report", (value) => value.normalize("NFKC")));
+    const report = generateReport(finding);
     expect(report).toContain("**Encodings that got through:**");
     expect(report).toContain("| `<` | `\uFF1C` | fullwidth-nfkc | server |");
-    expect(buildStructuredDataBlock([f])).toContain(
+    expect(buildStructuredDataBlock([finding])).toContain(
       '"variants":{"<":[{"form":"\uFF1C","via":"fullwidth-nfkc","layer":"server"}],' +
         '">":[{"form":"\uFF1E","via":"fullwidth-nfkc","layer":"server"}]}',
     );

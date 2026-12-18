@@ -8,26 +8,29 @@ import { decodeJsHexUnicodeEscapes, safeDecodeURIComponent } from "#utils/decode
 const LEX_MS_PER_TURN = 50;
 const LEX_STEPS = 2_000;
 
+// A JsLexer state: the enclosing quote char, "//", "/*", "regex", or "" in code.
+type LexState = "" | '"' | "'" | "`" | "//" | "/*" | "regex";
+
 // Payload generator for standalone JavaScript responses (application/javascript,
 // text/javascript, ...). The whole body is script, so -- unlike the HTML-aware
 // ResponseBodyPayloadGenerator -- context is decided purely by JS string state:
 // inside "..." / '...' is a string, inside `...` a template literal, otherwise
 // executable code. Mirrors JsonResponseBodyPayloadGenerator's generate()/detect()
 // contract so probeRunner can swap it in by content-type.
-const JsResponseBodyPayloadGenerator = class {
+class JsResponseBodyPayloadGenerator {
   body: string;
-  private _lexer?: JsLexer;
+  private lexer?: JsLexer;
 
   constructor(body: string) {
     this.body = body;
   }
 
   // Lexer states, indexed by the codes stored in the table.
-  private static readonly _STATES = ["", '"', "'", "`", "//", "/*", "regex"];
+  private static readonly STATES = ["", '"', "'", "`", "//", "/*", "regex"] as const;
 
   // Inert positions, with the chars that end them: a value there runs only when one of
   // them arrives and puts what follows back in code.
-  private static readonly _TERMINATORS: Record<string, string[]> = {
+  private static readonly TERMINATORS: Record<string, string[]> = {
     "//": ["\n", "\u2028"],
     "/*": ["*/"],
     regex: ["/"],
@@ -35,15 +38,15 @@ const JsResponseBodyPayloadGenerator = class {
 
   // Lexical state before every body position (JsLexer), built once per body: by prepare()
   // a turn at a time, or here in one go when nothing prepared it.
-  private _lexStates(): Uint8Array {
-    const lexer = this._lexerOf();
+  private lexStates(): Uint8Array {
+    const lexer = this.lexerOf();
     lexer.advance(Infinity);
     return lexer.table;
   }
 
-  private _lexerOf(): JsLexer {
-    this._lexer ??= new JsLexer(this.body);
-    return this._lexer;
+  private lexerOf(): JsLexer {
+    this.lexer ??= new JsLexer(this.body);
+    return this.lexer;
   }
 
   /**
@@ -52,29 +55,29 @@ const JsResponseBodyPayloadGenerator = class {
    * detect() or isInScriptOutsideString() on a large body.
    */
   public async prepare(): Promise<void> {
-    const lexer = this._lexerOf();
+    const lexer = this.lexerOf();
     while (!lexer.done) {
       const until = Date.now() + LEX_MS_PER_TURN;
-      let finished = lexer.advance(LEX_STEPS);
-      while (!finished && Date.now() < until) {
-        finished = lexer.advance(LEX_STEPS);
+      let isFinished = lexer.advance(LEX_STEPS);
+      while (!isFinished && Date.now() < until) {
+        isFinished = lexer.advance(LEX_STEPS);
       }
-      if (!finished) {
+      if (!isFinished) {
         await yieldToHost();
       }
     }
   }
 
   // Lexical state at `index`: the enclosing quote char, "//", "/*", "regex", or "" in code.
-  private _lexStateAt(index: number): string {
-    const code = this._lexStates()[Math.max(0, Math.min(index, this.body.length))] ?? 0;
-    return JsResponseBodyPayloadGenerator._STATES[code] ?? "";
+  private lexStateAt(index: number): LexState {
+    const code = this.lexStates()[Math.max(0, Math.min(index, this.body.length))] ?? 0;
+    return JsResponseBodyPayloadGenerator.STATES[code] ?? "";
   }
 
-  // A comment or regex literal yields no context of its own: see _TERMINATORS.
-  private _contextAt(index: number): string[] {
-    const quote = this._lexStateAt(index);
-    if (quote in JsResponseBodyPayloadGenerator._TERMINATORS) {
+  // A comment or regex literal yields no context of its own: see TERMINATORS.
+  private contextAt(index: number): string[] {
+    const quote = this.lexStateAt(index);
+    if (quote in JsResponseBodyPayloadGenerator.TERMINATORS) {
       return [];
     }
     if (quote === "`") {
@@ -89,7 +92,7 @@ const JsResponseBodyPayloadGenerator = class {
     return ["js"];
   }
 
-  private _variantsOf(value: string): string[] {
+  private variantsOf(value: string): string[] {
     const set = new Set<string>();
     const once = safeDecodeURIComponent(value);
     const twice = safeDecodeURIComponent(once);
@@ -123,7 +126,7 @@ const JsResponseBodyPayloadGenerator = class {
     // string); without the encoded forms nothing matches and the context falls back to
     // code position ("js") -- the most severe one -- with no evidence for it.
     const candidates = new Set([
-      ...this._variantsOf(markerBase),
+      ...this.variantsOf(markerBase),
       reflectedValue,
       encodeURIComponent(markerBase),
     ]);
@@ -135,7 +138,7 @@ const JsResponseBodyPayloadGenerator = class {
     if (contextSet.size === 0) {
       contextSet.add("js");
     }
-    sdk.console.log?.(
+    sdk.console.log(
       `[Reflector++] JS payload generation contexts: ${Array.from(contextSet).join(", ")}`,
     );
     return { payload: Array.from(payloadSet), context: Array.from(contextSet) };
@@ -145,12 +148,12 @@ const JsResponseBodyPayloadGenerator = class {
   private collectAt(marker: string, contextSet: Set<string>, payloadSet: Set<string>): void {
     let idx = -1;
     while ((idx = this.body.indexOf(marker, idx + 1)) !== -1) {
-      for (const c of this._contextAt(idx)) {
-        contextSet.add(c);
+      for (const context of this.contextAt(idx)) {
+        contextSet.add(context);
       }
-      const ends = JsResponseBodyPayloadGenerator._TERMINATORS[this._lexStateAt(idx)];
-      for (const t of ends ?? []) {
-        payloadSet.add(t);
+      const ends = JsResponseBodyPayloadGenerator.TERMINATORS[this.lexStateAt(idx)];
+      for (const terminator of ends ?? []) {
+        payloadSet.add(terminator);
       }
     }
   }
@@ -167,33 +170,33 @@ const JsResponseBodyPayloadGenerator = class {
     if (!marker) {
       return [];
     }
-    for (const variant of this._variantsOf(marker)) {
+    for (const variant of this.variantsOf(marker)) {
       if (!variant) {
         continue;
       }
       let idx = -1;
       while ((idx = this.body.indexOf(variant, idx + 1)) !== -1) {
         // Classify at the payload char itself, not the prefix.
-        for (const c of this._contextAt(idx + prefix.length)) {
-          resultContexts.add(c);
+        for (const context of this.contextAt(idx + prefix.length)) {
+          resultContexts.add(context);
         }
-        if (this._endsInertAt(idx + prefix.length, idx + variant.length - suffix.length)) {
+        if (this.endsInertAt(idx + prefix.length, idx + variant.length - suffix.length)) {
           resultContexts.add("js");
         }
       }
     }
-    sdk.console.log?.(
+    sdk.console.log(
       `[Reflector++] JS detect payload=${payload} contexts=${Array.from(resultContexts).join(", ")}`,
     );
     return Array.from(resultContexts).map((ctx) => ({ char: payload, context: ctx }));
   }
 
-  // The payload char at `at` sits in a comment or regex literal and the suffix at
+  // The payload char at `payloadAt` sits in a comment or regex literal and the suffix at
   // `suffixAt` is back in code: the char ended it.
-  private _endsInertAt(at: number, suffixAt: number): boolean {
+  private endsInertAt(payloadAt: number, suffixAt: number): boolean {
     return (
-      this._lexStateAt(at) in JsResponseBodyPayloadGenerator._TERMINATORS &&
-      this._lexStateAt(suffixAt) === ""
+      this.lexStateAt(payloadAt) in JsResponseBodyPayloadGenerator.TERMINATORS &&
+      this.lexStateAt(suffixAt) === ""
     );
   }
 
@@ -204,9 +207,9 @@ const JsResponseBodyPayloadGenerator = class {
     if (idx === -1) {
       return false;
     }
-    return this._lexStateAt(idx) === "";
+    return this.lexStateAt(idx) === "";
   }
-};
+}
 
 /** @public param-repeater's scripts/reflector-parity imports this. */
 export default JsResponseBodyPayloadGenerator;

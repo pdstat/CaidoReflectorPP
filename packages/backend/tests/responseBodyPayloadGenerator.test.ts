@@ -1,9 +1,11 @@
 // __tests__/payloadGenerator.spec.ts
 import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
 
-const sdk = () => ({ console: { log: vi.fn() } });
+function sdk() {
+  return { console: { log: vi.fn() } };
+}
 
-const html = `
+const SAMPLE_HTML = `
 <script type="text/javascript">
 s.channel = "saveandretrieve:hello";
 s.prop1 = "saveandretrieve:hello:quote";
@@ -42,45 +44,45 @@ describe("PayloadGenerator.detect()", () => {
         "",
         suffix,
       );
-      expect(res.map((r) => r.context)).toContain("jsInQuote");
+      expect(res.map((entry) => entry.context)).toContain("jsInQuote");
     });
 
     test("Entity-encoded quote in the attribute, raw only in page text → no breakout", () => {
       const body = `<input value="PRE&#034;SUF"><b>PRE"SUF</b>`;
       const res = det(body, ["attributeInQuote", "html"], "PRE", '"', "SUF");
-      expect(res.map((r) => r.context)).not.toContain("attributeInQuote");
-      expect(res.map((r) => r.context)).toContain("attributeEscaped");
+      expect(res.map((entry) => entry.context)).not.toContain("attributeInQuote");
+      expect(res.map((entry) => entry.context)).toContain("attributeEscaped");
     });
 
     test("Raw quote ending the attribute early, marker in the tag markup → breakout", () => {
       const body = `<input value="PRE"SUF"><b>x</b>`;
       const res = det(body, ["attributeInQuote"], "PRE", '"', "SUF");
-      expect(res.map((r) => r.context)).toContain("attributeInQuote");
+      expect(res.map((entry) => entry.context)).toContain("attributeInQuote");
     });
 
     test("Quoted attr with '/' literal → attributeInQuote", () => {
       const res = det(`<img alt="PRE/SUF">`, ["attributeInQuote"], "PRE", "/", "SUF");
-      expect(res.map((r) => r.context)).toContain("attributeInQuote");
-      expect(res.map((r) => r.char)).toContain("/");
+      expect(res.map((entry) => entry.context)).toContain("attributeInQuote");
+      expect(res.map((entry) => entry.char)).toContain("/");
     });
 
     test("Quoted attr with space literal → attributeInQuote", () => {
       const res = det(`<img alt="PRE SUF">`, ["attributeInQuote"], "PRE", " ", "SUF");
-      expect(res.map((r) => r.context)).toContain("attributeInQuote");
-      expect(res.map((r) => r.char)).toContain(" ");
+      expect(res.map((entry) => entry.context)).toContain("attributeInQuote");
+      expect(res.map((entry) => entry.char)).toContain(" ");
     });
 
     test("Quoted attr with '>' literal → attributeInQuote", () => {
       const res = det(`<img alt="PRE>SUF">`, ["attributeInQuote"], "PRE", ">", "SUF");
-      expect(res.map((r) => r.context)).toContain("attributeInQuote");
-      expect(res.map((r) => r.char)).toContain(">");
+      expect(res.map((entry) => entry.context)).toContain("attributeInQuote");
+      expect(res.map((entry) => entry.char)).toContain(">");
     });
 
     test("Quoted attr, only decoded contains marker for '\"' → attributeEscaped", () => {
       // RAW contains &quot; — decoded contains the actual quote.
       const res = det(`<img alt="PRE&quot;SUF">`, ["attributeInQuote"], "PRE", '"', "SUF");
-      expect(res.map((r) => r.context)).toContain("attributeEscaped");
-      expect(res.map((r) => r.char)).toContain('"');
+      expect(res.map((entry) => entry.context)).toContain("attributeEscaped");
+      expect(res.map((entry) => entry.char)).toContain('"');
     });
 
     test("Quoted attr, wrong quote payload → no result", () => {
@@ -94,8 +96,8 @@ describe("PayloadGenerator.detect()", () => {
     test('JS: marker inside quoted string (payload = ")"', () => {
       const html = `<script>var s='PRE"SUF';</script>`;
       const res = det(html, ["jsInQuote"], "PRE", '"', "SUF");
-      expect(res.map((r) => r.context)).toContain("jsInQuote");
-      expect(res.map((r) => r.char)).toContain('"');
+      expect(res.map((entry) => entry.context)).toContain("jsInQuote");
+      expect(res.map((entry) => entry.char)).toContain('"');
     });
 
     test("Real-world: injected word inside executable <script> strings → jsInQuote", () => {
@@ -116,7 +118,7 @@ s.pageName = "saveandretrieve:hello:quote:login";
       // "...:hello"  → prefix "saveandretrieve:", payload "h", suffix "ello"
       const res = det(html, ["jsInQuote"], "saveandretrieve:", "h", "ello");
       expect(res.length).toBeGreaterThan(0);
-      expect(res.map((r) => r.context)).toContain("jsInQuote");
+      expect(res.map((entry) => entry.context)).toContain("jsInQuote");
     });
 
     test("Real-world: injected word followed by descriptor inside JS string → jsInQuote", () => {
@@ -129,7 +131,7 @@ s.prop1 = "saveandretrieve:hello:quote";
       // "...:hello:quote" → prefix "saveandretrieve:hell", payload "o", suffix ":quote"
       const res = det(html, ["jsInQuote"], "saveandretrieve:hell", "o", ":quote");
       expect(res.length).toBeGreaterThan(0);
-      expect(res.map((r) => r.context)).toContain("jsInQuote");
+      expect(res.map((entry) => entry.context)).toContain("jsInQuote");
     });
 
     test("PrevLocation=hello reflected into JS strings → jsInQuote", () => {
@@ -141,19 +143,19 @@ s.prop1   = "saveandretrieve:hello:quote";
       // channel
       let res = det(html, ["jsInQuote"], "saveandretrieve:", "h", "ello");
       expect(res.length).toBeGreaterThan(0);
-      expect(res.map((r) => r.context)).toContain("jsInQuote");
+      expect(res.map((entry) => entry.context)).toContain("jsInQuote");
 
       // prop1 (descriptor)
       res = det(html, ["jsInQuote"], "saveandretrieve:", "h", "ello:quote");
       expect(res.length).toBeGreaterThan(0);
-      expect(res.map((r) => r.context)).toContain("jsInQuote");
+      expect(res.map((entry) => entry.context)).toContain("jsInQuote");
     });
 
     test("CSS: marker inside quoted string (payload = ')", () => {
       const html = `<style>.x{content:"PRE'SUF"}</style>`;
       const res = det(html, ["cssInQuote"], "PRE", "'", "SUF");
-      expect(res.map((r) => r.context)).toContain("cssInQuote");
-      expect(res.map((r) => r.char)).toContain("'");
+      expect(res.map((entry) => entry.context)).toContain("cssInQuote");
+      expect(res.map((entry) => entry.char)).toContain("'");
     });
 
     test("Non-executable script type: JS detector correctly skips", () => {
@@ -166,15 +168,15 @@ s.prop1   = "saveandretrieve:hello:quote";
       const html = `<script>var x = "PRE\\\\SUF";</script>`;
       const res = det(html, ["jsInQuote"], "PRE", "\\", "SUF");
       expect(res.length).toBeGreaterThan(0);
-      expect(res.map((r) => r.context)).toContain("jsInQuoteEscaped");
-      expect(res.map((r) => r.context)).not.toContain("jsInQuote");
+      expect(res.map((entry) => entry.context)).toContain("jsInQuoteEscaped");
+      expect(res.map((entry) => entry.context)).not.toContain("jsInQuote");
     });
 
     test("literal backslash in JS string → jsInQuote", () => {
       const html = `<script>var x = "PRE\\SUF";</script>`;
       const res = det(html, ["jsInQuote"], "PRE", "\\", "SUF");
       expect(res.length).toBeGreaterThan(0);
-      expect(res.map((r) => r.context)).toContain("jsInQuote");
+      expect(res.map((entry) => entry.context)).toContain("jsInQuote");
     });
   });
 
@@ -182,37 +184,37 @@ s.prop1   = "saveandretrieve:hello:quote";
     test("JS unquoted (payload=' ') → js", () => {
       const html = `<script>let a = PRE SUF;</script>`;
       const res = det(html, ["js"], "PRE", " ", "SUF");
-      expect(res.map((r) => r.context)).toContain("js");
-      expect(res.map((r) => r.char)).toContain(" ");
+      expect(res.map((entry) => entry.context)).toContain("js");
+      expect(res.map((entry) => entry.char)).toContain(" ");
     });
 
     test("JS quoted (payload='/') → jsInQuote", () => {
       const html = `<script>const s='PRE/SUF';</script>`;
       const res = det(html, ["jsInQuote"], "PRE", "/", "SUF");
-      expect(res.map((r) => r.context)).toContain("jsInQuote");
-      expect(res.map((r) => r.char)).toContain("/");
+      expect(res.map((entry) => entry.context)).toContain("jsInQuote");
+      expect(res.map((entry) => entry.char)).toContain("/");
     });
 
     test("CSS unquoted (payload='>') → css", () => {
       const html = `<style>.x{--a:PRE>SUF}</style>`;
       const res = det(html, ["css"], "PRE", ">", "SUF");
-      expect(res.map((r) => r.context)).toContain("css");
-      expect(res.map((r) => r.char)).toContain(">");
+      expect(res.map((entry) => entry.context)).toContain("css");
+      expect(res.map((entry) => entry.char)).toContain(">");
     });
 
     test("Event handler raw contains marker → eventHandler", () => {
       const html = `<button onclick="doIt('PRE/SUF')">x</button>`;
       const res = det(html, ["eventHandler"], "PRE", "/", "SUF");
-      expect(res.map((r) => r.context)).toContain("eventHandler");
-      expect(res.map((r) => r.char)).toContain("/");
+      expect(res.map((entry) => entry.context)).toContain("eventHandler");
+      expect(res.map((entry) => entry.char)).toContain("/");
     });
 
     test("Event handler only decoded contains marker → eventHandlerEscaped", () => {
       // '&#x2f;' decodes to '/'
       const html = `<button onclick="doIt('PRE&#x2f;SUF')">x</button>`;
       const res = det(html, ["eventHandler"], "PRE", "/", "SUF");
-      expect(res.map((r) => r.context)).toContain("eventHandlerEscaped");
-      expect(res.map((r) => r.char)).toContain("/");
+      expect(res.map((entry) => entry.context)).toContain("eventHandlerEscaped");
+      expect(res.map((entry) => entry.char)).toContain("/");
     });
   });
 
@@ -220,28 +222,28 @@ s.prop1   = "saveandretrieve:hello:quote";
     test("JS: marker in <script> text → js", () => {
       const html = `<script>/*PRE<SUF*/</script>`;
       const res = det(html, [], "PRE", "<", "SUF");
-      expect(res.map((r) => r.context)).toContain("js");
-      expect(res.map((r) => r.char)).toContain("<");
+      expect(res.map((entry) => entry.context)).toContain("js");
+      expect(res.map((entry) => entry.char)).toContain("<");
     });
 
     test("CSS: marker in <style> text → css", () => {
       const html = `<style>/*PRE<SUF*/</style>`;
       const res = det(html, [], "PRE", "<", "SUF");
-      expect(res.map((r) => r.context)).toContain("css");
-      expect(res.map((r) => r.char)).toContain("<");
+      expect(res.map((entry) => entry.context)).toContain("css");
+      expect(res.map((entry) => entry.char)).toContain("<");
     });
 
     test("HTML: marker outside <script>/<style> → html", () => {
       // '<=' keeps the marker a text node rather than a start tag.
       const res = det(`<div>PRE<=SUF</div>`, [], "PRE", "<", "=");
-      expect(res.map((r) => r.context)).toContain("html");
-      expect(res.map((r) => r.char)).toContain("<");
+      expect(res.map((entry) => entry.context)).toContain("html");
+      expect(res.map((entry) => entry.char)).toContain("<");
     });
 
     test("Ordering: if found in JS and CSS, 'html' is not added", () => {
       const html = `<script>/*PRE<SUF*/</script><style>/*PRE<SUF*/</style><div>PRE<=SUF</div>`;
       const res = det(html, [], "PRE", "<", "SUF");
-      const ctxs = res.map((r) => r.context);
+      const ctxs = res.map((entry) => entry.context);
       expect(ctxs).toEqual(expect.arrayContaining(["js", "css"]));
       expect(ctxs).not.toContain("html"); // only added when nothing else matched. :contentReference[oaicite:3]{index=3}
     });
@@ -251,22 +253,22 @@ s.prop1   = "saveandretrieve:hello:quote";
     test("Escaped backslash inside JS quoted string → jsInQuoteEscaped", () => {
       const html = `<script>const s='PRE\\\\SUF';</script>`;
       const res = det(html, ["jsInQuote"], "PRE", "\\", "SUF");
-      expect(res.map((r) => r.context)).toContain("jsInQuoteEscaped");
-      expect(res.map((r) => r.char)).toContain("\\");
+      expect(res.map((entry) => entry.context)).toContain("jsInQuoteEscaped");
+      expect(res.map((entry) => entry.char)).toContain("\\");
     });
 
     test("Empty payload in JS → js (matches PRESUF literally)", () => {
       const html = `<script>/*PRESUF*/</script>`;
       const res = det(html, ["js"], "PRE", "", "SUF");
-      expect(res.map((r) => r.context)).toContain("js");
-      expect(res.map((r) => r.char)).toContain("");
+      expect(res.map((entry) => entry.context)).toContain("js");
+      expect(res.map((entry) => entry.char)).toContain("");
     });
 
     test("Empty payload in CSS → css", () => {
       const html = `<style>/*PRESUF*/</style>`;
       const res = det(html, ["css"], "PRE", "", "SUF");
-      expect(res.map((r) => r.context)).toContain("css");
-      expect(res.map((r) => r.char)).toContain("");
+      expect(res.map((entry) => entry.context)).toContain("css");
+      expect(res.map((entry) => entry.char)).toContain("");
     });
 
     test("Context gating: only CSS requested → only cssInQuote returned", () => {
@@ -275,7 +277,7 @@ s.prop1   = "saveandretrieve:hello:quote";
         <style>.x{content:'PRE\\\\SUF'}</style>
       `;
       const res = det(html, ["cssInQuote"], "PRE", "\\", "SUF");
-      const ctxs = res.map((r) => r.context);
+      const ctxs = res.map((entry) => entry.context);
       expect(ctxs).toContain("cssInQuote");
       expect(ctxs).not.toContain("jsInQuote");
     });
@@ -321,7 +323,7 @@ describe("PayloadGenerator.generate()", () => {
       expect(payload).toContain("\\");
     });
 
-    test("Single-quoted string → jsInQuote + '\'' + '\\\\' payloads", () => {
+    test("Single-quoted string → jsInQuote + ''' + '\\\\' payloads", () => {
       const { context, payload } = gen(`<script>const s = '...REF...';</script>`);
       expect(context).toContain("jsInQuote");
       expect(payload).toContain("'");
@@ -569,37 +571,37 @@ describe("Bug #5: detect backslash/empty for attribute contexts", () => {
   test("empty payload in eventHandlerAttr → eventHandlerAttr", () => {
     const html = `<button onclick=PRESUF>x</button>`;
     const res = det(html, ["eventHandlerAttr"], "PRE", "", "SUF");
-    expect(res.map((r) => r.context)).toContain("eventHandlerAttr");
+    expect(res.map((entry) => entry.context)).toContain("eventHandlerAttr");
   });
 
   test("empty payload in urlAttr → urlAttr", () => {
     const html = `<img src=PRESUF>`;
     const res = det(html, ["urlAttr"], "PRE", "", "SUF");
-    expect(res.map((r) => r.context)).toContain("urlAttr");
+    expect(res.map((entry) => entry.context)).toContain("urlAttr");
   });
 
   test("empty payload in styleAttr → styleAttr", () => {
     const html = `<div style=PRESUF>x</div>`;
     const res = det(html, ["styleAttr"], "PRE", "", "SUF");
-    expect(res.map((r) => r.context)).toContain("styleAttr");
+    expect(res.map((entry) => entry.context)).toContain("styleAttr");
   });
 
   test("empty payload in attributeInQuote → attributeInQuote", () => {
     const html = `<img alt="PRESUF">`;
     const res = det(html, ["attributeInQuote"], "PRE", "", "SUF");
-    expect(res.map((r) => r.context)).toContain("attributeInQuote");
+    expect(res.map((entry) => entry.context)).toContain("attributeInQuote");
   });
 
   test("empty payload in html context → html", () => {
     const html = `<div>PRESUF</div>`;
     const res = det(html, ["html"], "PRE", "", "SUF");
-    expect(res.map((r) => r.context)).toContain("html");
+    expect(res.map((entry) => entry.context)).toContain("html");
   });
 });
 
 describe("PayloadGenerator.generate() – PrevLocation=hello reflected into JS strings", () => {
   test("Produces jsInQuote with full exploit probes", () => {
-    const { context, payload } = gen(html, "hello");
+    const { context, payload } = gen(SAMPLE_HTML, "hello");
 
     // Context classification
     expect(context).toContain("jsInQuote");
@@ -616,15 +618,15 @@ describe("PayloadGenerator.generate() – PrevLocation=hello reflected into JS s
   });
 
   test("URL-encoded input decodes and yields the same jsInQuote + probes", () => {
-    const { context, payload } = gen(html, "%68%65%6C%6C%6F"); // "hello"
+    const { context, payload } = gen(SAMPLE_HTML, "%68%65%6C%6C%6F"); // "hello"
     expect(context).toContain("jsInQuote");
     expect(payload).toEqual(expect.arrayContaining(['"', "\\"]));
   });
 
   test("Multi-occurrence still yields a single jsInQuote context and deduped probes", () => {
-    const { context, payload } = gen(html, "hello");
+    const { context, payload } = gen(SAMPLE_HTML, "hello");
     // There are many occurrences, but we still only expect one jsInQuote context label.
-    expect(context.filter((c) => c === "jsInQuote").length).toBe(1);
+    expect(context.filter((char) => char === "jsInQuote").length).toBe(1);
     // Full probe set now includes exploit chars + "" baseline
     expect(payload).toEqual(expect.arrayContaining(["", '"', "\\", "<"]));
     expect(new Set(payload).size).toBe(payload.length);
@@ -632,7 +634,7 @@ describe("PayloadGenerator.generate() – PrevLocation=hello reflected into JS s
 
   test("Changing the reflected token (e.g., a single char of 'hello') keeps jsInQuote", () => {
     // Use single-char reflected value (the code inspects quoted context, not the token length)
-    const { context, payload } = gen(html, "h");
+    const { context, payload } = gen(SAMPLE_HTML, "h");
     expect(context).toContain("jsInQuote");
     expect(payload).toEqual(expect.arrayContaining(['"', "\\"]));
   });
@@ -640,165 +642,165 @@ describe("PayloadGenerator.generate() – PrevLocation=hello reflected into JS s
 
 describe("detect() — specialized context handlers", () => {
   test("cssUrl: ) detected in style url()", () => {
-    const h = `<div style="background: url(PRE)SUF)">x</div>`;
-    const res = det(h, ["cssUrl"], "PRE", ")", "SUF");
-    expect(res.map((r) => r.context)).toContain("cssUrl");
+    const markup = `<div style="background: url(PRE)SUF)">x</div>`;
+    const res = det(markup, ["cssUrl"], "PRE", ")", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("cssUrl");
   });
 
   test("cssUrl: // detected in style url()", () => {
-    const h = `<div style="background: url(PRE//SUF)">x</div>`;
-    const res = det(h, ["cssUrl"], "PRE", "//", "SUF");
-    expect(res.map((r) => r.context)).toContain("cssUrl");
+    const markup = `<div style="background: url(PRE//SUF)">x</div>`;
+    const res = det(markup, ["cssUrl"], "PRE", "//", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("cssUrl");
   });
 
-  test("cssUrl: empty payload via _detectBackslashOrEmpty", () => {
-    const h = `<div style="background: url(PRESUF)">x</div>`;
-    const res = det(h, ["cssUrl"], "PRE", "", "SUF");
-    expect(res.map((r) => r.context)).toContain("cssUrl");
+  test("cssUrl: empty payload via detectBackslashOrEmpty", () => {
+    const markup = `<div style="background: url(PRESUF)">x</div>`;
+    const res = det(markup, ["cssUrl"], "PRE", "", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("cssUrl");
   });
 
   test("srcsetUrlInQuote: / detected in srcset", () => {
-    const h = `<img srcset="PRE/SUF 1x">`;
-    const res = det(h, ["srcsetUrlInQuote"], "PRE", "/", "SUF");
-    expect(res.map((r) => r.context)).toContain("srcsetUrlInQuote");
+    const markup = `<img srcset="PRE/SUF 1x">`;
+    const res = det(markup, ["srcsetUrlInQuote"], "PRE", "/", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("srcsetUrlInQuote");
   });
 
   test("srcsetUrl: empty payload in unquoted srcset", () => {
-    const h = `<img srcset=PRESUF>`;
-    const res = det(h, ["srcsetUrl"], "PRE", "", "SUF");
-    expect(res.map((r) => r.context)).toContain("srcsetUrl");
+    const markup = `<img srcset=PRESUF>`;
+    const res = det(markup, ["srcsetUrl"], "PRE", "", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("srcsetUrl");
   });
 
   test("metaRefresh: // detected in meta refresh", () => {
-    const h = `<meta http-equiv="refresh" content="0;url=PRE//SUF">`;
-    const res = det(h, ["metaRefresh"], "PRE", "//", "SUF");
-    expect(res.map((r) => r.context)).toContain("metaRefresh");
+    const markup = `<meta http-equiv="refresh" content="0;url=PRE//SUF">`;
+    const res = det(markup, ["metaRefresh"], "PRE", "//", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("metaRefresh");
   });
 
-  test("metaRefresh: empty payload via _detectBackslashOrEmpty", () => {
-    const h = `<meta http-equiv="refresh" content="0;url=PRESUF">`;
-    const res = det(h, ["metaRefresh"], "PRE", "", "SUF");
-    expect(res.map((r) => r.context)).toContain("metaRefresh");
+  test("metaRefresh: empty payload via detectBackslashOrEmpty", () => {
+    const markup = `<meta http-equiv="refresh" content="0;url=PRESUF">`;
+    const res = det(markup, ["metaRefresh"], "PRE", "", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("metaRefresh");
   });
 
   test("srcdocHtmlInQuote: < detected in srcdoc", () => {
-    const h = `<iframe srcdoc="PRE<SUF"></iframe>`;
-    const res = det(h, ["srcdocHtmlInQuote"], "PRE", "<", "SUF");
-    expect(res.map((r) => r.context)).toContain("srcdocHtmlInQuote");
+    const markup = `<iframe srcdoc="PRE<SUF"></iframe>`;
+    const res = det(markup, ["srcdocHtmlInQuote"], "PRE", "<", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("srcdocHtmlInQuote");
   });
 
   test("srcdocHtml: empty payload in unquoted srcdoc", () => {
-    const h = `<iframe srcdoc=PRESUF></iframe>`;
-    const res = det(h, ["srcdocHtml"], "PRE", "", "SUF");
-    expect(res.map((r) => r.context)).toContain("srcdocHtml");
+    const markup = `<iframe srcdoc=PRESUF></iframe>`;
+    const res = det(markup, ["srcdocHtml"], "PRE", "", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("srcdocHtml");
   });
 
   test("jsonInQuote: quote detected in JSON script block", () => {
-    const h = `<script type="application/json">{"key":"PRE"SUF"}</script>`;
-    const res = det(h, ["jsonInQuote"], "PRE", '"', "SUF");
-    expect(res.map((r) => r.context)).toContain("jsonInQuote");
+    const markup = `<script type="application/json">{"key":"PRE"SUF"}</script>`;
+    const res = det(markup, ["jsonInQuote"], "PRE", '"', "SUF");
+    expect(res.map((entry) => entry.context)).toContain("jsonInQuote");
   });
 
-  test("jsonInQuote: backslash via _detectBackslashOrEmpty", () => {
-    const h = `<script type="application/json">{"key":"PRE\\SUF"}</script>`;
-    const res = det(h, ["jsonInQuote"], "PRE", "\\", "SUF");
-    expect(res.map((r) => r.context)).toContain("jsonInQuote");
+  test("jsonInQuote: backslash via detectBackslashOrEmpty", () => {
+    const markup = `<script type="application/json">{"key":"PRE\\SUF"}</script>`;
+    const res = det(markup, ["jsonInQuote"], "PRE", "\\", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("jsonInQuote");
   });
 
   test("json: empty payload in JSON script block structure", () => {
-    const h = `<script type="application/json">{PRESUF: 1}</script>`;
-    const res = det(h, ["json"], "PRE", "", "SUF");
-    expect(res.map((r) => r.context)).toContain("json");
+    const markup = `<script type="application/json">{PRESUF: 1}</script>`;
+    const res = det(markup, ["json"], "PRE", "", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("json");
   });
 
   test("styleAttrInQuote: ( detected in style attr", () => {
-    const h = `<div style="color: PRE(SUF">x</div>`;
-    const res = det(h, ["styleAttrInQuote"], "PRE", "(", "SUF");
-    expect(res.map((r) => r.context)).toContain("styleAttrInQuote");
+    const markup = `<div style="color: PRE(SUF">x</div>`;
+    const res = det(markup, ["styleAttrInQuote"], "PRE", "(", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("styleAttrInQuote");
   });
 
   test("eventHandlerAttrInQuote: ; detected in event handler", () => {
-    const h = `<div onclick="PRE;SUF">x</div>`;
-    const res = det(h, ["eventHandlerAttrInQuote"], "PRE", ";", "SUF");
-    expect(res.map((r) => r.context)).toContain("eventHandlerAttrInQuote");
+    const markup = `<div onclick="PRE;SUF">x</div>`;
+    const res = det(markup, ["eventHandlerAttrInQuote"], "PRE", ";", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("eventHandlerAttrInQuote");
   });
 
   test("urlAttrInQuote: : detected in URL attr", () => {
-    const h = `<a href="PRE:SUF">x</a>`;
-    const res = det(h, ["urlAttrInQuote"], "PRE", ":", "SUF");
-    expect(res.map((r) => r.context)).toContain("urlAttrInQuote");
+    const markup = `<a href="PRE:SUF">x</a>`;
+    const res = det(markup, ["urlAttrInQuote"], "PRE", ":", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("urlAttrInQuote");
   });
 
   test("urlAttrInQuote: ? detected", () => {
-    const h = `<a href="PRE?SUF">x</a>`;
-    const res = det(h, ["urlAttrInQuote"], "PRE", "?", "SUF");
-    expect(res.map((r) => r.context)).toContain("urlAttrInQuote");
+    const markup = `<a href="PRE?SUF">x</a>`;
+    const res = det(markup, ["urlAttrInQuote"], "PRE", "?", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("urlAttrInQuote");
   });
 
   test("metaRefresh: ; detected", () => {
-    const h = `<meta http-equiv="refresh" content="0;url=PRE;SUF">`;
-    const res = det(h, ["metaRefresh"], "PRE", ";", "SUF");
-    expect(res.map((r) => r.context)).toContain("metaRefresh");
+    const markup = `<meta http-equiv="refresh" content="0;url=PRE;SUF">`;
+    const res = det(markup, ["metaRefresh"], "PRE", ";", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("metaRefresh");
   });
 
   test("metaRefresh: / detected", () => {
-    const h = `<meta http-equiv="refresh" content="0;url=PRE/SUF">`;
-    const res = det(h, ["metaRefresh"], "PRE", "/", "SUF");
-    expect(res.map((r) => r.context)).toContain("metaRefresh");
+    const markup = `<meta http-equiv="refresh" content="0;url=PRE/SUF">`;
+    const res = det(markup, ["metaRefresh"], "PRE", "/", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("metaRefresh");
   });
 
   test("srcdocHtmlInQuote: > detected", () => {
-    const h = `<iframe srcdoc="PRE>SUF"></iframe>`;
-    const res = det(h, ["srcdocHtmlInQuote"], "PRE", ">", "SUF");
-    expect(res.map((r) => r.context)).toContain("srcdocHtmlInQuote");
+    const markup = `<iframe srcdoc="PRE>SUF"></iframe>`;
+    const res = det(markup, ["srcdocHtmlInQuote"], "PRE", ">", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("srcdocHtmlInQuote");
   });
 
   test("jsonInQuote: , detected in JSON script block", () => {
-    const h = `<script type="application/json">{"key":"PRE,SUF"}</script>`;
-    const res = det(h, ["jsonInQuote"], "PRE", ",", "SUF");
-    expect(res.map((r) => r.context)).toContain("jsonInQuote");
+    const markup = `<script type="application/json">{"key":"PRE,SUF"}</script>`;
+    const res = det(markup, ["jsonInQuote"], "PRE", ",", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("jsonInQuote");
   });
 
   test("jsonInQuote: } detected in JSON script block", () => {
-    const h = `<script type="application/json">{"key":"PRE}SUF"}</script>`;
-    const res = det(h, ["jsonInQuote"], "PRE", "}", "SUF");
-    expect(res.map((r) => r.context)).toContain("jsonInQuote");
+    const markup = `<script type="application/json">{"key":"PRE}SUF"}</script>`;
+    const res = det(markup, ["jsonInQuote"], "PRE", "}", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("jsonInQuote");
   });
 
   test("json: , detected in JSON script block structure", () => {
-    const h = `<script type="application/json">{PRE,SUF}</script>`;
-    const res = det(h, ["json"], "PRE", ",", "SUF");
-    expect(res.map((r) => r.context)).toContain("json");
+    const markup = `<script type="application/json">{PRE,SUF}</script>`;
+    const res = det(markup, ["json"], "PRE", ",", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("json");
   });
 
   test("eventHandlerAttrInQuote: ( detected", () => {
-    const h = `<div onclick="PRE(SUF">x</div>`;
-    const res = det(h, ["eventHandlerAttrInQuote"], "PRE", "(", "SUF");
-    expect(res.map((r) => r.context)).toContain("eventHandlerAttrInQuote");
+    const markup = `<div onclick="PRE(SUF">x</div>`;
+    const res = det(markup, ["eventHandlerAttrInQuote"], "PRE", "(", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("eventHandlerAttrInQuote");
   });
 
   test("eventHandlerAttr: ; detected in unquoted handler", () => {
-    const h = `<div onclick=PRE;SUF>x</div>`;
-    const res = det(h, ["eventHandlerAttr"], "PRE", ";", "SUF");
-    expect(res.map((r) => r.context)).toContain("eventHandlerAttr");
+    const markup = `<div onclick=PRE;SUF>x</div>`;
+    const res = det(markup, ["eventHandlerAttr"], "PRE", ";", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("eventHandlerAttr");
   });
 
   test("html: > detected in text", () => {
-    const h = `<div>PRE>SUF</div>`;
-    const res = det(h, ["html"], "PRE", ">", "SUF");
-    expect(res.map((r) => r.context)).toContain("html");
+    const markup = `<div>PRE>SUF</div>`;
+    const res = det(markup, ["html"], "PRE", ">", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("html");
   });
 
   test("html: ; detected in text", () => {
-    const h = `<div>PRE;SUF</div>`;
-    const res = det(h, ["html"], "PRE", ";", "SUF");
-    expect(res.map((r) => r.context)).toContain("html");
+    const markup = `<div>PRE;SUF</div>`;
+    const res = det(markup, ["html"], "PRE", ";", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("html");
   });
 
   test("htmlComment: - detected", () => {
-    const h = `<!-- PRE-SUF -->`;
-    const res = det(h, ["htmlComment"], "PRE", "-", "SUF");
-    expect(res.map((r) => r.context)).toContain("htmlComment");
+    const markup = `<!-- PRE-SUF -->`;
+    const res = det(markup, ["htmlComment"], "PRE", "-", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("htmlComment");
   });
 
   // vuln-reflector /comment-unclosed: a comment the page never closes holds the probe.
@@ -809,210 +811,210 @@ describe("detect() — specialized context handlers", () => {
   });
 
   test("htmlComment: > detected", () => {
-    const h = `<!-- PRE>SUF -->`;
-    const res = det(h, ["htmlComment"], "PRE", ">", "SUF");
-    expect(res.map((r) => r.context)).toContain("htmlComment");
+    const markup = `<!-- PRE>SUF -->`;
+    const res = det(markup, ["htmlComment"], "PRE", ">", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("htmlComment");
   });
 
   test("templateHtml: > detected", () => {
-    const h = `<template>PRE>SUF</template>`;
-    const res = det(h, ["templateHtml"], "PRE", ">", "SUF");
-    expect(res.map((r) => r.context)).toContain("templateHtml");
+    const markup = `<template>PRE>SUF</template>`;
+    const res = det(markup, ["templateHtml"], "PRE", ">", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("templateHtml");
   });
 
-  test("templateHtml: < detected via _detectLessThanPayload", () => {
-    const h = `<template><div>PRE<SUF</div></template>`;
-    const res = det(h, ["templateHtml"], "PRE", "<", "SUF");
-    expect(res.map((r) => r.context)).toContain("templateHtml");
+  test("templateHtml: < detected via detectLessThanPayload", () => {
+    const markup = `<template><div>PRE<SUF</div></template>`;
+    const res = det(markup, ["templateHtml"], "PRE", "<", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("templateHtml");
   });
 
   test("js: ; detected in unquoted script", () => {
-    const h = `<script>var x=PRE;SUF</script>`;
-    const res = det(h, ["js"], "PRE", ";", "SUF");
-    expect(res.map((r) => r.context)).toContain("js");
+    const markup = `<script>var x=PRE;SUF</script>`;
+    const res = det(markup, ["js"], "PRE", ";", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("js");
   });
 
   test("css: ; detected in style", () => {
-    const h = `<style>body{color:PRE;SUF}</style>`;
-    const res = det(h, ["css"], "PRE", ";", "SUF");
-    expect(res.map((r) => r.context)).toContain("css");
+    const markup = `<style>body{color:PRE;SUF}</style>`;
+    const res = det(markup, ["css"], "PRE", ";", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("css");
   });
 
   test("attribute: = detected in unquoted attr", () => {
-    const h = `<div class=PRE=SUF>x</div>`;
-    const res = det(h, ["attribute"], "PRE", "=", "SUF");
-    expect(res.map((r) => r.context)).toContain("attribute");
+    const markup = `<div class=PRE=SUF>x</div>`;
+    const res = det(markup, ["attribute"], "PRE", "=", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("attribute");
   });
 
   test("styleAttrInQuote: ; detected", () => {
-    const h = `<div style="color:PRE;SUF">x</div>`;
-    const res = det(h, ["styleAttrInQuote"], "PRE", ";", "SUF");
-    expect(res.map((r) => r.context)).toContain("styleAttrInQuote");
+    const markup = `<div style="color:PRE;SUF">x</div>`;
+    const res = det(markup, ["styleAttrInQuote"], "PRE", ";", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("styleAttrInQuote");
   });
 
   test("srcsetUrl: , detected in unquoted srcset", () => {
-    const h = `<img srcset=PRE,SUF>`;
-    const res = det(h, ["srcsetUrl"], "PRE", ",", "SUF");
-    expect(res.map((r) => r.context)).toContain("srcsetUrl");
+    const markup = `<img srcset=PRE,SUF>`;
+    const res = det(markup, ["srcsetUrl"], "PRE", ",", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("srcsetUrl");
   });
 
   test("an entity-encoded < in srcdoc confirms: the frame parses the decoded value", () => {
-    const h = `<iframe srcdoc="PRE&lt;SUF"></iframe>`;
-    const res = det(h, ["srcdocHtmlInQuote"], "PRE", "<", "SUF");
-    expect(res.map((r) => r.context)).toContain("srcdocHtmlInQuote");
+    const markup = `<iframe srcdoc="PRE&lt;SUF"></iframe>`;
+    const res = det(markup, ["srcdocHtmlInQuote"], "PRE", "<", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("srcdocHtmlInQuote");
   });
 
   test("a double-encoded < in srcdoc does NOT confirm", () => {
-    const h = `<iframe srcdoc="PRE&amp;lt;SUF"></iframe>`;
-    const res = det(h, ["srcdocHtmlInQuote"], "PRE", "<", "SUF");
-    expect(res.map((r) => r.context)).not.toContain("srcdocHtmlInQuote");
+    const markup = `<iframe srcdoc="PRE&amp;lt;SUF"></iframe>`;
+    const res = det(markup, ["srcdocHtmlInQuote"], "PRE", "<", "SUF");
+    expect(res.map((entry) => entry.context)).not.toContain("srcdocHtmlInQuote");
   });
 
   test("escaped json script does NOT confirm", () => {
-    const h = `<script type="application/json">{"key":"PRE\\u003cSUF"}</script>`;
-    const res = det(h, ["jsonInQuote"], "PRE", "<", "SUF");
-    expect(res.map((r) => r.context)).not.toContain("jsonInQuote");
+    const markup = `<script type="application/json">{"key":"PRE\\u003cSUF"}</script>`;
+    const res = det(markup, ["jsonInQuote"], "PRE", "<", "SUF");
+    expect(res.map((entry) => entry.context)).not.toContain("jsonInQuote");
   });
 });
 
 describe("generate() — expanded payload coverage", () => {
   test("js unquoted: probes all critical chars", () => {
     const { payload } = gen(`<script>const x = REF;</script>`);
-    for (const c of ["<", ">", "/", ";", "'", '"', "\\", "\`"]) {
-      expect(payload).toContain(c);
+    for (const char of ["<", ">", "/", ";", "'", '"', "\\", "`"]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("jsInQuote: probes breakout + script escape chars", () => {
     const { payload } = gen(`<script>var s="REF";</script>`);
-    for (const c of ['"', "\\", "<", ">", "/", ";"]) {
-      expect(payload).toContain(c);
+    for (const char of ['"', "\\", "<", ">", "/", ";"]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("css unquoted: probes all critical chars", () => {
     const { payload } = gen(`<style>body{color:REF}</style>`);
-    for (const c of ["<", ">", "/", ";", "(", ")", "\\", ":"]) {
-      expect(payload).toContain(c);
+    for (const char of ["<", ">", "/", ";", "(", ")", "\\", ":"]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("cssInQuote: probes breakout chars", () => {
     const { payload } = gen(`<style>body{font:"REF"}</style>`);
-    for (const c of ['"', "\\", "<", ">", ";", "(", ")"]) {
-      expect(payload).toContain(c);
+    for (const char of ['"', "\\", "<", ">", ";", "(", ")"]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("html text: probes tag injection chars", () => {
     const { payload } = gen(`<div>REF</div>`);
-    for (const c of ["<", ">", '"', "'", "/", ";"]) {
-      expect(payload).toContain(c);
+    for (const char of ["<", ">", '"', "'", "/", ";"]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("htmlComment: probes breakout chars", () => {
     const { payload } = gen(`<!-- REF -->`);
-    for (const c of ["<", ">", "-", '"', "'"]) {
-      expect(payload).toContain(c);
+    for (const char of ["<", ">", "-", '"', "'"]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("template: probes html injection chars", () => {
     const { payload } = gen(`<template>REF</template>`);
-    for (const c of ["<", ">", '"', "'", "/", ";"]) {
-      expect(payload).toContain(c);
+    for (const char of ["<", ">", '"', "'", "/", ";"]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("attribute unquoted: probes breakout chars", () => {
     const { payload } = gen(`<div class=REF>`);
-    for (const c of [" ", '"', "'", ">", "<", ";", "="]) {
-      expect(payload).toContain(c);
+    for (const char of [" ", '"', "'", ">", "<", ";", "="]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("attributeInQuote: probes quote + tag chars", () => {
     const { payload } = gen(`<div class="REF">`);
-    for (const c of ['"', "<", ">", "&"]) {
-      expect(payload).toContain(c);
+    for (const char of ['"', "<", ">", "&"]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("eventHandler quoted: probes call chars", () => {
     const { payload } = gen(`<div onclick="REF">x</div>`);
-    for (const c of ['"', "\\", ";", "(", ")", "&"]) {
-      expect(payload).toContain(c);
+    for (const char of ['"', "\\", ";", "(", ")", "&"]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("eventHandler unquoted: probes all handler chars", () => {
     const { payload } = gen(`<div onclick=REF>x</div>`);
-    for (const c of ["\\", ";", "(", ")", "&", " "]) {
-      expect(payload).toContain(c);
+    for (const char of ["\\", ";", "(", ")", "&", " "]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("urlAttr quoted: probes protocol + query chars", () => {
     const { payload } = gen(`<a href="REF">x</a>`);
-    for (const c of ['"', ":", "//", "?", "#", "&", "="]) {
-      expect(payload).toContain(c);
+    for (const char of ['"', ":", "//", "?", "#", "&", "="]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("urlAttr unquoted: probes + space", () => {
     const { payload } = gen(`<a href=REF>x</a>`);
-    for (const c of [":", "//", "?", "#", "&", "=", " "]) {
-      expect(payload).toContain(c);
+    for (const char of [":", "//", "?", "#", "&", "=", " "]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("styleAttr quoted: probes injection chars", () => {
     const { payload } = gen(`<div style="REF">x</div>`);
-    for (const c of ['"', "\\", "(", ")", ";", ":"]) {
-      expect(payload).toContain(c);
+    for (const char of ['"', "\\", "(", ")", ";", ":"]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("cssUrl: probes url breakout", () => {
     const { payload } = gen(`<div style="background:url(REF)">x</div>`);
-    for (const c of [")", "(", ";", "\\"]) {
-      expect(payload).toContain(c);
+    for (const char of [")", "(", ";", "\\"]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("srcset quoted: probes descriptor chars", () => {
     const { payload } = gen(`<img srcset="REF 1x">`);
-    for (const c of ['"', "/", ","]) {
-      expect(payload).toContain(c);
+    for (const char of ['"', "/", ","]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("metaRefresh: probes url chars", () => {
     const { payload } = gen(`<meta http-equiv="refresh" content="0;url=REF">`);
-    for (const c of ["/", "//", ";", ":", "?", "#"]) {
-      expect(payload).toContain(c);
+    for (const char of ["/", "//", ";", ":", "?", "#"]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("srcdoc quoted: probes html injection chars", () => {
     const { payload } = gen(`<iframe srcdoc="REF"></iframe>`);
-    for (const c of ['"', "<", ">", "&"]) {
-      expect(payload).toContain(c);
+    for (const char of ['"', "<", ">", "&"]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("jsonScript string: probes structure chars", () => {
     const { payload } = gen(`<script type="application/json">{"k":"REF"}</script>`);
-    for (const c of ['"', "\\", ",", "}", "]", ":"]) {
-      expect(payload).toContain(c);
+    for (const char of ['"', "\\", ",", "}", "]", ":"]) {
+      expect(payload).toContain(char);
     }
   });
 
   test("jsonScript structure: probes same chars", () => {
     const { payload } = gen(`<script type="application/json">{REF}</script>`);
-    for (const c of ['"', "\\", ",", "}", "]", ":"]) {
-      expect(payload).toContain(c);
+    for (const char of ['"', "\\", ",", "}", "]", ":"]) {
+      expect(payload).toContain(char);
     }
   });
 });
@@ -1020,53 +1022,53 @@ describe("generate() — expanded payload coverage", () => {
 describe("detect() — raw body fallback for DOM-breaking chars", () => {
   test('quoted attr: " breaks DOM but body fallback confirms', () => {
     // Server reflects " inside quoted attr, breaking HTML structure
-    const h = `<div class="PRE"SUF">rest</div>`;
-    const res = det(h, ["attributeInQuote"], "PRE", '"', "SUF");
+    const markup = `<div class="PRE"SUF">rest</div>`;
+    const res = det(markup, ["attributeInQuote"], "PRE", '"', "SUF");
     expect(res.length).toBeGreaterThan(0);
     expect(res[0]?.context).toBe("attributeInQuote");
   });
 
   test("event handler quoted: ( breaks DOM but body fallback confirms", () => {
-    const h = `<div onclick="PRE(SUF">x</div>`;
-    const res = det(h, ["eventHandlerAttrInQuote"], "PRE", "(", "SUF");
+    const markup = `<div onclick="PRE(SUF">x</div>`;
+    const res = det(markup, ["eventHandlerAttrInQuote"], "PRE", "(", "SUF");
     expect(res.length).toBeGreaterThan(0);
   });
 
   test("html: < in text — body fallback confirms", () => {
-    // < creates a new tag in parser, _containsTextOutsideTags fails
-    const h = `<div>PRE<SUF</div>`;
-    const res = det(h, ["html"], "PRE", "<", "SUF");
+    // < creates a new tag in parser, containsTextOutsideTags fails
+    const markup = `<div>PRE<SUF</div>`;
+    const res = det(markup, ["html"], "PRE", "<", "SUF");
     expect(res.length).toBeGreaterThan(0);
   });
 
   test("template: < in template — body fallback confirms", () => {
-    const h = `<template>PRE<SUF</template>`;
-    const res = det(h, ["templateHtml"], "PRE", "<", "SUF");
+    const markup = `<template>PRE<SUF</template>`;
+    const res = det(markup, ["templateHtml"], "PRE", "<", "SUF");
     expect(res.length).toBeGreaterThan(0);
   });
 
   test("srcdoc quoted: < reflected — body fallback confirms", () => {
-    const h = `<iframe srcdoc="PRE<SUF">x</iframe>`;
-    const res = det(h, ["srcdocHtmlInQuote"], "PRE", "<", "SUF");
+    const markup = `<iframe srcdoc="PRE<SUF">x</iframe>`;
+    const res = det(markup, ["srcdocHtmlInQuote"], "PRE", "<", "SUF");
     expect(res.length).toBeGreaterThan(0);
   });
 
   test("no fallback if marker not in body (entity-escaped)", () => {
     // Marker is NOT in body literally (server entity-encoded it)
-    // _detectAttributeQuotePayload correctly detects as escaped
-    const h = `<div class="PRE&quot;SUF">rest</div>`;
-    const res = det(h, ["attributeInQuote"], "PRE", '"', "SUF");
+    // detectAttributeQuotePayload correctly detects as escaped
+    const markup = `<div class="PRE&quot;SUF">rest</div>`;
+    const res = det(markup, ["attributeInQuote"], "PRE", '"', "SUF");
     expect(res[0]?.context).toBe("attributeEscaped");
-    expect(res.map((r) => r.context)).not.toContain("attributeInQuote");
+    expect(res.map((entry) => entry.context)).not.toContain("attributeInQuote");
   });
 
   test("multi-context fallback pushes all contexts (cssUrl + styleAttrInQuote)", () => {
     // When " in batch breaks the style attr, fallback pushes both contexts
-    const h = `<div style="background: url(PRE)SUF)">x</div>`;
+    const markup = `<div style="background: url(PRE)SUF)">x</div>`;
     // Simulate DOM-breaking: parser sees style="background: url(PRE)" then garbage
     // If DOM detection fails, body fallback should push ALL contexts
-    const res = det(h, ["styleAttrInQuote", "cssUrl"], "PRE", ")", "SUF");
-    const ctxs = res.map((r) => r.context);
+    const res = det(markup, ["styleAttrInQuote", "cssUrl"], "PRE", ")", "SUF");
+    const ctxs = res.map((entry) => entry.context);
     // DOM-based detection may work for ) (doesn't break HTML quotes),
     // but if it fails, fallback should include cssUrl
     expect(ctxs.length).toBeGreaterThan(0);
@@ -1099,9 +1101,9 @@ describe("Feature 1: RAWTEXT/RCDATA element detection", () => {
   });
 
   test("detect closing tag probe in rawtextElement", () => {
-    const h = `<textarea>PRE</textarea>SUF</textarea>`;
-    const res = det(h, ["rawtextElement"], "PRE", "</textarea>", "SUF");
-    expect(res.map((r) => r.context)).toContain("rawtextElement");
+    const markup = `<textarea>PRE</textarea>SUF</textarea>`;
+    const res = det(markup, ["rawtextElement"], "PRE", "</textarea>", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("rawtextElement");
   });
 });
 
@@ -1121,9 +1123,9 @@ describe("Feature 2: javascript: URI scheme detection", () => {
   });
 
   test("detect ( in jsUri context", () => {
-    const h = `<a href="javascript:PRE(SUF">x</a>`;
-    const res = det(h, ["jsUri"], "PRE", "(", "SUF");
-    expect(res.map((r) => r.context)).toContain("jsUri");
+    const markup = `<a href="javascript:PRE(SUF">x</a>`;
+    const res = det(markup, ["jsUri"], "PRE", "(", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("jsUri");
   });
 });
 
@@ -1141,9 +1143,9 @@ describe("Feature 3: SVG/MathML namespace detection", () => {
   });
 
   test("detect < in svgContext", () => {
-    const h = `<svg><text>PRE<SUF</text></svg>`;
-    const res = det(h, ["svgContext"], "PRE", "<", "SUF");
-    expect(res.map((r) => r.context)).toContain("svgContext");
+    const markup = `<svg><text>PRE<SUF</text></svg>`;
+    const res = det(markup, ["svgContext"], "PRE", "<", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("svgContext");
   });
 });
 
@@ -1158,9 +1160,9 @@ describe("Feature 4: JS template literal expression holes", () => {
   });
 
   test("detect $ in jsTemplateLiteral", () => {
-    const h = `<script>var x = \`PRE\$SUF\`;</script>`;
-    const res = det(h, ["jsTemplateLiteral"], "PRE", "$", "SUF");
-    expect(res.map((r) => r.context)).toContain("jsTemplateLiteral");
+    const markup = `<script>var x = \`PRE$SUF\`;</script>`;
+    const res = det(markup, ["jsTemplateLiteral"], "PRE", "$", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("jsTemplateLiteral");
   });
 });
 
@@ -1223,9 +1225,9 @@ describe("Feature 8: Import map detection", () => {
   });
 
   test("detect , in importMapString", () => {
-    const h = `<script type="importmap">{"imports":{"x":"PRE,SUF"}}</script>`;
-    const res = det(h, ["importMapString"], "PRE", ",", "SUF");
-    expect(res.map((r) => r.context)).toContain("importMapString");
+    const markup = `<script type="importmap">{"imports":{"x":"PRE,SUF"}}</script>`;
+    const res = det(markup, ["importMapString"], "PRE", ",", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("importMapString");
   });
 });
 
@@ -1256,78 +1258,89 @@ describe("Feature 10: CSS exploitation primitives", () => {
   });
 
   test("detect @ in css context", () => {
-    const h = `<style>PRE@SUF</style>`;
-    const res = det(h, ["css"], "PRE", "@", "SUF");
-    expect(res.map((r) => r.context)).toContain("css");
+    const markup = `<style>PRE@SUF</style>`;
+    const res = det(markup, ["css"], "PRE", "@", "SUF");
+    expect(res.map((entry) => entry.context)).toContain("css");
   });
 });
 
 describe("isInScriptOutsideString", () => {
   test("needle in raw JS code returns true", () => {
-    const pg = new ResponseBodyPayloadGenerator(`<script>var x = NEEDLE + 1;</script>`);
-    expect(pg.isInScriptOutsideString("NEEDLE")).toBe(true);
+    const generator = new ResponseBodyPayloadGenerator(`<script>var x = NEEDLE + 1;</script>`);
+    expect(generator.isInScriptOutsideString("NEEDLE")).toBe(true);
   });
 
   test("needle inside JS string returns false", () => {
-    const pg = new ResponseBodyPayloadGenerator(`<script>var x = "NEEDLE";</script>`);
-    expect(pg.isInScriptOutsideString("NEEDLE")).toBe(false);
+    const generator = new ResponseBodyPayloadGenerator(`<script>var x = "NEEDLE";</script>`);
+    expect(generator.isInScriptOutsideString("NEEDLE")).toBe(false);
   });
 
   test("needle after quote breakout returns true", () => {
-    const pg = new ResponseBodyPayloadGenerator(`<script>var x = "prefix\\\\"NEEDLE";</script>`);
-    expect(pg.isInScriptOutsideString("NEEDLE")).toBe(true);
+    const generator = new ResponseBodyPayloadGenerator(
+      `<script>var x = "prefix\\\\"NEEDLE";</script>`,
+    );
+    expect(generator.isInScriptOutsideString("NEEDLE")).toBe(true);
   });
 
   test("needle in non-JS script type returns false", () => {
-    const pg = new ResponseBodyPayloadGenerator(
+    const generator = new ResponseBodyPayloadGenerator(
       `<script type="application/json">{"k": NEEDLE}</script>`,
     );
-    expect(pg.isInScriptOutsideString("NEEDLE")).toBe(false);
+    expect(generator.isInScriptOutsideString("NEEDLE")).toBe(false);
   });
 
   test("needle outside script returns false", () => {
-    const pg = new ResponseBodyPayloadGenerator(`<div>NEEDLE</div>`);
-    expect(pg.isInScriptOutsideString("NEEDLE")).toBe(false);
+    const generator = new ResponseBodyPayloadGenerator(`<div>NEEDLE</div>`);
+    expect(generator.isInScriptOutsideString("NEEDLE")).toBe(false);
   });
 });
 describe("entity-encoded HTML text is not a literal reflection", () => {
   // Raw marker survives only inside a script JSON string; the HTML text copy is
   // entity-encoded. The parser's decoded `.text` must not count as a raw "<".
-  const page = (pre: string, ch: string, enc: string, suf: string) =>
-    `<p>Results for <span>${pre}${enc}${suf}</span></p>` +
-    `<script>var q={"k":"${pre}${ch}${suf}"};</script>`;
+  function page(pre: string, char: string, enc: string, suf: string) {
+    return (
+      `<p>Results for <span>${pre}${enc}${suf}</span></p>` +
+      `<script>var q={"k":"${pre}${char}${suf}"};</script>`
+    );
+  }
 
   test("&lt; in flow text does not yield an html context for <", () => {
-    const d = det(
+    const detected = det(
       page("AAAAA", "<", "&lt;", "BBBBB"),
       ["html", "jsInQuote"],
       "AAAAA",
       "<",
       "BBBBB",
     );
-    expect(d.map((x) => x.context)).not.toContain("html");
+    expect(detected.map((x) => x.context)).not.toContain("html");
   });
 
   test("&amp; in flow text does not yield an html context for &", () => {
-    const d = det(
+    const detected = det(
       page("AAAAA", "&", "&amp;", "BBBBB"),
       ["html", "jsInQuote"],
       "AAAAA",
       "&",
       "BBBBB",
     );
-    expect(d.map((x) => x.context)).not.toContain("html");
+    expect(detected.map((x) => x.context)).not.toContain("html");
   });
 
   test("a raw < in flow text still yields an html context", () => {
-    const d = det(page("AAAAA", "<", "<", "BBBBB"), ["html", "jsInQuote"], "AAAAA", "<", "BBBBB");
-    expect(d.map((x) => x.context)).toContain("html");
+    const detected = det(
+      page("AAAAA", "<", "<", "BBBBB"),
+      ["html", "jsInQuote"],
+      "AAAAA",
+      "<",
+      "BBBBB",
+    );
+    expect(detected.map((x) => x.context)).toContain("html");
   });
 
   test("&lt; inside textarea does not yield rawtextElement", () => {
     const body = `<textarea>AAAAA&lt;BBBBB</textarea><script>var q="AAAAA<BBBBB";</script>`;
-    const d = det(body, ["rawtextElement", "jsInQuote"], "AAAAA", "<", "BBBBB");
-    expect(d.map((x) => x.context)).not.toContain("rawtextElement");
+    const detected = det(body, ["rawtextElement", "jsInQuote"], "AAAAA", "<", "BBBBB");
+    expect(detected.map((x) => x.context)).not.toContain("rawtextElement");
   });
 });
 
@@ -1335,58 +1348,60 @@ describe("unquoted attribute: the reflection must stay unquoted", () => {
   const ctx = ["attribute"];
 
   test("space surviving in an unquoted value is detected", () => {
-    const d = det(
+    const detected = det(
       `<input type=hidden id=_a value=AAAAA BBBBB><p>x</p>`,
       ctx,
       "AAAAA",
       " ",
       "BBBBB",
     );
-    expect(d.map((x) => x.context)).toContain("attribute");
+    expect(detected.map((x) => x.context)).toContain("attribute");
   });
 
   test("> surviving mid-value in an unquoted value is detected", () => {
-    const d = det(`<input value=zzAAAAA>BBBBB>`, ctx, "AAAAA", ">", "BBBBB");
-    expect(d.map((x) => x.context)).toContain("attribute");
+    const detected = det(`<input value=zzAAAAA>BBBBB>`, ctx, "AAAAA", ">", "BBBBB");
+    expect(detected.map((x) => x.context)).toContain("attribute");
   });
 
   test("value re-quoted by the server once it contains a space is not a breakout", () => {
-    const d = det(
+    const detected = det(
       `<input type=hidden id=_a value="AAAAA BBBBB"><form action=/x></form>`,
       ctx,
       "AAAAA",
       " ",
       "BBBBB",
     );
-    expect(d.map((x) => x.context)).not.toContain("attribute");
+    expect(detected.map((x) => x.context)).not.toContain("attribute");
   });
 
   test("single-quoted re-quoting is not a breakout either", () => {
-    const d = det(`<input value='AAAAA BBBBB'>`, ctx, "AAAAA", " ", "BBBBB");
-    expect(d.map((x) => x.context)).not.toContain("attribute");
+    const detected = det(`<input value='AAAAA BBBBB'>`, ctx, "AAAAA", " ", "BBBBB");
+    expect(detected.map((x) => x.context)).not.toContain("attribute");
   });
 
   test("re-quoted attribute copy plus a page-text copy is still not a breakout", () => {
     const body = `<b>Reference ID: </b>AAAAA BBBBB<input type=hidden id=_iid value="AAAAA BBBBB">`;
-    const d = det(body, ctx, "AAAAA", " ", "BBBBB");
-    expect(d.map((x) => x.context)).not.toContain("attribute");
+    const detected = det(body, ctx, "AAAAA", " ", "BBBBB");
+    expect(detected.map((x) => x.context)).not.toContain("attribute");
   });
 
   test("a batch marker landing in text after a real > breakout is still counted", () => {
     const body = `<input value=PPPPP SSSSSAAAAA>BBBBBCCCCC;DDDDD><p>x</p>`;
-    const d = det(body, ctx, "CCCCC", ";", "DDDDD");
-    expect(d.map((x) => x.context)).toContain("attribute");
+    const detected = det(body, ctx, "CCCCC", ";", "DDDDD");
+    expect(detected.map((x) => x.context)).toContain("attribute");
   });
 
   test("an earlier quoted attribute in the same tag does not confuse the state", () => {
-    const d = det(`<a title="x=y z" href=AAAAA BBBBB>t</a>`, ctx, "AAAAA", " ", "BBBBB");
-    expect(d.map((x) => x.context)).toContain("attribute");
+    const detected = det(`<a title="x=y z" href=AAAAA BBBBB>t</a>`, ctx, "AAAAA", " ", "BBBBB");
+    expect(detected.map((x) => x.context)).toContain("attribute");
   });
 });
 
 describe("raw < inside an attribute value is not HTML text", () => {
   const ctx = ["html", "attributeInQuote", "attribute"];
-  const ctxs = (body: string) => det(body, ctx, "AAAAA", "<", "BBBBB").map((x) => x.context);
+  function ctxs(body: string) {
+    return det(body, ctx, "AAAAA", "<", "BBBBB").map((x) => x.context);
+  }
 
   test("double-quoted attribute value", () => {
     expect(ctxs(`<p>x</p><input type=hidden value="AAAAA<BBBBB"><p>y</p>`)).not.toContain("html");
@@ -1417,14 +1432,22 @@ describe("raw < inside an attribute value is not HTML text", () => {
 describe("quote inside an attribute value keeps counting", () => {
   test('a raw " ending a quoted style value is still detected', () => {
     const body = `<div class="theme" style="color: AAAAA"BBBBB">Themed</div>`;
-    const d = det(body, ["html", "attributeInQuote"], "AAAAA", '"', "BBBBB").map((x) => x.context);
-    expect(d).toContain("html");
+    const detected = det(body, ["html", "attributeInQuote"], "AAAAA", '"', "BBBBB").map(
+      (x) => x.context,
+    );
+    expect(detected).toContain("html");
   });
 });
 
 describe("isQuoteInertInScript", () => {
-  const inert = (body: string, start: string, ch: string) =>
-    new ResponseBodyPayloadGenerator(body).isQuoteInertInScript(start, "AAAAA", ch, "BBBBB");
+  function inert(body: string, start: string, char: string) {
+    return new ResponseBodyPayloadGenerator(body).isQuoteInertInScript(
+      start,
+      "AAAAA",
+      char,
+      "BBBBB",
+    );
+  }
 
   test("' inside a pre-existing double-quoted string is inert", () => {
     expect(
@@ -1464,40 +1487,42 @@ describe("isQuoteInertInScript", () => {
 });
 
 describe("event handler nested-string flag", () => {
-  const ctxOf = (html: string, v = "VAL"): string[] =>
-    new ResponseBodyPayloadGenerator(html).generate(sdk(), v).context;
+  function ctxOf(html: string, value = "VAL"): string[] {
+    return new ResponseBodyPayloadGenerator(html).generate(sdk(), value).context;
+  }
 
   test("a value inside a nested single-quoted string flags the delimiter", () => {
-    const c = ctxOf(`<button onclick="doSomething('VAL')">x</button>`);
-    expect(c).toContain("eventHandlerAttrInQuote");
-    expect(c).toContain(`eventHandlerNestedString:'"`);
+    const char = ctxOf(`<button onclick="doSomething('VAL')">x</button>`);
+    expect(char).toContain("eventHandlerAttrInQuote");
+    expect(char).toContain(`eventHandlerNestedString:'"`);
   });
 
   test("a value inside a nested double-quoted string flags the delimiter", () => {
-    const c = ctxOf(`<button onclick='doSomething("VAL")'>x</button>`);
-    expect(c).toContain(`eventHandlerNestedString:"'`);
+    const char = ctxOf(`<button onclick='doSomething("VAL")'>x</button>`);
+    expect(char).toContain(`eventHandlerNestedString:"'`);
   });
 
   test("an unquoted handler flags a space as the attribute breaker", () => {
-    const c = ctxOf(`<button onclick=doSomething('VAL')>x</button>`);
-    expect(c).toContain("eventHandlerNestedString:' ");
+    const char = ctxOf(`<button onclick=doSomething('VAL')>x</button>`);
+    expect(char).toContain("eventHandlerNestedString:' ");
   });
 
   test("a value in code position within the handler is not flagged", () => {
-    const c = ctxOf(`<button onclick="doSomething(VAL)">x</button>`);
-    expect(c).toContain("eventHandlerAttrInQuote");
-    expect(c.some((x) => x.startsWith("eventHandlerNestedString"))).toBe(false);
+    const char = ctxOf(`<button onclick="doSomething(VAL)">x</button>`);
+    expect(char).toContain("eventHandlerAttrInQuote");
+    expect(char.some((x) => x.startsWith("eventHandlerNestedString"))).toBe(false);
   });
 
   test("a value inside a template literal is not flagged (${} holes execute)", () => {
-    const c = ctxOf('<button onclick="doSomething(`x${y}VAL`)">z</button>');
-    expect(c.some((x) => x.startsWith("eventHandlerNestedString"))).toBe(false);
+    const char = ctxOf('<button onclick="doSomething(`x${y}VAL`)">z</button>');
+    expect(char.some((x) => x.startsWith("eventHandlerNestedString"))).toBe(false);
   });
 });
 
 describe("a raw < in contexts the parser keeps as text", () => {
-  const contextsOf = (h: string, ctx: string) =>
-    det(h, [ctx], "PRE", "<", "SUF").map((r) => r.context);
+  function contextsOf(markup: string, ctx: string) {
+    return det(markup, [ctx], "PRE", "<", "SUF").map((entry) => entry.context);
+  }
 
   test("unquoted srcdoc", () => {
     expect(contextsOf(`<iframe srcdoc=PRE<SUF></iframe>`, "srcdocHtml")).toContain("srcdocHtml");
@@ -1544,9 +1569,12 @@ test.each(["constructor", "toString", "valueOf", "hasOwnProperty"])(
 
 describe("a reflection no element holds", () => {
   test("falls back to html when it sits in text outside tags", () => {
-    const g = new ResponseBodyPayloadGenerator(`<!DOCTYPE PRE<SUF>`).generate(sdk(), "PRE<SUF");
-    expect(g.context).toEqual(["html"]);
-    expect(g.payload).toContain("<");
+    const generated = new ResponseBodyPayloadGenerator(`<!DOCTYPE PRE<SUF>`).generate(
+      sdk(),
+      "PRE<SUF",
+    );
+    expect(generated.context).toEqual(["html"]);
+    expect(generated.payload).toContain("<");
   });
 
   // Found by tests/contextDetection.property.test.ts: the parser misreads markup left open,
@@ -1566,37 +1594,43 @@ describe("a reflection no element holds", () => {
 });
 
 describe("javascript: links and URL sinks", () => {
-  const M = "MRK123";
-  const contexts = (h: string) => new ResponseBodyPayloadGenerator(h).generate(sdk(), M).context;
+  const probeMarker = "MRK123";
+  function contexts(markup: string) {
+    return new ResponseBodyPayloadGenerator(markup).generate(sdk(), probeMarker).context;
+  }
 
   test("a link with an element inside is clickable", () => {
-    expect(contexts(`<a href="${M}"><img src=x></a>`)).toContain("schemeTarget:click");
+    expect(contexts(`<a href="${probeMarker}"><img src=x></a>`)).toContain("schemeTarget:click");
   });
   test("a link with nothing inside is hard to click", () => {
-    expect(contexts(`<a href="${M}"></a>`)).toContain("schemeTarget:clickHidden");
+    expect(contexts(`<a href="${probeMarker}"></a>`)).toContain("schemeTarget:clickHidden");
   });
   test("the srcset candidate and ping entry holding the marker", () => {
-    const sinks = (h: string) => new ResponseBodyPayloadGenerator(h).urlSinksWith(M);
-    expect(sinks(`<img srcset="a.png 1x, //${M}/b.png 2x">`)).toEqual([
-      { url: `//${M}/b.png`, sink: "media" },
+    function sinks(markup: string) {
+      return new ResponseBodyPayloadGenerator(markup).urlSinksWith(probeMarker);
+    }
+    expect(sinks(`<img srcset="a.png 1x, //${probeMarker}/b.png 2x">`)).toEqual([
+      { url: `//${probeMarker}/b.png`, sink: "media" },
     ]);
-    expect(sinks(`<a href="/x" ping="/p //${M}/q">x</a>`)).toEqual([
-      { url: `//${M}/q`, sink: "media" },
+    expect(sinks(`<a href="/x" ping="/p //${probeMarker}/q">x</a>`)).toEqual([
+      { url: `//${probeMarker}/q`, sink: "media" },
     ]);
   });
   test("a link rel the browser fetches is a media sink; other rels are not sinks", () => {
-    const sinks = (h: string) => new ResponseBodyPayloadGenerator(h).urlSinksWith(M);
-    expect(sinks(`<link rel="icon" href="//${M}/f.ico">`)).toEqual([
-      { url: `//${M}/f.ico`, sink: "media" },
+    function sinks(markup: string) {
+      return new ResponseBodyPayloadGenerator(markup).urlSinksWith(probeMarker);
+    }
+    expect(sinks(`<link rel="icon" href="//${probeMarker}/f.ico">`)).toEqual([
+      { url: `//${probeMarker}/f.ico`, sink: "media" },
     ]);
-    expect(sinks(`<link rel="alternate" href="//${M}/f">`)).toEqual([]);
+    expect(sinks(`<link rel="alternate" href="//${probeMarker}/f">`)).toEqual([]);
   });
 });
 
 describe("generate() with a \\u{} escape above U+10FFFF in the reflected value", () => {
   test("still generates payloads", () => {
-    const v = "x\\u{110000}y";
-    const { context } = gen(`<script>var a = "${v}";</script>`, v);
+    const value = "x\\u{110000}y";
+    const { context } = gen(`<script>var a = "${value}";</script>`, value);
     expect(context).toContain("jsInQuote");
   });
 });

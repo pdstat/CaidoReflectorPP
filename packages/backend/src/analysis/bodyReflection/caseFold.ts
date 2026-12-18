@@ -8,12 +8,12 @@ import type { ScanSdk } from "#net/probeLimiter";
 // `target` with `key` replaced by `value`; its other methods stay bound to `target`.
 function withMember<T extends object>(target: T, key: string, value: unknown): T {
   return new Proxy(target, {
-    get(t, k): unknown {
+    get(target, k): unknown {
       if (k === key) {
         return value;
       }
-      const v = Reflect.get(t, k);
-      return typeof v === "function" ? v.bind(t) : v;
+      const member = Reflect.get(target, k);
+      return typeof member === "function" ? member.bind(target) : member;
     },
   });
 }
@@ -39,7 +39,8 @@ function lowerCasedProbe(probe: Exchange): Exchange {
  *   sdk: the scan's SDK; probes still go out through its `requests.send`.
  */
 export function withLowerCasedProbes(sdk: ScanSdk): ScanSdk {
-  const send = (spec: ProbeSpec): Promise<Exchange> =>
-    sdk.requests.send(spec).then(lowerCasedProbe);
+  function send(spec: ProbeSpec): Promise<Exchange> {
+    return sdk.requests.send(spec).then(lowerCasedProbe);
+  }
   return withMember(sdk, "requests", withMember(sdk.requests, "send", send));
 }

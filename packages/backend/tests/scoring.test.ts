@@ -394,7 +394,7 @@ describe("classifySeverity", () => {
   });
 
   test("inert generic (non-security) header reflection is low, not medium", () => {
-    for (const h of [
+    for (const header of [
       "Timing-Allow-Origin",
       "Nexturl",
       "Access-Control-Allow-Headers",
@@ -406,7 +406,7 @@ describe("classifySeverity", () => {
           allowedChars: [],
           context: "Response Header",
           header: true,
-          headerNames: [h],
+          headerNames: [header],
         }),
       ).toBe("low");
     }
@@ -1181,8 +1181,9 @@ describe("classifySeverity: JSONP callbacks", () => {
 });
 
 describe("iframe srcdoc", () => {
-  const sev = (context: string, chars: string[]) =>
-    classifySeverity({ confirmed: true, context, allowedChars: chars });
+  function sev(context: string, chars: string[]) {
+    return classifySeverity({ confirmed: true, context, allowedChars: chars });
+  }
   test("the enclosing quote ends the attribute -> high", () => {
     expect(sev('Iframe Srcdoc (")', ['"'])).toBe("high");
     expect(sev("Iframe Srcdoc (')", ["'"])).toBe("high");

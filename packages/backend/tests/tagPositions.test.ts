@@ -11,23 +11,23 @@ function markupEndOf(rest: string): string {
 }
 
 // Steps a start tag's attribute scanner over `ch`; true when `ch` is the ">" that ends the tag.
-function stepStartTag(state: { quote: string; afterEq: boolean }, ch: string): boolean {
+function stepStartTag(state: { quote: string; afterEq: boolean }, char: string): boolean {
   if (state.quote) {
-    if (ch === state.quote) {
+    if (char === state.quote) {
       state.quote = "";
     }
     return false;
   }
-  if (state.afterEq && /\s/.test(ch)) {
+  if (state.afterEq && /\s/.test(char)) {
     return false;
   }
-  if (state.afterEq && (ch === '"' || ch === "'")) {
-    state.quote = ch;
+  if (state.afterEq && (char === '"' || char === "'")) {
+    state.quote = char;
     state.afterEq = false;
     return false;
   }
-  state.afterEq = ch === "=";
-  return ch === ">";
+  state.afterEq = char === "=";
+  return char === ">";
 }
 
 function startTagEnd(body: string, from: number): number {
@@ -89,7 +89,7 @@ function referenceTagStarts(body: string): number[] {
 function referenceTagStart(body: string, pos: number): number {
   return (
     referenceTagStarts(body)
-      .filter((s) => s <= pos)
+      .filter((start) => start <= pos)
       .pop() ?? -1
   );
 }
@@ -107,9 +107,9 @@ function afterEquals(body: string, eqIndex: number, pos: number): [AttrQuote, nu
   while (j < pos && /\s/.test(body[j] as string)) {
     j++;
   }
-  const q = body[j];
-  if (j < pos && isQuoteChar(q)) {
-    return [q, j];
+  const quote = body[j];
+  if (j < pos && isQuoteChar(quote)) {
+    return [quote, j];
   }
   return ["", j - 1];
 }
@@ -117,17 +117,19 @@ function afterEquals(body: string, eqIndex: number, pos: number): [AttrQuote, nu
 // The attribute quote in effect at `pos` in the tag at `tagStart`; "closed" if the tag ends.
 function attrQuoteAt(body: string, tagStart: number, pos: number): AttrQuote | "closed" {
   let quote: AttrQuote = null;
-  for (let i = tagStart + 1; i < pos; i++) {
-    const ch = body[i] as string;
+  let i = tagStart + 1;
+  while (i < pos) {
+    const char = body[i] as string;
     if (isQuoteChar(quote)) {
-      quote = ch === quote ? null : quote;
-    } else if (ch === ">") {
+      quote = char === quote ? null : quote;
+    } else if (char === ">") {
       return "closed";
     } else if (quote === "") {
-      quote = /\s/.test(ch) ? null : "";
-    } else if (ch === "=") {
+      quote = /\s/.test(char) ? null : "";
+    } else if (char === "=") {
       [quote, i] = afterEquals(body, i, pos);
     }
+    i++;
   }
   return quote;
 }
@@ -169,10 +171,10 @@ function referenceNamePositionAt(body: string, pos: number): string | undefined 
 
 // Deterministic PRNG so a failure reproduces.
 function rng(seed: number): () => number {
-  let s = seed >>> 0;
+  let state = seed >>> 0;
   return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 2 ** 32;
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 2 ** 32;
   };
 }
 
@@ -204,7 +206,7 @@ const ALPHABET = [
 function randomBody(next: () => number, length: number): string {
   let out = "";
   for (let i = 0; i < length; i++) {
-    out += ALPHABET[Math.floor(next() * ALPHABET.length)];
+    out += ALPHABET[Math.floor(next() * ALPHABET.length)] ?? "";
   }
   return out;
 }
@@ -236,24 +238,24 @@ describe("TagPositions", () => {
     ["<script>if(a<b c){}</script><i d>", "a < in raw text"],
     ["<!doctype html><?x <b c?><i d>", "a < in a doctype or processing instruction"],
   ])("matches the per-offset rescan on %j (%s)", (body) => {
-    const all = Array.from({ length: body.length + 1 }, (_, i) => i);
+    const all = Array.from({ length: body.length + 1 }, (_slot, i) => i);
     expectMatchesReference(body, all);
   });
 
   test("matches the per-offset rescan on random bodies, offsets ascending", () => {
     const next = rng(1);
-    for (let n = 0; n < 400; n++) {
+    for (let round = 0; round < 400; round++) {
       const body = randomBody(next, 1 + Math.floor(next() * 40));
       expectMatchesReference(
         body,
-        Array.from({ length: body.length + 1 }, (_, i) => i),
+        Array.from({ length: body.length + 1 }, (_slot, i) => i),
       );
     }
   });
 
   test("matches the per-offset rescan when offsets come in any order", () => {
     const next = rng(2);
-    for (let n = 0; n < 400; n++) {
+    for (let round = 0; round < 400; round++) {
       const body = randomBody(next, 1 + Math.floor(next() * 40));
       const order = Array.from({ length: body.length * 2 }, () =>
         Math.floor(next() * (body.length + 1)),
@@ -274,26 +276,27 @@ describe("TagPositions", () => {
   });
 
   test("isJsSpace matches the regex \\s class", () => {
-    for (let c = 0; c <= 0xffff; c++) {
-      expect([c, isJsSpace(c)]).toEqual([c, /\s/.test(String.fromCharCode(c))]);
+    for (let code = 0; code <= 0xffff; code++) {
+      expect([code, isJsSpace(code)]).toEqual([code, /\s/.test(String.fromCharCode(code))]);
     }
   });
 });
 
 describe("TagPositions: a < that starts no tag", () => {
-  const at = (body: string, mark: string) =>
-    new TagPositions(body).namePositionAt(body.indexOf(mark));
+  function namePositionOf(body: string, mark: string) {
+    return new TagPositions(body).namePositionAt(body.indexOf(mark));
+  }
   test.each([
     ['<input title="<b VAL">', "a quoted attribute value"],
     ["<!-- <b VAL -->", "a comment"],
     ['<script>var s = "<b VAL";</script>', "a script"],
     ["<textarea><b VAL</textarea>", "a textarea"],
   ])("%j: the value is no attribute name (%s)", (body) => {
-    expect(at(body, "VAL")).toBeUndefined();
+    expect(namePositionOf(body, "VAL")).toBeUndefined();
   });
 
   test("a real tag after them still is", () => {
-    expect(at('<i title="<b"><a VAL>', "VAL")).toBe("attrNameStart");
+    expect(namePositionOf('<i title="<b"><a VAL>', "VAL")).toBe("attrNameStart");
   });
 });
 

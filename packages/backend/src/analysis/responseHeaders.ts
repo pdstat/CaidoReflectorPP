@@ -4,6 +4,8 @@ import type { GadgetType, SeverityTier } from "#core/types";
 // Q11): Content-Disposition control, Link injection, reporting endpoints, and the headers
 // whose control is only a gadget.
 
+const ALLOW_ORIGIN_HEADER = "access-control-allow-origin";
+
 export type DispositionPosition = "type" | "filename";
 
 // A value that starts the header sets the disposition type (inline renders the body); one
@@ -12,16 +14,16 @@ export function dispositionPosition(
   header: string,
   value: string,
 ): DispositionPosition | undefined {
-  const h = header.toLowerCase();
-  const v = value.toLowerCase();
-  if (!v || !h.includes(v)) {
+  const lowerHeader = header.toLowerCase();
+  const lowerValue = value.toLowerCase();
+  if (!lowerValue || !lowerHeader.includes(lowerValue)) {
     return undefined;
   }
-  if (h.trimStart().startsWith(v)) {
+  if (lowerHeader.trimStart().startsWith(lowerValue)) {
     return "type";
   }
-  const name = /filename\*?\s*=\s*(?:utf-8'[^']*')?"?/.exec(h);
-  return name && h.indexOf(v, name.index) !== -1 ? "filename" : undefined;
+  const name = /filename\*?\s*=\s*(?:utf-8'[^']*')?"?/.exec(lowerHeader);
+  return name && lowerHeader.indexOf(lowerValue, name.index) !== -1 ? "filename" : undefined;
 }
 
 const LABEL = {
@@ -51,13 +53,13 @@ export function dispositionSeverity(label: string): SeverityTier {
 // filename picks the saved file's extension: medium when the body echoes a value.
 export function dispositionWithBody(
   label: string,
-  bodyMarkup: boolean,
-  bodyEchoes: boolean,
+  hasBodyMarkup: boolean,
+  isBodyEchoed: boolean,
 ): string {
-  if (label === LABEL.type && bodyMarkup) {
+  if (label === LABEL.type && hasBodyMarkup) {
     return LABEL.typeMarkup;
   }
-  if (label === LABEL.filename && bodyEchoes) {
+  if (label === LABEL.filename && isBodyEchoed) {
     return LABEL.filenameBody;
   }
   return label;
@@ -107,13 +109,13 @@ const HEADER_GADGETS: Array<[string[], GadgetType]> = [
 // The gadget for a low response-header reflection, by the headers it lands in. The CORS
 // allow lists count only alongside a reflected Access-Control-Allow-Origin.
 export function responseHeaderGadget(headers: string[]): GadgetType | undefined {
-  const names = new Set(headers.map((h) => h.toLowerCase()));
+  const names = new Set(headers.map((header) => header.toLowerCase()));
   for (const [list, gadget] of HEADER_GADGETS) {
-    if (list.some((h) => names.has(h))) {
+    if (list.some((header) => names.has(header))) {
       return gadget;
     }
   }
-  if (names.has("access-control-allow-origin") && CORS_LISTS.some((h) => names.has(h))) {
+  if (names.has(ALLOW_ORIGIN_HEADER) && CORS_LISTS.some((header) => names.has(header))) {
     return "cors-allow-list";
   }
   return undefined;

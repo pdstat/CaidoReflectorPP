@@ -16,17 +16,25 @@ function found(
       body: template.replace(/__REFLECT__/g, "refval123"),
     },
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
-  }).then((r) => r.body);
+  }).then((result) => result.body);
 }
 
-const strip = (re: RegExp): EscapeSpec => ({ custom: (v) => v.replace(re, "") });
-const encode = (v: string): string =>
-  v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+function strip(pattern: RegExp): EscapeSpec {
+  return { custom: (value) => value.replace(pattern, "") };
+}
+function encode(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 // PHP htmlspecialchars: ENT_COMPAT leaves ' raw, ENT_QUOTES encodes it too.
 const ENT_COMPAT: EscapeSpec = { custom: encode };
-const ENT_QUOTES: EscapeSpec = { custom: (v) => encode(v).replace(/'/g, "&#039;") };
-const confirmedHigh = (out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined =>
-  out.find((p) => p.confirmed && p.severity === "high");
+const ENT_QUOTES: EscapeSpec = { custom: (value) => encode(value).replace(/'/g, "&#039;") };
+function confirmedHigh(out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined {
+  return out.find((param) => param.confirmed && param.severity === "high");
+}
 
 describe("iframe srcdoc", () => {
   test("the enclosing double quote ends the attribute", async () => {
@@ -64,14 +72,14 @@ describe("iframe srcdoc", () => {
 
   test("a double-encoded < stays text in the frame", async () => {
     const out = await found("double", `<iframe srcdoc="<p>__REFLECT__</p>"></iframe>`, {
-      custom: (v) => encode(encode(v)).replace(/'/g, ""),
+      custom: (value) => encode(encode(value)).replace(/'/g, ""),
     });
     expect(confirmedHigh(out)).toBeUndefined();
   });
 
   test("an entity-encoded quote does not end the attribute", async () => {
     const out = await found("encodedquote", `<iframe srcdoc="<p>__REFLECT__</p>"></iframe>`, {
-      custom: (v) => v.replace(/[<>&']/g, "").replace(/"/g, "&quot;"),
+      custom: (value) => value.replace(/[<>&']/g, "").replace(/"/g, "&quot;"),
     });
     expect(confirmedHigh(out)).toBeUndefined();
   });

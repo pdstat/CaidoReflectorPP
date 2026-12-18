@@ -1,121 +1,90 @@
 // Context classification helpers migrated from legacy utils.ts
 
-export const isLiteralContext = (ctx: string | undefined): boolean => {
+// Escaped variants (attributeEscaped, eventHandlerEscaped) and a JSON script are not literal.
+const ESCAPED_SUFFIX = "escaped";
+const JSON_SCRIPT_CONTEXT = "jsonscript";
+
+export function isLiteralContext(ctx: string | undefined): boolean {
   if (!ctx) {
     return false;
   }
   const k = ctx.toLowerCase();
-  if (k.endsWith("escaped")) {
+  if (k.endsWith(ESCAPED_SUFFIX)) {
     return false;
-  } // escaped variants (attributeEscaped, eventHandlerEscaped)
-  if (k === "jsonscript") {
+  }
+  if (k === JSON_SCRIPT_CONTEXT) {
     return false;
   }
   return true;
-};
-
-export const allowedDetectionContextsFor = (bestContext: string): Set<string> => {
-  const c = (bestContext || "").toLowerCase();
-  return (
-    dataContexts(c) ??
-    nameAndScriptContexts(c) ??
-    styleAndAttrValueContexts(c) ??
-    urlAndDocumentContexts(c) ??
-    genericContexts(c) ??
-    new Set<string>()
-  );
-};
-
-// The checks below run in this order: a label matching several keeps the first.
-function dataContexts(label: string): Set<string> | undefined {
-  // An XML document or event stream (analysis/xmlSse.ts): before the generic 'attribute' check.
-  if (label.startsWith("xml ")) {
-    return new Set([
-      "xmlText",
-      "xmlTag",
-      "xmlAttrDQuote",
-      "xmlAttrSQuote",
-      "xmlCdata",
-      "xmlComment",
-      "xmlPi",
-    ]);
-  }
-  if (label === "event stream") {
-    return new Set(["eventStream"]);
-  }
-  if (label.includes("json script block") || label.includes("json block")) {
-    return new Set(["jsonInQuote", "json"]);
-  }
-  // Must precede the generic 'script' / 'attribute' checks, whose words these labels contain.
-  if (label.includes("script data block")) {
-    return new Set(["scriptDataBlock"]);
-  }
-  return undefined;
 }
 
-function nameAndScriptContexts(label: string): Set<string> | undefined {
-  if (label.includes("tag name")) {
-    return new Set(["tagName"]);
-  }
-  if (label.includes("attribute name")) {
-    return new Set(["attributeName"]);
-  }
-  // Must precede the generic 'script' check: "javascript uri" contains "script".
-  if (label.includes("javascript uri")) {
-    return new Set(["jsUri"]);
-  }
-  if (label.includes("script string") || label === "script" || label.includes("script")) {
-    return new Set(["jsInQuote", "js"]);
-  }
-  return undefined;
+// A lowercased label matches a rule when it starts with `prefix`, equals one of `labels` or
+// contains one of `words`.
+interface LabelRule {
+  prefix?: string;
+  labels?: readonly string[];
+  words?: readonly string[];
+  contexts: readonly string[];
 }
 
-function styleAndAttrValueContexts(label: string): Set<string> | undefined {
-  if (label.includes("style attribute")) {
-    return new Set(["styleAttrInQuote", "styleAttr"]);
-  }
-  if (label.includes("style string") || label === "style" || label.includes("style")) {
-    return new Set(["cssInQuote", "css"]);
-  }
-  if (label.includes("event handler")) {
-    return new Set(["eventHandlerAttrInQuote", "eventHandlerAttr", "eventHandler"]);
-  }
-  // A quoted URL/srcset/meta-refresh value whose enclosing quote breaks out escapes
-  // into generic tag-attribute space, reported as attributeInQuote -- accept it here.
-  if (label.includes("url attribute")) {
-    return new Set(["urlAttrInQuote", "urlAttr", "attributeInQuote"]);
-  }
-  return undefined;
+// The rules run in this order: a label matching several keeps the first. Built per call, not at
+// import, so mutation testing can kill the mutants in it.
+function labelRules(): readonly LabelRule[] {
+  return [
+    // An XML document or event stream (analysis/xmlSse.ts): before the generic 'attribute' check.
+    {
+      prefix: "xml ",
+      contexts: [
+        "xmlText",
+        "xmlTag",
+        "xmlAttrDQuote",
+        "xmlAttrSQuote",
+        "xmlCdata",
+        "xmlComment",
+        "xmlPi",
+      ],
+    },
+    { labels: ["event stream"], contexts: ["eventStream"] },
+    { words: ["json script block", "json block"], contexts: ["jsonInQuote", "json"] },
+    // Must precede the generic 'script' / 'attribute' checks, whose words these labels contain.
+    { words: ["script data block"], contexts: ["scriptDataBlock"] },
+    { words: ["tag name"], contexts: ["tagName"] },
+    { words: ["attribute name"], contexts: ["attributeName"] },
+    // Must precede the generic 'script' check: "javascript uri" contains "script".
+    { words: ["javascript uri"], contexts: ["jsUri"] },
+    { labels: ["script"], words: ["script string", "script"], contexts: ["jsInQuote", "js"] },
+    { words: ["style attribute"], contexts: ["styleAttrInQuote", "styleAttr"] },
+    { labels: ["style"], words: ["style string", "style"], contexts: ["cssInQuote", "css"] },
+    {
+      words: ["event handler"],
+      contexts: ["eventHandlerAttrInQuote", "eventHandlerAttr", "eventHandler"],
+    },
+    // A quoted URL/srcset/meta-refresh value whose enclosing quote breaks out escapes
+    // into generic tag-attribute space, reported as attributeInQuote -- accept it here.
+    { words: ["url attribute"], contexts: ["urlAttrInQuote", "urlAttr", "attributeInQuote"] },
+    { words: ["css url"], contexts: ["cssUrl"] },
+    { words: ["srcset"], contexts: ["srcsetUrlInQuote", "srcsetUrl", "attributeInQuote"] },
+    { words: ["meta refresh"], contexts: ["metaRefresh", "attributeInQuote"] },
+    { words: ["iframe srcdoc", "srcdoc"], contexts: ["srcdocHtmlInQuote", "srcdocHtml"] },
+    { labels: ["template"], words: ["template html"], contexts: ["templateHtml"] },
+    { words: ["html comment", "comment"], contexts: ["htmlComment"] },
+    { words: ["tag attribute", "attribute"], contexts: ["attributeInQuote", "attribute"] },
+    { labels: ["html"], words: ["body"], contexts: ["html"] },
+  ];
 }
 
-function urlAndDocumentContexts(label: string): Set<string> | undefined {
-  if (label.includes("css url")) {
-    return new Set(["cssUrl"]);
+function matchesRule(label: string, rule: LabelRule): boolean {
+  if (rule.prefix !== undefined && label.startsWith(rule.prefix)) {
+    return true;
   }
-  if (label.includes("srcset")) {
-    return new Set(["srcsetUrlInQuote", "srcsetUrl", "attributeInQuote"]);
+  if (rule.labels?.includes(label)) {
+    return true;
   }
-  if (label.includes("meta refresh")) {
-    return new Set(["metaRefresh", "attributeInQuote"]);
-  }
-  if (label.includes("iframe srcdoc") || label.includes("srcdoc")) {
-    return new Set(["srcdocHtmlInQuote", "srcdocHtml"]);
-  }
-  if (label.includes("template html") || label === "template") {
-    return new Set(["templateHtml"]);
-  }
-  return undefined;
+  return rule.words?.some((word) => label.includes(word)) ?? false;
 }
 
-function genericContexts(label: string): Set<string> | undefined {
-  if (label.includes("html comment") || label.includes("comment")) {
-    return new Set(["htmlComment"]);
-  }
-  if (label.includes("tag attribute") || label.includes("attribute")) {
-    return new Set(["attributeInQuote", "attribute"]);
-  }
-  if (label === "html" || label.includes("body")) {
-    return new Set(["html"]);
-  }
-  return undefined;
+export function allowedDetectionContextsFor(bestContext: string): Set<string> {
+  const label = (bestContext || "").toLowerCase();
+  const rule = labelRules().find((candidate) => matchesRule(label, candidate));
+  return new Set<string>(rule?.contexts ?? []);
 }

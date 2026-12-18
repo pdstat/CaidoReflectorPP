@@ -9,6 +9,8 @@ import { encodeForSource, mutateParamValue } from "#utils/query";
 // works when that header comes back as a separate response header. Matching raw CR/LF chars
 // in a header value cannot work: a parsed response never holds one.
 
+const LOCATION_HEADER = "location";
+
 export interface CrlfVariant {
   // The value the server must see once the source's transport decoding is undone.
   decoded: string;
@@ -43,7 +45,7 @@ function variantsFor(param: RequestParameter): CrlfVariant[] {
   if (param.source !== "Header") {
     return CRLF_VARIANTS;
   }
-  return CRLF_VARIANTS.filter((v) => !/[\r\n]/.test(v.decoded));
+  return CRLF_VARIANTS.filter((variant) => !/[\r\n]/.test(variant.decoded));
 }
 
 async function send(
@@ -56,11 +58,11 @@ async function send(
   mutateParamValue(spec, param, encodeForSource(param, value), sdk);
   try {
     return (await sdk.requests.send(spec)).response;
-  } catch (e) {
-    if (isScanAborted(e)) {
-      throw e;
+  } catch (error) {
+    if (isScanAborted(error)) {
+      throw error;
     }
-    sdk.console.log(`[Reflector++] CRLF probe error for ${param.key}: ${e}`);
+    sdk.console.log(`[Reflector++] CRLF probe error for ${param.key}: ${String(error)}`);
     return undefined;
   }
 }
@@ -71,8 +73,12 @@ function hasHeader(response: CaidoResponse, name: string): boolean {
   return Object.keys(headers).some((k) => k.toLowerCase() === wanted);
 }
 
+const MARKER_LENGTH = 8;
+const FIRST_REDIRECT_STATUS = 300;
+const LAST_REDIRECT_STATUS = 399;
+
 function isOutsideRedirectRange(code: number): boolean {
-  return code < 300 || code > 399;
+  return code < FIRST_REDIRECT_STATUS || code > LAST_REDIRECT_STATUS;
 }
 
 // A browser follows a 3xx with a Location and never renders its body. An empty Location
@@ -81,11 +87,11 @@ function isFollowedRedirect(response: CaidoResponse): boolean {
   if (isOutsideRedirectRange(response.getCode())) {
     return false;
   }
-  return locationOf(response.getHeaders()) !== "";
+  return locationOf(response.getHeaders()).length > 0;
 }
 
 function locationOf(headers: Record<string, unknown>): string {
-  const key = Object.keys(headers).find((k) => k.toLowerCase() === "location");
+  const key = Object.keys(headers).find((k) => k.toLowerCase() === LOCATION_HEADER);
   return key === undefined ? "" : [headers[key]].flat().join("").trim();
 }
 
@@ -97,7 +103,7 @@ async function bodyRendered(
   prefix: string,
   lineBreak: string,
 ): Promise<"rendered" | "redirect" | "absent"> {
-  const marker = randomValue(8);
+  const marker = randomValue(MARKER_LENGTH);
   const res = await send(sdk, request, param, `${prefix}${lineBreak}${lineBreak}<b>${marker}</b>`);
   const bodyText = res?.getBody()?.toText() ?? "";
   if (!res || !bodyText.includes(`<b>${marker}</b>`)) {
@@ -115,7 +121,7 @@ export async function runCrlfLadder(
 ): Promise<CrlfResult | undefined> {
   const prefix = param.value ?? "";
   for (const variant of variantsFor(param)) {
-    const name = `X-Rfl-${randomValue(8)}`;
+    const name = `X-Rfl-${randomValue(MARKER_LENGTH)}`;
     sdk.console.log(`[Reflector++] CRLF probe ${variant.label} for ${param.key}`);
     const res = await send(sdk, request, param, `${prefix}${variant.decoded}${name}: 1`);
     if (!res) {

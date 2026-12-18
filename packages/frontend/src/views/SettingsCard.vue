@@ -13,9 +13,9 @@ import {
 } from "shared/settings";
 import { reactive, ref } from "vue";
 
-import { Reflector } from "#types";
+import { pluginSettings } from "#types";
 
-const settings = Reflector.settings;
+const settings = pluginSettings();
 
 const toggles = reactive(
   Object.fromEntries(BOOLEAN_SETTING_KEYS.map((key) => [key, settings.get(key)])) as Record<

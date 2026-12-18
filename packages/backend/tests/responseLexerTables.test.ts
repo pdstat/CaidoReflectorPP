@@ -1,18 +1,25 @@
 import JsResponseBodyPayloadGenerator from "#payload/jsResponseBodyPayloadGenerator";
 import JsonResponseBodyPayloadGenerator from "#payload/jsonResponseBodyPayloadGenerator";
 
+// Default sort order: UTF-16 code units.
+function byCodeUnit(left: string, right: string): number {
+  return left < right ? -1 : Number(left > right);
+}
+
 // The JS / JSON response generators classify every occurrence by lexer state, computed
 // once per body. These pin the state at the edges: backslash runs, comment pairs, line
 // terminators, and many occurrences in one body.
 
-const sdk = { console: { log: (_: string): void => {} } };
-const jsContexts = (body: string, value: string): string[] =>
-  new JsResponseBodyPayloadGenerator(body).generate(sdk, value).context.toSorted();
-const jsonDetect = (body: string, pre: string, ch: string, suf: string): string[] =>
-  new JsonResponseBodyPayloadGenerator(body)
-    .detect(sdk, { context: [] }, pre, ch, suf)
-    .map((r) => r.context)
-    .toSorted();
+const sdk = { console: { log: (_message: string): void => {} } };
+function jsContexts(body: string, value: string): string[] {
+  return new JsResponseBodyPayloadGenerator(body).generate(sdk, value).context.toSorted(byCodeUnit);
+}
+function jsonDetect(body: string, pre: string, char: string, suf: string): string[] {
+  return new JsonResponseBodyPayloadGenerator(body)
+    .detect(sdk, { context: [] }, pre, char, suf)
+    .map((result) => result.context)
+    .toSorted(byCodeUnit);
+}
 
 describe("JS response lexer state", () => {
   test.each([
@@ -30,7 +37,7 @@ describe("JS response lexer state", () => {
   ])("%j -> %j", (body, expected) => {
     const ctx = jsContexts(body, "VAL");
     // No match in a comment falls back to "js"; only assert the comment cases yield nothing else.
-    expect(ctx).toEqual(expected.length ? expected.toSorted() : ["js"]);
+    expect(ctx).toEqual(expected.length ? expected.toSorted(byCodeUnit) : ["js"]);
   });
 
   test("a comment-only occurrence adds no context beside a code occurrence in a string", () => {
@@ -40,24 +47,26 @@ describe("JS response lexer state", () => {
   test("every one of many occurrences in a large body is classified", () => {
     const lines: string[] = [];
     for (let i = 0; i < 3000; i++) {
-      lines.push(`f${i}("s\\"${i}", true); // true`);
+      lines.push(`f${String(i)}("s\\"${String(i)}", true); // true`);
     }
     lines.push("x = `true`;");
     expect(jsContexts(lines.join("\n"), "true")).toEqual(["js", "jsTemplateLiteral"]);
   });
 
   test("a probe char on the second char of // is already in the comment", () => {
-    const g = new JsResponseBodyPayloadGenerator("x = 1; P//S\n");
-    expect(g.detect(sdk, { context: [] }, "P/", "/", "S")).toEqual([]);
-    expect(g.detect(sdk, { context: [] }, "", "P", "//S").map((r) => r.context)).toEqual(["js"]);
+    const generator = new JsResponseBodyPayloadGenerator("x = 1; P//S\n");
+    expect(generator.detect(sdk, { context: [] }, "P/", "/", "S")).toEqual([]);
+    expect(
+      generator.detect(sdk, { context: [] }, "", "P", "//S").map((result) => result.context),
+    ).toEqual(["js"]);
   });
 
   test("isInScriptOutsideString agrees with the lexer, repeatedly on one instance", () => {
-    const g = new JsResponseBodyPayloadGenerator('a = "IN"; b = OUT; /* CMT */');
-    expect(g.isInScriptOutsideString("OUT")).toBe(true);
-    expect(g.isInScriptOutsideString("IN")).toBe(false);
-    expect(g.isInScriptOutsideString("CMT")).toBe(false);
-    expect(g.isInScriptOutsideString("OUT")).toBe(true);
+    const generator = new JsResponseBodyPayloadGenerator('a = "IN"; b = OUT; /* CMT */');
+    expect(generator.isInScriptOutsideString("OUT")).toBe(true);
+    expect(generator.isInScriptOutsideString("IN")).toBe(false);
+    expect(generator.isInScriptOutsideString("CMT")).toBe(false);
+    expect(generator.isInScriptOutsideString("OUT")).toBe(true);
   });
 });
 
@@ -75,10 +84,13 @@ describe("JSON response string state", () => {
   test("every one of many occurrences in a large body is classified", () => {
     const items: string[] = [];
     for (let i = 0; i < 3000; i++) {
-      items.push(`{"n":"item \\"${i}\\"","v":"true"}`);
+      items.push(`{"n":"item \\"${String(i)}\\"","v":"true"}`);
     }
     items.push(`{"raw":true}`);
-    const g = new JsonResponseBodyPayloadGenerator(`[${items.join(",")}]`);
-    expect(g.generate(sdk, "true").context.toSorted()).toEqual(["jsonString", "jsonStructure"]);
+    const generator = new JsonResponseBodyPayloadGenerator(`[${items.join(",")}]`);
+    expect(generator.generate(sdk, "true").context.toSorted(byCodeUnit)).toEqual([
+      "jsonString",
+      "jsonStructure",
+    ]);
   });
 });

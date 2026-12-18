@@ -30,7 +30,7 @@ function headerFields(lines: string[]): Record<string, string> {
 
 function server(filter: (v: string) => string, opts: ServerOpts = {}) {
   const sent: string[] = [];
-  const respond = (value: string) => {
+  function respond(value: string) {
     const head = `${opts.header ?? "X-Custom"}: ${opts.headerPrefix ?? ""}`;
     const lines = `${head}${filter(value)}`.split(/\r\n|\n|\r/);
     const end = lines.indexOf("");
@@ -40,7 +40,7 @@ function server(filter: (v: string) => string, opts: ServerOpts = {}) {
       body = lines.slice(end + 1).join("\n") + body;
     }
     return fakeResponse({ code: opts.code ?? 200, headers, body });
-  };
+  }
   const sdk = fakeScanSdk((spec) => {
     const raw = /(?:^|&)q=([^&]*)/.exec(spec.getQuery())?.[1] ?? "";
     const value = decodeURIComponent(raw);
@@ -61,7 +61,9 @@ const param: RequestParameter = {
   method: "GET",
   code: 200,
 };
-const stripRaw = (v: string) => v.replace(/[\r\n]/g, "");
+function stripRaw(value: string) {
+  return value.replace(/[\r\n]/g, "");
+}
 
 function first(findings: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter {
   const [finding] = findings;
@@ -73,7 +75,7 @@ function first(findings: AnalyzedReflectedParameter[]): AnalyzedReflectedParamet
 
 describe("runCrlfLadder", () => {
   test("a raw CRLF that reaches the body is a full split via %0D%0A", async () => {
-    const { sdk } = server((v) => v);
+    const { sdk } = server((value) => value);
     expect(await runCrlfLadder(sdk, request("a.test"), param)).toEqual({
       variant: { decoded: "\r\n", label: "%0D%0A" },
       body: true,
@@ -81,13 +83,16 @@ describe("runCrlfLadder", () => {
   });
 
   test("a server stripping CRLF pairs but not a lone LF is caught by %0A", async () => {
-    const { sdk } = server((v) => v.replace(/\r\n/g, ""));
+    const { sdk } = server((value) => value.replace(/\r\n/g, ""));
     expect((await runCrlfLadder(sdk, request("b.test"), param))?.variant.label).toBe("%0A");
   });
 
   test("low-byte truncation of U+560D U+560A", async () => {
-    const truncate = (v: string) =>
-      [...stripRaw(v)].map((c) => String.fromCharCode(c.charCodeAt(0) & 0xff)).join("");
+    function truncate(value: string) {
+      return Array.from(stripRaw(value))
+        .map((char) => String.fromCharCode(char.charCodeAt(0) & 0xff))
+        .join("");
+    }
     const { sdk } = server(truncate);
     expect((await runCrlfLadder(sdk, request("c.test"), param))?.variant.label).toBe(
       "%E5%98%8D%E5%98%8A",
@@ -95,28 +100,31 @@ describe("runCrlfLadder", () => {
   });
 
   test("a server decoding twice is caught by %250D%250A", async () => {
-    const { sdk } = server((v) => decodeURIComponent(stripRaw(v).replace(/[^\x20-\x7e]/g, "")));
+    const { sdk } = server((value) =>
+      decodeURIComponent(stripRaw(value).replace(/[^\x20-\x7e]/g, "")),
+    );
     expect((await runCrlfLadder(sdk, request("d.test"), param))?.variant.label).toBe("%250D%250A");
   });
 
   test("a server unescaping \\r\\n is caught by the literal escape", async () => {
-    const unescape = (v: string) =>
-      stripRaw(v)
+    function unescape(value: string) {
+      return stripRaw(value)
         .replace(/[^\x20-\x7e]/g, "")
         .replace(/%0D%0A/g, "")
         .replace(/\\r/g, "\r")
         .replace(/\\n/g, "\n");
+    }
     const { sdk } = server(unescape);
     expect((await runCrlfLadder(sdk, request("e.test"), param))?.variant.label).toBe("\\r\\n");
   });
 
   test("headers injected but no body reached", async () => {
-    const { sdk } = server((v) => v, { noBody: true });
+    const { sdk } = server((value) => value, { noBody: true });
     expect((await runCrlfLadder(sdk, request("f.test"), param))?.body).toBe(false);
   });
 
   test("a redirect whose Location keeps its own prefix: the body is never rendered", async () => {
-    const { sdk, sent } = server((v) => v, {
+    const { sdk, sent } = server((value) => value, {
       code: 302,
       header: "Location",
       headerPrefix: "https://x.test/?g=",
@@ -126,86 +134,94 @@ describe("runCrlfLadder", () => {
   });
 
   test("a value that opens Location: emptied without the value, the body renders", async () => {
-    const { sdk } = server((v) => v, { code: 302, header: "Location" });
+    const { sdk } = server((value) => value, { code: 302, header: "Location" });
     expect((await runCrlfLadder(sdk, request("f3.test"), param))?.body).toBe(true);
   });
 
   test("a server stripping every form of line break gives nothing, after six probes", async () => {
-    const strip = (v: string) =>
-      stripRaw(v)
+    function strip(value: string) {
+      return stripRaw(value)
         .replace(/[^\x20-\x7e]/g, "")
         .replace(/%0D%0A|\\r|\\n/g, "");
+    }
     const { sdk, sent } = server(strip);
     expect(await runCrlfLadder(sdk, request("g.test"), param)).toBeUndefined();
     expect(sent).toHaveLength(6);
   });
 
   test("a request header source never carries a raw line break", async () => {
-    const { sdk, sent } = server((v) => v);
+    const { sdk, sent } = server((value) => value);
     const header: RequestParameter = { ...param, source: "Header" };
     await runCrlfLadder(sdk, request("h.test"), header);
-    expect(sent.every((v) => !/[\r\n]/.test(v))).toBe(true);
+    expect(sent.every((value) => !/[\r\n]/.test(value))).toBe(true);
   });
 });
 
 describe("checkHeaderReflections with CRLF", () => {
-  afterEach(() => configStore.set("extendedProbes", true));
+  afterEach(() => {
+    configStore.set("extendedProbes", true);
+  });
 
   test("a split that reaches the body is critical Response Splitting", async () => {
-    const { sdk, baseline } = server((v) => v);
-    const f = first(await checkHeaderReflections(request("i.test"), baseline, sdk));
-    expect(f.context).toBe("Response Splitting (CRLF)");
-    expect(f.severity).toBe("critical");
-    expect(f.aggressive).toEqual(["%0D%0A"]);
+    const { sdk, baseline } = server((value) => value);
+    const finding = first(await checkHeaderReflections(request("i.test"), baseline, sdk));
+    expect(finding.context).toBe("Response Splitting (CRLF)");
+    expect(finding.severity).toBe("critical");
+    expect(finding.aggressive).toEqual(["%0D%0A"]);
   });
 
   test("headers-only injection is high", async () => {
-    const { sdk, baseline } = server((v) => v, { noBody: true });
-    const f = first(await checkHeaderReflections(request("j.test"), baseline, sdk));
-    expect(f.context).toBe("Response Splitting (CRLF, headers only)");
-    expect(f.severity).toBe("high");
+    const { sdk, baseline } = server((value) => value, { noBody: true });
+    const finding = first(await checkHeaderReflections(request("j.test"), baseline, sdk));
+    expect(finding.context).toBe("Response Splitting (CRLF, headers only)");
+    expect(finding.severity).toBe("high");
   });
 
   test("a split inside a redirect is high, headers only", async () => {
-    const { sdk, baseline } = server((v) => v, {
+    const { sdk, baseline } = server((value) => value, {
       code: 302,
       header: "Location",
       headerPrefix: "https://x.test/?g=",
     });
-    const f = first(await checkHeaderReflections(request("j2.test"), baseline, sdk));
-    expect(f.context).toBe("Response Splitting (CRLF, headers only)");
-    expect(f.severity).toBe("high");
-    expect(generateReport(f)).toContain("or the response redirects");
+    const finding = first(await checkHeaderReflections(request("j2.test"), baseline, sdk));
+    expect(finding.context).toBe("Response Splitting (CRLF, headers only)");
+    expect(finding.severity).toBe("high");
+    expect(generateReport(finding)).toContain("or the response redirects");
   });
 
   test("a value that is the whole Location also reports the open redirect", async () => {
-    const { sdk, baseline } = server((v) => v, { code: 302, header: "Location" });
+    const { sdk, baseline } = server((value) => value, { code: 302, header: "Location" });
     const out = await checkHeaderReflections(request("j3.test"), baseline, sdk);
-    expect(out.map((f) => [f.context, f.severity, f.redirectPosition])).toEqual([
+    expect(
+      out.map((finding) => [finding.context, finding.severity, finding.redirectPosition]),
+    ).toEqual([
       ["Response Splitting (CRLF)", "critical", undefined],
       ["Response Header", "high", "full-url"],
     ]);
   });
 
   test("a split in a plain header is one finding: the splitting says it all", async () => {
-    const { sdk, baseline } = server((v) => v, { noBody: true });
+    const { sdk, baseline } = server((value) => value, { noBody: true });
     const out = await checkHeaderReflections(request("j4.test"), baseline, sdk);
-    expect(out.map((f) => f.context)).toEqual(["Response Splitting (CRLF, headers only)"]);
+    expect(out.map((finding) => finding.context)).toEqual([
+      "Response Splitting (CRLF, headers only)",
+    ]);
   });
 
   test("Extended probes off: a plain header reflection, no ladder", async () => {
     configStore.set("extendedProbes", false);
-    const { sdk, baseline, sent } = server((v) => v);
-    const f = first(await checkHeaderReflections(request("k.test"), baseline, sdk));
-    expect(f.context).toBe("Response Header");
+    const { sdk, baseline, sent } = server((value) => value);
+    const finding = first(await checkHeaderReflections(request("k.test"), baseline, sdk));
+    expect(finding.context).toBe("Response Header");
     expect(sent).toHaveLength(1);
   });
 });
 
 describe("scoring and report", () => {
   test("headers only is high, a body split critical", () => {
-    const sev = (context: string) =>
-      classifySeverity({ confirmed: true, context, allowedChars: ["%0A"] });
+    function sev(context: string) {
+      return classifySeverity({ confirmed: true, context, allowedChars: ["%0A"] });
+    }
     expect(sev("Response Splitting (CRLF)")).toBe("critical");
     expect(sev("Response Splitting (CRLF, headers only)")).toBe("high");
   });

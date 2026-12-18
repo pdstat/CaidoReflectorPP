@@ -14,6 +14,10 @@ import {
 // ISO-2022-JP escape sequences hide markup from the server's encoder; one that only reaches
 // the parameters is a gadget.
 
+const HTML_MIME = "text/html";
+const ISO_2022_JP = "iso-2022-jp";
+const PARAM_SEPARATOR = ";";
+
 export type ContentTypePosition = "mime" | "charset" | "param";
 
 // Where the value sits in the response Content-Type: at the very start (the MIME type),
@@ -22,20 +26,20 @@ export function contentTypePosition(
   contentType: string,
   value: string,
 ): ContentTypePosition | undefined {
-  const ct = contentType.toLowerCase();
-  const v = value.toLowerCase();
-  if (!v || !ct.includes(v)) {
+  const lowerType = contentType.toLowerCase();
+  const lowerValue = value.toLowerCase();
+  if (!lowerValue || !lowerType.includes(lowerValue)) {
     return undefined;
   }
-  if (ct.trimStart().startsWith(v)) {
+  if (lowerType.trimStart().startsWith(lowerValue)) {
     return "mime";
   }
-  const charset = /charset\s*=\s*"?/.exec(ct);
-  if (charset && ct.startsWith(v, charset.index + charset[0].length)) {
+  const charset = /charset\s*=\s*"?/.exec(lowerType);
+  if (charset && lowerType.startsWith(lowerValue, charset.index + charset[0].length)) {
     return "charset";
   }
-  const semi = ct.indexOf(";");
-  return semi !== -1 && ct.indexOf(v, semi) !== -1 ? "param" : undefined;
+  const semi = lowerType.indexOf(";");
+  return semi !== -1 && lowerType.indexOf(lowerValue, semi) !== -1 ? "param" : undefined;
 }
 
 function mimeOf(contentType: string): string {
@@ -63,23 +67,25 @@ async function probeContentType(
   baselineCt: string,
   position: "mime" | "charset",
 ): Promise<boolean> {
-  if (position === "mime" && mimeOf(baselineCt) === "text/html") {
+  if (position === "mime" && mimeOf(baselineCt) === HTML_MIME) {
     return false;
   }
   const spec = request.toSpec();
   mutateParamValue(spec, param, encodeForSource(param, PROBES[position]), sdk);
   sdk.console.log(`[Reflector++] Content-Type ${position} probe for ${param.key}`);
-  let ct: string;
+  let contentType: string;
   try {
-    ct = contentTypeOf((await sdk.requests.send(spec)).response);
-  } catch (e) {
-    if (isScanAborted(e)) {
-      throw e;
+    contentType = contentTypeOf((await sdk.requests.send(spec)).response);
+  } catch (error) {
+    if (isScanAborted(error)) {
+      throw error;
     }
-    sdk.console.log(`[Reflector++] Content-Type probe error for ${param.key}: ${e}`);
+    sdk.console.log(`[Reflector++] Content-Type probe error for ${param.key}: ${String(error)}`);
     return false;
   }
-  return position === "mime" ? mimeOf(ct) === "text/html" : charsetOf(ct) === "iso-2022-jp";
+  return position === "mime"
+    ? mimeOf(contentType) === HTML_MIME
+    : charsetOf(contentType) === ISO_2022_JP;
 }
 
 const LABEL = {
@@ -107,7 +113,7 @@ export async function contentTypeControl(
       return LABEL[position];
     }
   }
-  if (position === "param" || chars.includes(";")) {
+  if (position === "param" || chars.includes(PARAM_SEPARATOR)) {
     return LABEL.param;
   }
   return undefined;
@@ -131,38 +137,43 @@ type ParamIdentity = {
   source?: string | undefined;
 };
 
-const same = (a: RequestParameter, b: ParamIdentity) =>
-  a.key === (b.name ?? b.key) && a.source === b.source;
+function same(param: RequestParameter, identity: ParamIdentity) {
+  return param.key === (identity.name ?? identity.key) && param.source === identity.source;
+}
 
 function isHtmlCarrying(contentType: string, body: string, needle: string): boolean {
-  return mimeOf(contentType) === "text/html" && body.includes(needle);
+  return mimeOf(contentType) === HTML_MIME && body.includes(needle);
 }
 
 // One request with the Content-Type param set to text/html and every other body-echoed param
 // set to `m1<m2`: markup arrives when the response is text/html with a raw `m1<m2` in it. A
 // JSON body is the usual case: the body probes never test "<" there, as JSON is not rendered.
+const NEEDLE_HALF_LENGTH = 6;
+
 async function markupWithHtmlMime(
   sdk: ScanSdk,
   request: CaidoRequest,
   ctParam: RequestParameter,
   others: RequestParameter[],
 ): Promise<boolean> {
-  const needle = `${randomValue(6)}<${randomValue(6)}`;
+  const needle = `${randomValue(NEEDLE_HALF_LENGTH)}<${randomValue(NEEDLE_HALF_LENGTH)}`;
   const spec = request.toSpec();
   mutateParamValue(spec, ctParam, encodeForSource(ctParam, PROBES.mime), sdk);
-  for (const o of others) {
-    mutateParamValue(spec, o, encodeForSource(o, needle), sdk);
+  for (const other of others) {
+    mutateParamValue(spec, other, encodeForSource(other, needle), sdk);
   }
   sdk.console.log(`[Reflector++] Content-Type markup probe for ${ctParam.key}`);
   try {
     const res = (await sdk.requests.send(spec)).response;
     const body = res.getBody()?.toText() ?? "";
     return isHtmlCarrying(contentTypeOf(res), body, needle);
-  } catch (e) {
-    if (isScanAborted(e)) {
-      throw e;
+  } catch (error) {
+    if (isScanAborted(error)) {
+      throw error;
     }
-    sdk.console.log(`[Reflector++] Content-Type markup probe error for ${ctParam.key}: ${e}`);
+    sdk.console.log(
+      `[Reflector++] Content-Type markup probe error for ${ctParam.key}: ${String(error)}`,
+    );
     return false;
   }
 }
@@ -185,8 +196,8 @@ async function contentTypeGradedContext(
   echoed: { header: RequestParameter[]; body: RequestParameter[] },
   probeMarkup: MarkupProbe,
 ): Promise<string | undefined> {
-  const ctParam = echoed.header.find((p) => same(p, reflection));
-  const others = echoed.body.filter((p) => !same(p, reflection));
+  const ctParam = echoed.header.find((param) => same(param, reflection));
+  const others = echoed.body.filter((param) => !same(param, reflection));
   let context: string | undefined;
   if (
     reflection.context === LABEL.mime &&
@@ -214,17 +225,19 @@ export async function applyBodyContext(
   echoed: { header: RequestParameter[]; body: RequestParameter[] },
   bodyFound: AnalyzedReflectedParameter[],
 ): Promise<AnalyzedReflectedParameter[]> {
-  const markup = bodyFound.some((b) => b.confirmed && b.aggressive?.includes("<"));
+  const hasMarkup = bodyFound.some((found) => found.confirmed && found.aggressive?.includes("<"));
   const out: AnalyzedReflectedParameter[] = [];
-  for (const h of header) {
-    if (DISPOSITION_LABEL.test(h.context.toLowerCase())) {
-      out.push(dispositionGraded(h, markup, echoed.body.length > 0));
+  for (const reflection of header) {
+    if (DISPOSITION_LABEL.test(reflection.context.toLowerCase())) {
+      out.push(dispositionGraded(reflection, hasMarkup, echoed.body.length > 0));
       continue;
     }
-    const context = await contentTypeGradedContext(h, echoed, (ctParam, others) =>
+    const context = await contentTypeGradedContext(reflection, echoed, (ctParam, others) =>
       markupWithHtmlMime(sdk, request, ctParam, others),
     );
-    out.push(context ? { ...h, context, severity: contentTypeSeverity(context) } : h);
+    out.push(
+      context ? { ...reflection, context, severity: contentTypeSeverity(context) } : reflection,
+    );
   }
   return out;
 }

@@ -17,15 +17,18 @@ export interface TemplateSyntax {
   engines: string;
 }
 
+const ERB_OPEN = "<%=";
+const RAZOR_OPEN = "@(";
+
 // Priority order: when several products come back, the first syntax names the engine. "${}"
 // precedes "[[${}]]", so an engine evaluating "${}" everywhere is not reported as Thymeleaf.
 export const TEMPLATE_SYNTAXES: TemplateSyntax[] = [
   { open: "{{", close: "}}", engines: "Jinja2/Twig/Nunjucks" },
   { open: "${", close: "}", engines: "FreeMarker/Mako/EL" },
-  { open: "<%=", close: "%>", engines: "ERB/EJS" },
+  { open: ERB_OPEN, close: "%>", engines: "ERB/EJS" },
   { open: "#{", close: "}", engines: "Pug/Slim/Ruby" },
   { open: "[[${", close: "}]]", engines: "Thymeleaf" },
-  { open: "@(", close: ")", engines: "Razor" },
+  { open: RAZOR_OPEN, close: ")", engines: "Razor" },
 ];
 
 export interface SstiProbe {
@@ -37,18 +40,21 @@ export interface SstiProbe {
 function syntaxAt(index: number): TemplateSyntax {
   const syntax = TEMPLATE_SYNTAXES[index];
   if (!syntax) {
-    throw new Error(`No template syntax at index ${index}`);
+    throw new Error(`No template syntax at index ${String(index)}`);
   }
   return syntax;
 }
 
+const FACTOR_MIN = 1000;
+const FACTOR_SPAN = 9000;
+
 function factor(rand: () => number): number {
-  return 1000 + Math.floor(rand() * 9000);
+  return FACTOR_MIN + Math.floor(rand() * FACTOR_SPAN);
 }
 
-function expression(syntax: TemplateSyntax, a: number, b: number): string {
-  const inner = `${a}*${b}`;
-  return syntax.open === "<%=" ? `<%= ${inner} %>` : `${syntax.open}${inner}${syntax.close}`;
+function expression(syntax: TemplateSyntax, left: number, right: number): string {
+  const inner = `${String(left)}*${String(right)}`;
+  return syntax.open === ERB_OPEN ? `<%= ${inner} %>` : `${syntax.open}${inner}${syntax.close}`;
 }
 
 // Random four-digit factors give seven- or eight-digit products, unique per syntax. A letter
@@ -58,15 +64,15 @@ export function buildSstiProbe(indices: number[], rand: () => number = Math.rand
   const products = new Map<number, string>();
   const parts: string[] = [];
   for (const i of indices) {
-    let a = factor(rand);
-    const b = factor(rand);
-    while ([...products.values()].includes(String(a * b))) {
-      a += 1;
+    let left = factor(rand);
+    const right = factor(rand);
+    while ([...products.values()].includes(String(left * right))) {
+      left += 1;
     }
-    products.set(i, String(a * b));
+    products.set(i, String(left * right));
     const syntax = syntaxAt(i);
-    const part = expression(syntax, a, b);
-    if (syntax.open === "@(") {
+    const part = expression(syntax, left, right);
+    if (syntax.open === RAZOR_OPEN) {
       parts.unshift(part);
     } else {
       parts.push(part);
@@ -75,19 +81,22 @@ export function buildSstiProbe(indices: number[], rand: () => number = Math.rand
   return { value: parts.join("z"), products };
 }
 
+const CHAR_CODE_0 = 48;
+const CHAR_CODE_9 = 57;
+
 function isDigitAt(text: string, i: number): boolean {
-  const c = text.charCodeAt(i);
-  return c >= 48 && c <= 57;
+  const code = text.charCodeAt(i);
+  return code >= CHAR_CODE_0 && code <= CHAR_CODE_9;
 }
 
-// True when `n` is in `text` with no digit on either side.
-function containsNumber(text: string, n: string): boolean {
-  let at = text.indexOf(n);
-  while (at !== -1) {
-    if (!isDigitAt(text, at - 1) && !isDigitAt(text, at + n.length)) {
+// True when `num` is in `text` with no digit on either side.
+function containsNumber(text: string, num: string): boolean {
+  let pos = text.indexOf(num);
+  while (pos !== -1) {
+    if (!isDigitAt(text, pos - 1) && !isDigitAt(text, pos + num.length)) {
       return true;
     }
-    at = text.indexOf(n, at + 1);
+    pos = text.indexOf(num, pos + 1);
   }
   return false;
 }
@@ -151,7 +160,7 @@ const ENGINE_ERRORS: Array<[RegExp, string, string[]]> = [
 ];
 
 function engineErrorIn(text: string, pattern: RegExp, literals: string[]): boolean {
-  return literals.some((l) => text.includes(l)) && pattern.test(text);
+  return literals.some((literal) => text.includes(literal)) && pattern.test(text);
 }
 
 // The engine named by a template error in the probe response that the baseline lacks.
@@ -167,8 +176,8 @@ export function templateErrorEngine(text: string, baseline: string): string | un
 export const SSTI_LABEL = /^server-side template injection \(.+\)$|^template error \(.+\)$/;
 
 export function sstiLabel(index: number): string {
-  const s = syntaxAt(index);
-  return `Server-Side Template Injection (${s.open} ${s.close}, ${s.engines})`;
+  const syntax = syntaxAt(index);
+  return `Server-Side Template Injection (${syntax.open} ${syntax.close}, ${syntax.engines})`;
 }
 
 export function sstiSeverity(label: string): SeverityTier {
@@ -177,7 +186,7 @@ export function sstiSeverity(label: string): SeverityTier {
 
 // The syntax a finding label names, for the report's follow-up payload.
 export function syntaxOfLabel(label: string): TemplateSyntax | undefined {
-  return TEMPLATE_SYNTAXES.find((s) => label.includes(`(${s.open} ${s.close},`));
+  return TEMPLATE_SYNTAXES.find((syntax) => label.includes(`(${syntax.open} ${syntax.close},`));
 }
 
 interface ProbeOutcome {
@@ -199,36 +208,44 @@ function responseText(response: CaidoResponse): string {
   const headers = response.getHeaders();
   const values = Object.values(headers)
     .flat()
-    .filter((v) => typeof v === "string");
+    .filter((value) => typeof value === "string");
   return `${body}\n${values.join("\n")}`;
 }
 
+const EVIDENCE_RADIUS = 40;
+
 function around(text: string, needle: RegExp): string {
-  const m = needle.exec(text);
-  if (!m) {
+  const match = needle.exec(text);
+  if (!match) {
     return "";
   }
-  const lo = Math.max(0, m.index - 40);
+  const from = Math.max(0, match.index - EVIDENCE_RADIUS);
   return text
-    .slice(lo, m.index + m[0].length + 40)
+    .slice(from, match.index + match[0].length + EVIDENCE_RADIUS)
     .replace(/\s+/g, " ")
     .trim();
 }
 
+const HTTP_SERVER_ERROR = 500;
+const HTTP_BAD_GATEWAY = 502;
+const HTTP_SERVICE_UNAVAILABLE = 503;
+const HTTP_GATEWAY_TIMEOUT = 504;
+
 // A gateway or availability status (a rate-limiting proxy's bare 503) says nothing about
 // how the server handled the value.
-const UNAVAILABLE = new Set([502, 503, 504]);
+const UNAVAILABLE = new Set([HTTP_BAD_GATEWAY, HTTP_SERVICE_UNAVAILABLE, HTTP_GATEWAY_TIMEOUT]);
 
 function outcomeOf(probe: SstiProbe, sent: Baseline, base: Baseline): ProbeOutcome {
   const { text, code } = sent;
   const syntax = evaluatedSyntax(probe, text, base.text);
   const engine = templateErrorEngine(text, base.text);
-  const crashed = code >= 500 && !UNAVAILABLE.has(code) && base.code < 500;
+  const hasCrashed =
+    code >= HTTP_SERVER_ERROR && !UNAVAILABLE.has(code) && base.code < HTTP_SERVER_ERROR;
   const hit =
     syntax !== undefined
-      ? new RegExp(`(?<!\\d)${probe.products.get(syntax)}(?!\\d)`)
-      : ENGINE_ERRORS.find(([p, , literals]) => engineErrorIn(text, p, literals))?.[0];
-  return { syntax, engine, crashed, evidence: hit ? around(text, hit) : "" };
+      ? new RegExp(`(?<!\\d)${String(probe.products.get(syntax))}(?!\\d)`)
+      : ENGINE_ERRORS.find(([pattern, , literals]) => engineErrorIn(text, pattern, literals))?.[0];
+  return { syntax, engine, crashed: hasCrashed, evidence: hit ? around(text, hit) : "" };
 }
 
 async function sendSstiProbe(
@@ -246,11 +263,11 @@ async function sendSstiProbe(
     const res = await sdk.requests.send(spec);
     text = responseText(res.response);
     code = res.response.getCode();
-  } catch (e) {
-    if (isScanAborted(e)) {
-      throw e;
+  } catch (error) {
+    if (isScanAborted(error)) {
+      throw error;
     }
-    sdk.console.log(`[Reflector++] SSTI probe error for ${param.key}: ${String(e)}`);
+    sdk.console.log(`[Reflector++] SSTI probe error for ${param.key}: ${String(error)}`);
     return undefined;
   }
   return outcomeOf(probe, { text, code }, base);
@@ -275,7 +292,7 @@ function finding(
   };
 }
 
-const ALL_SYNTAXES = TEMPLATE_SYNTAXES.map((_, i) => i);
+const ALL_SYNTAXES = TEMPLATE_SYNTAXES.map((syntax, i) => i);
 
 function delimsOf(indices: number[]): string[] {
   return indices.flatMap((i) => [syntaxAt(i).open, syntaxAt(i).close]);

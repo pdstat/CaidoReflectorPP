@@ -45,12 +45,21 @@ import {
 import { SEVERITY_ORDER } from "#core/types";
 import { yieldToHost } from "#utils/schedule";
 
+const JSON_MIME = "application/json";
+const RSC_FLIGHT_MIME = "text/x-component";
+const SEMICOLON = ";";
+
 type ReflectedParameter = AnalyzedReflectedParameter;
 
 // Contexts where a reflection is only exploitable if a breakout char survives. In these,
 // a 'low' severity means no breakout was achieved, so the finding is not confirmed. Code
 // contexts (js/eventHandler/jsUri/importMap) are exploitable by the reflection itself and
 // are excluded; JSON string contexts are handled inside runProbes.
+// Chars of page text kept each side of the echoed value in an evidence line.
+const EVIDENCE_RADIUS = 40;
+const REDIRECT_CODES_START = 300;
+const REDIRECT_CODES_END = 400;
+
 const NEEDS_BREAKOUT = new Set<string>([
   CONTEXT.HTML,
   CONTEXT.HTML_COMMENT,
@@ -112,7 +121,7 @@ interface BodyScan {
 export async function checkBodyReflections(
   input: Exchange,
   sdk: ScanSdk,
-  logUnconfirmed = false,
+  shouldLogUnconfirmed = false,
   reflectedOut: RequestParameter[] = [],
 ): Promise<ReflectedParameter[]> {
   const { request, response } = input;
@@ -123,8 +132,10 @@ export async function checkBodyReflections(
   // If the scan is aborted (throttled host, deadline), these params were never fully
   // tested: release them so the next request carrying them is probed again. Snapshot
   // first -- modifyAmbiguousParameters rewrites short values in place.
-  const enumerated = requestParameters.map((p) => ({ ...p }));
-  sdk.scan.onAbort.push(() => reqParamsStore.get().release(endpoint, enumerated));
+  const enumerated = requestParameters.map((param) => ({ ...param }));
+  sdk.scan.onAbort.push(() => {
+    reqParamsStore.get().release(endpoint, enumerated);
+  });
   let own: OwnBaseline[];
   [input, requestParameters, own] = await modifyAmbiguousParameters(sdk, input, requestParameters);
   const ownKeys = new Set(own.map(({ param }) => paramId(param)));
@@ -134,18 +145,20 @@ export async function checkBodyReflections(
     checkBodyParams(
       input,
       sdk,
-      requestParameters.filter((p) => !ownKeys.has(paramId(p))),
-      logUnconfirmed,
+      requestParameters.filter((param) => !ownKeys.has(paramId(param))),
+      shouldLogUnconfirmed,
       { reflectedOut, baseline: { request, response: input.response } },
     ),
-    ...own.map((o) =>
-      checkOwnBaseline(input, sdk, { ...o, request }, logUnconfirmed, reflectedOut),
+    ...own.map((ownParam) =>
+      checkOwnBaseline(input, sdk, { ...ownParam, request }, shouldLogUnconfirmed, reflectedOut),
     ),
   ]);
   return [...shared, ...apart.flat()];
 }
 
-const paramId = (p: RequestParameter): string => `${p.source}:${p.key}`;
+function paramId(param: RequestParameter): string {
+  return `${param.source}:${param.key}`;
+}
 
 // A param probed against the response its random value got, with probes sent from `request`:
 // the finding says which response, since its matches index that one, not the one reported.
@@ -153,21 +166,24 @@ async function checkOwnBaseline(
   input: Exchange,
   sdk: ScanSdk,
   own: OwnBaseline & { request: CaidoRequest },
-  logUnconfirmed: boolean,
+  shouldLogUnconfirmed: boolean,
   reflectedOut: RequestParameter[],
 ): Promise<ReflectedParameter[]> {
   const { param, response, request } = own;
-  const found = await checkBodyParams(input, sdk, [param], logUnconfirmed, {
+  const found = await checkBodyParams(input, sdk, [param], shouldLogUnconfirmed, {
     reflectedOut,
     baseline: { request, response },
   });
   const body: string = response.getBody()?.toText() || "";
-  const at = body.indexOf(param.value ?? "");
+  const foundAt = body.indexOf(param.value ?? "");
   const around = body
-    .slice(Math.max(0, at - 40), at + (param.value ?? "").length + 40)
+    .slice(
+      Math.max(0, foundAt - EVIDENCE_RADIUS),
+      foundAt + (param.value ?? "").length + EVIDENCE_RADIUS,
+    )
     .replace(/\s+/g, " ");
-  const evidence = `${param.key}=${param.value} got a ${response.getCode()}: ...${around}...`;
-  return found.map((p) => ({ ...p, evidence }));
+  const evidence = `${param.key}=${String(param.value)} got a ${String(response.getCode())}: ...${around}...`;
+  return found.map((param) => ({ ...param, evidence }));
 }
 
 function contentTypeBaseOf(rawContentType: string | string[] | undefined): string | undefined {
@@ -186,7 +202,7 @@ export async function checkBodyParams(
   input: Exchange,
   sdk: ScanSdk,
   params: RequestParameter[],
-  logUnconfirmed: boolean,
+  shouldLogUnconfirmed: boolean,
   options: BodyParamsOptions = {},
 ): Promise<ReflectedParameter[]> {
   const reflectedOut = options.reflectedOut ?? [];
@@ -194,7 +210,7 @@ export async function checkBodyParams(
   const bodyText = response.getBody()?.toText() || "";
   const rawContentType = response.getHeader("Content-Type");
   const contentTypeBase = contentTypeBaseOf(rawContentType);
-  const isJsonResponse = contentTypeBase === "application/json";
+  const isJsonResponse = contentTypeBase === JSON_MIME;
   // Standalone JS response: the whole body is script. Classify by JS string state and
   // score as JS execution (minus the HTML-tag-escape criticals an external script can't reach).
   const isJsResponse = isJsContentType(rawContentType);
@@ -220,8 +236,8 @@ export async function checkBodyParams(
     scriptLike: isJsResponse || isJsonResponse,
     // Analyzed for reflections but NOT rendered as HTML by the browser (e.g. Next.js RSC
     // flight payloads), so any tag-injection there is not executable -- scored conservatively.
-    isNonRenderedBody: contentTypeBase === "text/x-component",
-    logUnconfirmed,
+    isNonRenderedBody: contentTypeBase === RSC_FLIGHT_MIME,
+    logUnconfirmed: shouldLogUnconfirmed,
     reflectedOut,
     noCharset: lacksCharset(response, bodyText),
     loadableAsPage: loadableAsPage(request),
@@ -229,21 +245,25 @@ export async function checkBodyParams(
   };
   // Params probe concurrently; the probe limiter caps how many requests are in flight.
   const results = await Promise.all(params.map((param) => checkParameter(scan, param)));
-  const found = results.filter((r): r is ReflectedParameter => r !== undefined);
-  return [...found.map((r) => withMetaBody(r, reflectedOut)), ...scan.extra];
+  const found = results.filter((result): result is ReflectedParameter => result !== undefined);
+  return [...found.map((reflected) => withMetaBody(reflected, reflectedOut)), ...scan.extra];
 }
 
 // A meta charset value is high once other text in the body (another reflection of it, or of
 // another param) can be re-read in the charset it sets.
-function withMetaBody(r: ReflectedParameter, reflectedOut: RequestParameter[]): ReflectedParameter {
-  const other =
-    (r.reflectionCount ?? r.matches.length) > 1 || reflectedOut.some((p) => p.key !== r.name);
-  const context = metaWithBody(r.context, other);
-  if (context === r.context) {
-    return r;
+function withMetaBody(
+  reflected: ReflectedParameter,
+  reflectedOut: RequestParameter[],
+): ReflectedParameter {
+  const hasOtherReflections =
+    (reflected.reflectionCount ?? reflected.matches.length) > 1 ||
+    reflectedOut.some((param) => param.key !== reflected.name);
+  const context = metaWithBody(reflected.context, hasOtherReflections);
+  if (context === reflected.context) {
+    return reflected;
   }
   return {
-    ...r,
+    ...reflected,
     context,
     severity: classifySeverity({ confirmed: true, context, allowedChars: [], header: false }),
   };
@@ -370,7 +390,7 @@ async function probeReflection(
   baseline: BaselineMatch,
 ): Promise<ReflectedParameter | undefined> {
   scan.sdk.console.log(
-    `[Reflector++] Found ${baseline.matches.length} baseline reflection(s) for "${param.key}"`,
+    `[Reflector++] Found ${String(baseline.matches.length)} baseline reflection(s) for "${param.key}"`,
   );
   const analysis = await analyseBaseline(scan, baseline, param.source === "Header");
   // Reflected without confirming for several values in these same contexts already:
@@ -388,7 +408,8 @@ async function probeReflection(
   const isEchoed = run.probes.confirmed || run.probes.reflected;
   const pathCount = await pathCountProbe(scan, run.param, baseline, isEchoed);
   if (pathCount.isFalse) {
-    return noteUnconfirmed(scan, run.param, analysis.reflectedIn, run.probes.batchFailed);
+    noteUnconfirmed(scan, run.param, analysis.reflectedIn, run.probes.batchFailed);
+    return undefined;
   }
   // Echoed for the probes too, confirmed or not: worth the server-side template probe.
   if (isEchoed) {
@@ -463,13 +484,13 @@ async function pathCountProbe(
   const result = await runCountProbe(sdk, scan.request, param);
   if (result && result.matches.length === 0) {
     sdk.console.log(
-      `[Reflector++] Path segment "${param.key}" — count probe found 0 reflections, suppressing false positive (baseline had ${baseline.matches.length} natural word matches)`,
+      `[Reflector++] Path segment "${param.key}" — count probe found 0 reflections, suppressing false positive (baseline had ${String(baseline.matches.length)} natural word matches)`,
     );
     return { result, isFalse: true };
   }
   if (result && result.code !== baselineCode) {
     sdk.console.log(
-      `[Reflector++] Path segment "${param.key}" — count probe returned ${result.code} (baseline ${baselineCode}), suppressing error-page reflection`,
+      `[Reflector++] Path segment "${param.key}" — count probe returned ${String(result.code)} (baseline ${String(baselineCode)}), suppressing error-page reflection`,
     );
     return { result, isFalse: true };
   }
@@ -478,20 +499,21 @@ async function pathCountProbe(
 
 function gradeOutcome(outcome: ProbeOutcome): Graded {
   const { scan } = outcome;
-  const { confirmed, successfulChars } = outcome.run.probes;
-  const allowedChars = confirmed ? Array.from(successfulChars) : [];
+  const { confirmed: wasConfirmed, successfulChars } = outcome.run.probes;
+  const allowedChars = wasConfirmed ? Array.from(successfulChars) : [];
   const resolvedCtx = resolvedContextOf(outcome, allowedChars);
-  const grade = confirmed
+  const grade = wasConfirmed
     ? gradeConfirmed(scan, resolvedCtx, allowedChars)
     : { isConfirmed: false, severity: "info" as const };
-  const { charsetEscapes } = outcome.run.probes;
-  const charsetNoted = charsetEscapes !== undefined || (scan.noCharset && !scan.loadableAsPage);
-  if (charsetNoted && outcome.isEchoed) {
+  const { charsetEscapes: wasCharsetEscapeLive } = outcome.run.probes;
+  const isCharsetNoted =
+    wasCharsetEscapeLive !== undefined || (scan.noCharset && !scan.loadableAsPage);
+  if (isCharsetNoted && outcome.isEchoed) {
     noteCharset(
       scan,
       outcome.param,
       outcome.baseline.matches,
-      charsetEscapes ?? false,
+      wasCharsetEscapeLive ?? false,
       resolvedCtx,
     );
   }
@@ -501,8 +523,8 @@ function gradeOutcome(outcome: ProbeOutcome): Graded {
 // A value that sets an <?xml-stylesheet?> host outranks its processing-instruction position.
 function resolvedContextOf(outcome: ProbeOutcome, allowedChars: string[]): string {
   const { scan, baseline } = outcome;
-  const { confirmed, bestContext } = outcome.run.probes;
-  if (scan.structured !== "xml" || !confirmed) {
+  const { confirmed: wasConfirmed, bestContext } = outcome.run.probes;
+  if (scan.structured !== "xml" || !wasConfirmed) {
     return bestContext;
   }
   const stylesheet = stylesheetControl(scan.bodyText, baseline.needle, baseline.matches, {
@@ -721,8 +743,8 @@ function valueText(param: RequestParameter): string {
   if (param.source === "URL" || param.source === "Body") {
     return safeDecodeURIComponent(value.replace(/\+/g, " "));
   }
-  const encoded = param.source === "Cookie" || param.source === "Path";
-  return encoded ? safeDecodeURIComponent(value) : value;
+  const isEncoded = param.source === "Cookie" || param.source === "Path";
+  return isEncoded ? safeDecodeURIComponent(value) : value;
 }
 
 // A server that takes only values of its own shape (an email, a GUID, a search that must still
@@ -738,12 +760,12 @@ async function probeOrRetry(
 ): Promise<{ probes: ProbeResult; param: RequestParameter; after?: string }> {
   const { sdk, request } = scan;
   const probes = await runProbes(sdk, request, param, contextInfo, bestContext);
-  const retry =
+  const shouldRetry =
     roundWantsRetry(scan, probes, baselineCount) &&
     PREFIXABLE.has(param.source) &&
     !param.valuePrefix &&
     !sdk.scan.abortReason;
-  if (!retry) {
+  if (!shouldRetry) {
     return { probes, param };
   }
   sdk.console.log(
@@ -783,12 +805,12 @@ function rankOf(scan: BodyScan, probes: ProbeResult): number {
 // The chars a meta finding reports: a raw ";" counts in a CSP even where the attribute
 // detector does not take it as a breakout.
 function metaChars(
-  at: NonNullable<ReturnType<typeof metaTagAt>>,
+  metaTag: NonNullable<ReturnType<typeof metaTagAt>>,
   allowed: string[],
   literal?: Set<string>,
 ): string[] {
-  return at.kind === "csp" && literal?.has(";") && !allowed.includes(";")
-    ? [...allowed, ";"]
+  return metaTag.kind === "csp" && literal?.has(SEMICOLON) && !allowed.includes(SEMICOLON)
+    ? [...allowed, SEMICOLON]
     : allowed;
 }
 
@@ -796,7 +818,7 @@ function withExtraPayload(generated: GeneratedPayload, extra: string[]): Generat
   if (extra.length === 0) {
     return generated;
   }
-  const add = extra.filter((c) => !generated.payload.includes(c));
+  const add = extra.filter((char) => !generated.payload.includes(char));
   return add.length ? { ...generated, payload: [...generated.payload, ...add] } : generated;
 }
 
@@ -806,13 +828,13 @@ function noteCharset(
   scan: BodyScan,
   param: RequestParameter,
   matches: Array<[number, number]>,
-  escapes: boolean,
+  hasEscapes: boolean,
   resolvedCtx: string,
 ): void {
-  if (!escapes && scan.extra.some((r) => r.context === charsetLabel(false, ""))) {
+  if (!hasEscapes && scan.extra.some((result) => result.context === charsetLabel(false, ""))) {
     return;
   }
-  const context = charsetLabel(escapes, resolvedCtx);
+  const context = charsetLabel(hasEscapes, resolvedCtx);
   scan.extra.push({
     name: param.key,
     matches,
@@ -884,19 +906,18 @@ function noteUnconfirmed(
   scan: BodyScan,
   param: RequestParameter,
   reflectedIn: string[],
-  batchFailed: boolean,
-): undefined {
-  if (batchFailed || scan.sdk.scan.abortReason) {
-    return undefined;
+  hasBatchFailed: boolean,
+): void {
+  if (hasBatchFailed || scan.sdk.scan.abortReason) {
+    return;
   }
   if (reqParamsStore.get().recordUnconfirmed(scan.endpoint, param, reflectedIn)) {
     scan.sdk.console.log(
       `[Reflector++] "${param.key}" on ${scan.endpoint} capped after ` +
-        `${UNCONFIRMED_VALUE_CAP} unconfirmed values in {${reflectedIn.join(", ")}}; ` +
+        `${String(UNCONFIRMED_VALUE_CAP)} unconfirmed values in {${reflectedIn.join(", ")}}; ` +
         `not probing new values there until reload`,
     );
   }
-  return undefined;
 }
 
 // Severity for a probe-confirmed reflection, and whether it stays confirmed.
@@ -928,7 +949,11 @@ function correctedSeverity(
   severity: ReturnType<typeof classifySeverity>,
 ): ReturnType<typeof classifySeverity> {
   const { isNonRenderedBody, baselineCode } = scan;
-  if ((isNonRenderedBody || (baselineCode >= 300 && baselineCode < 400)) && severity !== "info") {
+  if (
+    (isNonRenderedBody ||
+      (baselineCode >= REDIRECT_CODES_START && baselineCode < REDIRECT_CODES_END)) &&
+    severity !== "info"
+  ) {
     return "low";
   }
   if (/^template html/i.test(resolvedCtx) && (severity === "high" || severity === "critical")) {
@@ -947,8 +972,8 @@ function lacksBreakout(
   allowedChars: string[],
 ): boolean {
   const gateCanonical = toCanonical(resolvedCtx);
-  const noBreakoutChar = !allowedChars.some((c) => c !== "");
-  const isInert = severity === "low" || noBreakoutChar;
+  const hasNoBreakoutChar = !allowedChars.some((char) => char.length > 0);
+  const isInert = severity === "low" || hasNoBreakoutChar;
   if (isInert && gateCanonical && NEEDS_BREAKOUT.has(gateCanonical)) {
     return true;
   }
@@ -961,10 +986,10 @@ function otherContextsOf(
 ): Record<string, number> | undefined {
   const otherContexts: Record<string, number> = {};
   const primaryCanonical = toCanonical(resolvedCtx);
-  for (const c of contextInfo.context) {
-    const cc = toCanonical(c);
-    if (cc && cc !== primaryCanonical) {
-      otherContexts[cc] = (otherContexts[cc] ?? 0) + 1;
+  for (const ctx of contextInfo.context) {
+    const canonical = toCanonical(ctx);
+    if (canonical && canonical !== primaryCanonical) {
+      otherContexts[canonical] = (otherContexts[canonical] ?? 0) + 1;
     }
   }
   return Object.keys(otherContexts).length > 0 ? otherContexts : undefined;
