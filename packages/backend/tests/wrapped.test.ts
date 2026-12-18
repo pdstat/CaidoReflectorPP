@@ -8,8 +8,7 @@ import { generateReport } from "#analysis/reporting";
 import { configStore } from "#stores/configStore";
 import type { RequestParameter } from "#core/types";
 import type { CaidoResponse } from "#core/caido";
-import type { ScanSdk } from "#net/probeLimiter";
-import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
+import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
 // This @types/node predates the "base64url" encoding name: convert through standard base64.
@@ -245,11 +244,7 @@ describe("checkBodyReflections on wrapped values", () => {
       return fakeResponse({ headers: { "Content-Type": "text/html" }, body });
     };
     const request = fakeRequest({ url: `http://${host}/w?${query}` });
-    const sdk: ScanSdk = {
-      console: { log: () => {} },
-      requests: { send: async (s) => fakeExchange(respond(s.getQuery()), request) },
-      scan: { id: 0, startedAt: 0, log: () => {}, onAbort: [] },
-    };
+    const sdk = fakeScanSdk(async (s) => fakeExchange(respond(s.getQuery()), request));
     return checkBodyReflections({ request, response: respond(query) }, sdk, true);
   }
 

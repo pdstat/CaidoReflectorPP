@@ -1,4 +1,5 @@
 import type { CaidoBody, CaidoRequest, CaidoResponse, Exchange, ProbeSpec } from "#core/caido";
+import type { Scan, ScanSdk } from "#net/probeLimiter";
 
 // Test stand-ins for Caido's SDK objects (docs/adr/0021). Each is a full implementation of
 // its interface; pass overrides to replace single members.
@@ -124,4 +125,17 @@ export function fakeExchange(
   request: CaidoRequest = fakeRequest(),
 ): Exchange {
   return { request, response };
+}
+
+/** A scan that has not been aborted, as ProbeLimiter.beginScan creates one. */
+export function fakeScan(log: (message: string) => void = () => undefined): Scan {
+  return { id: 1, startedAt: 0, log, onAbort: [] };
+}
+
+/** A scan SDK whose probes go straight to `send`, with no limiter. */
+export function fakeScanSdk(
+  send: (spec: ProbeSpec) => Promise<Exchange>,
+  log: (message: string) => void = () => undefined,
+): ScanSdk {
+  return { console: { log }, requests: { send }, scan: fakeScan(log) };
 }
