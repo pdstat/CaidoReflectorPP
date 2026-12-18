@@ -758,7 +758,7 @@
   },
   "packages/backend/src/analysis/reporting.ts": {
     "@typescript-eslint/naming-convention": {
-      "count": 4
+      "count": 1
     },
     "@typescript-eslint/no-magic-numbers": {
       "count": 6
@@ -772,23 +772,14 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 12
     },
-    "complexity": {
-      "count": 11
-    },
-    "eqeqeq": {
-      "count": 1
-    },
     "func-style": {
       "count": 2
     },
     "id-length": {
-      "count": 55
+      "count": 53
     },
     "local/no-literal-comparison": {
-      "count": 95
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 2
+      "count": 91
     },
     "sonarjs/no-duplicate-string": {
       "count": 2
@@ -798,9 +789,6 @@
     },
     "sonarjs/prefer-regexp-exec": {
       "count": 2
-    },
-    "sonarjs/super-linear-regex": {
-      "count": 3
     }
   },
   "packages/backend/src/analysis/responseHeaders.ts": {
