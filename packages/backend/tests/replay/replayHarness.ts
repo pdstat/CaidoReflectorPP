@@ -319,13 +319,16 @@ function replayResponse(
  * into the body/header templates. This is what makes confirmation deterministic offline.
  */
 export function buildReplaySdk(fixture: ReplayFixture): ScanSdk {
-  return fakeScanSdk(async (spec: ProbeSpec): Promise<Exchange> => {
-    const injected = extractInjected(spec, fixture.reflection) ?? "";
-    const code = fixture.probeCode?.(injected) ?? fixture.baseline.code ?? 200;
-    const body = probeResponseBody(fixture, injected);
-    const headers = probeResponseHeaders(fixture, injected);
-    return { request: sentRequest(spec), response: replayResponse(code, body, headers) };
-  });
+  return fakeScanSdk(
+    (spec: ProbeSpec): Promise<Exchange> =>
+      new Promise((resolve) => {
+        const injected = extractInjected(spec, fixture.reflection) ?? "";
+        const code = fixture.probeCode?.(injected) ?? fixture.baseline.code ?? 200;
+        const body = probeResponseBody(fixture, injected);
+        const headers = probeResponseHeaders(fixture, injected);
+        resolve({ request: sentRequest(spec), response: replayResponse(code, body, headers) });
+      }),
+  );
 }
 
 function fixtureHeader(

@@ -50,8 +50,12 @@ async function finding(page: (v: string) => string, escape: EscapeSpec) {
   return found && { context: found.context, severity: found.severity };
 }
 
-beforeAll(() => configStore.set("logLowFindings", true));
-afterAll(() => configStore.set("logLowFindings", false));
+beforeAll(() => {
+  configStore.set("logLowFindings", true);
+});
+afterAll(() => {
+  configStore.set("logLowFindings", false);
+});
 
 describe("a short value that also occurs where the param never reaches", () => {
   test("escaped in a quoted attribute: no script finding, as on the page without it", async () => {

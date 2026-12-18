@@ -29,8 +29,12 @@ function makeServer(host: string, query: string, extra: (v: string) => string) {
   const request = fakeRequest(init, { getQuery: () => query, toSpec: spec });
   const sdk = {
     console: { log: vi.fn(), error: vi.fn() },
-    requests: { send: vi.fn(async (probe: ProbeSpec) => fakeExchange(reflect(probe.getQuery()))) },
-    findings: { create: vi.fn(async (_spec: FindingSpec): Promise<undefined> => undefined) },
+    requests: {
+      send: vi.fn((probe: ProbeSpec) => Promise.resolve(fakeExchange(reflect(probe.getQuery())))),
+    },
+    findings: {
+      create: vi.fn((_spec: FindingSpec): Promise<undefined> => Promise.resolve(undefined)),
+    },
   };
   return { input: fakeExchange(reflect(query), request), sdk };
 }

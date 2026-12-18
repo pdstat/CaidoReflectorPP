@@ -51,7 +51,9 @@ function found(name: string, source: Source, baselineValue: string, escape: Esca
   }).then((result) => result.body.find((param) => param.source === source.reflection.source));
 }
 
-beforeEach(() => configStore.set("extendedProbes", true));
+beforeEach(() => {
+  configStore.set("extendedProbes", true);
+});
 
 describe.each([
   ["Cookie", cookieSource],

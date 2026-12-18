@@ -70,7 +70,9 @@ function page(inner: string) {
 }
 
 describe("attribute gadgets in the body scan", () => {
-  beforeAll(() => configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES));
+  beforeAll(() => {
+    configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES);
+  });
 
   test.each([
     ["target", '<a href="/next" target="__REFLECT__">next</a>', "target-control"],

@@ -58,7 +58,9 @@ const NO_JS_SCHEME: EscapeSpec = {
 };
 const NO_SCHEME: EscapeSpec = { custom: (value) => jsEscape(value.replace(/script/gi, "")) };
 
-afterEach(() => configStore.set("extendedProbes", true));
+afterEach(() => {
+  configStore.set("extendedProbes", true);
+});
 
 describe("HTML sinks", () => {
   test("innerHTML with < arriving as \\x3c is critical", async () => {

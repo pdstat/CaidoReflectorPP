@@ -11,7 +11,7 @@ import type { FrontendSDK } from "#types";
 function readStoredValue<Key extends SettingKey>(
   settings: Settings,
   key: Key,
-  stored: Record<string, unknown>,
+  stored: Partial<Record<Key, unknown>>,
 ): void {
   if (stored[key] === undefined) {
     return;

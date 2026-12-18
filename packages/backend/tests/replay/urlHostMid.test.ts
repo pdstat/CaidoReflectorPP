@@ -45,8 +45,12 @@ async function finding(replay: ReplayFixture) {
 }
 
 describe("with Extended probes off", () => {
-  beforeAll(() => configStore.set("extendedProbes", false));
-  afterAll(() => configStore.set("extendedProbes", true));
+  beforeAll(() => {
+    configStore.set("extendedProbes", false);
+  });
+  afterAll(() => {
+    configStore.set("extendedProbes", true);
+  });
 
   test.each([
     [

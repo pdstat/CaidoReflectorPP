@@ -40,7 +40,9 @@ function decodeEntities(value: string) {
   return value.replace(/&#(\d+);/g, (_match, code) => String.fromCharCode(+code));
 }
 
-beforeEach(() => configStore.set("extendedProbes", true));
+beforeEach(() => {
+  configStore.set("extendedProbes", true);
+});
 
 describe("every probed char that did not arrive live is tried in every form", () => {
   test("a javascript: URL string with its quotes stripped is broken by %27 (sent as %2527)", async () => {
@@ -230,10 +232,16 @@ describe("on a backlogged domain", () => {
 describe("a request refused whole is split until what passes is found", () => {
   // vuln-reflector's waf-canonical filter: the raw chars and their common encodings refuse the
   // value; the server then decodes every entity spelling.
-  const canonical =
-    /[<>"']|%(3c|3e|22|27)|%u00|&(lt|gt|quot|apos);|&#(60|62|34|39);|\\x(3c|3e|22|27)|\\u00(3c|3e|22|27)/i;
+  const canonical = [
+    /[<>"']/,
+    /%(3c|3e|22|27)|%u00/i,
+    /&(lt|gt|quot|apos);|&#(60|62|34|39);/i,
+    /\\x(3c|3e|22|27)|\\u00(3c|3e|22|27)/i,
+  ];
   function refuse(value: string) {
-    return canonical.test(value) ? "<html><body>Forbidden</body></html>" : undefined;
+    return canonical.some((pattern) => pattern.test(value))
+      ? "<html><body>Forbidden</body></html>"
+      : undefined;
   }
   const namedEntities: Record<string, string> = { lt: "<", gt: ">", quot: '"', apos: "'" };
   function decodeAll(value: string) {
@@ -241,7 +249,7 @@ describe("a request refused whole is split until what passes is found", () => {
       .replace(/&#x([0-9a-f]+);?/gi, (_match: string, hex: string) =>
         String.fromCodePoint(parseInt(hex, 16)),
       )
-      .replace(/&#([0-9]+);?/g, (_match: string, digits: string) => String.fromCodePoint(+digits))
+      .replace(/&#(\d+);?/g, (_match: string, digits: string) => String.fromCodePoint(+digits))
       .replace(/&(lt|gt|quot|apos)(;?)/g, (match: string, entityName: string, semi: string) =>
         entityName === "apos" && !semi ? match : (namedEntities[entityName] ?? match),
       );

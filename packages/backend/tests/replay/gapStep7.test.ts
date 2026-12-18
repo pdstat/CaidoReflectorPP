@@ -45,7 +45,9 @@ async function ssti(replay: ReplayFixture) {
   return found.find((param) => param.name === "q");
 }
 
-afterEach(() => configStore.set("extendedProbes", true));
+afterEach(() => {
+  configStore.set("extendedProbes", true);
+});
 
 describe("evaluated arithmetic", () => {
   test("{{ }} evaluated behind HTML autoescape is critical Jinja2-family SSTI", async () => {

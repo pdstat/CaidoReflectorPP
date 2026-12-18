@@ -4,10 +4,11 @@ import Button from "primevue/button";
 import DataTable from "primevue/datatable";
 import Column from "primevue/column";
 import { ref, onMounted, onUnmounted } from "vue";
-import { Reflector } from "#types";
+import { pluginSdk, type FrontendSDK } from "#types";
 
-type ThrottledHost = Awaited<ReturnType<typeof Reflector.sdk.backend.getThrottledHosts>>[number];
-type ScanDrops = Awaited<ReturnType<typeof Reflector.sdk.backend.getScanDrops>>;
+type Backend = FrontendSDK["backend"];
+type ThrottledHost = Awaited<ReturnType<Backend["getThrottledHosts"]>>[number];
+type ScanDrops = Awaited<ReturnType<Backend["getScanDrops"]>>;
 
 const REFRESH_MS = 5000;
 const MILLIS_PER_SECOND = 1000;
@@ -20,8 +21,8 @@ let timer: ReturnType<typeof setInterval> | undefined;
 
 async function refresh() {
   try {
-    hosts.value = await Reflector.sdk.backend.getThrottledHosts();
-    drops.value = await Reflector.sdk.backend.getScanDrops();
+    hosts.value = await pluginSdk().backend.getThrottledHosts();
+    drops.value = await pluginSdk().backend.getScanDrops();
     error.value = "";
   } catch (caught) {
     error.value = `Could not load throttled hosts: ${String(caught)}`;
@@ -30,7 +31,7 @@ async function refresh() {
 
 async function reset(host: string) {
   try {
-    await Reflector.sdk.backend.resetThrottledHost(host);
+    await pluginSdk().backend.resetThrottledHost(host);
   } catch (caught) {
     error.value = `Could not reset ${host}: ${String(caught)}`;
   }
@@ -72,7 +73,7 @@ onUnmounted(() => {
     <template #content>
       <p v-if="error" class="text-sm text-red-500">{{ error }}</p>
       <p v-if="hosts.length === 0" class="text-sm text-muted">No domains are throttled.</p>
-      <DataTable v-else :value="hosts" dataKey="host" size="small">
+      <DataTable v-else :value="hosts" data-key="host" size="small">
         <Column field="host" header="Domain" />
         <Column header="State">
           <template #body="{ data }">

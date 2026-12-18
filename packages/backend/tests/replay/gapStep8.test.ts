@@ -30,7 +30,9 @@ async function referer(replay: ReplayFixture) {
   return body.find((param) => param.name === "header:Referer");
 }
 
-afterEach(() => configStore.setCheckRequestHeaderReflections(true));
+afterEach(() => {
+  configStore.setCheckRequestHeaderReflections(true);
+});
 
 describe("Referer sources", () => {
   test("a quote that never arrives does not outrank host control of a link", async () => {

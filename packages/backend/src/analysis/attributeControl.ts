@@ -91,9 +91,13 @@ function rowFor(attr: string, tag?: string) {
   );
 }
 
-const TAG =
-  /<([a-zA-Z][\w-]*)((?:\s+[^\s"'=<>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/g;
-const ATTR = /(?<!\s)\s+([^\s"'=<>\/]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
+const ATTR_NAME = /[^\s"'=<>/]+/.source;
+const ATTR_VALUE = /"[^"]*"|'[^']*'|[^\s"'=<>`]+/.source;
+const TAG = new RegExp(
+  `<([a-zA-Z][\\w-]*)((?:\\s+${ATTR_NAME}(?:\\s*=\\s*(?:${ATTR_VALUE}))?)*)\\s*/?>`,
+  "g",
+);
+const ATTR = new RegExp(`(?<!\\s)\\s+(${ATTR_NAME})(?:\\s*=\\s*(${ATTR_VALUE}))?`, "g");
 
 const GADGET_ATTRS = new Set(ROWS.flatMap((row) => row.attrs));
 
@@ -127,7 +131,7 @@ function gadgetAttrInTag(
     if (!GADGET_ATTRS.has(attr)) {
       continue;
     }
-    const valueEnd = attrsAt + (attrMatch.index ?? 0) + whole.length;
+    const valueEnd = attrsAt + attrMatch.index + whole.length;
     if (!anyIn(starts, valueEnd - value.length, valueEnd)) {
       continue;
     }
@@ -149,7 +153,7 @@ export function attributeControlAt(
   }
   const starts = matches.map(([start]) => start).sort((left, right) => left - right);
   for (const match of body.matchAll(TAG)) {
-    const tagAt = match.index ?? 0;
+    const tagAt = match.index;
     const [whole, name, attrs] = match;
     if (name === undefined || attrs === undefined || !anyIn(starts, tagAt, tagAt + whole.length)) {
       continue;

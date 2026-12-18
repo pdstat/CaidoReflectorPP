@@ -29,7 +29,9 @@ const ENCODED: EscapeSpec = {
 // Same, plus a naive filter that strips "javascript:" case-insensitively.
 const FILTERED: EscapeSpec = { ...ENCODED, custom: (value) => value.replace(/javascript:/gi, "") };
 
-afterEach(() => configStore.set("extendedProbes", true));
+afterEach(() => {
+  configStore.set("extendedProbes", true);
+});
 
 describe("scheme ladder", () => {
   test("full control of a link href with encoded quotes is a critical JavaScript URI", async () => {
