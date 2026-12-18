@@ -1,8 +1,13 @@
+import type { AnalyzedReflectedParameter } from "#core/types";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 
 // A "<" that starts no tag (in a quoted value, a comment, raw text) does not make the text
 // after it a tag: a sealed value there is no attribute name.
-function found(name: string, page: string, escape: EscapeSpec): Promise<any[]> {
+function found(
+  name: string,
+  page: string,
+  escape: EscapeSpec,
+): Promise<AnalyzedReflectedParameter[]> {
   return runFixture({
     name,
     request: { host: `${name}.straylt.example.com`, path: "/p", query: "q=refval123" },

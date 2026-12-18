@@ -1,10 +1,12 @@
+import type { AnalyzedReflectedParameter } from "#core/types";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 import { generateReport } from "#analysis/reporting";
-const firstVia = (f: any, ch: string): string | undefined => f?.variants?.[ch]?.[0]?.via;
+const firstVia = (f: AnalyzedReflectedParameter | undefined, ch: string): string | undefined =>
+  f?.variants?.[ch]?.[0]?.via;
 
 // The HTML parser ends a script on "</SCRIPT>" as well as "</script>": an escaper that only
 // matches the lowercase sequence still lets the value out of the script.
-function found(name: string, escape: EscapeSpec): Promise<any[]> {
+function found(name: string, escape: EscapeSpec): Promise<AnalyzedReflectedParameter[]> {
   const template = `<script>var a="__REFLECT__";</script>`;
   return runFixture({
     name,
@@ -19,16 +21,25 @@ function found(name: string, escape: EscapeSpec): Promise<any[]> {
 }
 
 const json = (v: string): string => JSON.stringify(v).slice(1, -1);
-const confirmed = (out: any[]): any => out.find((p: any) => p.confirmed);
+const confirmed = (out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined =>
+  out.find((p) => p.confirmed);
+
+function confirmedOrFail(out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter {
+  const finding = confirmed(out);
+  if (!finding) {
+    throw new Error("expected a confirmed finding");
+  }
+  return finding;
+}
 
 describe("script-close probe", () => {
   test("a lowercase-only </script escape leaves < live, as </SCRIPT>", async () => {
     const out = await found("lower", {
       custom: (v) => json(v).replace(/<\/script/g, "<\\/script"),
     });
-    const f = confirmed(out);
-    expect(f?.aggressive).toContain("<");
-    expect(f.variants["<"]).toEqual([
+    const f = confirmedOrFail(out);
+    expect(f.aggressive).toContain("<");
+    expect(f.variants?.["<"]).toEqual([
       { form: "</SCRIPT>", via: "script-close-uppercase", layer: "server" },
     ]);
     const report = generateReport(f);
@@ -42,9 +53,9 @@ describe("script-close probe", () => {
     const out = await found("exacttag", {
       custom: (v) => v.replace(/"/g, "&quot;").replace(/<\/script>/gi, "&lt;/script&gt;"),
     });
-    const f = confirmed(out);
-    expect(f?.aggressive).toContain("<");
-    expect(f.variants["<"]).toEqual([
+    const f = confirmedOrFail(out);
+    expect(f.aggressive).toContain("<");
+    expect(f.variants?.["<"]).toEqual([
       { form: "</script >", via: "script-close-space", layer: "server" },
     ]);
     expect(f.severity).toBe("critical");

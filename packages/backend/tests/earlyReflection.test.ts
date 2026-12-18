@@ -50,8 +50,11 @@ describe("early reflection (relative resource after the value)", () => {
         { length: 1 + Math.floor(next() * 10) },
         () => FRAGMENTS[Math.floor(next() * FRAGMENTS.length)],
       ).join("");
-      const pg = new ResponseBodyPayloadGenerator(body) as any;
-      expect([body, pg._isEarlyReflection("VAL")]).toEqual([body, referenceIsEarly(body, "VAL")]);
+      const pg = new ResponseBodyPayloadGenerator(body);
+      expect([body, pg["_isEarlyReflection"]("VAL")]).toEqual([
+        body,
+        referenceIsEarly(body, "VAL"),
+      ]);
     }
   });
 });
