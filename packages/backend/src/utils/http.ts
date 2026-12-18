@@ -39,7 +39,7 @@ export const isJsContentType = (rawContentType: string | string[] | undefined): 
   } else if (typeof rawContentType === "string" && rawContentType.trim() !== "") {
     ct = rawContentType;
   }
-  const base = ct?.split(";")[0]!.trim().toLowerCase();
+  const base = ct?.split(";")[0]?.trim().toLowerCase();
   return !!base && JS_CONTENT_TYPES.has(base);
 };
 
@@ -87,7 +87,7 @@ export const passesContentTypeGating = (
     normalizedCT = rawContentType;
   }
   const noSniffContentTypes = configStore.get("noSniffContentTypes");
-  const ctValue = normalizedCT?.split(";")[0]!.toLowerCase();
+  const ctValue = normalizedCT?.split(";")[0]?.toLowerCase();
   const htmlLike = !!ctValue && noSniffContentTypes.includes(ctValue);
 
   let nosniffLower: string | undefined;
