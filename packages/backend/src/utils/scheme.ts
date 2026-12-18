@@ -1,8 +1,10 @@
 // javascript: scheme probing (docs/reflection-gap-plan.md, Q2). Variants are tried in order,
 // one request each, with the variant at position 0 of the reflected value: many filters only
 // look at the start of the value, so a variant behind a marker would slip past them.
+const JAVASCRIPT_SCHEME = "javascript:";
+
 export const SCHEME_VARIANTS: readonly string[] = [
-  "javascript:",
+  JAVASCRIPT_SCHEME,
   "JaVaScRiPt:",
   "java\tscript:",
   "java&#x09;script:",
@@ -29,5 +31,5 @@ export const SCHEME_VARIANT_NAMES: Readonly<Record<string, string>> = {
 export function urlSchemeIsJavascript(prefix: string): boolean {
   // eslint-disable-next-line no-control-regex -- C0 controls are what browsers trim here
   const trimmed = prefix.replace(/^[\u0000- ]+/, "").replace(/[\t\n\r]/g, "");
-  return trimmed.toLowerCase() === "javascript:";
+  return trimmed.toLowerCase() === JAVASCRIPT_SCHEME;
 }

@@ -8,6 +8,9 @@ import { decodeJsHexUnicodeEscapes, safeDecodeURIComponent } from "#utils/decode
 const LEX_MS_PER_TURN = 50;
 const LEX_STEPS = 2_000;
 
+// A JsLexer state: the enclosing quote char, "//", "/*", "regex", or "" in code.
+type LexState = "" | '"' | "'" | "`" | "//" | "/*" | "regex";
+
 // Payload generator for standalone JavaScript responses (application/javascript,
 // text/javascript, ...). The whole body is script, so -- unlike the HTML-aware
 // ResponseBodyPayloadGenerator -- context is decided purely by JS string state:
@@ -23,7 +26,7 @@ class JsResponseBodyPayloadGenerator {
   }
 
   // Lexer states, indexed by the codes stored in the table.
-  private static readonly STATES = ["", '"', "'", "`", "//", "/*", "regex"];
+  private static readonly STATES = ["", '"', "'", "`", "//", "/*", "regex"] as const;
 
   // Inert positions, with the chars that end them: a value there runs only when one of
   // them arrives and puts what follows back in code.
@@ -66,7 +69,7 @@ class JsResponseBodyPayloadGenerator {
   }
 
   // Lexical state at `index`: the enclosing quote char, "//", "/*", "regex", or "" in code.
-  private lexStateAt(index: number): string {
+  private lexStateAt(index: number): LexState {
     const code = this.lexStates()[Math.max(0, Math.min(index, this.body.length))] ?? 0;
     return JsResponseBodyPayloadGenerator.STATES[code] ?? "";
   }

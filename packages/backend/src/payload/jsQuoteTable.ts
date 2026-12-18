@@ -14,6 +14,9 @@ type Quote = '"' | "'" | "`";
 
 // The value of a cached offset before its first search.
 const NOT_SEARCHED = -2;
+const LINE_FEED = "\n";
+const CARRIAGE_RETURN_CHAR = "\r";
+const CRLF = CARRIAGE_RETURN_CHAR + LINE_FEED;
 
 // Next offset of `ch` at or after `from`, reusing the last answer while it is still ahead.
 class NextOf {
@@ -98,7 +101,11 @@ function continuesLine(src: string, offset: number): boolean {
   if (isEscaped(src, offset)) {
     return true;
   }
-  return src[offset] === "\n" && src[offset - 1] === "\r" && isEscaped(src, offset - 1);
+  return (
+    src[offset] === LINE_FEED &&
+    src[offset - 1] === CARRIAGE_RETURN_CHAR &&
+    isEscaped(src, offset - 1)
+  );
 }
 
 // Next offset of `needle` at or after `from`, given the last answer `cached` for it
@@ -111,7 +118,6 @@ function nextOf(src: string, needle: string, cached: number, from: number): numb
   return found === -1 ? Infinity : found;
 }
 
-const CRLF = "\r\n";
 const BACKSLASH = 92;
 const DOUBLE_QUOTE = 34;
 const SINGLE_QUOTE = 39;
@@ -140,6 +146,12 @@ function stringStateOf(quote: number): number {
 // The longest regex literal looked for: a "/" read as a regex start that does not close
 // within it is division, so a misread never scans a whole minified line.
 const REGEX_MAX = 2_000;
+const BACKSLASH_CHAR = "\\";
+const SLASH_CHAR = "/";
+const OPEN_BRACKET = "[";
+const CLOSE_BRACKET = "]";
+// "++" and "--" end a value: a "/" after them divides.
+const UPDATE_OPERATOR_CHARS = new Set(["+", "-"]);
 const LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
 // Keywords after which "/" starts a regex literal rather than dividing.
 const REGEX_KEYWORDS = new Set([
@@ -167,7 +179,7 @@ export function regexAllowedAt(src: string, slashAt: number): boolean {
     return true;
   }
   const prevChar = src.charAt(prevAt);
-  if ((prevChar === "+" || prevChar === "-") && src[prevAt - 1] === prevChar) {
+  if (UPDATE_OPERATOR_CHARS.has(prevChar) && src[prevAt - 1] === prevChar) {
     return false;
   }
   if ("(,=:[!&|?{};+-*%<>~^}".includes(prevChar)) {
@@ -207,13 +219,13 @@ export function regexEnd(src: string, slashAt: number): number {
     if (LINE_TERMINATOR.test(char)) {
       return -1;
     }
-    if (char === "\\") {
+    if (char === BACKSLASH_CHAR) {
       j++;
-    } else if (char === "[") {
+    } else if (char === OPEN_BRACKET) {
       isInClass = true;
-    } else if (char === "]") {
+    } else if (char === CLOSE_BRACKET) {
       isInClass = false;
-    } else if (char === "/" && !isInClass) {
+    } else if (char === SLASH_CHAR && !isInClass) {
       return j;
     }
   }

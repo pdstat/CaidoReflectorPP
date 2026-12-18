@@ -6,6 +6,11 @@ import {
   safeDecodeURIComponent,
 } from "#utils/decode";
 
+const QUOTE = '"';
+const BACKSLASH = "\\";
+
+type JsonContext = "jsonString" | "jsonStructure";
+
 class JsonResponseBodyPayloadGenerator {
   body: string;
   private inStringTable?: Uint8Array;
@@ -27,10 +32,10 @@ class JsonResponseBodyPayloadGenerator {
     for (let i = 0; i < body.length; i += 1) {
       table[i] = inString;
       const char = body[i];
-      if (char === '"' && backslashes % 2 === 0) {
+      if (char === QUOTE && backslashes % 2 === 0) {
         inString ^= 1;
       }
-      backslashes = char === "\\" ? backslashes + 1 : 0;
+      backslashes = char === BACKSLASH ? backslashes + 1 : 0;
     }
     table[body.length] = inString;
     this.inStringTable = table;
@@ -70,7 +75,7 @@ class JsonResponseBodyPayloadGenerator {
     return Array.from(set);
   }
 
-  private recordContext(index: number, contextSet: Set<string>): void {
+  private recordContext(index: number, contextSet: Set<JsonContext>): void {
     const ctx = this.isInsideJsonString(index) ? "jsonString" : "jsonStructure";
     contextSet.add(ctx);
   }
@@ -88,7 +93,7 @@ class JsonResponseBodyPayloadGenerator {
      * payloads like `"` and `\` with context `jsonString`.
      */
     const payloadSet = new Set<string>(['"', ",", "}", "]", ":"]);
-    const contextSet = new Set<string>();
+    const contextSet = new Set<JsonContext>();
     const markerBase = safeDecodeURIComponent(safeDecodeURIComponent(reflectedValue));
     for (const marker of this.variantsOf(markerBase)) {
       if (!marker) {

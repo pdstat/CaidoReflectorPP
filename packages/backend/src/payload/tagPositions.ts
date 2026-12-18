@@ -55,6 +55,8 @@ const IDEOGRAPHIC_SPACE = 0x3000;
 const BYTE_ORDER_MARK = 0xfeff;
 // The value of a cached offset before its first search.
 const NOT_SEARCHED = -2;
+// What follows the "<" of a comment.
+const COMMENT_OPEN_TAIL = "!--";
 
 // Elements whose content is text up to their end tag: a "<" inside opens no tag.
 const RAW_TEXT = [
@@ -294,7 +296,7 @@ export class TagPositions {
   // "</" markup, or just past the "<" when it is text.
   private afterMarkup(i: number, code: number): number {
     const body = this.body;
-    const isComment = code === EXCL && body.startsWith("!--", i + 1);
+    const isComment = code === EXCL && body.startsWith(COMMENT_OPEN_TAIL, i + 1);
     if (!isComment && !isMarkupOpener(code)) {
       return i + 1;
     }

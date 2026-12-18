@@ -27,6 +27,11 @@ const TEXT = 0,
   PROC_INSTRUCTION = 6,
   DECL = 7;
 
+const LESS_THAN = "<";
+const GREATER_THAN = ">";
+const DOUBLE_QUOTE = '"';
+const SINGLE_QUOTE = "'";
+
 // Each construct and the text that ends it, from text state.
 const OPENERS: Array<[string, number, string]> = [
   ["<![CDATA[", CDATA, "]]>"],
@@ -86,17 +91,17 @@ function enterMarkup(lex: XmlLex, body: string, i: number): number {
 }
 
 function tagStateAfter(char: string | undefined): number {
-  if (char === '"') {
+  if (char === DOUBLE_QUOTE) {
     return ATTR_DQUOTE;
   }
-  if (char === "'") {
+  if (char === SINGLE_QUOTE) {
     return ATTR_SQUOTE;
   }
-  return char === ">" ? TEXT : TAG;
+  return char === GREATER_THAN ? TEXT : TAG;
 }
 
 function quotedStateAfter(state: number, char: string | undefined): number {
-  const quote = state === ATTR_DQUOTE ? '"' : "'";
+  const quote = state === ATTR_DQUOTE ? DOUBLE_QUOTE : SINGLE_QUOTE;
   return char === quote ? TAG : state;
 }
 
@@ -120,7 +125,7 @@ export class XmlResponseBodyPayloadGenerator {
     while (i < body.length) {
       const state = lex.state;
       table[i] = state;
-      const step = state === TEXT && body[i] !== "<" ? 1 : xmlStep(lex, body, i);
+      const step = state === TEXT && body[i] !== LESS_THAN ? 1 : xmlStep(lex, body, i);
       for (let k = 1; k < step && i + k < body.length; k++) {
         table[i + k] = state;
       }

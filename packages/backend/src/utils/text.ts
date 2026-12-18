@@ -172,6 +172,10 @@ const DECODED_SOURCES = new Set<ParamSource>([
   "BodyJsonRaw",
   "Path",
 ]);
+// The characters that start the escapes a server may decode.
+const PLUS = "+";
+const AMPERSAND = "&";
+const BACKSLASH = "\\";
 // As short a decoded text as a JSON leaf may be: shorter ones match by chance.
 const MIN_DECODED_LEN = 4;
 
@@ -204,7 +208,7 @@ function serverDecodedForms(value: string, source: ParamSource): DecodedForm[] {
 // The forms of a wire value (see WIRE_SOURCES) a server decoding "+" or a third layer reflects.
 function wireDecodedForms(value: string, base: string, plusAsSpace: string): DecodedForm[] {
   const forms: DecodedForm[] = [];
-  if (value.includes("+")) {
+  if (value.includes(PLUS)) {
     forms.push({ needle: plusAsSpace, decodedBy: "plus" });
   }
   if (/%25/i.test(value)) {
@@ -216,10 +220,10 @@ function wireDecodedForms(value: string, base: string, plusAsSpace: string): Dec
 // The forms a server decoding the entities, escapes or Unicode the value holds reflects.
 function escapeDecodedForms(base: string): DecodedForm[] {
   const forms: DecodedForm[] = [];
-  if (base.includes("&")) {
+  if (base.includes(AMPERSAND)) {
     forms.push({ needle: decodeHtmlEntitiesOnce(base), decodedBy: "entity" });
   }
-  if (base.includes("\\")) {
+  if (base.includes(BACKSLASH)) {
     forms.push({ needle: decodeJsEscapes(base), decodedBy: "js" });
     forms.push({ needle: decodeCssEscapes(base), decodedBy: "css" });
   }
