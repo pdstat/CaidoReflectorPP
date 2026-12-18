@@ -264,6 +264,7 @@ const URL_CONTROL_LABEL = /^url (?:host|subdomain|path) control \(.+\)$/;
 // "Script String into HTML Sink (innerHTML)" and its code/URL forms (analysis/jsSink.ts).
 const JS_SINK_LABEL = /^script string into (?:html|code|url) sink(?:, host)? \(.+\)$/;
 
+/** @public param-repeater's scripts/reflector-parity imports this. */
 export function toCanonical(raw?: string): CanonicalContext | undefined {
   if (!raw) {
     return undefined;

@@ -13,7 +13,7 @@ import { TESTED_VALUE_WINDOW, UNCONFIRMED_VALUE_CAP } from "#core/constants";
  *   the same set of contexts is capped: new values landing in those contexts are not
  *   probed (rotating tokens, nonces). A value reflecting in a new context still is.
  */
-export class TestedParamStore {
+class TestedParamStore {
   private values = new Map<string, Set<string>>();
   private confirmed = new Set<string>();
   // nameKey -> context-set key -> values that reflected there without confirming

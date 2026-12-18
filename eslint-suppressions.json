@@ -3632,17 +3632,6 @@
       "count": 1
     }
   },
-  "packages/frontend/src/plugins/sdk.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "@typescript-eslint/naming-convention": {
-      "count": 1
-    },
-    "func-style": {
-      "count": 2
-    }
-  },
   "packages/frontend/src/settings.ts": {
     "@typescript-eslint/no-unnecessary-type-parameters": {
       "count": 1

@@ -1,0 +1,15 @@
+{
+  "path": [
+    "packages/backend/src",
+    "packages/frontend/src",
+    "packages/shared/src",
+    "scripts",
+    "eslint-rules"
+  ],
+  "ignore": ["**/fixtures/**", "**/node_modules/**"],
+  "format": ["typescript", "vue"],
+  "minTokens": 50,
+  "threshold": 1,
+  "reporters": ["console"],
+  "silent": true
+}

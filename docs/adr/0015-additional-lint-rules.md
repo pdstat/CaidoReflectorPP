@@ -22,7 +22,10 @@ could have.
 - Test linting through the Vitest plugin: no focused or skipped tests, valid expectations.
 - `explicit-module-boundary-types` on exported functions.
 - knip for unused files, exports and dependencies, with the exports param-repeater depends on
-  listed as deliberately public.
+  listed as deliberately public. A type used by an exported signature in its own file stays
+  exported.
+- jscpd over the source, not the tests, failing when more than 1% of lines are duplicated; the
+  threshold drops as clones are removed. Tests repeat setup where that reads more clearly.
 
 Once these enforce a standard, its prose is removed from CLAUDE.md.
 
