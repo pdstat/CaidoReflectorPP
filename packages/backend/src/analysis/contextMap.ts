@@ -401,13 +401,15 @@ function isLabelFamily(canonical: string): boolean {
   return families.has(canonical);
 }
 
+const HTML_COMMENT_ALIAS = "htmlcomment";
+
 // Human readable label (used in reporting)
 export function prettyPrintContext(raw?: string): string | undefined {
   if (!raw) {
     return undefined;
   }
   const lower = raw.toLowerCase();
-  if (lower === "htmlcomment") {
+  if (lower === HTML_COMMENT_ALIAS) {
     return "HTML Comment";
   }
   const canonical = toCanonical(raw) ?? raw; // fallback to raw

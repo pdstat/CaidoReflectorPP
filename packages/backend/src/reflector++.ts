@@ -182,6 +182,8 @@ function logScanStart(sdk: PluginSdk, shouldLogUnconfirmed: boolean): void {
   sdk.console.log("=====================================");
 }
 
+const SCANNED_METHODS = new Set(["GET", "POST"]);
+
 function isBodyScanWanted(request: CaidoRequest, response: CaidoResponse): boolean {
   if (
     !bodyScannable(response.getHeader("Content-Type"), response.getHeader("X-Content-Type-Options"))
@@ -189,7 +191,7 @@ function isBodyScanWanted(request: CaidoRequest, response: CaidoResponse): boole
     return false;
   }
   const reqMethod = request.getMethod();
-  if (reqMethod !== "GET" && reqMethod !== "POST") {
+  if (!SCANNED_METHODS.has(reqMethod)) {
     return false;
   }
   if (analyticsHostsSet.has(request.getHost())) {
@@ -198,7 +200,7 @@ function isBodyScanWanted(request: CaidoRequest, response: CaidoResponse): boole
   if (analyticsEndpointsSet.has(request.getPath())) {
     return false;
   }
-  if (response.getBody()?.toText() === "") {
+  if (response.getBody()?.toText().length === 0) {
     return false;
   }
   return true;

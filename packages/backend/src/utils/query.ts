@@ -192,7 +192,7 @@ export function setPathSegment(
   const segments = requestSpec.getPath().split("/");
   let realIdx = 0;
   for (let j = 0; j < segments.length; j++) {
-    if (segments[j] === "") {
+    if (segments[j]?.length === 0) {
       continue;
     }
     if (realIdx === segIdx) {

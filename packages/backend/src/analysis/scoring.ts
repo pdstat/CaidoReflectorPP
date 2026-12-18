@@ -29,15 +29,46 @@ export interface SeverityInputs {
   isJsResponse?: boolean | undefined;
 }
 
+// The chars, label markers and header names the rules test for: the compiler checks each
+// literal against these unions.
+type RuleChar =
+  '"' | "'" | "\\" | "`" | ";" | "\r" | "\n" | "*" | "<" | ">" | "/" | "$" | "{" | " " | "=" | "-";
+type LabelMarker =
+  "(')" | '(")' | "(unquoted)" | "headers only" | "(hidden link)" | "(partial)" | "(template)";
+type LabelPrefix = "iframe srcdoc" | "style attribute";
+type ScoredHeader =
+  | "access-control-allow-origin"
+  | "link"
+  | "location"
+  | "refresh"
+  | "set-cookie"
+  | "content-security-policy";
+
+function allows(chars: string[], char: RuleChar): boolean {
+  return chars.includes(char);
+}
+
+function labelHas(label: string, marker: LabelMarker): boolean {
+  return label.includes(marker);
+}
+
+function labelStarts(label: string, prefix: LabelPrefix): boolean {
+  return label.startsWith(prefix);
+}
+
+function hasHeader(names: ReadonlySet<string>, name: ScoredHeader): boolean {
+  return names.has(name);
+}
+
 const SCRIPT_CONTEXTS = new Set<string>([CONTEXT.JS, CONTEXT.JS_IN_QUOTE]);
 
 const CSS_CONTEXTS = new Set<string>([CONTEXT.CSS, CONTEXT.CSS_IN_QUOTE]);
 
 function enclosingQuote(context: string): string | undefined {
-  if (context.includes("(')")) {
+  if (labelHas(context, "(')")) {
     return "'";
   }
-  if (context.includes('(")')) {
+  if (labelHas(context, '(")')) {
     return '"';
   }
   return undefined;
@@ -50,7 +81,7 @@ function hasQuoteBreakout(chars: string[], context?: string): boolean {
       return chars.includes(quote);
     }
   }
-  return chars.includes('"') || chars.includes("'");
+  return allows(chars, '"') || allows(chars, "'");
 }
 
 // A raw "<" escapes a JS string only via "</script>" in an inline script; in a standalone
@@ -59,13 +90,13 @@ function hasStringEscape(chars: string[], context?: string, isJsResponse?: boole
   if (hasQuoteBreakout(chars, context)) {
     return true;
   }
-  if (chars.includes("\\")) {
+  if (allows(chars, "\\")) {
     return true;
   }
   if (hasTagEscape(chars) && !isJsResponse) {
     return true;
   }
-  if (chars.includes("`")) {
+  if (allows(chars, "`")) {
     const quote = context ? enclosingQuote(context) : undefined;
     if (!quote) {
       return true;
@@ -78,19 +109,19 @@ function hasCookieInjectionChars(chars: string[]): boolean {
   // ';' adds a cookie attribute; CR/LF splits the header. A cookie value cannot
   // carry ';' (it is the cookie delimiter), so a cookie echoed into Set-Cookie
   // never matches here -- correctly, since it is not injectable.
-  return chars.includes(";") || chars.includes("\r") || chars.includes("\n");
+  return allows(chars, ";") || allows(chars, "\r") || allows(chars, "\n");
 }
 
 function hasCSPBypassChars(chars: string[]): boolean {
-  return chars.includes(";") || chars.includes("'") || chars.includes("*");
+  return allows(chars, ";") || allows(chars, "'") || allows(chars, "*");
 }
 
 function hasTagEscape(chars: string[]): boolean {
-  return chars.includes("<");
+  return allows(chars, "<");
 }
 
 function hasScriptTagEscape(chars: string[]): boolean {
-  return chars.includes("<") && chars.includes("/");
+  return allows(chars, "<") && allows(chars, "/");
 }
 
 function hasClosingTagBreakout(chars: string[]): boolean {
@@ -98,17 +129,17 @@ function hasClosingTagBreakout(chars: string[]): boolean {
 }
 
 function hasExpressionHole(chars: string[]): boolean {
-  return chars.includes("$") && chars.includes("{");
+  return allows(chars, "$") && allows(chars, "{");
 }
 
 // In a srcdoc or style attribute: the enclosing quote, or a space or ">" when unquoted.
 function attributeValueBreakout(context: string, chars: string[]): boolean {
   const label = context.toLowerCase();
-  if (!label.startsWith("iframe srcdoc") && !label.startsWith("style attribute")) {
+  if (!labelStarts(label, "iframe srcdoc") && !labelStarts(label, "style attribute")) {
     return false;
   }
-  if (label.includes("(unquoted)")) {
-    return chars.includes(" ") || chars.includes(">");
+  if (labelHas(label, "(unquoted)")) {
+    return allows(chars, " ") || allows(chars, ">");
   }
   return hasQuoteBreakout(chars, context);
 }
@@ -120,21 +151,21 @@ const NAME_SEPARATORS = [" ", "/", "\t", "\n"];
 // only "=" ("onfocus=alert(1)"). A raw ">" plus "<" ends the tag and opens a new one.
 function nameBreakout(chars: string[], isSeparatorNeeded: boolean): boolean {
   const hasSeparator = NAME_SEPARATORS.some((char) => chars.includes(char));
-  if (chars.includes("=") && (hasSeparator || !isSeparatorNeeded)) {
+  if (allows(chars, "=") && (hasSeparator || !isSeparatorNeeded)) {
     return true;
   }
-  return chars.includes(">") && chars.includes("<");
+  return allows(chars, ">") && allows(chars, "<");
 }
 
 type Scorer = (context: string, chars: string[]) => SeverityTier;
 type Rule = (inp: SeverityInputs, canonical: string) => boolean;
 
 function scoreResponseSplitting(context: string): SeverityTier {
-  return context.toLowerCase().includes("headers only") ? "high" : "critical";
+  return labelHas(context.toLowerCase(), "headers only") ? "high" : "critical";
 }
 
 function scoreJsUri(context: string): SeverityTier {
-  return context.toLowerCase().includes("(hidden link)") ? "high" : "critical";
+  return labelHas(context.toLowerCase(), "(hidden link)") ? "high" : "critical";
 }
 
 function scoreLow(): SeverityTier {
@@ -191,7 +222,7 @@ function templateLiteralBreakout(inp: SeverityInputs, canonical: string): boolea
   if (canonical !== CONTEXT.JS_TEMPLATE_LITERAL) {
     return false;
   }
-  return hasExpressionHole(chars) || chars.includes("`") || tagEscapeCritical(inp);
+  return hasExpressionHole(chars) || allows(chars, "`") || tagEscapeCritical(inp);
 }
 
 function scriptBreakout(inp: SeverityInputs, canonical: string): boolean {
@@ -226,7 +257,7 @@ function criticalRules(): Rule[] {
 function scriptSeverity(inp: SeverityInputs, canonical: string): SeverityTier | undefined {
   const chars = inp.allowedChars;
   if (canonical === CONTEXT.JS_TEMPLATE_LITERAL) {
-    return chars.includes("\\") ? "high" : "low";
+    return allows(chars, "\\") ? "high" : "low";
   }
   if (canonical === CONTEXT.JS_IN_QUOTE) {
     return hasStringEscape(chars, inp.context, inp.isJsResponse) ? "high" : "low";
@@ -252,7 +283,7 @@ function tagNameBreakout(inp: SeverityInputs, canonical: string): boolean {
 }
 
 function attributeNameBreakout(inp: SeverityInputs, canonical: string): boolean {
-  const isPartial = inp.context.toLowerCase().includes("(partial)");
+  const isPartial = labelHas(inp.context.toLowerCase(), "(partial)");
   return canonical === CONTEXT.ATTRIBUTE_NAME && nameBreakout(inp.allowedChars, isPartial);
 }
 
@@ -264,8 +295,8 @@ function dataUriInjection(inp: SeverityInputs, canonical: string): boolean {
 function templateBlockMarkup(inp: SeverityInputs, canonical: string): boolean {
   const chars = inp.allowedChars;
   const isTemplate =
-    canonical === CONTEXT.SCRIPT_DATA_BLOCK && inp.context.toLowerCase().includes("(template)");
-  return isTemplate && chars.includes("<") && chars.includes(">");
+    canonical === CONTEXT.SCRIPT_DATA_BLOCK && labelHas(inp.context.toLowerCase(), "(template)");
+  return isTemplate && allows(chars, "<") && allows(chars, ">");
 }
 
 function jsonTagEscape(inp: SeverityInputs, canonical: string): boolean {
@@ -303,8 +334,8 @@ function markupTagOpen(inp: SeverityInputs, canonical: string): boolean {
 // needs to close the comment ("-->") AND open a tag: "-", ">" and "<" must all reflect.
 function commentBreakout(inp: SeverityInputs, canonical: string): boolean {
   const chars = inp.allowedChars;
-  const canCloseComment = chars.includes(">") && chars.includes("-");
-  return canonical === CONTEXT.HTML_COMMENT && canCloseComment && chars.includes("<");
+  const canCloseComment = allows(chars, ">") && allows(chars, "-");
+  return canonical === CONTEXT.HTML_COMMENT && canCloseComment && allows(chars, "<");
 }
 
 // CSS that can write "</style><script>" (raw "<" and "/") is a real reflected XSS,
@@ -317,7 +348,7 @@ function styleBreakout(inp: SeverityInputs, canonical: string): boolean {
 // and a raw ">" breaks out of the tag entirely -- both are handler/tag-injection XSS.
 function unquotedAttributeBreakout(inp: SeverityInputs, canonical: string): boolean {
   const chars = inp.allowedChars;
-  return canonical === CONTEXT.ATTRIBUTE && (chars.includes(" ") || chars.includes(">"));
+  return canonical === CONTEXT.ATTRIBUTE && (allows(chars, " ") || allows(chars, ">"));
 }
 
 function highRules(): Rule[] {
@@ -353,11 +384,11 @@ function policyHeaderSeverity(
   inp: SeverityInputs,
   names: ReadonlySet<string>,
 ): SeverityTier | undefined {
-  if (names.has("access-control-allow-origin")) {
+  if (hasHeader(names, "access-control-allow-origin")) {
     return corsSeverity(inp.corsExposure);
   }
   // Link: "<", ">" or "," end the link and add another (preload, stylesheet, ...).
-  if (names.has("link")) {
+  if (hasHeader(names, "link")) {
     return LINK_BREAKOUT.some((char) => inp.allowedChars.includes(char)) ? "medium" : "low";
   }
   // Reporting endpoints send the page's CSP, crash and network reports to the URL (Q11).
@@ -372,17 +403,17 @@ function injectionHeaderSeverity(
   names: ReadonlySet<string>,
 ): SeverityTier | undefined {
   const chars = inp.allowedChars;
-  if (names.has("location") || names.has("refresh")) {
+  if (hasHeader(names, "location") || hasHeader(names, "refresh")) {
     return classifyRedirectSeverity(inp.redirectPosition, chars);
   }
   // In Set-Cookie only ";" (a new attribute) or CR/LF (a split header) inject: any other
   // char, a bare "'" included, is inert in a cookie value, as is an echoed cookie.
-  if (names.has("set-cookie")) {
+  if (hasHeader(names, "set-cookie")) {
     return hasCookieInjectionChars(chars) ? "high" : "low";
   }
   // A CSP reflection is security-relevant: a bypass char (';', space, "'", '*', ':', '/')
   // lets an attacker weaken the policy -> high; otherwise it still warrants medium.
-  if (names.has("content-security-policy")) {
+  if (hasHeader(names, "content-security-policy")) {
     return hasCSPBypassChars(chars) ? "high" : "medium";
   }
   return undefined;

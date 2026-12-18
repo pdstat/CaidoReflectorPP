@@ -15,6 +15,7 @@ const CHECKED_REQUEST_HEADERS = [
   "Accept-Language",
 ];
 
+const FETCH_METADATA_PREFIX = "sec-";
 const SKIP_REQUEST_HEADERS = new Set([
   "host",
   "cookie",
@@ -114,9 +115,10 @@ function buildJsonPathDisplay(path: string[]): string {
   }, "");
 }
 
+const JSON_OPENERS = new Set(["{", "["]);
+
 function startsLikeJson(text: string): boolean {
-  const first = text.trimStart()[0];
-  return first === "{" || first === "[";
+  return JSON_OPENERS.has(text.trimStart()[0] ?? "");
 }
 
 function extractJsonStringValues(parentKey: string, rawValue: string): JsonSubParam[] {
@@ -384,16 +386,20 @@ function firstHeaderValue(spec: ProbeSpec, name: string): string {
   return spec.getHeader(name)?.[0] ?? "";
 }
 
+const POST_METHOD = "POST";
+const JSON_CONTENT_TYPE = "application/json";
+const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
+
 function addBodyParams(ctx: EnumerationContext, spec: ProbeSpec): void {
-  const bodyObj = ctx.method === "POST" ? spec.getBody() : undefined;
+  const bodyObj = ctx.method === POST_METHOD ? spec.getBody() : undefined;
   if (!bodyObj) {
     return;
   }
   const contentType = firstHeaderValue(spec, "Content-Type");
-  if (contentType.includes("application/json")) {
+  if (contentType.includes(JSON_CONTENT_TYPE)) {
     addRawJsonBodyParams(ctx, bodyObj.toText());
   }
-  if (contentType.includes("application/x-www-form-urlencoded")) {
+  if (contentType.includes(FORM_CONTENT_TYPE)) {
     addEncodedPairs(ctx, bodyObj.toText(), {
       plain: "Body",
       wrapped: "BodyB64",
@@ -438,7 +444,7 @@ function addHeaderParams(ctx: EnumerationContext, spec: ProbeSpec): void {
     if (SKIP_REQUEST_HEADERS.has(lower)) {
       continue;
     }
-    if (lower.startsWith("sec-")) {
+    if (lower.startsWith(FETCH_METADATA_PREFIX)) {
       continue;
     }
     addHeaderParam(scan, name);

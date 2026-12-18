@@ -12,8 +12,10 @@ export function buildEndpoint(target: EndpointSource): string {
   return (target.getTls() ? "https://" : "http://") + target.getHost() + target.getPath();
 }
 
+const HTTPS_PREFIX = "https://";
+
 export function pageSchemeOf(target: EndpointSource): PageScheme {
-  return buildEndpoint(target).startsWith("https://") ? "https" : "http";
+  return buildEndpoint(target).startsWith(HTTPS_PREFIX) ? "https" : "http";
 }
 
 // Standalone JavaScript responses. Not HTML-sniffable, so passesContentTypeGating
@@ -30,9 +32,9 @@ const JS_CONTENT_TYPES = new Set<string>([
 /** The first header value that is not blank. */
 export function nonBlankHeaderValue(raw: string | string[] | undefined): string | undefined {
   if (Array.isArray(raw)) {
-    return raw.find((value) => value && value.trim() !== "");
+    return raw.find((value) => value && value.trim().length > 0);
   }
-  return typeof raw === "string" && raw.trim() !== "" ? raw : undefined;
+  return typeof raw === "string" && raw.trim().length > 0 ? raw : undefined;
 }
 
 export function isJsContentType(rawContentType: string | string[] | undefined): boolean {
@@ -49,7 +51,9 @@ const XML_CONTENT_TYPES = new Set<string>([
 ]);
 
 function baseContentType(raw: string | string[] | undefined): string {
-  const contentType = Array.isArray(raw) ? raw.find((value) => value && value.trim() !== "") : raw;
+  const contentType = Array.isArray(raw)
+    ? raw.find((value) => value && value.trim().length > 0)
+    : raw;
   const [base = ""] = (contentType ?? "").split(";");
   return base.trim().toLowerCase();
 }
@@ -60,9 +64,12 @@ export function isXmlContentType(raw: string | string[] | undefined): boolean {
   return XML_CONTENT_TYPES.has(baseContentType(raw));
 }
 
+const EVENT_STREAM_TYPE = "text/event-stream";
+const NOSNIFF = "nosniff";
+
 // Server-sent events: never rendered, but a line break in a field adds events (Q16).
 export function isEventStream(raw: string | string[] | undefined): boolean {
-  return baseContentType(raw) === "text/event-stream";
+  return baseContentType(raw) === EVENT_STREAM_TYPE;
 }
 
 // Whether a response's body is scanned: an HTML-like or sniffable type, a standalone script
@@ -89,7 +96,7 @@ export function passesContentTypeGating(
   const isHtmlLike = !!ctValue && noSniffContentTypes.includes(ctValue);
 
   const nosniffLower = lowerNoSniff(rawNoSniff);
-  const hasNoSniff = !!nosniffLower && nosniffLower.includes("nosniff");
+  const hasNoSniff = !!nosniffLower && nosniffLower.includes(NOSNIFF);
   const isMissingCtAndNoNoSniff = !normalizedCT && !hasNoSniff;
   return isHtmlLike || isMissingCtAndNoNoSniff;
 }

@@ -141,7 +141,7 @@ function configLimits(): LimitSettings {
  */
 export function parseRetryAfter(value: unknown, now: number): number | undefined {
   const raw: unknown = Array.isArray(value) ? value[0] : value;
-  if (typeof raw !== "string" || raw.trim() === "") {
+  if (typeof raw !== "string" || raw.trim().length === 0) {
     return undefined;
   }
   const trimmed = raw.trim();

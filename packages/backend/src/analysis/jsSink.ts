@@ -28,11 +28,18 @@ interface Tok {
 
 const PUNCT = ["===", "!==", "==", "!=", "=>", "+=", "&&", "||", "??", "?."];
 
+const BACKSLASH = "\\";
+const SLASH = "/";
+const STAR = "*";
+const SINGLE_QUOTE = "'";
+const DOUBLE_QUOTE = '"';
+const STRING_QUOTES = new Set([DOUBLE_QUOTE, SINGLE_QUOTE, "`"]);
+
 function scanString(src: string, i: number): number {
   const quote = src[i];
   let j = i + 1;
   while (j < src.length && src[j] !== quote) {
-    if (src[j] === "\\") {
+    if (src[j] === BACKSLASH) {
       j += 1;
     }
     j += 1;
@@ -41,7 +48,7 @@ function scanString(src: string, i: number): number {
 }
 
 function skipComment(src: string, i: number): number {
-  if (src[i + 1] === "/") {
+  if (src[i + 1] === SLASH) {
     const lineEnd = src.slice(i).search(/[\n\r\u2028\u2029]/);
     return lineEnd < 0 ? src.length : i + lineEnd;
   }
@@ -55,7 +62,7 @@ function skipEnd(src: string, i: number): number | undefined {
   if (/\s/.test(char)) {
     return i + 1;
   }
-  if (char === "/" && (src[i + 1] === "/" || src[i + 1] === "*")) {
+  if (char === SLASH && (src[i + 1] === SLASH || src[i + 1] === STAR)) {
     return skipComment(src, i);
   }
   return undefined;
@@ -72,7 +79,7 @@ function punctEnd(src: string, i: number): number {
 
 function tokenAt(src: string, i: number): { kind: Tok["kind"]; end: number } {
   const char = src[i] ?? "";
-  if (char === '"' || char === "'" || char === "`") {
+  if (STRING_QUOTES.has(char)) {
     return { kind: "str", end: scanString(src, i) };
   }
   if (/[\w$]/.test(char)) {
@@ -229,12 +236,24 @@ function assignmentTarget(toks: Tok[], start: number): Target {
   return { hop: name };
 }
 
+const DOCUMENT = "document";
+const JQUERY = "jQuery";
+const DOLLAR = "$";
+const JQUERY_FUNCTIONS = new Set([DOLLAR, JQUERY]);
+const DOCUMENT_WRITES = new Set(["write", "writeln"]);
+const FRAGMENT_CALLS = new Set(["createContextualFragment", "$compile"]);
+const NAVIGATION_CALLS = new Set(["assign", "replace"]);
+const LOCATION = "location";
+const WINDOW_OPEN = "open";
+const WINDOW = "window";
+const INSERT_ADJACENT_HTML = "insertAdjacentHTML";
+
 function isJqueryReceiver(first: string | undefined): boolean {
-  return first === "jQuery" || (first ?? "").startsWith("$");
+  return first === JQUERY || (first ?? "").startsWith(DOLLAR);
 }
 
 function writeOrJqueryTarget(callee: string[], last: string, name: string): Target {
-  if ((last === "write" || last === "writeln") && callee.includes("document")) {
+  if (DOCUMENT_WRITES.has(last) && callee.includes(DOCUMENT)) {
     return { sink: { kind: "html", name } };
   }
   const isJquery = isJqueryReceiver(callee[0]);
@@ -245,10 +264,10 @@ function writeOrJqueryTarget(callee: string[], last: string, name: string): Targ
 }
 
 function fragmentOrWrapperTarget(callee: string[], last: string, name: string): Target {
-  if (last === "createContextualFragment" || last === "$compile") {
+  if (FRAGMENT_CALLS.has(last)) {
     return { sink: { kind: "html", name: last } };
   }
-  if (callee.length === 1 && (last === "$" || last === "jQuery")) {
+  if (callee.length === 1 && JQUERY_FUNCTIONS.has(last)) {
     return { sink: { kind: "html", name } };
   }
   return undefined;
@@ -262,8 +281,8 @@ function codeCallTarget(last: string, name: string): Target {
 }
 
 function urlCallTarget(callee: string[], last: string, name: string): Target {
-  const isNavigation = (last === "assign" || last === "replace") && callee.includes("location");
-  if (isNavigation || (last === "open" && (callee.length === 1 || callee[0] === "window"))) {
+  const isNavigation = NAVIGATION_CALLS.has(last) && callee.includes(LOCATION);
+  if (isNavigation || (last === WINDOW_OPEN && (callee.length === 1 || callee[0] === WINDOW))) {
     return { sink: { kind: "url", name } };
   }
   return undefined;
@@ -273,7 +292,7 @@ function callTarget(callee: string[], argIndex: number): Target {
   const last = callee[callee.length - 1] ?? "";
   const name = callee.join(".");
   if (argIndex === 1) {
-    return last === "insertAdjacentHTML" ? { sink: { kind: "html", name: last } } : undefined;
+    return last === INSERT_ADJACENT_HTML ? { sink: { kind: "html", name: last } } : undefined;
   }
   if (argIndex !== 0) {
     return undefined;
@@ -345,9 +364,9 @@ function nestedQuote(prefix: string): "'" | '"' | undefined {
   let open: "'" | '"' | undefined;
   for (let i = 0; i < code.length; i += 1) {
     const char = code[i];
-    if (char === "\\") {
+    if (char === BACKSLASH) {
       i += 1;
-    } else if (!open && (char === "'" || char === '"')) {
+    } else if (!open && (char === SINGLE_QUOTE || char === DOUBLE_QUOTE)) {
       open = char;
     } else if (char === open) {
       open = undefined;
@@ -358,6 +377,10 @@ function nestedQuote(prefix: string): "'" | '"' | undefined {
 
 type MarkupState = "text" | "tag" | "equals" | "'" | '"';
 
+const LESS_THAN = "<";
+const GREATER_THAN = ">";
+const EQUALS = "=";
+
 // One step of a minimal HTML tokenizer: text, a tag from `<letter`, `=` then a quote opening
 // an attribute value that the same quote closes.
 function markupStep(state: MarkupState, char: string, next: string): MarkupState {
@@ -365,19 +388,19 @@ function markupStep(state: MarkupState, char: string, next: string): MarkupState
     return char === state ? "tag" : state;
   }
   if (state === "text") {
-    return char === "<" && /[a-z]/i.test(next) ? "tag" : "text";
+    return char === LESS_THAN && /[a-z]/i.test(next) ? "tag" : "text";
   }
   return tagStep(state, char);
 }
 
 function tagStep(state: "tag" | "equals", char: string): MarkupState {
-  if (char === ">") {
+  if (char === GREATER_THAN) {
     return "text";
   }
-  if (char === "=") {
+  if (char === EQUALS) {
     return "equals";
   }
-  if (state === "equals" && (char === "'" || char === '"')) {
+  if (state === "equals" && (char === SINGLE_QUOTE || char === DOUBLE_QUOTE)) {
     return char;
   }
   return state === "equals" && /\s/.test(char) ? "equals" : "tag";
@@ -437,7 +460,7 @@ export function jsSinkAt(script: string, index: number): JsSink | undefined {
   if (!target) {
     return undefined;
   }
-  const isAtStartHere = prefix === "" && start === litIndex;
+  const isAtStartHere = prefix.length === 0 && start === litIndex;
   const sink =
     "sink" in target ? { ...target.sink, first: true } : sinkOfHop(toks, target.hop, litIndex + 1);
   if (!sink) {
@@ -514,6 +537,8 @@ export const CALL_CHARS = ["(", "`"];
 // needed, since String.fromCharCode builds any string.
 export const ANGULAR_EXPRESSION_CHARS = ["(", ")", ".", "[", "]"];
 
+const INTERPOLATE = "$interpolate";
+
 function arrivesBoth(chars: string[], open: string, close: string): boolean {
   return arrivesAs(chars, open) && arrivesAs(chars, close);
 }
@@ -524,7 +549,7 @@ function angularSeverity(name: string, chars: string[]): SeverityTier {
   const canCall = arrivesBoth(chars, "(", ")");
   const canAccess = arrivesAs(chars, ".") || arrivesBoth(chars, "[", "]");
   const hasBraces = arrivesBoth(chars, "{", "}");
-  if (name.endsWith("$interpolate") && !hasBraces) {
+  if (name.endsWith(INTERPOLATE) && !hasBraces) {
     return "low";
   }
   if (canCall && canAccess) {
@@ -555,15 +580,21 @@ export function jsSinkSeverity(label: string, chars: string[]): SeverityTier {
   return "low";
 }
 
+const SINK_KINDS = new Map<string, JsSinkKind>([
+  ["html", "html"],
+  ["code", "code"],
+  ["url", "url"],
+]);
+
 function parseSinkLabel(label: string): {
-  kind: string | undefined;
+  kind: JsSinkKind | undefined;
   name: string;
   isHost: boolean;
   isQuoted: boolean;
 } {
   const match = LABEL_RE.exec(label.trim());
   return {
-    kind: match?.[1]?.toLowerCase(),
+    kind: SINK_KINDS.get(match?.[1]?.toLowerCase() ?? ""),
     name: (match?.[3] ?? "").replace(/, quoted$/i, ""),
     isHost: Boolean(match?.[2]),
     isQuoted: /, quoted\)$/i.test(label.trim()),

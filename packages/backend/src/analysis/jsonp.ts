@@ -33,9 +33,11 @@ const CALL_AFTER_PAIRS = new Set(["*/", "&&", "||"]);
 // Reads only the whitespace around each match: a regex over the text before a match
 // rescans the body up to it, which on a multi-megabyte script with hundreds of matches
 // holds QuickJS for minutes.
+const OPEN_PAREN = "(";
+
 export function inCallbackPosition(body: string, matches: Array<[number, number]>): boolean {
   return matches.some(
-    ([start, end]) => calledAfter(body, start) && body[skipSpaceFrom(body, end)] === "(",
+    ([start, end]) => calledAfter(body, start) && body[skipSpaceFrom(body, end)] === OPEN_PAREN,
   );
 }
 
@@ -131,16 +133,20 @@ interface Source {
 // The host sources a policy loads scripts from: script-src, else default-src. None when the
 // policy does not restrict scripts, or when 'strict-dynamic' makes browsers ignore hosts.
 // "*" and bare schemes are left out: they already allow the attacker's own server.
+const SCRIPT_SRC = "script-src";
+const DEFAULT_SRC = "default-src";
+const STRICT_DYNAMIC = "'strict-dynamic'";
+
 export function scriptHosts(csp: string): Source[] {
   const directives = csp.split(";").map((directive) => directive.trim().split(/\s+/));
   const found =
-    directives.find((directive) => directive[0]?.toLowerCase() === "script-src") ??
-    directives.find((directive) => directive[0]?.toLowerCase() === "default-src");
+    directives.find((directive) => directive[0]?.toLowerCase() === SCRIPT_SRC) ??
+    directives.find((directive) => directive[0]?.toLowerCase() === DEFAULT_SRC);
   if (!found) {
     return [];
   }
   const tokens = found.slice(1);
-  if (tokens.some((token) => token.toLowerCase() === "'strict-dynamic'")) {
+  if (tokens.some((token) => token.toLowerCase() === STRICT_DYNAMIC)) {
     return [];
   }
   const out: Source[] = [];
@@ -158,10 +164,17 @@ export function scriptHosts(csp: string): Source[] {
 }
 
 const DEFAULT_PORT: Record<string, string> = { "http:": "80", "https:": "443" };
+const WILDCARD_HOST_PREFIX = "*.";
+const HTTP_SCHEME = "http";
+const HTTPS_PROTOCOL = "https:";
+const ANY_PORT = "*";
+const SLASH = "/";
 
 function hostAllows(src: Source, url: URL): boolean {
   const host = url.hostname.toLowerCase();
-  return src.host.startsWith("*.") ? host.endsWith(src.host.slice(1)) : host === src.host;
+  return src.host.startsWith(WILDCARD_HOST_PREFIX)
+    ? host.endsWith(src.host.slice(1))
+    : host === src.host;
 }
 
 // An http: source also allows https: (CSP's scheme upgrade).
@@ -169,21 +182,21 @@ function schemeAllows(src: Source, url: URL): boolean {
   return !(
     src.scheme &&
     src.scheme !== url.protocol.slice(0, -1) &&
-    !(src.scheme === "http" && url.protocol === "https:")
+    !(src.scheme === HTTP_SCHEME && url.protocol === HTTPS_PROTOCOL)
   );
 }
 
 // A source with no port allows only the URL scheme's default port.
 function portAllows(src: Source, url: URL): boolean {
   const port = url.port || DEFAULT_PORT[url.protocol];
-  return src.port === "*" || (src.port ?? DEFAULT_PORT[url.protocol]) === port;
+  return src.port === ANY_PORT || (src.port ?? DEFAULT_PORT[url.protocol]) === port;
 }
 
 function pathAllows(src: Source, url: URL): boolean {
   if (!src.path) {
     return true;
   }
-  return src.path.endsWith("/") ? url.pathname.startsWith(src.path) : url.pathname === src.path;
+  return src.path.endsWith(SLASH) ? url.pathname.startsWith(src.path) : url.pathname === src.path;
 }
 
 function allows(src: Source, url: URL): boolean {

@@ -17,15 +17,18 @@ export interface TemplateSyntax {
   engines: string;
 }
 
+const ERB_OPEN = "<%=";
+const RAZOR_OPEN = "@(";
+
 // Priority order: when several products come back, the first syntax names the engine. "${}"
 // precedes "[[${}]]", so an engine evaluating "${}" everywhere is not reported as Thymeleaf.
 export const TEMPLATE_SYNTAXES: TemplateSyntax[] = [
   { open: "{{", close: "}}", engines: "Jinja2/Twig/Nunjucks" },
   { open: "${", close: "}", engines: "FreeMarker/Mako/EL" },
-  { open: "<%=", close: "%>", engines: "ERB/EJS" },
+  { open: ERB_OPEN, close: "%>", engines: "ERB/EJS" },
   { open: "#{", close: "}", engines: "Pug/Slim/Ruby" },
   { open: "[[${", close: "}]]", engines: "Thymeleaf" },
-  { open: "@(", close: ")", engines: "Razor" },
+  { open: RAZOR_OPEN, close: ")", engines: "Razor" },
 ];
 
 export interface SstiProbe {
@@ -51,7 +54,7 @@ function factor(rand: () => number): number {
 
 function expression(syntax: TemplateSyntax, left: number, right: number): string {
   const inner = `${left}*${right}`;
-  return syntax.open === "<%=" ? `<%= ${inner} %>` : `${syntax.open}${inner}${syntax.close}`;
+  return syntax.open === ERB_OPEN ? `<%= ${inner} %>` : `${syntax.open}${inner}${syntax.close}`;
 }
 
 // Random four-digit factors give seven- or eight-digit products, unique per syntax. A letter
@@ -69,7 +72,7 @@ export function buildSstiProbe(indices: number[], rand: () => number = Math.rand
     products.set(i, String(left * right));
     const syntax = syntaxAt(i);
     const part = expression(syntax, left, right);
-    if (syntax.open === "@(") {
+    if (syntax.open === RAZOR_OPEN) {
       parts.unshift(part);
     } else {
       parts.push(part);

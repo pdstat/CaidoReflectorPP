@@ -24,8 +24,12 @@ export function refererDrops(char: string): boolean {
   return REFERER_ENCODED.has(char) || SCHEME_VARIANTS.includes(char);
 }
 
+const HEADER_SOURCE = "Header";
+const ORIGIN_HEADER = "origin";
+const REFERER_HEADER = "referer";
+
 export function isRefererParam(param: { key?: string; source?: string }): boolean {
-  return param.source === "Header" && /^header:referer$/i.test(param.key ?? "");
+  return param.source === HEADER_SOURCE && /^header:referer$/i.test(param.key ?? "");
 }
 
 function requestHeaderName(param: AnalyzedReflectedParameter): string | undefined {
@@ -69,10 +73,10 @@ function capHeaderSourced(param: AnalyzedReflectedParameter): AnalyzedReflectedP
 
 function requestHeaderDeliverable(param: AnalyzedReflectedParameter): AnalyzedReflectedParameter {
   const header = requestHeaderName(param);
-  if (!header || header === "origin") {
+  if (!header || header === ORIGIN_HEADER) {
     return param;
   }
-  if (header === "referer") {
+  if (header === REFERER_HEADER) {
     return refererDeliverable(param);
   }
   return capHeaderSourced(param);
