@@ -316,19 +316,16 @@
       "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 10
+      "count": 7
     },
     "@typescript-eslint/no-unsafe-call": {
-      "count": 17
+      "count": 16
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 20
+      "count": 18
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
-    },
-    "complexity": {
-      "count": 4
     },
     "id-length": {
       "count": 30
@@ -535,13 +532,13 @@
       "count": 5
     },
     "@typescript-eslint/naming-convention": {
-      "count": 5
+      "count": 2
     },
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 1
     },
     "@typescript-eslint/no-explicit-any": {
-      "count": 22
+      "count": 19
     },
     "@typescript-eslint/no-magic-numbers": {
       "count": 6
@@ -553,13 +550,13 @@
       "count": 4
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 17
+      "count": 9
     },
     "@typescript-eslint/no-unsafe-call": {
-      "count": 35
+      "count": 20
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 47
+      "count": 26
     },
     "@typescript-eslint/no-unsafe-return": {
       "count": 1
@@ -567,23 +564,11 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 6
     },
-    "complexity": {
-      "count": 9
-    },
-    "func-style": {
-      "count": 2
-    },
     "id-length": {
-      "count": 21
+      "count": 20
     },
     "local/no-literal-comparison": {
       "count": 10
-    },
-    "max-params": {
-      "count": 1
-    },
-    "sonarjs/no-nested-template-literals": {
-      "count": 1
     }
   },
   "packages/backend/src/analysis/inputSources.ts": {

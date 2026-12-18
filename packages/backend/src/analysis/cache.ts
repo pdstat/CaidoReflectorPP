@@ -104,8 +104,13 @@ export function isCacheable(response: any): boolean {
   if (fresh !== undefined) {
     return fresh;
   }
-  const expires = Date.parse(headerText(response, "expires") ?? "");
-  const now = Date.parse(headerText(response, "date") ?? "") || Date.now();
+  return isUnexpired(headerText(response, "expires"), headerText(response, "date"));
+}
+
+// An Expires later than the response's Date, or than now when it has none.
+function isUnexpired(expiresText: string | undefined, dateText: string | undefined): boolean {
+  const expires = Date.parse(expiresText ?? "");
+  const now = Date.parse(dateText ?? "") || Date.now();
   return !Number.isNaN(expires) && expires > now;
 }
 
@@ -156,6 +161,16 @@ interface Hit {
 interface Discovery {
   input: any;
   hits: Hit[];
+}
+interface ProbeResponse {
+  getCode?: () => number;
+}
+interface SentProbe {
+  response?: ProbeResponse;
+}
+
+function codeOf(response: ProbeResponse | undefined): number {
+  return response?.getCode?.() ?? 0;
 }
 
 function headerValues(response: any): string {
@@ -215,8 +230,8 @@ async function discover(
     return { ...base, key: `header:${h.name}`, value: marker, valuePrefix: h.prefix };
   });
   try {
-    const probe = await sdk.requests.send(spec);
-    const code = probe.response?.getCode?.() ?? 0;
+    const probe: SentProbe = await sdk.requests.send(spec);
+    const code = codeOf(probe.response);
     const found = await hitsIn(probe.response, params);
     const hits = found.map((h) => ({ ...h, param: { ...h.param, code } }));
     return hits.length ? { input: probe, hits } : undefined;
@@ -234,19 +249,30 @@ function evidenceOf(found: Discovery, p: AnalyzedReflectedParameter): string {
   const hit = found.hits.find((h) => h.param.key === p.name);
   const marker = hit?.param.value ?? "";
   const sent = `${p.name.replace(/^header:/, "")}: ${hit?.param.valuePrefix ?? ""}${marker}`;
-  if (p.headers?.length) {
-    const all: Record<string, string | string[]> = found.input.response?.getHeaders?.() ?? {};
-    for (const [name, v] of Object.entries(all)) {
-      const value = [v].flat().find((s) => s.toLowerCase().includes(marker));
-      if (value) {
-        return `sent ${sent}: ${name}: ${value}`;
-      }
+  const inHeader = p.headers?.length ? headerEvidence(found, marker) : undefined;
+  if (inHeader) {
+    return `sent ${sent}: ${inHeader}`;
+  }
+  return `sent ${sent}: ${bodyEvidence(found, marker)}`;
+}
+
+// The first probe response header that echoed the marker, as "name: value".
+function headerEvidence(found: Discovery, marker: string): string | undefined {
+  const all: Record<string, string | string[]> = found.input.response?.getHeaders?.() ?? {};
+  for (const [name, v] of Object.entries(all)) {
+    const value = [v].flat().find((s) => s.toLowerCase().includes(marker));
+    if (value) {
+      return `${name}: ${value}`;
     }
   }
+  return undefined;
+}
+
+function bodyEvidence(found: Discovery, marker: string): string {
   const body: string = found.input.response?.getBody?.()?.toText?.() ?? "";
   const at = body.toLowerCase().indexOf(marker);
   const around = body.slice(Math.max(0, at - 40), at + marker.length + 40).replace(/\s+/g, " ");
-  return `sent ${sent}: ...${around}...`;
+  return `...${around}...`;
 }
 
 async function probeFound(
@@ -266,6 +292,15 @@ async function probeFound(
   return [...headers, ...body].map((p) => ({ ...p, evidence: evidenceOf(found, p) }));
 }
 
+function isCacheProbingOn(): boolean {
+  return configStore.get("extendedProbes") && configStore.getCheckRequestHeaderReflections();
+}
+
+// Only a GET is probed, and only when its body or headers are scanned.
+function isProbeable(method: unknown, scan: { body: boolean; headers: boolean }): boolean {
+  return method === "GET" && (scan.body || scan.headers);
+}
+
 // `scan` says which of the probe response's body and headers to look at, as for the request.
 export async function checkCacheHeaders(
   request: any,
@@ -273,10 +308,10 @@ export async function checkCacheHeaders(
   logUnconfirmed: boolean,
   scan: { body: boolean; headers: boolean },
 ): Promise<AnalyzedReflectedParameter[]> {
-  if (!configStore.get("extendedProbes") || !configStore.getCheckRequestHeaderReflections()) {
+  if (!isCacheProbingOn()) {
     return [];
   }
-  if (request.getMethod?.() !== "GET" || (!scan.body && !scan.headers)) {
+  if (!isProbeable(request.getMethod?.(), scan)) {
     return [];
   }
   const endpoint = buildEndpoint(request);

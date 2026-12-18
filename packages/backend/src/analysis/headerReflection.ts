@@ -78,17 +78,43 @@ export interface ProbeServed {
   bodyLength: number;
 }
 
+// The parts of an SDK response the header probes read.
+interface ProbedResponse {
+  getCode?: () => number;
+  getBody?: () => { toText?: () => string | null | undefined } | null | undefined;
+  getHeader?: (name: string) => string | string[] | undefined;
+  getHeaders?: () => Record<string, string | string[]>;
+}
+
+function statusOf(response: ProbedResponse): number {
+  return response.getCode?.() ?? 0;
+}
+
+function bodyLengthOf(response: ProbedResponse): number {
+  return response.getBody?.()?.toText?.()?.length ?? 0;
+}
+
+function servedOf(response: ProbedResponse): ProbeServed {
+  return { code: statusOf(response), bodyLength: bodyLengthOf(response) };
+}
+
+function contentTypeOf(response: ProbedResponse): string {
+  return ([response.getHeader?.("Content-Type") ?? ""].flat()[0] ?? "").toLowerCase();
+}
+
+function isDataStatus(code: number): boolean {
+  return code >= 200 && code < 300 && code !== 204;
+}
+
 // Whether the response holds data a cross-origin reader could use: not a preflight, a 2xx
 // other than 204, and a body that is not an image.
-function readableData(spec: any, response: any): boolean {
-  const code = response.getCode?.() ?? 0;
-  const type = String([response.getHeader?.("Content-Type") ?? ""].flat()[0] ?? "").toLowerCase();
+function readableData(spec: any, response: ProbedResponse): boolean {
+  const code = statusOf(response);
+  const type = contentTypeOf(response);
   return (
     (spec.getMethod?.() ?? "GET") !== "OPTIONS" &&
-    code >= 200 &&
-    code < 300 &&
-    code !== 204 &&
-    (response.getBody?.()?.toText?.()?.length ?? 0) > 0 &&
+    isDataStatus(code) &&
+    bodyLengthOf(response) > 0 &&
     !type.startsWith("image/")
   );
 }
@@ -125,7 +151,7 @@ const BROWSER_AUTH = /^(basic|digest|negotiate|ntlm)\s/i;
 // here (a request made with credentials omitted), or what a private-network host serves.
 function corsExposureOf(
   request: any,
-  response: any,
+  response: ProbedResponse,
   hdrs: Map<string, string[]>,
   served: ProbeServed | undefined,
 ): CorsExposure | undefined {
@@ -133,36 +159,37 @@ function corsExposureOf(
   if (!servedLikeBaseline(response, served) || !readableData(spec, response)) {
     return undefined;
   }
-  const sent = (name: string) => {
-    const v = spec.getHeader?.(name);
-    return (Array.isArray(v) ? v.join("") : (v ?? "")).trim();
-  };
-  const allowsCredentials = baselineHeader(hdrs, "access-control-allow-credentials")
+  return readableExposure(spec, hdrs);
+}
+
+// A request header's value as the request sent it, "" when it has none.
+function sentHeader(spec: any, name: string): string {
+  const v = spec.getHeader?.(name);
+  return (Array.isArray(v) ? v.join("") : (v ?? "")).trim();
+}
+
+// What the echoed origin reads of a response that holds data.
+function readableExposure(spec: any, hdrs: Map<string, string[]>): CorsExposure | undefined {
+  const hasAllowCredentials = baselineHeader(hdrs, "access-control-allow-credentials")
     .toLowerCase()
     .includes("true");
-  if (allowsCredentials && (sent("Cookie") !== "" || BROWSER_AUTH.test(sent("Authorization")))) {
-    return "credentialed";
+  if (hasAllowCredentials) {
+    const isCredentialed =
+      sentHeader(spec, "Cookie") !== "" || BROWSER_AUTH.test(sentHeader(spec, "Authorization"));
+    return isCredentialed ? "credentialed" : "credentials-unseen";
   }
-  if (allowsCredentials) {
-    return "credentials-unseen";
-  }
-  if (isPrivateHost(String(spec.getHost?.() ?? ""))) {
-    return "private-network";
-  }
-  return undefined;
+  return isPrivateHost(String(spec.getHost?.() ?? "")) ? "private-network" : undefined;
 }
 
 // Whether the probe got the response the original request did: a server that checks the
 // value itself (an Origin it does not trust) can still echo it in a header while refusing
 // the request with an error status or an empty body.
-function servedLikeBaseline(response: any, served: ProbeServed | undefined): boolean {
+function servedLikeBaseline(response: ProbedResponse, served: ProbeServed | undefined): boolean {
   if (!served) {
     return false;
   }
-  const baselineLength = response.getBody?.()?.toText?.()?.length ?? 0;
-  return (
-    served.code === (response.getCode?.() ?? 0) && (served.bodyLength > 0 || baselineLength === 0)
-  );
+  const baselineLength = bodyLengthOf(response);
+  return served.code === statusOf(response) && (served.bodyLength > 0 || baselineLength === 0);
 }
 
 export type HeaderProbe = {
@@ -176,6 +203,35 @@ export type HeaderProbe = {
   // The test value of the redirect shape this probe sent (analysis/redirectShapes.ts).
   redirectTest?: string | undefined;
 };
+
+// Which of `headerNames` hold the canary in `headers`, in the order of `headerNames`.
+function headersCarrying(
+  headers: Record<string, string | string[]>,
+  headerNames: string[],
+  canary: string,
+): string[] {
+  const canaryLower = canary.toLowerCase();
+  const confirmed: string[] = [];
+  for (const h of headerNames) {
+    const v = headers[h];
+    const values = Array.isArray(v) ? v : [v];
+    if (values.some((val) => typeof val === "string" && val.toLowerCase().includes(canaryLower))) {
+      confirmed.push(h);
+    }
+  }
+  return confirmed;
+}
+
+function confirmedChars(
+  headers: Record<string, string | string[]>,
+  markers: Parameters<typeof ResponseHeaderPayloadGenerator.detect>[1],
+  confirmed: string[],
+): string[] {
+  if (!confirmed.length) {
+    return [];
+  }
+  return ResponseHeaderPayloadGenerator.detect(headers, markers).allowedChars;
+}
 
 // `prefix` goes before the canary: the original value, for a server that checks how it starts.
 // The probe is encoded once, as the source needs: a query, form or cookie value is
@@ -199,8 +255,8 @@ export async function confirmHeaderReflection(
     sdk.console.log(
       `[Reflector++] Sending header confirmation request for parameter "${param.key}" with canary ${CANARY} and ${plan.markers.length} header probes`,
     );
-    const result = await sendProbe(sdk, requestSpec, probeParams);
-    const confirmed: string[] = [];
+    const result: { response: ProbedResponse } = await sendProbe(sdk, requestSpec, probeParams);
+    let confirmed: string[] = [];
     let allowedChars: string[] = [];
     let probeHeaders: Record<string, string | string[]> = {};
     let failed = false;
@@ -209,28 +265,13 @@ export async function confirmHeaderReflection(
         ? result.response.getHeaders()
         : {};
       probeHeaders = newHeaders;
-      const canaryLower = CANARY.toLowerCase();
-      for (const h of headerNames) {
-        const v = newHeaders[h];
-        const values = Array.isArray(v) ? v : [v];
-        if (
-          values.some((val) => typeof val === "string" && val.toLowerCase().includes(canaryLower))
-        ) {
-          confirmed.push(h);
-        }
-      }
-      if (confirmed.length) {
-        const detection = ResponseHeaderPayloadGenerator.detect(newHeaders, plan.markers);
-        allowedChars = detection.allowedChars;
-      }
+      confirmed = headersCarrying(newHeaders, headerNames, CANARY);
+      allowedChars = confirmedChars(newHeaders, plan.markers, confirmed);
     } catch (e) {
       failed = true;
       sdk.console.log(`[Reflector++] Error reading headers for confirmation: ${e}`);
     }
-    const probeServed: ProbeServed = {
-      code: result.response.getCode?.() ?? 0,
-      bodyLength: result.response.getBody?.()?.toText?.()?.length ?? 0,
-    };
+    const probeServed = servedOf(result.response);
     return { confirmed, allowedChars, canary: CANARY, valueEnd, probeHeaders, failed, probeServed };
   } catch (e) {
     sdk.console.log(`[Reflector++] Error confirming header reflection: ${e}`);
@@ -250,26 +291,24 @@ function baselineHeader(hdrs: Map<string, string[]>, name: string): string {
   return key ? (hdrs.get(key)?.[0] ?? "") : "";
 }
 
-// Control of Content-Type (MIME, charset, parameters; Q10) or Content-Disposition (type,
-// filename; Q11) replaces the plain header finding when it ranks at least as high.
-async function headerControlOverride(
-  sdk: any,
-  request: any,
-  param: RequestParameter,
-  hdrs: Map<string, string[]>,
-  confirmedHeaders: string[],
-  headerChars: string[],
-  current: SeverityTier,
-): Promise<{ label: string; severity: SeverityTier } | undefined> {
-  const names = new Set(confirmedHeaders.map((h) => h.toLowerCase()));
+// The labels of the Content-Type (MIME, charset, parameters; Q10) and Content-Disposition
+// (type, filename; Q11) control the confirmed headers show.
+async function headerControlLabels(
+  scan: HeaderScan,
+  request: ScanArgs[0],
+  hit: HeaderHit,
+): Promise<string[]> {
+  const { hdrs } = scan;
+  const { param, probe } = hit;
+  const names = new Set(probe.confirmed.map((h) => h.toLowerCase()));
   const labels: string[] = [];
   if (names.has("content-type")) {
     const ct = await contentTypeControl(
-      sdk,
+      scan.track.sdk,
       request,
       param,
       baselineHeader(hdrs, "content-type"),
-      headerChars,
+      probe.allowedChars,
     );
     if (ct) {
       labels.push(ct);
@@ -284,11 +323,22 @@ async function headerControlOverride(
       labels.push(dispositionLabel(position));
     }
   }
+  return labels;
+}
+
+// Header control replaces the plain header finding when it ranks at least as high.
+async function headerControlOverride(
+  scan: HeaderScan,
+  request: ScanArgs[0],
+  hit: HeaderHit,
+  current: SeverityTier,
+): Promise<{ label: string; severity: SeverityTier } | undefined> {
+  const labels = await headerControlLabels(scan, request, hit);
   let best: { label: string; severity: SeverityTier } | undefined;
   for (const label of labels) {
     const severity = classifySeverity({
       confirmed: true,
-      allowedChars: headerChars,
+      allowedChars: hit.probe.allowedChars,
       context: label,
     });
     if (SEVERITY_ORDER[severity] <= SEVERITY_ORDER[best?.severity ?? current]) {
@@ -410,17 +460,10 @@ async function sendRedirectShape(
     mutateParamValue(spec, param, encodeForSource(param, shape.value), sdk);
   }
   try {
-    const response = (await sdk.requests.send(spec)).response;
+    const response: ProbedResponse = (await sdk.requests.send(spec)).response;
     const headers: Record<string, string | string[]> = response.getHeaders?.() ?? {};
-    const confirmed = redirects.filter((h) =>
-      [headers[h]]
-        .flat()
-        .some((v) => typeof v === "string" && v.toLowerCase().includes(canary.toLowerCase())),
-    );
-    const probeServed = {
-      code: response.getCode?.() ?? 0,
-      bodyLength: response.getBody?.()?.toText?.()?.length ?? 0,
-    };
+    const confirmed = headersCarrying(headers, redirects, canary);
+    const probeServed = servedOf(response);
     return {
       confirmed,
       allowedChars: [],
@@ -463,6 +506,13 @@ function redirectReach(
   return { rank: SEVERITY_ORDER[classifyRedirectSeverity(position, p.allowedChars)], position };
 }
 
+// Between probes of the same reach, one with more chars, or the first to confirm, wins.
+function isFuller(p: HeaderProbe, best: HeaderProbe): boolean {
+  const hasMoreChars = p.allowedChars.length > best.allowedChars.length;
+  const isFirstConfirmed = best.confirmed.length === 0 && p.confirmed.length > 0;
+  return hasMoreChars || isFirstConfirmed;
+}
+
 // Positions a shaped target can take further than the plain probe went: right after a leading
 // "/", inside the host, or unclassified. A value in a fixed site's path, query or fragment
 // stays there whatever it holds.
@@ -483,25 +533,26 @@ async function probeRedirectTarget(
   const original = ctx.needles[ctx.needles.length - 1]!;
   let best = ctx.plain;
   let bestRank = redirectReach(ctx.plain, ctx)?.rank ?? Infinity;
-  const consider = (p: HeaderProbe): boolean => {
+  function consider(p: HeaderProbe): boolean {
     const rank = redirectReach(p, ctx)?.rank ?? Infinity;
-    const moreChars = p.allowedChars.length > best.allowedChars.length;
-    const firstConfirmed = best.confirmed.length === 0 && p.confirmed.length > 0;
-    if (rank < bestRank || (rank === bestRank && (moreChars || firstConfirmed))) {
+    if (rank < bestRank || (rank === bestRank && isFuller(p, best))) {
       [best, bestRank] = [p, rank];
     }
     return bestRank === SEVERITY_ORDER.high;
-  };
+  }
+  function isAborted(): boolean {
+    return Boolean(sdk.scan?.abortReason);
+  }
   const canary = `hdrcanary${randomValue(8)}`;
   for (const shape of redirectShapes(param, original, canary, siteOf(request))) {
-    if (sdk.scan?.abortReason) {
+    if (isAborted()) {
       return best;
     }
     if (consider(await sendRedirectShape(request, param, redirects, sdk, { shape, canary }))) {
       return best;
     }
   }
-  if (sdk.scan?.abortReason || redirectReach(ctx.plain, ctx)) {
+  if (isAborted() || redirectReach(ctx.plain, ctx)) {
     return best;
   }
   consider(await confirmHeaderReflection(request, param, potential, sdk, original));
@@ -560,14 +611,31 @@ async function probeHeaderValue(
   if (reach?.position === "full-url") {
     return proveFullUrl(request, param, potential, sdk, { ...ctx, plain: probe });
   }
-  if (reach && (reach.rank === SEVERITY_ORDER.high || !IMPROVABLE.has(reach.position))) {
+  if (isSettledReach(reach)) {
     return probe;
   }
   sdk.console.log(
-    `[Reflector++] "${param.key}" probing redirect targets ` +
-      `(plain probe ${reach ? `at ${reach.position}` : "refused"})`,
+    `[Reflector++] "${param.key}" probing redirect targets (plain probe ${reachText(reach)})`,
   );
   const best = await probeRedirectTarget(request, param, potential, sdk, { ...ctx, plain: probe });
+  return mergedProbe(probe, best);
+}
+
+type RedirectReach = ReturnType<typeof redirectReach>;
+
+// A plain probe that already left the site, or reached a position no shaped target improves.
+function isSettledReach(reach: RedirectReach): boolean {
+  return (
+    reach !== undefined && (reach.rank === SEVERITY_ORDER.high || !IMPROVABLE.has(reach.position))
+  );
+}
+
+function reachText(reach: RedirectReach): string {
+  return reach ? `at ${reach.position}` : "refused";
+}
+
+// The strongest probe, keeping the headers and chars the plain probe confirmed beside it.
+function mergedProbe(probe: HeaderProbe, best: HeaderProbe): HeaderProbe {
   if (best === probe) {
     return probe;
   }
@@ -585,6 +653,7 @@ type HeaderScan = {
   track: HeaderTracking;
   hdrs: Map<string, string[]>;
   scheme: PageScheme;
+  joinedLower: Map<string, string>;
 };
 
 type HeaderCandidate = {
@@ -689,7 +758,7 @@ async function headerVerdict(
   hit: HeaderHit,
 ): Promise<HeaderVerdict> {
   const { hdrs } = scan;
-  const { param, candidate, probe } = hit;
+  const { candidate, probe } = hit;
   const isAcaoReflected = probe.confirmed.some(
     (name) => name.toLowerCase() === "access-control-allow-origin",
   );
@@ -713,15 +782,7 @@ async function headerVerdict(
     redirectPosition,
     corsExposure,
   });
-  const control = await headerControlOverride(
-    scan.track.sdk,
-    request,
-    param,
-    hdrs,
-    probe.confirmed,
-    probe.allowedChars,
-    severity,
-  );
+  const control = await headerControlOverride(scan, request, hit, severity);
   if (control) {
     ({ label, severity } = control);
   }
@@ -821,35 +882,50 @@ export async function checkHeaderReflections(
   if (params.length === 0) {
     return confirmed;
   }
+  const scan = headerScan(request, response, sdk);
+  for (const param of params) {
+    const hit = await probeParam(scan, request, param);
+    if (!hit) {
+      continue;
+    }
+    reflectedOut.push(param);
+    confirmed.push(...(await confirmedHeaderFindings(scan, request, response, hit)));
+  }
+  return confirmed;
+}
+
+function headerScan(request: ScanArgs[0], response: ScanArgs[1], sdk: ScanArgs[2]): HeaderScan {
   // Params probed here are deduped across requests; if this scan is later dropped they
   // are released so the next request retests them.
   const track: HeaderTracking = { sdk, endpoint: buildEndpoint(request), probed: [] };
   sdk.scan?.onAbort.push(() => headerParamsStore.get().release(track.endpoint, track.probed));
   const scheme = pageSchemeOf(request);
   const hdrs = responseHeaderMap(response);
-  const scan: HeaderScan = { track, hdrs, scheme };
-  const joinedLower = joinedLowerHeaders(hdrs);
+  return { track, hdrs, scheme, joinedLower: joinedLowerHeaders(hdrs) };
+}
 
-  for (const param of params) {
-    const candidate = headerCandidate(track, joinedLower, param);
-    if (!candidate) {
-      continue;
-    }
-    const probe = await probeHeaderValue(request, param, candidate.potential, sdk, {
-      needles: candidate.needles,
-      hdrs,
-      scheme,
-    });
-    if (probe.failed || sdk.scan?.abortReason) {
-      continue;
-    }
-    if (probe.confirmed.length === 0) {
-      recordHeaderOutcome(track, param, candidate.headerContexts);
-      continue;
-    }
-    reflectedOut.push(param);
-    const hit: HeaderHit = { param, candidate, probe };
-    confirmed.push(...(await confirmedHeaderFindings(scan, request, response, hit)));
+// Probes a param's value in the headers it shows up in: the hit when a header confirms it.
+async function probeParam(
+  scan: HeaderScan,
+  request: ScanArgs[0],
+  param: RequestParameter,
+): Promise<HeaderHit | undefined> {
+  const { track, hdrs, scheme } = scan;
+  const candidate = headerCandidate(track, scan.joinedLower, param);
+  if (!candidate) {
+    return undefined;
   }
-  return confirmed;
+  const probe = await probeHeaderValue(request, param, candidate.potential, track.sdk, {
+    needles: candidate.needles,
+    hdrs,
+    scheme,
+  });
+  if (probe.failed || track.sdk.scan?.abortReason) {
+    return undefined;
+  }
+  if (probe.confirmed.length === 0) {
+    recordHeaderOutcome(track, param, candidate.headerContexts);
+    return undefined;
+  }
+  return { param, candidate, probe };
 }
