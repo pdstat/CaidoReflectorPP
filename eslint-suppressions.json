@@ -3,9 +3,6 @@
     "@typescript-eslint/naming-convention": {
       "count": 1
     },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
     "id-length": {
       "count": 1
     }
@@ -2601,9 +2598,6 @@
   },
   "packages/frontend/src/index.ts": {
     "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-argument": {
       "count": 1
     },
     "func-style": {
