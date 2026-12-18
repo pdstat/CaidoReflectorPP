@@ -924,7 +924,9 @@ function headerScan(request: CaidoRequest, response: CaidoResponse, sdk: ScanSdk
   // Params probed here are deduped across requests; if this scan is later dropped they
   // are released so the next request retests them.
   const track: HeaderTracking = { sdk, endpoint: buildEndpoint(request), probed: [] };
-  sdk.scan.onAbort.push(() => headerParamsStore.get().release(track.endpoint, track.probed));
+  sdk.scan.onAbort.push(() => {
+    headerParamsStore.get().release(track.endpoint, track.probed);
+  });
   const scheme = pageSchemeOf(request);
   const hdrs = responseHeaderMap(response);
   return { track, hdrs, scheme, joinedLower: joinedLowerHeaders(hdrs) };

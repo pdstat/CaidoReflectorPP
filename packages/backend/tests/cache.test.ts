@@ -174,7 +174,9 @@ function run(srv: ReturnType<typeof server>, scan = { body: true, headers: true 
   return checkCacheHeaders(srv.request, srv.sdk, false, scan);
 }
 
-beforeAll(() => configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES));
+beforeAll(() => {
+  configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES);
+});
 beforeEach(() => {
   configStore.set("extendedProbes", true);
   configStore.setCheckRequestHeaderReflections(true);
@@ -293,10 +295,18 @@ describe("forwarding headers (active)", () => {
   });
 
   test.each([
-    ["Extended probes are off", () => configStore.set("extendedProbes", false), "/off1"],
+    [
+      "Extended probes are off",
+      () => {
+        configStore.set("extendedProbes", false);
+      },
+      "/off1",
+    ],
     [
       "request headers are not checked",
-      () => configStore.setCheckRequestHeaderReflections(false),
+      () => {
+        configStore.setCheckRequestHeaderReflections(false);
+      },
       "/off2",
     ],
   ])("no requests when %s", async (_why, setup, path) => {

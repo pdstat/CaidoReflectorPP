@@ -39,8 +39,12 @@ async function finding(
 }
 
 // Extended probes off keeps the CRLF ladder out of these probe counts; Q10 is not gated.
-beforeAll(() => configStore.set("extendedProbes", false));
-afterAll(() => configStore.set("extendedProbes", true));
+beforeAll(() => {
+  configStore.set("extendedProbes", false);
+});
+afterAll(() => {
+  configStore.set("extendedProbes", true);
+});
 
 describe("contentTypePosition", () => {
   test.each([
@@ -149,7 +153,7 @@ describe("applyBodyContext", () => {
     return {
       name: "type",
       source: "URL" as const,
-      matches: [[0, 0]] as Array<[number, number]>,
+      matches: [[0, 0]] satisfies Array<[number, number]>,
       context,
       confirmed: true,
       severity: "high" as const,

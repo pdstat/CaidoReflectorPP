@@ -53,7 +53,9 @@ describe("xmlSeverity", () => {
 });
 
 describe("content types", () => {
-  beforeAll(() => configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES));
+  beforeAll(() => {
+    configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES);
+  });
   test("XML types are read as XML; SVG and XHTML stay HTML", () => {
     for (const contentType of [
       "application/xml",
@@ -144,8 +146,16 @@ describe("XML responses", () => {
     ["text, both quotes encoded", doc("<title>__REFLECT__</title>"), encode('"', "'")],
     ["text, < encoded (an entity is never markup)", doc("<title>__REFLECT__</title>"), encode("<")],
     ["attr, its quote encoded", doc('<link href="__REFLECT__"/>'), encode('"')],
-    ["cdata, ] dropped", doc("<![CDATA[__REFLECT__]]>"), { map: { "]": "drop" } } as EscapeSpec],
-    ["comment, - dropped", doc("<!-- __REFLECT__ -->"), { map: { "-": "drop" } } as EscapeSpec],
+    [
+      "cdata, ] dropped",
+      doc("<![CDATA[__REFLECT__]]>"),
+      { map: { "]": "drop" } } satisfies EscapeSpec,
+    ],
+    [
+      "comment, - dropped",
+      doc("<!-- __REFLECT__ -->"),
+      { map: { "-": "drop" } } satisfies EscapeSpec,
+    ],
   ])("%s: no confirmed finding", async (name, template, escape) => {
     const result = await finding(fixture(`sealed-${String(name.split(",")[0])}`, template, escape));
     expect(result?.confirmed ?? false).toBe(false);

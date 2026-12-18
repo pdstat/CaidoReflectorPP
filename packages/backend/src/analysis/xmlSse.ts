@@ -80,7 +80,7 @@ export function stylesheetControl(
   page: { chars: string[]; scheme: PageScheme },
 ): string | undefined {
   for (const match of body.matchAll(/<\?xml-stylesheet\b[^?]*\?>/gi)) {
-    const start = match.index ?? 0;
+    const start = match.index;
     if (
       !matches.some(([matchStart]) => matchStart >= start && matchStart < start + match[0].length)
     ) {

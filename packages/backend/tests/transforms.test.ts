@@ -213,7 +213,9 @@ function decodeEntities(value: string) {
 }
 
 describe("second pass through the body scan", () => {
-  afterEach(() => configStore.set("extendedProbes", true));
+  afterEach(() => {
+    configStore.set("extendedProbes", true);
+  });
 
   test.each([
     ["nfkc", (value: string) => value.normalize("NFKC"), "fullwidth-nfkc"],

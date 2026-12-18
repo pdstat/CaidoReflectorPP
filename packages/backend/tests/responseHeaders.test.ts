@@ -8,8 +8,12 @@ import { configStore } from "#stores/configStore";
 import type { RequestParameter } from "#core/types";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 
-beforeAll(() => configStore.set("extendedProbes", false));
-afterAll(() => configStore.set("extendedProbes", true));
+beforeAll(() => {
+  configStore.set("extendedProbes", false);
+});
+afterAll(() => {
+  configStore.set("extendedProbes", true);
+});
 
 describe("dispositionPosition", () => {
   test.each([
@@ -49,7 +53,7 @@ describe("response header severities", () => {
     function low(context: string) {
       return {
         name: "q",
-        matches: [[0, 0]] as Array<[number, number]>,
+        matches: [[0, 0]] satisfies Array<[number, number]>,
         context,
         confirmed: true,
         severity: "low" as const,
@@ -80,7 +84,7 @@ describe("responseHeaderGadget", () => {
   test("a low Response Header finding gets its header's gadget", () => {
     const reflection = {
       name: "q",
-      matches: [[0, 0]] as Array<[number, number]>,
+      matches: [[0, 0]] satisfies Array<[number, number]>,
       context: "Response Header",
       confirmed: true,
       severity: "low" as const,
@@ -127,7 +131,7 @@ describe("applyBodyContext for Content-Disposition", () => {
     return {
       name: "q",
       source: "URL" as const,
-      matches: [[0, 0]] as Array<[number, number]>,
+      matches: [[0, 0]] satisfies Array<[number, number]>,
       context,
       confirmed: true,
       severity: "low" as const,
@@ -136,7 +140,7 @@ describe("applyBodyContext for Content-Disposition", () => {
   function body(chars: string[]) {
     return {
       name: "b",
-      matches: [[1, 2]] as Array<[number, number]>,
+      matches: [[1, 2]] satisfies Array<[number, number]>,
       context: "html",
       confirmed: true,
       severity: "high" as const,

@@ -89,7 +89,7 @@ describe("runCrlfLadder", () => {
 
   test("low-byte truncation of U+560D U+560A", async () => {
     function truncate(value: string) {
-      return [...stripRaw(value)]
+      return Array.from(stripRaw(value))
         .map((char) => String.fromCharCode(char.charCodeAt(0) & 0xff))
         .join("");
     }
@@ -158,7 +158,9 @@ describe("runCrlfLadder", () => {
 });
 
 describe("checkHeaderReflections with CRLF", () => {
-  afterEach(() => configStore.set("extendedProbes", true));
+  afterEach(() => {
+    configStore.set("extendedProbes", true);
+  });
 
   test("a split that reaches the body is critical Response Splitting", async () => {
     const { sdk, baseline } = server((value) => value);

@@ -123,7 +123,7 @@ describe("external-resource-host gadget", () => {
   function expected(context: string, severity: "low" | "medium") {
     return {
       name: "q",
-      matches: [] as Array<[number, number]>,
+      matches: [] satisfies Array<[number, number]>,
       context,
       confirmed: true,
       severity,

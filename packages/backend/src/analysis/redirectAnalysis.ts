@@ -17,7 +17,7 @@ export function getSubdomainBreakoutChars(allowedChars: string[]): string[] {
 
 function extractUrl(headerValue: string, headerName: string): string {
   if (headerName.toLowerCase() === REFRESH_HEADER) {
-    const match = headerValue.match(/;\s*url\s*=\s*/i);
+    const match = /;\s*url\s*=\s*/i.exec(headerValue);
     if (match?.index !== undefined) {
       return headerValue.substring(match.index + match[0].length);
     }
@@ -66,7 +66,7 @@ function classifyAfterPrefix(
   // protocol-relative as "//host". An http(s) scheme with fewer slashes names a host only when
   // it is not the page's own: "http:/host" on an https page leaves it, "https:/host" is the
   // path "/host" on the same site.
-  const schemeMatch = prefix.match(/^(?:(https?):([/\\]{0,2})|[/\\]{2})/i);
+  const schemeMatch = /^(?:(https?):([/\\]{0,2})|[/\\]{2})/i.exec(prefix);
   if (schemeMatch) {
     const [whole, scheme, slashes = ""] = schemeMatch;
     if (scheme?.toLowerCase() === pageScheme && slashes.length < 2) {

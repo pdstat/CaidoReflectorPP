@@ -154,7 +154,7 @@ export function metaTagAt(
   matches: Array<[number, number]>,
 ): { kind: MetaKind; reportUri: boolean } | undefined {
   for (const match of matchTags(body, "meta", META_TAG)) {
-    const start = match.index ?? 0;
+    const start = match.index;
     const end = start + match[0].length;
     if (!matches.some(([matchStart]) => matchStart >= start && matchStart < end)) {
       continue;
