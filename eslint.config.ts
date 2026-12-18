@@ -1,3 +1,4 @@
+import eslintComments from "@eslint-community/eslint-plugin-eslint-comments";
 import eslintJs from "@eslint/js";
 import vitest from "@vitest/eslint-plugin";
 import prettier from "eslint-config-prettier";
@@ -138,7 +139,11 @@ export default defineConfig(
       globals: { ...globals.node },
     },
     linterOptions: { reportUnusedDisableDirectives: "error" },
-    plugins: { "import-x": importX, local: localPlugin },
+    plugins: {
+      "@eslint-community/eslint-comments": eslintComments,
+      "import-x": importX,
+      local: localPlugin,
+    },
     settings: {
       "import-x/extensions": [".ts"],
       "import-x/parsers": { "@typescript-eslint/parser": [".ts"] },
@@ -146,6 +151,9 @@ export default defineConfig(
     },
     rules: {
       eqeqeq: ["error", "always"],
+
+      // docs/adr/0012-comment-policy.md
+      "@eslint-community/eslint-comments/require-description": "error",
 
       // docs/adr/0006-naming-conventions.md
       "@typescript-eslint/naming-convention": namingConvention,
