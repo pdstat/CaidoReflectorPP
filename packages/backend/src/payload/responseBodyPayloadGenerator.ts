@@ -1736,7 +1736,7 @@ class ResponseBodyPayloadGenerator {
     const isLiteralMatch = match === "literal";
     const isEscapedMatch = match === "escaped";
     sdk.console.log(
-      `[Reflector++][detect] jsInQuote literal=${isLiteralMatch} escaped=${isEscapedMatch}`,
+      `[Reflector++][detect] jsInQuote literal=${String(isLiteralMatch)} escaped=${String(isEscapedMatch)}`,
     );
     if (isLiteralMatch) {
       out.push({ char: payload, context: "jsInQuote" });
@@ -1829,7 +1829,7 @@ class ResponseBodyPayloadGenerator {
     const isHit =
       this.isPayloadInSpecifiedContext("style", marker, true) ||
       this.isPayloadInSpecifiedContext("style", marker, false);
-    sdk.console.log(`[Reflector++][detect] cssInQuote result=${isHit}`);
+    sdk.console.log(`[Reflector++][detect] cssInQuote result=${String(isHit)}`);
     if (isHit) {
       out.push({ char: payload, context: "cssInQuote" });
     }

@@ -515,9 +515,6 @@
     }
   },
   "packages/backend/src/payload/responseBodyPayloadGenerator.ts": {
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 3
-    },
     "no-empty": {
       "count": 2
     },
