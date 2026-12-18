@@ -95,8 +95,13 @@ function contentTypeOf(response: CaidoResponse): string {
   return (response.getHeader("Content-Type")?.[0] ?? "").toLowerCase();
 }
 
+const CANARY_LENGTH = 8;
+const FIRST_SUCCESS_STATUS = 200;
+const FIRST_REDIRECT_STATUS = 300;
+const NO_CONTENT_STATUS = 204;
+
 function isDataStatus(code: number): boolean {
-  return code >= 200 && code < 300 && code !== 204;
+  return code >= FIRST_SUCCESS_STATUS && code < FIRST_REDIRECT_STATUS && code !== NO_CONTENT_STATUS;
 }
 
 // Whether the response holds data a cross-origin reader could use: not a preflight, a 2xx
@@ -240,7 +245,7 @@ export async function confirmHeaderReflection(
   sdk: ScanSdk,
   prefix = "",
 ): Promise<HeaderProbe> {
-  const canary = `hdrcanary${randomValue(8)}`;
+  const canary = `hdrcanary${randomValue(CANARY_LENGTH)}`;
   try {
     const requestSpec = originalRequest.toSpec();
     // Build header probing plan (context-aware chars)
@@ -559,7 +564,7 @@ async function probeRedirectTarget(
   function isAborted(): boolean {
     return Boolean(sdk.scan.abortReason);
   }
-  const canary = `hdrcanary${randomValue(8)}`;
+  const canary = `hdrcanary${randomValue(CANARY_LENGTH)}`;
   for (const shape of redirectShapes(param, original, canary, siteOf(request))) {
     if (isAborted()) {
       return best;
@@ -592,7 +597,7 @@ async function proveFullUrl(
 ): Promise<HeaderProbe> {
   const redirects = potential.filter((header) => REDIRECT_HEADER.test(header));
   const original = decodedNeedle(ctx.needles);
-  const canary = `hdrcanary${randomValue(8)}`;
+  const canary = `hdrcanary${randomValue(CANARY_LENGTH)}`;
   for (const shape of redirectShapes(param, original, canary, siteOf(request))) {
     if (sdk.scan.abortReason) {
       break;

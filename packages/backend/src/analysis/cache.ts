@@ -171,7 +171,7 @@ function headerValues(response: CaidoResponse): string {
 }
 
 // Characters of body lowercased per turn by containsIgnoringCase: about 25 ms in QuickJS.
-const LOWERCASE_SLICE = 1 << 20;
+const LOWERCASE_SLICE = 1_048_576;
 
 // For each lowercase needle, whether body.toLowerCase() contains it. An exact match settles
 // a needle at once; the rest are looked for one lowercased slice per turn, the slices
@@ -265,11 +265,14 @@ function headerEvidence(found: Discovery, marker: string): string | undefined {
   return undefined;
 }
 
+// Characters of body shown either side of the echoed marker.
+const EVIDENCE_CONTEXT = 40;
+
 function bodyEvidence(found: Discovery, marker: string): string {
   const body = found.input.response.getBody()?.toText() ?? "";
   const offset = body.toLowerCase().indexOf(marker);
   const around = body
-    .slice(Math.max(0, offset - 40), offset + marker.length + 40)
+    .slice(Math.max(0, offset - EVIDENCE_CONTEXT), offset + marker.length + EVIDENCE_CONTEXT)
     .replace(/\s+/g, " ");
   return `...${around}...`;
 }

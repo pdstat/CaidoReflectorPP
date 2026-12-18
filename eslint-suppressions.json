@@ -78,9 +78,6 @@
     }
   },
   "packages/backend/src/analysis/cache.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 3
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
     },
@@ -97,9 +94,6 @@
     }
   },
   "packages/backend/src/analysis/contentType.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 2
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
     },
@@ -116,9 +110,6 @@
     }
   },
   "packages/backend/src/analysis/crlf.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 4
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
     },
@@ -152,9 +143,6 @@
   "packages/backend/src/analysis/headerReflection.ts": {
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 1
-    },
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 6
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 6
@@ -289,9 +277,6 @@
     }
   },
   "packages/backend/src/analysis/transforms.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 24
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
     },

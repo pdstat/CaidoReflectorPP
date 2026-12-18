@@ -66,8 +66,14 @@ const NAMED_ENTITY: Record<string, string> = {
 // Named references the HTML parser also decodes without the ";".
 const LEGACY_NAMED = new Set(["lt", "gt", "quot", "amp"]);
 
+const HEX_RADIX = 16;
+const OCTAL_RADIX = 8;
+// Digits in a padded entity, \u escape or %u escape, and in a full octal escape.
+const UNICODE_DIGITS = 4;
+const OCTAL_DIGITS = 3;
+
 function hex(code: number) {
-  return code.toString(16).toUpperCase().padStart(2, "0");
+  return code.toString(HEX_RADIX).toUpperCase().padStart(2, "0");
 }
 
 function encoded(via: string, value: string): Alternate {
@@ -84,18 +90,28 @@ function unterminated(via: string, value: string): Alternate {
   };
 }
 
+const SPACE = 0x20;
+const TILDE = 0x7e;
+const TAB = 0x09;
+const LINE_FEED = 0x0a;
+const CARRIAGE_RETURN = 0x0d;
+
 // Chars with forms: printable ASCII, the space, tab and line breaks.
 function hasForms(char: string): boolean {
   const code = char.length === 1 ? char.charCodeAt(0) : -1;
-  return (code >= 0x20 && code <= 0x7e) || code === 0x09 || code === 0x0a || code === 0x0d;
+  const isPrintable = code >= SPACE && code <= TILDE;
+  return isPrintable || code === TAB || code === LINE_FEED || code === CARRIAGE_RETURN;
 }
+
+// U+FF01-U+FF5E are the fullwidth forms of U+0021-U+007E.
+const FULLWIDTH_OFFSET = 0xfee0;
 
 // A Unicode compatibility char that NFKC folds to `code`.
 function fullwidth(code: number): string | undefined {
-  if (code === 0x20) {
+  if (code === SPACE) {
     return "\u3000";
   }
-  return code >= 0x21 && code <= 0x7e ? String.fromCharCode(code + 0xfee0) : undefined;
+  return code > SPACE && code <= TILDE ? String.fromCharCode(code + FULLWIDTH_OFFSET) : undefined;
 }
 
 function urlForms(code: number): Alternate[] {
@@ -116,13 +132,13 @@ function entityForms(char: string, code: number): Alternate[] {
   if (named && LEGACY_NAMED.has(named)) {
     out.push(unterminated("html-entity-named-nosemi", `&${named}`));
   }
-  const hexCode = code.toString(16);
+  const hexCode = code.toString(HEX_RADIX);
   out.push(
-    encoded("html-entity-padded", `&#${String(code).padStart(4, "0")};`),
+    encoded("html-entity-padded", `&#${String(code).padStart(UNICODE_DIGITS, "0")};`),
     unterminated("html-entity-nosemi", `&#${code}`),
     encoded("html-entity-hex", `&#x${hexCode};`),
     encoded("html-entity-hex-upper", `&#X${hexCode.toUpperCase()};`),
-    encoded("html-entity-hex-padded", `&#x${hexCode.padStart(4, "0")};`),
+    encoded("html-entity-hex-padded", `&#x${hexCode.padStart(UNICODE_DIGITS, "0")};`),
     unterminated("html-entity-hex-nosemi", `&#x${hexCode}`),
     encoded("html-entity-percent", `&#37;${hex(code)}`),
   );
@@ -130,22 +146,28 @@ function entityForms(char: string, code: number): Alternate[] {
 }
 
 function escapeForms(code: number): Alternate[] {
-  const hexCode = code.toString(16);
-  const oct = code.toString(8);
+  const hexCode = code.toString(HEX_RADIX);
+  const oct = code.toString(OCTAL_RADIX);
   const out = [
     encoded("js-hex", `\\x${hexCode.padStart(2, "0")}`),
-    encoded("js-unicode", `\\u${hexCode.padStart(4, "0")}`),
+    encoded("js-unicode", `\\u${hexCode.padStart(UNICODE_DIGITS, "0")}`),
     encoded("js-unicode-braced", `\\u{${hexCode}}`),
   ];
-  if (oct.length < 3) {
+  if (oct.length < OCTAL_DIGITS) {
     out.push(unterminated("js-octal", `\\${oct}`));
   }
   out.push(
-    encoded("js-octal3", `\\${oct.padStart(3, "0")}`),
+    encoded("js-octal3", `\\${oct.padStart(OCTAL_DIGITS, "0")}`),
     encoded("css-escape", `\\${hexCode} `),
   );
   return out;
 }
+
+// A two-byte UTF-8 sequence: a 110xxxxx lead byte, then a 10xxxxxx byte with the low six bits.
+const OVERLONG_LEAD = 0xc0;
+const CONTINUATION = 0x80;
+const CONTINUATION_BITS = 6;
+const CONTINUATION_MASK = 0x3f;
 
 // The alternates for one printable ASCII char, space, tab or line break; none for anything else.
 export function alternatesFor(char: string): Alternate[] {
@@ -160,10 +182,13 @@ export function alternatesFor(char: string): Alternate[] {
   out.push(
     {
       via: "percent-u",
-      wire: `%u${hex(code).padStart(4, "0")}`,
-      value: `%u${hex(code).padStart(4, "0")}`,
+      wire: `%u${hex(code).padStart(UNICODE_DIGITS, "0")}`,
+      value: `%u${hex(code).padStart(UNICODE_DIGITS, "0")}`,
     },
-    { via: "overlong-utf8", wire: `%${hex(0xc0 | (code >> 6))}%${hex(0x80 | (code & 63))}` },
+    {
+      via: "overlong-utf8",
+      wire: `%${hex(OVERLONG_LEAD | (code >> CONTINUATION_BITS))}%${hex(CONTINUATION | (code & CONTINUATION_MASK))}`,
+    },
   );
   return out;
 }

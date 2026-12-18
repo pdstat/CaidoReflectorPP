@@ -144,13 +144,15 @@ function isHtmlCarrying(contentType: string, body: string, needle: string): bool
 // One request with the Content-Type param set to text/html and every other body-echoed param
 // set to `m1<m2`: markup arrives when the response is text/html with a raw `m1<m2` in it. A
 // JSON body is the usual case: the body probes never test "<" there, as JSON is not rendered.
+const NEEDLE_HALF_LENGTH = 6;
+
 async function markupWithHtmlMime(
   sdk: ScanSdk,
   request: CaidoRequest,
   ctParam: RequestParameter,
   others: RequestParameter[],
 ): Promise<boolean> {
-  const needle = `${randomValue(6)}<${randomValue(6)}`;
+  const needle = `${randomValue(NEEDLE_HALF_LENGTH)}<${randomValue(NEEDLE_HALF_LENGTH)}`;
   const spec = request.toSpec();
   mutateParamValue(spec, ctParam, encodeForSource(ctParam, PROBES.mime), sdk);
   for (const other of others) {
