@@ -773,7 +773,7 @@
       "count": 12
     },
     "complexity": {
-      "count": 12
+      "count": 11
     },
     "eqeqeq": {
       "count": 1
@@ -782,16 +782,13 @@
       "count": 2
     },
     "id-length": {
-      "count": 57
+      "count": 55
     },
     "local/no-literal-comparison": {
-      "count": 99
-    },
-    "max-lines-per-function": {
-      "count": 3
+      "count": 95
     },
     "sonarjs/cognitive-complexity": {
-      "count": 5
+      "count": 2
     },
     "sonarjs/no-duplicate-string": {
       "count": 2
