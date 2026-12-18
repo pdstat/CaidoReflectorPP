@@ -5,13 +5,13 @@ import JsonResponseBodyPayloadGenerator from "#payload/jsonResponseBodyPayloadGe
 // once per body. These pin the state at the edges: backslash runs, comment pairs, line
 // terminators, and many occurrences in one body.
 
-const sdk = { console: { log: (_: string): void => {} } };
+const sdk = { console: { log: (_message: string): void => {} } };
 const jsContexts = (body: string, value: string): string[] =>
   new JsResponseBodyPayloadGenerator(body).generate(sdk, value).context.toSorted();
-const jsonDetect = (body: string, pre: string, ch: string, suf: string): string[] =>
+const jsonDetect = (body: string, pre: string, char: string, suf: string): string[] =>
   new JsonResponseBodyPayloadGenerator(body)
-    .detect(sdk, { context: [] }, pre, ch, suf)
-    .map((r) => r.context)
+    .detect(sdk, { context: [] }, pre, char, suf)
+    .map((result) => result.context)
     .toSorted();
 
 describe("JS response lexer state", () => {
@@ -47,17 +47,19 @@ describe("JS response lexer state", () => {
   });
 
   test("a probe char on the second char of // is already in the comment", () => {
-    const g = new JsResponseBodyPayloadGenerator("x = 1; P//S\n");
-    expect(g.detect(sdk, { context: [] }, "P/", "/", "S")).toEqual([]);
-    expect(g.detect(sdk, { context: [] }, "", "P", "//S").map((r) => r.context)).toEqual(["js"]);
+    const generator = new JsResponseBodyPayloadGenerator("x = 1; P//S\n");
+    expect(generator.detect(sdk, { context: [] }, "P/", "/", "S")).toEqual([]);
+    expect(
+      generator.detect(sdk, { context: [] }, "", "P", "//S").map((result) => result.context),
+    ).toEqual(["js"]);
   });
 
   test("isInScriptOutsideString agrees with the lexer, repeatedly on one instance", () => {
-    const g = new JsResponseBodyPayloadGenerator('a = "IN"; b = OUT; /* CMT */');
-    expect(g.isInScriptOutsideString("OUT")).toBe(true);
-    expect(g.isInScriptOutsideString("IN")).toBe(false);
-    expect(g.isInScriptOutsideString("CMT")).toBe(false);
-    expect(g.isInScriptOutsideString("OUT")).toBe(true);
+    const generator = new JsResponseBodyPayloadGenerator('a = "IN"; b = OUT; /* CMT */');
+    expect(generator.isInScriptOutsideString("OUT")).toBe(true);
+    expect(generator.isInScriptOutsideString("IN")).toBe(false);
+    expect(generator.isInScriptOutsideString("CMT")).toBe(false);
+    expect(generator.isInScriptOutsideString("OUT")).toBe(true);
   });
 });
 
@@ -78,7 +80,10 @@ describe("JSON response string state", () => {
       items.push(`{"n":"item \\"${i}\\"","v":"true"}`);
     }
     items.push(`{"raw":true}`);
-    const g = new JsonResponseBodyPayloadGenerator(`[${items.join(",")}]`);
-    expect(g.generate(sdk, "true").context.toSorted()).toEqual(["jsonString", "jsonStructure"]);
+    const generator = new JsonResponseBodyPayloadGenerator(`[${items.join(",")}]`);
+    expect(generator.generate(sdk, "true").context.toSorted()).toEqual([
+      "jsonString",
+      "jsonStructure",
+    ]);
   });
 });

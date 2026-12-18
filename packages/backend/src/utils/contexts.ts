@@ -15,13 +15,13 @@ export const isLiteralContext = (ctx: string | undefined): boolean => {
 };
 
 export const allowedDetectionContextsFor = (bestContext: string): Set<string> => {
-  const c = (bestContext || "").toLowerCase();
+  const label = (bestContext || "").toLowerCase();
   return (
-    dataContexts(c) ??
-    nameAndScriptContexts(c) ??
-    styleAndAttrValueContexts(c) ??
-    urlAndDocumentContexts(c) ??
-    genericContexts(c) ??
+    dataContexts(label) ??
+    nameAndScriptContexts(label) ??
+    styleAndAttrValueContexts(label) ??
+    urlAndDocumentContexts(label) ??
+    genericContexts(label) ??
     new Set<string>()
   );
 };

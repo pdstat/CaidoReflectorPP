@@ -26,11 +26,11 @@ const JsonResponseBodyPayloadGenerator = class {
     let backslashes = 0;
     for (let i = 0; i < body.length; i += 1) {
       table[i] = inString;
-      const ch = body[i];
-      if (ch === '"' && backslashes % 2 === 0) {
+      const char = body[i];
+      if (char === '"' && backslashes % 2 === 0) {
         inString ^= 1;
       }
-      backslashes = ch === "\\" ? backslashes + 1 : 0;
+      backslashes = char === "\\" ? backslashes + 1 : 0;
     }
     table[body.length] = inString;
     this._inStringTable = table;

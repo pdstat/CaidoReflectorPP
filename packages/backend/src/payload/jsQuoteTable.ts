@@ -14,7 +14,7 @@ type Quote = '"' | "'" | "`";
 
 // Next offset of `ch` at or after `from`, reusing the last answer while it is still ahead.
 class NextOf {
-  private at = -2;
+  private cached = -2;
 
   constructor(
     private readonly src: string,
@@ -22,45 +22,45 @@ class NextOf {
   ) {}
 
   from(from: number): number {
-    if (this.at !== -1 && this.at < from) {
-      this.at = this.src.indexOf(this.ch, from);
+    if (this.cached !== -1 && this.cached < from) {
+      this.cached = this.src.indexOf(this.ch, from);
     }
-    return this.at === -1 ? Infinity : this.at;
+    return this.cached === -1 ? Infinity : this.cached;
   }
 }
 
 /** Builds the quote-open table described above; it has src.length + 1 entries. */
 export function buildQuoteOpenTable(src: string): Int32Array {
-  const n = src.length;
-  const table = new Int32Array(n + 1);
+  const length = src.length;
+  const table = new Int32Array(length + 1);
   const double = new NextOf(src, '"');
   const single = new NextOf(src, "'");
   const backtick = new NextOf(src, "`");
   const closers: Record<Quote, NextOf> = { '"': double, "'": single, "`": backtick };
   const backslash = new NextOf(src, "\\");
-  const lf = new NextOf(src, "\n");
-  const cr = new NextOf(src, "\r");
+  const lineFeed = new NextOf(src, "\n");
+  const carriageReturn = new NextOf(src, "\r");
   let open = -1;
   let i = 0;
-  while (i < n) {
+  while (i < length) {
     if (open === -1) {
-      const q = Math.min(double.from(i), single.from(i), backtick.from(i));
-      if (q === Infinity) {
-        table.fill(-1, i, n);
-        i = n;
+      const quoteAt = Math.min(double.from(i), single.from(i), backtick.from(i));
+      if (quoteAt === Infinity) {
+        table.fill(-1, i, length);
+        i = length;
         break;
       }
-      table.fill(-1, i, q + 1);
-      open = q;
-      i = q + 1;
+      table.fill(-1, i, quoteAt + 1);
+      open = quoteAt;
+      i = quoteAt + 1;
       continue;
     }
     const quote = src[open] as Quote;
-    const lineBreak = quote === "`" ? Infinity : Math.min(lf.from(i), cr.from(i));
+    const lineBreak = quote === "`" ? Infinity : Math.min(lineFeed.from(i), carriageReturn.from(i));
     const close = Math.min(closers[quote].from(i), lineBreak);
     const esc = backslash.from(i);
     if (esc < close) {
-      const end = Math.min(escapeEnd(src, esc), n);
+      const end = Math.min(escapeEnd(src, esc), length);
       table.fill(open, i, end);
       i = end;
     } else if (close !== Infinity) {
@@ -68,11 +68,11 @@ export function buildQuoteOpenTable(src: string): Int32Array {
       open = -1;
       i = close + 1;
     } else {
-      table.fill(open, i, n);
-      i = n;
+      table.fill(open, i, length);
+      i = length;
     }
   }
-  table[n] = open;
+  table[length] = open;
   return table;
 }
 
@@ -81,35 +81,35 @@ function escapeEnd(src: string, esc: number): number {
   return src.startsWith("\r\n", esc + 1) ? esc + 3 : esc + 2;
 }
 
-// Whether an odd run of "\" ends just before src[at].
-function isEscaped(src: string, at: number): boolean {
-  let i = at;
+// Whether an odd run of "\" ends just before src[offset].
+function isEscaped(src: string, offset: number): boolean {
+  let i = offset;
   while (i > 0 && src.charCodeAt(i - 1) === 92) {
     i--;
   }
-  return (at - i) % 2 === 1;
+  return (offset - i) % 2 === 1;
 }
 
-// Whether a backslash escapes the line break at `at`, the "\n" of an escaped "\r\n" included.
-function continuesLine(src: string, at: number): boolean {
-  if (isEscaped(src, at)) {
+// Whether a backslash escapes the line break at `offset`, the "\n" of an escaped "\r\n" included.
+function continuesLine(src: string, offset: number): boolean {
+  if (isEscaped(src, offset)) {
     return true;
   }
-  return src[at] === "\n" && src[at - 1] === "\r" && isEscaped(src, at - 1);
+  return src[offset] === "\n" && src[offset - 1] === "\r" && isEscaped(src, offset - 1);
 }
 
-// Next offset of `ch` at or after `from`, given the last answer `at` for it (-2 before the
+// Next offset of `needle` at or after `from`, given the last answer `cached` for it (-2 before the
 // first search): reused while it is still ahead, Infinity when there is none.
-function nextOf(src: string, ch: string, at: number, from: number): number {
-  if (at >= from) {
-    return at;
+function nextOf(src: string, needle: string, cached: number, from: number): number {
+  if (cached >= from) {
+    return cached;
   }
-  const found = src.indexOf(ch, from);
+  const found = src.indexOf(needle, from);
   return found === -1 ? Infinity : found;
 }
 
-const DQ = 34;
-const SQ = 39;
+const DOUBLE_QUOTE = 34;
+const SINGLE_QUOTE = 39;
 const SLASH = 47;
 const STAR = 42;
 const OPEN_BRACE = 123;
@@ -117,10 +117,10 @@ const CLOSE_BRACE = 125;
 
 // The table state a string opened by this quote starts: 1 after ", 2 after ', 3 after `.
 function stringStateOf(quote: number): number {
-  if (quote === DQ) {
+  if (quote === DOUBLE_QUOTE) {
     return 1;
   }
-  return quote === SQ ? 2 : 3;
+  return quote === SINGLE_QUOTE ? 2 : 3;
 }
 
 // The longest regex literal looked for: a "/" read as a regex start that does not close
@@ -145,24 +145,24 @@ const REGEX_KEYWORDS = new Set([
   "await",
 ]);
 
-// Whether the "/" at `q`, in code and not starting a comment, starts a regex literal: it
+// Whether the "/" at `slashAt`, in code and not starting a comment, starts a regex literal: it
 // does after an operator, punctuation, a keyword or nothing, and divides after a value.
-export function regexAllowedAt(src: string, q: number): boolean {
-  const p = lastNonSpaceBefore(src, q);
-  if (p < 0) {
+export function regexAllowedAt(src: string, slashAt: number): boolean {
+  const prevAt = lastNonSpaceBefore(src, slashAt);
+  if (prevAt < 0) {
     return true;
   }
-  const c = src.charAt(p);
-  if ((c === "+" || c === "-") && src[p - 1] === c) {
+  const prevChar = src.charAt(prevAt);
+  if ((prevChar === "+" || prevChar === "-") && src[prevAt - 1] === prevChar) {
     return false;
   }
-  if ("(,=:[!&|?{};+-*%<>~^}".includes(c)) {
+  if ("(,=:[!&|?{};+-*%<>~^}".includes(prevChar)) {
     return true;
   }
-  if (!/[\w$]/.test(c)) {
+  if (!/[\w$]/.test(prevChar)) {
     return false;
   }
-  return REGEX_KEYWORDS.has(src.slice(wordStart(src, p), p + 1));
+  return REGEX_KEYWORDS.has(src.slice(wordStart(src, prevAt), prevAt + 1));
 }
 
 // Offset of the last non-whitespace character before `end`, or -1.
@@ -183,23 +183,23 @@ function wordStart(src: string, end: number): number {
   return start;
 }
 
-// Offset of the "/" closing the regex literal opened at `q`, or -1 when none does on the
+// Offset of the "/" closing the regex literal opened at `slashAt`, or -1 when none does on the
 // same line within REGEX_MAX chars. A "/" inside a [...] class does not close it.
-export function regexEnd(src: string, q: number): number {
-  const limit = Math.min(src.length, q + 1 + REGEX_MAX);
+export function regexEnd(src: string, slashAt: number): number {
+  const limit = Math.min(src.length, slashAt + 1 + REGEX_MAX);
   let inClass = false;
-  for (let j = q + 1; j < limit; j++) {
-    const ch = src.charAt(j);
-    if (LINE_TERMINATOR.test(ch)) {
+  for (let j = slashAt + 1; j < limit; j++) {
+    const char = src.charAt(j);
+    if (LINE_TERMINATOR.test(char)) {
       return -1;
     }
-    if (ch === "\\") {
+    if (char === "\\") {
       j++;
-    } else if (ch === "[") {
+    } else if (char === "[") {
       inClass = true;
-    } else if (ch === "]") {
+    } else if (char === "]") {
       inClass = false;
-    } else if (ch === "/" && !inClass) {
+    } else if (char === "/" && !inClass) {
       return j;
     }
   }
@@ -223,22 +223,22 @@ export class JsLexer {
   private state = 0;
   private i = 0;
   // Cached next offsets of " ' ` / \n \r U+2028 U+2029 */ { } ${ (see nextOf).
-  private dq = -2;
-  private sq = -2;
-  private bt = -2;
-  private sl = -2;
-  private lf = -2;
-  private cr = -2;
-  private ls = -2;
-  private ps = -2;
+  private nextDouble = -2;
+  private nextSingle = -2;
+  private nextBacktick = -2;
+  private nextSlash = -2;
+  private nextLf = -2;
+  private nextCr = -2;
+  private nextLineSep = -2;
+  private nextParaSep = -2;
   // Next "\n" and "\r" for a string's end: apart from lf and cr, which a skipped escaped
   // line break would move past a comment's end.
   private slf = -2;
   private scr = -2;
-  private ce = -2;
-  private ob = -2;
-  private cb = -2;
-  private ds = -2;
+  private nextCommentEnd = -2;
+  private nextOpenBrace = -2;
+  private nextCloseBrace = -2;
+  private nextDollarBrace = -2;
   // Brace depth inside each open template ${...}, innermost last.
   private readonly braces: number[] = [];
   private finished = false;
@@ -267,8 +267,8 @@ export class JsLexer {
   }
 
   private runSteps(steps: number): void {
-    const n = this.src.length;
-    for (let step = 0; step < steps && this.i < n; step++) {
+    const length = this.src.length;
+    for (let step = 0; step < steps && this.i < length; step++) {
       if (this.state === 0) {
         this.leaveCode();
       } else if (!this.leaveOpen()) {
@@ -289,47 +289,47 @@ export class JsLexer {
   // the end when there is none. Table entries in code stay 0.
   private leaveCode(): void {
     const src = this.src;
-    const q = this.nextCodeEvent();
-    if (q === Infinity) {
+    const eventAt = this.nextCodeEvent();
+    if (eventAt === Infinity) {
       this.i = src.length;
       return;
     }
-    this.i = q + 1;
-    if (isEscaped(src, q)) {
+    this.i = eventAt + 1;
+    if (isEscaped(src, eventAt)) {
       return;
     }
-    const ch = src.charCodeAt(q);
-    if (ch === SLASH) {
-      this.leaveSlash(q);
-    } else if (ch === OPEN_BRACE) {
+    const code = src.charCodeAt(eventAt);
+    if (code === SLASH) {
+      this.leaveSlash(eventAt);
+    } else if (code === OPEN_BRACE) {
       const top = this.braces.length - 1;
       this.braces[top] = (this.braces[top] ?? 0) + 1;
-    } else if (ch === CLOSE_BRACE) {
+    } else if (code === CLOSE_BRACE) {
       this.closeBrace();
     } else {
-      this.state = stringStateOf(ch);
+      this.state = stringStateOf(code);
     }
   }
 
   // A "/" in code: a comment start, a regex literal (skipped past, its table entries 6) or
   // division.
-  private leaveSlash(q: number): void {
+  private leaveSlash(slashAt: number): void {
     const src = this.src;
-    const next = src.charCodeAt(q + 1);
+    const next = src.charCodeAt(slashAt + 1);
     if (next === SLASH || next === STAR) {
       this.state = next === SLASH ? 4 : 5;
-      this.table[q + 1] = this.state;
-      this.i = q + 2;
+      this.table[slashAt + 1] = this.state;
+      this.i = slashAt + 2;
       return;
     }
-    if (!regexAllowedAt(src, q)) {
+    if (!regexAllowedAt(src, slashAt)) {
       return;
     }
-    const end = regexEnd(src, q);
+    const end = regexEnd(src, slashAt);
     if (end === -1) {
       return;
     }
-    this.table.fill(6, q + 1, end + 1);
+    this.table.fill(6, slashAt + 1, end + 1);
     this.i = end + 1;
   }
 
@@ -349,17 +349,17 @@ export class JsLexer {
   // or Infinity.
   private nextCodeEvent(): number {
     const { src, i } = this;
-    this.dq = nextOf(src, '"', this.dq, i);
-    this.sq = nextOf(src, "'", this.sq, i);
-    this.bt = nextOf(src, "`", this.bt, i);
-    this.sl = nextOf(src, "/", this.sl, i);
-    const first = Math.min(this.dq, this.sq, this.bt, this.sl);
+    this.nextDouble = nextOf(src, '"', this.nextDouble, i);
+    this.nextSingle = nextOf(src, "'", this.nextSingle, i);
+    this.nextBacktick = nextOf(src, "`", this.nextBacktick, i);
+    this.nextSlash = nextOf(src, "/", this.nextSlash, i);
+    const first = Math.min(this.nextDouble, this.nextSingle, this.nextBacktick, this.nextSlash);
     if (this.braces.length === 0) {
       return first;
     }
-    this.ob = nextOf(src, "{", this.ob, i);
-    this.cb = nextOf(src, "}", this.cb, i);
-    return Math.min(first, this.ob, this.cb);
+    this.nextOpenBrace = nextOf(src, "{", this.nextOpenBrace, i);
+    this.nextCloseBrace = nextOf(src, "}", this.nextCloseBrace, i);
+    return Math.min(first, this.nextOpenBrace, this.nextCloseBrace);
   }
 
   // From inside a string or comment: to just past its end, back in code. False when it
@@ -384,13 +384,13 @@ export class JsLexer {
     const { src, i, state } = this;
     let end: number;
     if (state === 4) {
-      this.lf = nextOf(src, "\n", this.lf, i);
-      this.cr = nextOf(src, "\r", this.cr, i);
-      this.ls = nextOf(src, "\u2028", this.ls, i);
-      this.ps = nextOf(src, "\u2029", this.ps, i);
-      end = Math.min(this.lf, this.cr, this.ls, this.ps);
+      this.nextLf = nextOf(src, "\n", this.nextLf, i);
+      this.nextCr = nextOf(src, "\r", this.nextCr, i);
+      this.nextLineSep = nextOf(src, "\u2028", this.nextLineSep, i);
+      this.nextParaSep = nextOf(src, "\u2029", this.nextParaSep, i);
+      end = Math.min(this.nextLf, this.nextCr, this.nextLineSep, this.nextParaSep);
     } else if (state === 5) {
-      end = this.ce = nextOf(src, "*/", this.ce, i);
+      end = this.nextCommentEnd = nextOf(src, "*/", this.nextCommentEnd, i);
     } else if (state === 3) {
       end = Math.min(this.closingQuote("`"), this.expressionStart() + 1);
     } else {
@@ -406,22 +406,22 @@ export class JsLexer {
     for (;;) {
       this.slf = nextOf(src, "\n", this.slf, from);
       this.scr = nextOf(src, "\r", this.scr, from);
-      const at = Math.min(this.slf, this.scr);
-      if (at === Infinity || !continuesLine(src, at)) {
-        return at;
+      const breakAt = Math.min(this.slf, this.scr);
+      if (breakAt === Infinity || !continuesLine(src, breakAt)) {
+        return breakAt;
       }
-      from = at + 1;
+      from = breakAt + 1;
     }
   }
 
   // Offset of the first unescaped "${" at or after i, or Infinity.
   private expressionStart(): number {
     const src = this.src;
-    this.ds = nextOf(src, "${", this.ds, this.i);
-    while (this.ds !== Infinity && isEscaped(src, this.ds)) {
-      this.ds = nextOf(src, "${", -2, this.ds + 1);
+    this.nextDollarBrace = nextOf(src, "${", this.nextDollarBrace, this.i);
+    while (this.nextDollarBrace !== Infinity && isEscaped(src, this.nextDollarBrace)) {
+      this.nextDollarBrace = nextOf(src, "${", -2, this.nextDollarBrace + 1);
     }
-    return this.ds;
+    return this.nextDollarBrace;
   }
 
   // Offset of the first unescaped `quote` at or after i, or Infinity.

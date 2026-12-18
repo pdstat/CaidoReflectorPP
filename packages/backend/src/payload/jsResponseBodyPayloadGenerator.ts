@@ -145,12 +145,12 @@ const JsResponseBodyPayloadGenerator = class {
   private collectAt(marker: string, contextSet: Set<string>, payloadSet: Set<string>): void {
     let idx = -1;
     while ((idx = this.body.indexOf(marker, idx + 1)) !== -1) {
-      for (const c of this._contextAt(idx)) {
-        contextSet.add(c);
+      for (const context of this._contextAt(idx)) {
+        contextSet.add(context);
       }
       const ends = JsResponseBodyPayloadGenerator._TERMINATORS[this._lexStateAt(idx)];
-      for (const t of ends ?? []) {
-        payloadSet.add(t);
+      for (const terminator of ends ?? []) {
+        payloadSet.add(terminator);
       }
     }
   }
@@ -174,8 +174,8 @@ const JsResponseBodyPayloadGenerator = class {
       let idx = -1;
       while ((idx = this.body.indexOf(variant, idx + 1)) !== -1) {
         // Classify at the payload char itself, not the prefix.
-        for (const c of this._contextAt(idx + prefix.length)) {
-          resultContexts.add(c);
+        for (const context of this._contextAt(idx + prefix.length)) {
+          resultContexts.add(context);
         }
         if (this._endsInertAt(idx + prefix.length, idx + variant.length - suffix.length)) {
           resultContexts.add("js");
@@ -188,11 +188,11 @@ const JsResponseBodyPayloadGenerator = class {
     return Array.from(resultContexts).map((ctx) => ({ char: payload, context: ctx }));
   }
 
-  // The payload char at `at` sits in a comment or regex literal and the suffix at
+  // The payload char at `payloadAt` sits in a comment or regex literal and the suffix at
   // `suffixAt` is back in code: the char ended it.
-  private _endsInertAt(at: number, suffixAt: number): boolean {
+  private _endsInertAt(payloadAt: number, suffixAt: number): boolean {
     return (
-      this._lexStateAt(at) in JsResponseBodyPayloadGenerator._TERMINATORS &&
+      this._lexStateAt(payloadAt) in JsResponseBodyPayloadGenerator._TERMINATORS &&
       this._lexStateAt(suffixAt) === ""
     );
   }

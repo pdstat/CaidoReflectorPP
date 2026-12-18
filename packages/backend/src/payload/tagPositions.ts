@@ -29,10 +29,10 @@ interface TagScan {
   done: boolean;
 }
 
-const GT = 62; // ">"
-const EQ = 61; // "="
-const DQ = 34; // '"'
-const SQ = 39; // "'"
+const GREATER_THAN = 62; // ">"
+const EQUALS = 61; // "="
+const DOUBLE_QUOTE = 34; // '"'
+const SINGLE_QUOTE = 39; // "'"
 const SLASH = 47; // "/"
 const EXCL = 33; // "!"
 const QUESTION = 63; // "?"
@@ -51,14 +51,14 @@ const RAW_TEXT = [
 type RawTextName = (typeof RAW_TEXT)[number];
 
 /** True for the characters a JS regex `\s` matches. */
-export function isJsSpace(c: number): boolean {
-  if (c <= 32) {
-    return c === 32 || (c >= 9 && c <= 13);
+export function isJsSpace(code: number): boolean {
+  if (code <= 32) {
+    return code === 32 || (code >= 9 && code <= 13);
   }
-  if (c < 160) {
+  if (code < 160) {
     return false;
   }
-  return isNonAsciiSpace(c);
+  return isNonAsciiSpace(code);
 }
 
 function isNonAsciiSpace(code: number): boolean {
@@ -76,8 +76,8 @@ function isMarkupOpener(code: number): boolean {
   return code === SLASH || code === EXCL || code === QUESTION;
 }
 
-function isAsciiLetter(c: number): boolean {
-  return (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+function isAsciiLetter(code: number): boolean {
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
 }
 
 export class TagPositions {
@@ -99,16 +99,16 @@ export class TagPositions {
    */
   lastTagStart(pos: number): number {
     const lts = this.tagStarts();
-    let lo = 0;
-    let hi = lts.length - 1;
+    let low = 0;
+    let high = lts.length - 1;
     let found = -1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
+    while (low <= high) {
+      const mid = (low + high) >> 1;
       if ((lts[mid] as number) <= pos) {
         found = lts[mid] as number;
-        lo = mid + 1;
+        low = mid + 1;
       } else {
-        hi = mid - 1;
+        high = mid - 1;
       }
     }
     return found;
@@ -166,8 +166,8 @@ export class TagPositions {
   ): "tagName" | "attrNameStart" | "attrNamePartial" {
     const body = this.body;
     for (let i = tagStart + 1; i < pos; i++) {
-      const c = body.charCodeAt(i);
-      if (isJsSpace(c) || c === SLASH || c === GT) {
+      const code = body.charCodeAt(i);
+      if (isJsSpace(code) || code === SLASH || code === GREATER_THAN) {
         const last = body.charCodeAt(pos - 1);
         return isJsSpace(last) || last === SLASH ? "attrNameStart" : "attrNamePartial";
       }
@@ -175,18 +175,18 @@ export class TagPositions {
     return "tagName";
   }
 
-  // True when body[from .. to-1] is empty or reads as the start of a tag name: a letter,
+  // True when body[from .. until-1] is empty or reads as the start of a tag name: a letter,
   // then no whitespace, "/" or ">".
-  private endTagNameUpTo(from: number, to: number): boolean {
-    if (from >= to) {
+  private endTagNameUpTo(from: number, until: number): boolean {
+    if (from >= until) {
       return true;
     }
     if (!isAsciiLetter(this.body.charCodeAt(from))) {
       return false;
     }
-    for (let i = from + 1; i < to; i++) {
-      const c = this.body.charCodeAt(i);
-      if (isJsSpace(c) || c === SLASH || c === GT) {
+    for (let i = from + 1; i < until; i++) {
+      const code = this.body.charCodeAt(i);
+      if (isJsSpace(code) || code === SLASH || code === GREATER_THAN) {
         return false;
       }
     }
@@ -235,8 +235,8 @@ export class TagPositions {
   // for the next "<", or -1 when the rest of the body is inside it.
   private afterLt(i: number, out: number[]): number {
     const body = this.body;
-    const c = body.charCodeAt(i + 1);
-    if (isAsciiLetter(c)) {
+    const code = body.charCodeAt(i + 1);
+    if (isAsciiLetter(code)) {
       out.push(i);
       const end = this.startTagEnd(i);
       if (end === -1) {
@@ -254,23 +254,23 @@ export class TagPositions {
       });
       return close;
     }
-    if (c === SLASH && isAsciiLetter(body.charCodeAt(i + 2))) {
+    if (code === SLASH && isAsciiLetter(body.charCodeAt(i + 2))) {
       out.push(i);
     }
-    return this.afterMarkup(i, c);
+    return this.afterMarkup(i, code);
   }
 
   // After a "<" that opens no start tag: past a comment, an end tag or other "<!" / "<?" /
   // "</" markup, or just past the "<" when it is text.
-  private afterMarkup(i: number, c: number): number {
+  private afterMarkup(i: number, code: number): number {
     const body = this.body;
-    const isComment = c === EXCL && body.startsWith("!--", i + 1);
-    if (!isComment && !isMarkupOpener(c)) {
+    const isComment = code === EXCL && body.startsWith("!--", i + 1);
+    if (!isComment && !isMarkupOpener(code)) {
       return i + 1;
     }
     const after = this.markupEnd(i, isComment);
     // "</" and a letter is an end tag; any other "<!", "<?" or "</" opens a bogus comment.
-    if (c !== SLASH || !isAsciiLetter(body.charCodeAt(i + 2))) {
+    if (code !== SLASH || !isAsciiLetter(body.charCodeAt(i + 2))) {
       const kind = isComment ? "comment" : "bogusComment";
       this.markupSpans.push({ start: i, end: after === -1 ? body.length : after, kind });
     }
@@ -287,15 +287,15 @@ export class TagPositions {
     return close + (isComment ? "-->".length : ">".length);
   }
 
-  // The raw text element whose name starts at `at`, if it is one.
-  private rawTextName(at: number): RawTextName | undefined {
+  // The raw text element whose name starts at `nameStart`, if it is one.
+  private rawTextName(nameStart: number): RawTextName | undefined {
     const lower = this.lowerBody();
     for (const name of RAW_TEXT) {
-      if (!lower.startsWith(name, at)) {
+      if (!lower.startsWith(name, nameStart)) {
         continue;
       }
-      const after = lower.charCodeAt(at + name.length);
-      if (Number.isNaN(after) || after === GT || after === SLASH || isJsSpace(after)) {
+      const after = lower.charCodeAt(nameStart + name.length);
+      if (Number.isNaN(after) || after === GREATER_THAN || after === SLASH || isJsSpace(after)) {
         return name;
       }
     }
@@ -330,10 +330,10 @@ export class TagPositions {
     const body = this.body;
     const j = this.skipJsSpace(equalsAt + 1);
     const quote = body.charCodeAt(j);
-    if (quote !== DQ && quote !== SQ) {
+    if (quote !== DOUBLE_QUOTE && quote !== SINGLE_QUOTE) {
       return j;
     }
-    const close = body.indexOf(quote === DQ ? '"' : "'", j + 1);
+    const close = body.indexOf(quote === DOUBLE_QUOTE ? '"' : "'", j + 1);
     return close === -1 ? -1 : close + 1;
   }
 
@@ -347,12 +347,12 @@ export class TagPositions {
     return j;
   }
 
-  // The first `ch` at or after `from`: `cached` while it is still ahead, else searched.
-  private static ahead(body: string, ch: string, cached: number, from: number): number {
+  // The first `needle` at or after `from`: `cached` while it is still ahead, else searched.
+  private static ahead(body: string, needle: string, cached: number, from: number): number {
     if (cached >= from || cached === -1) {
       return cached;
     }
-    return body.indexOf(ch, from);
+    return body.indexOf(needle, from);
   }
 
   private lowerBody(): string {
@@ -374,7 +374,7 @@ export class TagPositions {
       return undefined;
     }
     const opened = scan.at[TagPositions.changeIndexAt(scan, pos)] as number;
-    return this.body.charCodeAt(opened - 1) === SQ ? "'" : '"';
+    return this.body.charCodeAt(opened - 1) === SINGLE_QUOTE ? "'" : '"';
   }
 
   private static stateAt(scan: TagScan, pos: number): TagPosition {
@@ -383,24 +383,24 @@ export class TagPositions {
 
   // Index of the last state change at or before pos.
   private static changeIndexAt(scan: TagScan, pos: number): number {
-    let lo = 0;
-    let hi = scan.at.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
+    let low = 0;
+    let high = scan.at.length - 1;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
       if ((scan.at[mid] as number) <= pos) {
-        lo = mid;
+        low = mid;
       } else {
-        hi = mid - 1;
+        high = mid - 1;
       }
     }
-    return lo;
+    return low;
   }
 
-  private static record(scan: TagScan, at: number, state: TagPosition): void {
+  private static record(scan: TagScan, offset: number, state: TagPosition): void {
     if (scan.state[scan.state.length - 1] === state) {
       return;
     }
-    scan.at.push(at);
+    scan.at.push(offset);
     scan.state.push(state);
   }
 
@@ -418,19 +418,19 @@ export class TagPositions {
       this.stepQuoted(scan, quote);
       return;
     }
-    const c = body.charCodeAt(i);
-    if (c === GT) {
+    const code = body.charCodeAt(i);
+    if (code === GREATER_THAN) {
       TagPositions.record(scan, i + 1, "text");
       scan.done = true;
     } else if (quote === "") {
-      if (isJsSpace(c)) {
+      if (isJsSpace(code)) {
         scan.quote = null;
         TagPositions.record(scan, i + 1, "tag");
         scan.next = i + 1;
       } else {
         scan.next = this.skipUnquoted(i + 1, limit);
       }
-    } else if (c === EQ) {
+    } else if (code === EQUALS) {
       this.readValueStart(scan, i);
     } else {
       scan.next = this.skipTagText(i + 1, limit);
@@ -454,8 +454,8 @@ export class TagPositions {
     const body = this.body;
     let j = from;
     while (j < limit) {
-      const c = body.charCodeAt(j);
-      if (c === GT || isJsSpace(c)) {
+      const code = body.charCodeAt(j);
+      if (code === GREATER_THAN || isJsSpace(code)) {
         break;
       }
       j++;
@@ -468,8 +468,8 @@ export class TagPositions {
     const body = this.body;
     let j = from;
     while (j < limit) {
-      const c = body.charCodeAt(j);
-      if (c === GT || c === EQ) {
+      const code = body.charCodeAt(j);
+      if (code === GREATER_THAN || code === EQUALS) {
         break;
       }
       j++;
@@ -477,15 +477,15 @@ export class TagPositions {
     return j;
   }
 
-  // After "=" at `eq`: whitespace, then a quoted value or an unquoted one. Up to and
+  // After "=" at `equalsAt`: whitespace, then a quoted value or an unquoted one. Up to and
   // including the first non-space character, an offset reads as an unquoted value.
-  private readValueStart(scan: TagScan, eq: number): void {
+  private readValueStart(scan: TagScan, equalsAt: number): void {
     const body = this.body;
-    const j = this.skipJsSpace(eq + 1);
-    TagPositions.record(scan, eq + 1, "unquoted");
-    const q = body.charCodeAt(j);
-    if (j < body.length && (q === DQ || q === SQ)) {
-      scan.quote = q === DQ ? '"' : "'";
+    const j = this.skipJsSpace(equalsAt + 1);
+    TagPositions.record(scan, equalsAt + 1, "unquoted");
+    const quote = body.charCodeAt(j);
+    if (j < body.length && (quote === DOUBLE_QUOTE || quote === SINGLE_QUOTE)) {
+      scan.quote = quote === DOUBLE_QUOTE ? '"' : "'";
       TagPositions.record(scan, j + 1, "quoted");
       scan.next = j + 1;
     } else {

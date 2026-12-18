@@ -44,20 +44,20 @@ describe("JsResponseBodyPayloadGenerator.generate()", () => {
     const body = `)]}'\n["REF'\`/{}$();",[],[],[],{"google:suggesttype":[]}]`;
     expect(gen(body).context).toEqual(["jsInQuote"]);
     const survivor = det(body, "REF", "'", "`/{}$();");
-    expect(survivor.map((r) => r.context)).toEqual(["jsInQuote"]);
+    expect(survivor.map((result) => result.context)).toEqual(["jsInQuote"]);
   });
 });
 
 describe("JsResponseBodyPayloadGenerator.detect()", () => {
   test("detects a code-position breakout char", () => {
     const res = det(`cb(1);AAAAA;ZZZZZ`, "AAAAA", ";", "ZZZZZ");
-    expect(res.map((r) => r.context)).toContain("js");
-    expect(res.map((r) => r.char)).toContain(";");
+    expect(res.map((result) => result.context)).toContain("js");
+    expect(res.map((result) => result.char)).toContain(";");
   });
 
   test("detects a surviving quote inside a string literal", () => {
     const res = det(`var u = "AAAAA"ZZZZZ";`, "AAAAA", '"', "ZZZZZ");
-    expect(res.map((r) => r.context)).toContain("jsInQuote");
+    expect(res.map((result) => result.context)).toContain("jsInQuote");
   });
 });
 
@@ -88,39 +88,39 @@ describe("JsResponseBodyPayloadGenerator comments", () => {
 
   test("code after a line comment ends is still code", () => {
     const body = `// header\nAAAAA;BBBBB();`;
-    expect(det(body, "AAAAA", ";", "BBBBB").map((d) => d.context)).toEqual(["js"]);
+    expect(det(body, "AAAAA", ";", "BBBBB").map((result) => result.context)).toEqual(["js"]);
   });
 
   test("code after a block comment closes is still code", () => {
     const body = `/* a */ AAAAA;BBBBB();`;
-    expect(det(body, "AAAAA", ";", "BBBBB").map((d) => d.context)).toEqual(["js"]);
+    expect(det(body, "AAAAA", ";", "BBBBB").map((result) => result.context)).toEqual(["js"]);
   });
 
   test("// inside a string literal is not a comment", () => {
     const body = `var u = "https://x/AAAAA'BBBBB";`;
-    expect(det(body, "AAAAA", "'", "BBBBB").map((d) => d.context)).toEqual(["jsInQuote"]);
+    expect(det(body, "AAAAA", "'", "BBBBB").map((result) => result.context)).toEqual(["jsInQuote"]);
   });
 
   test("an apostrophe inside a comment does not flip later code into a string", () => {
     const body = `// don't\nAAAAA;BBBBB();`;
-    expect(det(body, "AAAAA", ";", "BBBBB").map((d) => d.context)).toEqual(["js"]);
+    expect(det(body, "AAAAA", ";", "BBBBB").map((result) => result.context)).toEqual(["js"]);
   });
 
   test("an escaped slash (regex /a\\/\\//) does not start a comment", () => {
     const body = `var r = /a\\/\\//; AAAAA;BBBBB();`;
-    expect(det(body, "AAAAA", ";", "BBBBB").map((d) => d.context)).toEqual(["js"]);
+    expect(det(body, "AAAAA", ";", "BBBBB").map((result) => result.context)).toEqual(["js"]);
   });
 
   test("isInScriptOutsideString is false inside a comment", () => {
-    const pg = new JsResponseBodyPayloadGenerator(`x();// NEEDLE`);
-    expect(pg.isInScriptOutsideString("NEEDLE")).toBe(false);
+    const generator = new JsResponseBodyPayloadGenerator(`x();// NEEDLE`);
+    expect(generator.isInScriptOutsideString("NEEDLE")).toBe(false);
   });
 });
 
 describe("JsResponseBodyPayloadGenerator line terminators", () => {
   test("U+2028 ends a line comment", () => {
     const body = `// note\u2028AAAAA;BBBBB();`;
-    expect(det(body, "AAAAA", ";", "BBBBB").map((d) => d.context)).toEqual(["js"]);
+    expect(det(body, "AAAAA", ";", "BBBBB").map((result) => result.context)).toEqual(["js"]);
   });
 
   test("a space does not end a line comment", () => {
@@ -178,7 +178,7 @@ describe("inside a template expression, comment or regex literal", () => {
   test("a string inside a template ${} is a quoted string, not template text", () => {
     expect(gen('var t = `a${f("REF")}b`;').context).toEqual(["jsInQuote"]);
     expect(
-      det('t = `a${f("AAAAA"ZZZZZ")}b`', "AAAAA", '"', "ZZZZZ").map((r) => r.context),
+      det('t = `a${f("AAAAA"ZZZZZ")}b`', "AAAAA", '"', "ZZZZZ").map((result) => result.context),
     ).toContain("jsInQuote");
   });
 
@@ -203,16 +203,16 @@ describe("inside a template expression, comment or regex literal", () => {
     ["x = 1; /* AAAAA*/ZZZZZ */", "*/"],
     ["x = 1; // AAAAA\nZZZZZ", "\n"],
     ["r = /a[']AAAAA/ZZZZZ/g;", "/"],
-  ])("a terminator that puts the suffix in code is a js breakout: %j", (body, ch) => {
-    expect(det(body, "AAAAA", ch, "ZZZZZ")).toEqual([{ char: ch, context: "js" }]);
+  ])("a terminator that puts the suffix in code is a js breakout: %j", (body, char) => {
+    expect(det(body, "AAAAA", char, "ZZZZZ")).toEqual([{ char: char, context: "js" }]);
   });
 
   test.each([
     ['x = 1; /* AAAAA"ZZZZZ */', '"'],
     ["x = 1; // AAAAA\\nZZZZZ", "\\n"],
     ["r = /a[AAAAA/ZZZZZ]/g;", "/"],
-  ])("a char that leaves the suffix inert confirms nothing: %j", (body, ch) => {
-    expect(det(body, "AAAAA", ch, "ZZZZZ")).toEqual([]);
+  ])("a char that leaves the suffix inert confirms nothing: %j", (body, char) => {
+    expect(det(body, "AAAAA", char, "ZZZZZ")).toEqual([]);
   });
 
   test("a quote inside a regex literal no longer opens a string", () => {

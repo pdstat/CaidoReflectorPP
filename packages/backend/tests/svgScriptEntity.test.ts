@@ -18,7 +18,7 @@ function found(
       body: page.replace(/__REFLECT__/g, "refval123"),
     },
     reflection: { source: "URL", param: "q", bodyTemplate: page, escape },
-  }).then((r) => r.body);
+  }).then((result) => result.body);
 }
 
 const htmlEscaped: EscapeSpec = {
@@ -35,28 +35,28 @@ const html = (script: string) => `<html><body><script>${script}</script></body><
 
 describe("HTML-encoded value in a script string", () => {
   test("inside <svg>: the encoded quote breaks the string (critical)", async () => {
-    const f = (await found("svgsq", svg("var a = '__REFLECT__';"), htmlEscaped))[0];
-    expect(f?.context).toBe("Script String (')");
-    expect(f?.severity).toBe("critical");
-    expect(f?.aggressive).toContain("'");
+    const finding = (await found("svgsq", svg("var a = '__REFLECT__';"), htmlEscaped))[0];
+    expect(finding?.context).toBe("Script String (')");
+    expect(finding?.severity).toBe("critical");
+    expect(finding?.aggressive).toContain("'");
   });
 
   test('inside a double-quoted string in <svg>: the encoded " breaks it', async () => {
-    const f = (await found("svgdq", svg('var a = "__REFLECT__";'), htmlEscaped))[0];
-    expect(f?.severity).toBe("critical");
-    expect(f?.aggressive).toContain('"');
+    const finding = (await found("svgdq", svg('var a = "__REFLECT__";'), htmlEscaped))[0];
+    expect(finding?.severity).toBe("critical");
+    expect(finding?.aggressive).toContain('"');
   });
 
   test("an HTML <script> does not decode entities: stays low", async () => {
-    const f = (await found("htmlsq", html("var a = '__REFLECT__';"), htmlEscaped))[0];
-    expect(f?.severity).toBe("low");
-    expect(f?.aggressive ?? []).not.toContain("'");
+    const finding = (await found("htmlsq", html("var a = '__REFLECT__';"), htmlEscaped))[0];
+    expect(finding?.severity).toBe("low");
+    expect(finding?.aggressive ?? []).not.toContain("'");
   });
 
   test("in <svg> with the quote JS-escaped as well: no breakout", async () => {
     const both: EscapeSpec = { map: { ...htmlEscaped.map, "'": "backslash", "\\": "backslash" } };
-    const f = (await found("svgjsesc", svg("var a = '__REFLECT__';"), both))[0];
-    expect(f?.aggressive ?? []).not.toContain("'");
+    const finding = (await found("svgjsesc", svg("var a = '__REFLECT__';"), both))[0];
+    expect(finding?.aggressive ?? []).not.toContain("'");
   });
 });
 
@@ -78,14 +78,14 @@ describe("decodeHtmlEntitiesOnce", () => {
 
 test("htmlspecialchars output (&quot; / &#039;) in an <svg> script is decoded too", async () => {
   const php: EscapeSpec = {
-    custom: (v) =>
-      v
+    custom: (value) =>
+      value
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#039;"),
   };
-  const f = (await found("svgphp", svg('var a = "__REFLECT__";'), php))[0];
-  expect(f?.aggressive).toContain('"');
+  const finding = (await found("svgphp", svg('var a = "__REFLECT__";'), php))[0];
+  expect(finding?.aggressive).toContain('"');
 });

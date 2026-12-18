@@ -6,10 +6,10 @@ import type { AnalyzedReflectedParameter } from "#core/types";
 const sdk = () => ({ console: { log: (): void => undefined, error: (): void => undefined } });
 const contextOf = (html: string): string[] =>
   new ResponseBodyPayloadGenerator(html).generate(sdk(), "VAL").context;
-const detected = (html: string, ctx: string[], ch: string): string[] =>
+const detected = (html: string, ctx: string[], char: string): string[] =>
   new ResponseBodyPayloadGenerator(html)
-    .detect(sdk(), { context: ctx }, "AAAAA", ch, "BBBBB")
-    .map((d) => d.context);
+    .detect(sdk(), { context: ctx }, "AAAAA", char, "BBBBB")
+    .map((detection) => detection.context);
 
 describe("a srcdoc value in a quoted attribute of the frame's document", () => {
   test("flags the inner attribute's quote", () => {
@@ -26,8 +26,8 @@ describe("a srcdoc value in a quoted attribute of the frame's document", () => {
 
   test("is not flagged in an unquoted inner attribute", () => {
     expect(
-      contextOf(`<iframe srcdoc="<img alt=VAL>"></iframe>`).some((c) =>
-        c.startsWith("srcdocNestedAttr"),
+      contextOf(`<iframe srcdoc="<img alt=VAL>"></iframe>`).some((context) =>
+        context.startsWith("srcdocNestedAttr"),
       ),
     ).toBe(false);
   });
@@ -43,8 +43,8 @@ describe("a srcdoc value in a quoted attribute of the frame's document", () => {
 
   test("is not flagged in the frame's text", () => {
     expect(
-      contextOf(`<iframe srcdoc="<p>VAL</p>"></iframe>`).some((c) =>
-        c.startsWith("srcdocNestedAttr"),
+      contextOf(`<iframe srcdoc="<p>VAL</p>"></iframe>`).some((context) =>
+        context.startsWith("srcdocNestedAttr"),
       ),
     ).toBe(false);
   });
@@ -96,7 +96,8 @@ describe("a srcdoc value in a quoted attribute of the frame's document", () => {
 });
 
 describe("an encoded char in a style attribute", () => {
-  const style = (html: string, ch: string) => detected(html, ["styleAttrInQuote", "cssUrl"], ch);
+  const style = (html: string, char: string) =>
+    detected(html, ["styleAttrInQuote", "cssUrl"], char);
 
   test("an encoded quote that ends a CSS string is live", () => {
     expect(style(`<div style="background:url('AAAAA&#39;BBBBB')">x</div>`, "'")).toEqual(
@@ -117,11 +118,11 @@ describe("an encoded char in a style attribute", () => {
   test("an encoded attribute quote closing a string the probe itself opened ends nothing", () => {
     const html = `<div style="color:PPPPP&#34;x AAAAA&quot;BBBBB">x</div>`;
     const detect = (probeStart?: string) => {
-      const g = new ResponseBodyPayloadGenerator(html);
+      const generator = new ResponseBodyPayloadGenerator(html);
       if (probeStart) {
-        g.probeStart = probeStart;
+        generator.probeStart = probeStart;
       }
-      return g.detect(sdk(), { context: ["styleAttrInQuote"] }, "AAAAA", '"', "BBBBB");
+      return generator.detect(sdk(), { context: ["styleAttrInQuote"] }, "AAAAA", '"', "BBBBB");
     };
     expect(detect()).not.toEqual([]);
     expect(detect("PPPPP")).toEqual([]);
@@ -145,10 +146,14 @@ describe("an encoded char in a style attribute", () => {
 
 // < and > stripped, then HTML-escaped (the /srcdoc-nested-quote and /style-attr-entity servers).
 const ESCAPED = {
-  custom: (v: string) =>
-    v.replace(/[<>]/g, "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"),
+  custom: (value: string) =>
+    value
+      .replace(/[<>]/g, "")
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;"),
 } satisfies EscapeSpec;
-const strip = (re: RegExp): EscapeSpec => ({ custom: (v) => v.replace(re, "") });
+const strip = (pattern: RegExp): EscapeSpec => ({ custom: (value) => value.replace(pattern, "") });
 const page = (inner: string) =>
   `<html><head><meta charset="utf-8"></head><body>${inner}</body></html>`;
 
@@ -166,27 +171,27 @@ function found(
       body: template.replace(/__REFLECT__/g, "refval123"),
     },
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
-  }).then((r) => r.body);
+  }).then((result) => result.body);
 }
 
 describe("end to end", () => {
   const SRCDOC = page(`<iframe srcdoc="<img src=x alt='__REFLECT__'>"></iframe>`);
 
   test("an HTML-escaped ' in a srcdoc's nested attribute is a high attribute breakout", async () => {
-    const out = (await found("srcdocnested", SRCDOC, ESCAPED)).find((p) => p.confirmed);
+    const out = (await found("srcdocnested", SRCDOC, ESCAPED)).find((param) => param.confirmed);
     expect(out).toMatchObject({ context: "Iframe Srcdoc nested attribute (')", severity: "high" });
     expect(out?.aggressive).toContain("'");
   });
 
   test("with ' stripped, the nested attribute holds", async () => {
-    const escape = { custom: (v: string) => ESCAPED.custom(v.replace(/'/g, "")) };
+    const escape = { custom: (value: string) => ESCAPED.custom(value.replace(/'/g, "")) };
     const out = await found("srcdocsealed", SRCDOC, escape);
-    expect(out.some((p) => p.confirmed && p.severity === "high")).toBe(false);
+    expect(out.some((param) => param.confirmed && param.severity === "high")).toBe(false);
   });
 
   test("with ' and & stripped and \" raw, the srcdoc attribute itself is the breakout", async () => {
-    const escape = { custom: (v: string) => v.replace(/['<>&]/g, "") };
-    const out = (await found("srcdocouter", SRCDOC, escape)).find((p) => p.confirmed);
+    const escape = { custom: (value: string) => value.replace(/['<>&]/g, "") };
+    const out = (await found("srcdocouter", SRCDOC, escape)).find((param) => param.confirmed);
     expect(out).toMatchObject({ context: 'Iframe Srcdoc (")', severity: "high" });
   });
 
@@ -195,13 +200,13 @@ describe("end to end", () => {
       `<script>var a = '__REFLECT__';</script><iframe srcdoc="<img alt='__REFLECT__'>"></iframe>`,
     );
     const escape = strip(/"/g);
-    const out = (await found("srcdocother", BOTH, escape)).find((p) => p.confirmed);
+    const out = (await found("srcdocother", BOTH, escape)).find((param) => param.confirmed);
     expect(out?.context).not.toMatch(/^Iframe Srcdoc/);
   });
 
   test("an HTML-escaped ' in a style url() string is listed", async () => {
     const STYLE = page(`<div style="background:url('__REFLECT__')">x</div>`);
-    const out = (await found("styleentity", STYLE, ESCAPED)).find((p) => p.confirmed);
+    const out = (await found("styleentity", STYLE, ESCAPED)).find((param) => param.confirmed);
     expect(out?.aggressive).toContain("'");
   });
 });

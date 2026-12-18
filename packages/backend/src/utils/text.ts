@@ -47,10 +47,10 @@ const findAll = (text: string, needle: string): Array<[number, number]> => {
   return out;
 };
 
-// Whether `name` (lowercase ASCII) follows the "<" at body[at], ASCII case-insensitively.
-const opensTag = (body: string, at: number, name: string): boolean => {
+// Whether `name` (lowercase ASCII) follows the "<" at body[ltAt], ASCII case-insensitively.
+const opensTag = (body: string, ltAt: number, name: string): boolean => {
   for (let i = 0; i < name.length; i++) {
-    if ((body.charCodeAt(at + 1 + i) | 0x20) !== name.charCodeAt(i)) {
+    if ((body.charCodeAt(ltAt + 1 + i) | 0x20) !== name.charCodeAt(i)) {
       return false;
     }
   }
@@ -70,18 +70,18 @@ const opensTag = (body: string, at: number, name: string): boolean => {
  */
 export function matchTags(body: string, name: string, sticky: RegExp): RegExpExecArray[] {
   const out: RegExpExecArray[] = [];
-  let at = body.indexOf("<");
-  while (at !== -1) {
-    let next = at + 1;
-    if (opensTag(body, at, name)) {
-      sticky.lastIndex = at;
-      const m = sticky.exec(body);
-      if (m) {
-        out.push(m);
-        next = at + Math.max(m[0].length, 1);
+  let ltAt = body.indexOf("<");
+  while (ltAt !== -1) {
+    let next = ltAt + 1;
+    if (opensTag(body, ltAt, name)) {
+      sticky.lastIndex = ltAt;
+      const match = sticky.exec(body);
+      if (match) {
+        out.push(match);
+        next = ltAt + Math.max(match[0].length, 1);
       }
     }
-    at = body.indexOf("<", next);
+    ltAt = body.indexOf("<", next);
   }
   return out;
 }
@@ -188,11 +188,11 @@ function serverDecodedForms(value: string, source: ParamSource): DecodedForm[] {
   forms.push({ needle: base.toUpperCase(), decodedBy: "upper" });
   forms.push({ needle: base.toLowerCase(), decodedBy: "lower" });
   const seen = new Set([value, wire ? safeDecodeURIComponent(value) : value]);
-  return forms.filter((f) => {
-    if (f.needle.length < MIN_DECODED_LEN || seen.has(f.needle)) {
+  return forms.filter((form) => {
+    if (form.needle.length < MIN_DECODED_LEN || seen.has(form.needle)) {
       return false;
     }
-    seen.add(f.needle);
+    seen.add(form.needle);
     return true;
   });
 }

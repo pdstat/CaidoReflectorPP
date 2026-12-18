@@ -20,18 +20,18 @@ const STATES: XmlContext[] = [
 ];
 const TEXT = 0,
   TAG = 1,
-  DQ = 2,
-  SQ = 3,
+  ATTR_DQUOTE = 2,
+  ATTR_SQUOTE = 3,
   CDATA = 4,
   COMMENT = 5,
-  PI = 6,
+  PROC_INSTRUCTION = 6,
   DECL = 7;
 
 // Each construct and the text that ends it, from text state.
 const OPENERS: Array<[string, number, string]> = [
   ["<![CDATA[", CDATA, "]]>"],
   ["<!--", COMMENT, "-->"],
-  ["<?", PI, "?>"],
+  ["<?", PROC_INSTRUCTION, "?>"],
   ["<!", DECL, ">"],
 ];
 
@@ -63,7 +63,7 @@ function xmlStep(lex: XmlLex, body: string, i: number): number {
     lex.state = tagStateAfter(char);
     return 1;
   }
-  if (lex.state === DQ || lex.state === SQ) {
+  if (lex.state === ATTR_DQUOTE || lex.state === ATTR_SQUOTE) {
     lex.state = quotedStateAfter(lex.state, char);
     return 1;
   }
@@ -87,16 +87,16 @@ function enterMarkup(lex: XmlLex, body: string, i: number): number {
 
 function tagStateAfter(char: string | undefined): number {
   if (char === '"') {
-    return DQ;
+    return ATTR_DQUOTE;
   }
   if (char === "'") {
-    return SQ;
+    return ATTR_SQUOTE;
   }
   return char === ">" ? TEXT : TAG;
 }
 
 function quotedStateAfter(state: number, char: string | undefined): number {
-  const quote = state === DQ ? '"' : "'";
+  const quote = state === ATTR_DQUOTE ? '"' : "'";
   return char === quote ? TAG : state;
 }
 
@@ -162,9 +162,9 @@ export const XmlResponseBodyPayloadGenerator = class {
       contexts.add("xmlText");
     }
     const payload = new Set(["<", ">", "=", '"', "'", "/", ":"]);
-    for (const c of contexts) {
-      for (const ch of XML_CLOSERS[c]) {
-        payload.add(ch);
+    for (const context of contexts) {
+      for (const char of XML_CLOSERS[context]) {
+        payload.add(char);
       }
     }
     sdk.console.log?.(`[Reflector++] XML payload generation contexts: ${[...contexts].join(", ")}`);

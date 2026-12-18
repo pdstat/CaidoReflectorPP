@@ -17,12 +17,12 @@ function found(
       body: template.replace(/__REFLECT__/g, "refval123"),
     },
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
-  }).then((r) => r.body);
+  }).then((result) => result.body);
 }
 
-const strip = (re: RegExp): EscapeSpec => ({ custom: (v) => v.replace(re, "") });
+const strip = (pattern: RegExp): EscapeSpec => ({ custom: (value) => value.replace(pattern, "") });
 const confirmed = (out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined =>
-  out.find((p) => p.confirmed);
+  out.find((param) => param.confirmed);
 
 describe("unquoted attributes with spaces stripped", () => {
   test("URL attribute", async () => {
@@ -44,6 +44,6 @@ describe("unquoted attributes with spaces stripped", () => {
 
   test("a > inside a quoted URL attribute ends nothing", async () => {
     const out = await found("quotedurl", `<a href="/s?q=__REFLECT__">x</a>`, strip(/['" ]/g));
-    expect(out.some((p) => p.confirmed && p.severity === "high")).toBe(false);
+    expect(out.some((param) => param.confirmed && param.severity === "high")).toBe(false);
   });
 });

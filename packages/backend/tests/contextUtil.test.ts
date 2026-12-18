@@ -13,7 +13,7 @@ describe("context utilities", () => {
   describe("getTags", () => {
     test("extracts simple tags in order", () => {
       const body = '<div>Hi<script>var a=1;</script><SPAN attr="x">text</SPAN>';
-      const tags = getTags(body).map((t) => t.name);
+      const tags = getTags(body).map((tag) => tag.name);
       // Closing tags are prefixed with '/' by current implementation
       expect(tags).toEqual(["div", "script", "/script", "span", "/span"]);
     });
@@ -31,7 +31,7 @@ describe("context utilities", () => {
       const body = '<div data-x="HELLO"></div>';
       const tags = getTags(body);
       const match = locate(body, "HELLO");
-      const tag = tags.find((t) => t.name === "div");
+      const tag = tags.find((tag) => tag.name === "div");
       if (!tag) {
         throw new Error(`getTags found no div in ${body}`);
       }
@@ -133,7 +133,7 @@ describe("getTags matches the split-based tag name reading", () => {
     return seed / 2 ** 32;
   };
   test("on random bodies", () => {
-    for (let n = 0; n < 2000; n++) {
+    for (let round = 0; round < 2000; round++) {
       const body = Array.from(
         { length: Math.floor(next() * 14) },
         () => pieces[Math.floor(next() * pieces.length)],

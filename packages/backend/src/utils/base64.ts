@@ -15,15 +15,15 @@ export function decodeBase64(text: string): Uint8Array | undefined {
   const bytes: number[] = [];
   let bits = 0;
   let acc = 0;
-  for (const c of body) {
-    let v = STD.indexOf(c);
-    if (v === -1) {
-      v = URL_SAFE.indexOf(c);
+  for (const char of body) {
+    let value = STD.indexOf(char);
+    if (value === -1) {
+      value = URL_SAFE.indexOf(char);
     }
-    if (v === -1) {
+    if (value === -1) {
       return undefined;
     }
-    acc = (acc << 6) | v;
+    acc = (acc << 6) | value;
     bits += 6;
     if (bits >= 8) {
       bits -= 8;
@@ -46,10 +46,10 @@ export function encodeBase64(bytes: Uint8Array, urlSafe: boolean): string {
   const alphabet = urlSafe ? URL_SAFE : STD;
   let out = "";
   for (let i = 0; i < bytes.length; i += 3) {
-    const n = ((bytes[i] ?? 0) << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    const triple = ((bytes[i] ?? 0) << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
     const chars = Math.min(4, Math.ceil(((bytes.length - i) * 8) / 6));
     for (let j = 0; j < chars; j++) {
-      out += alphabet[(n >> (18 - 6 * j)) & 63];
+      out += alphabet[(triple >> (18 - 6 * j)) & 63];
     }
   }
   return urlSafe ? out : out + "=".repeat((4 - (out.length % 4)) % 4);
@@ -57,20 +57,20 @@ export function encodeBase64(bytes: Uint8Array, urlSafe: boolean): string {
 
 export function encodeUtf8(text: string): Uint8Array {
   const out: number[] = [];
-  for (const ch of text) {
-    const cp = ch.codePointAt(0) ?? 0;
-    if (cp < 0x80) {
-      out.push(cp);
-    } else if (cp < 0x800) {
-      out.push(0xc0 | (cp >> 6), 0x80 | (cp & 63));
-    } else if (cp < 0x10000) {
-      out.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63));
+  for (const char of text) {
+    const codePoint = char.codePointAt(0) ?? 0;
+    if (codePoint < 0x80) {
+      out.push(codePoint);
+    } else if (codePoint < 0x800) {
+      out.push(0xc0 | (codePoint >> 6), 0x80 | (codePoint & 63));
+    } else if (codePoint < 0x10000) {
+      out.push(0xe0 | (codePoint >> 12), 0x80 | ((codePoint >> 6) & 63), 0x80 | (codePoint & 63));
     } else {
       out.push(
-        0xf0 | (cp >> 18),
-        0x80 | ((cp >> 12) & 63),
-        0x80 | ((cp >> 6) & 63),
-        0x80 | (cp & 63),
+        0xf0 | (codePoint >> 18),
+        0x80 | ((codePoint >> 12) & 63),
+        0x80 | ((codePoint >> 6) & 63),
+        0x80 | (codePoint & 63),
       );
     }
   }
@@ -92,17 +92,17 @@ export function decodeUtf8(bytes: Uint8Array): string | undefined {
   let out = "";
   let i = 0;
   while (i < bytes.length) {
-    const b = bytes[i] ?? 0;
-    const lead = UTF8_LEAD.find(([mask, bitsOf]) => (b & mask) === bitsOf);
+    const byte = bytes[i] ?? 0;
+    const lead = UTF8_LEAD.find(([mask, bitsOf]) => (byte & mask) === bitsOf);
     if (!lead) {
       return undefined;
     }
     const extra = lead[2];
-    const cp = sequenceCodePoint(bytes, i, b, extra);
-    if (cp === undefined || !isEncodable(cp, extra)) {
+    const codePoint = sequenceCodePoint(bytes, i, byte, extra);
+    if (codePoint === undefined || !isEncodable(codePoint, extra)) {
       return undefined;
     }
-    out += String.fromCodePoint(cp);
+    out += String.fromCodePoint(codePoint);
     i += extra + 1;
   }
   return out;

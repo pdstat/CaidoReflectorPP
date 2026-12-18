@@ -34,19 +34,19 @@ describe("JsonResponseBodyPayloadGenerator.generate()", () => {
 describe("JsonResponseBodyPayloadGenerator.detect()", () => {
   test("finds jsonString context for quoted reflections", () => {
     const res = det(`{"key":"REF"}`, [], "", "REF", "");
-    expect(res.map((r) => r.context)).toContain("jsonString");
-    expect(res.map((r) => r.char)).toContain("REF");
+    expect(res.map((result) => result.context)).toContain("jsonString");
+    expect(res.map((result) => result.char)).toContain("REF");
   });
 
   test("observes jsonStructure when mirror is outside quotes", () => {
     const res = det(`{"count":REF}`, ["jsonStructure"], "", "REF", "}");
-    expect(res.map((r) => r.context)).toContain("jsonStructure");
-    expect(res.map((r) => r.char)).toContain("REF");
+    expect(res.map((result) => result.context)).toContain("jsonStructure");
+    expect(res.map((result) => result.char)).toContain("REF");
   });
 
   test("reports all contexts where marker is found (no gating)", () => {
     const res = det(`{"key":"REF","other":REF}`, ["jsonString"], "", "REF", "");
-    const ctxs = res.map((r) => r.context).sort();
+    const ctxs = res.map((result) => result.context).sort();
     expect(ctxs).toEqual(["jsonString", "jsonStructure"]);
   });
 
@@ -65,7 +65,7 @@ describe("JsonResponseBodyPayloadGenerator.detect()", () => {
     expect(commaRes.length).toBeGreaterThan(0);
     // Even if _isInsideJsonString says "jsonString" due to the " marker,
     // detect() now reports it without filtering
-    const allContexts = commaRes.map((r) => r.context);
+    const allContexts = commaRes.map((result) => result.context);
     expect(allContexts.length).toBeGreaterThan(0);
   });
 });

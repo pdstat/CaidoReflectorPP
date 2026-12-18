@@ -11,8 +11,8 @@ describe("isLiteralContext", () => {
     "cssInQuote",
     "css",
   ];
-  test.each(trueCases)("%s => true", (c) => {
-    expect(isLiteralContext(c)).toBe(true);
+  test.each(trueCases)("%s => true", (label) => {
+    expect(isLiteralContext(label)).toBe(true);
   });
 
   const falseCases = [
@@ -21,8 +21,8 @@ describe("isLiteralContext", () => {
     "jsonScript",
     "", // empty
   ];
-  test.each(falseCases)("%s => false", (c) => {
-    expect(isLiteralContext(c)).toBe(false);
+  test.each(falseCases)("%s => false", (label) => {
+    expect(isLiteralContext(label)).toBe(false);
   });
 
   test("undefined => false", () => {
