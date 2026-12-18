@@ -8,9 +8,13 @@ import {
   safeDecodeURIComponent,
 } from "#utils/decode";
 
+const DEFAULT_RANDOM_LENGTH = 8;
+// Setting this bit lower-cases an ASCII letter.
+const ASCII_LOWER_BIT = 0x20;
+
 // Starts with a letter: a marker that lands in a tag-name position ("<VAL") must still
 // open a tag, and "<" followed by a digit is parsed as text.
-export function randomValue(length = 8): string {
+export function randomValue(length = DEFAULT_RANDOM_LENGTH): string {
   const letters = "abcdefghijklmnopqrstuvwxyz";
   const chars = letters + "0123456789";
   let out = length > 0 ? letters.charAt(Math.floor(Math.random() * letters.length)) : "";
@@ -50,7 +54,7 @@ function findAll(text: string, needle: string): Array<[number, number]> {
 // Whether `name` (lowercase ASCII) follows the "<" at body[ltAt], ASCII case-insensitively.
 function opensTag(body: string, ltAt: number, name: string): boolean {
   for (let i = 0; i < name.length; i++) {
-    if ((body.charCodeAt(ltAt + 1 + i) | 0x20) !== name.charCodeAt(i)) {
+    if ((body.charCodeAt(ltAt + 1 + i) | ASCII_LOWER_BIT) !== name.charCodeAt(i)) {
       return false;
     }
   }

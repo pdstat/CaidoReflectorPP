@@ -36,6 +36,25 @@ const SINGLE_QUOTE = 39; // "'"
 const SLASH = 47; // "/"
 const EXCL = 33; // "!"
 const QUESTION = 63; // "?"
+const TAB = 9;
+const CARRIAGE_RETURN = 13;
+const SPACE = 32;
+const UPPER_A = 65;
+const UPPER_Z = 90;
+const LOWER_A = 97;
+const LOWER_Z = 122;
+const NO_BREAK_SPACE = 0xa0;
+const OGHAM_SPACE = 0x1680;
+const EN_QUAD = 0x2000;
+const HAIR_SPACE = 0x200a;
+const LINE_SEPARATOR = 0x2028;
+const PARAGRAPH_SEPARATOR = 0x2029;
+const NARROW_NO_BREAK_SPACE = 0x202f;
+const MEDIUM_MATH_SPACE = 0x205f;
+const IDEOGRAPHIC_SPACE = 0x3000;
+const BYTE_ORDER_MARK = 0xfeff;
+// The value of a cached offset before its first search.
+const NOT_SEARCHED = -2;
 
 // Elements whose content is text up to their end tag: a "<" inside opens no tag.
 const RAW_TEXT = [
@@ -52,24 +71,35 @@ type RawTextName = (typeof RAW_TEXT)[number];
 
 /** True for the characters a JS regex `\s` matches. */
 export function isJsSpace(code: number): boolean {
-  if (code <= 32) {
-    return code === 32 || (code >= 9 && code <= 13);
+  if (code <= SPACE) {
+    return code === SPACE || (code >= TAB && code <= CARRIAGE_RETURN);
   }
-  if (code < 160) {
+  if (code < NO_BREAK_SPACE) {
     return false;
   }
   return isNonAsciiSpace(code);
 }
 
 function isNonAsciiSpace(code: number): boolean {
-  if (code >= 0x2000 && code <= 0x200a) {
+  if (code >= EN_QUAD && code <= HAIR_SPACE) {
     return true;
   }
-  return code === 160 || code === 0x1680 || code === 0x2028 || code === 0x2029 || isRareSpace(code);
+  return (
+    code === NO_BREAK_SPACE ||
+    code === OGHAM_SPACE ||
+    code === LINE_SEPARATOR ||
+    code === PARAGRAPH_SEPARATOR ||
+    isRareSpace(code)
+  );
 }
 
 function isRareSpace(code: number): boolean {
-  return code === 0x202f || code === 0x205f || code === 0x3000 || code === 0xfeff;
+  return (
+    code === NARROW_NO_BREAK_SPACE ||
+    code === MEDIUM_MATH_SPACE ||
+    code === IDEOGRAPHIC_SPACE ||
+    code === BYTE_ORDER_MARK
+  );
 }
 
 function isMarkupOpener(code: number): boolean {
@@ -77,7 +107,7 @@ function isMarkupOpener(code: number): boolean {
 }
 
 function isAsciiLetter(code: number): boolean {
-  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+  return (code >= UPPER_A && code <= UPPER_Z) || (code >= LOWER_A && code <= LOWER_Z);
 }
 
 export class TagPositions {
@@ -86,8 +116,8 @@ export class TagPositions {
   private readonly markupSpans: MarkupSpan[] = [];
   private readonly scans = new Map<number, TagScan>();
   private lower?: string;
-  private nextGt = -2;
-  private nextEq = -2;
+  private nextGt = NOT_SEARCHED;
+  private nextEq = NOT_SEARCHED;
 
   constructor(body: string) {
     this.body = body;

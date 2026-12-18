@@ -13,6 +13,9 @@ export function decodeBasicHtmlEntities(value: string): string {
   return value.replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&amp;/gi, "&");
 }
 
+// The highest Unicode code point.
+const MAX_CODE_POINT = 0x10ffff;
+
 const ONCE_NAMED: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
 
 // Entities decoded the way the HTML parser does it, in one pass: "&amp;#39;" is "&#39;",
@@ -41,7 +44,7 @@ export function decodeHtmlEntities(value: string): string {
 // A \u{} escape above U+10FFFF is a JS syntax error, not a character: keep its text.
 export function decodeCodePointEscape(escape: string, hex: string): string {
   const codePoint = parseInt(hex, 16);
-  return codePoint > 0x10ffff ? escape : String.fromCodePoint(codePoint);
+  return codePoint > MAX_CODE_POINT ? escape : String.fromCodePoint(codePoint);
 }
 
 export function decodeJsHexUnicodeEscapes(value: string): string {

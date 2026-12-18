@@ -5,6 +5,8 @@ import { decodeBase64, decodeUtf8, encodeBase64, encodeUtf8 } from "#utils/base6
 // unwrapped to its text, probed there, and wrapped again the same way for each probe.
 
 const MIN_WRAPPED_LEN = 8;
+// Padded base64 comes in groups of this many chars.
+const BASE64_GROUP = 4;
 const STD_B64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const URL_B64 = /^[A-Za-z0-9_-]+$/;
 const JWT = /^eyJ[A-Za-z0-9_-]*\.eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*$/;
@@ -22,10 +24,10 @@ function base64Text(value: string): string | undefined {
 
 // An alphanumeric value fits either alphabet: padded-length ones are read as standard.
 function base64Wrapping(value: string): Wrapping | undefined {
-  if (URL_B64.test(value) && (/[-_]/.test(value) || value.length % 4 !== 0)) {
+  if (URL_B64.test(value) && (/[-_]/.test(value) || value.length % BASE64_GROUP !== 0)) {
     return "base64url";
   }
-  if (STD_B64.test(value) && value.length % 4 === 0) {
+  if (STD_B64.test(value) && value.length % BASE64_GROUP === 0) {
     return "base64";
   }
   return undefined;

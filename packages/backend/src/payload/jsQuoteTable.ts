@@ -12,9 +12,12 @@
 
 type Quote = '"' | "'" | "`";
 
+// The value of a cached offset before its first search.
+const NOT_SEARCHED = -2;
+
 // Next offset of `ch` at or after `from`, reusing the last answer while it is still ahead.
 class NextOf {
-  private cached = -2;
+  private cached = NOT_SEARCHED;
 
   constructor(
     private readonly src: string,
@@ -78,13 +81,13 @@ export function buildQuoteOpenTable(src: string): Int32Array {
 
 // Offset just past the escape whose "\" is at `esc`: a "\r\n" after it is one line break.
 function escapeEnd(src: string, esc: number): number {
-  return src.startsWith("\r\n", esc + 1) ? esc + 3 : esc + 2;
+  return src.startsWith(CRLF, esc + 1) ? esc + 1 + CRLF.length : esc + 2;
 }
 
 // Whether an odd run of "\" ends just before src[offset].
 function isEscaped(src: string, offset: number): boolean {
   let i = offset;
-  while (i > 0 && src.charCodeAt(i - 1) === 92) {
+  while (i > 0 && src.charCodeAt(i - 1) === BACKSLASH) {
     i--;
   }
   return (offset - i) % 2 === 1;
@@ -98,8 +101,8 @@ function continuesLine(src: string, offset: number): boolean {
   return src[offset] === "\n" && src[offset - 1] === "\r" && isEscaped(src, offset - 1);
 }
 
-// Next offset of `needle` at or after `from`, given the last answer `cached` for it (-2 before the
-// first search): reused while it is still ahead, Infinity when there is none.
+// Next offset of `needle` at or after `from`, given the last answer `cached` for it
+// (NOT_SEARCHED before the first search): reused while still ahead, Infinity when there is none.
 function nextOf(src: string, needle: string, cached: number, from: number): number {
   if (cached >= from) {
     return cached;
@@ -108,6 +111,8 @@ function nextOf(src: string, needle: string, cached: number, from: number): numb
   return found === -1 ? Infinity : found;
 }
 
+const CRLF = "\r\n";
+const BACKSLASH = 92;
 const DOUBLE_QUOTE = 34;
 const SINGLE_QUOTE = 39;
 const SLASH = 47;
@@ -115,12 +120,21 @@ const STAR = 42;
 const OPEN_BRACE = 123;
 const CLOSE_BRACE = 125;
 
+// JsLexer table codes (see JsLexer).
+const CODE = 0;
+const IN_DOUBLE = 1;
+const IN_SINGLE = 2;
+const IN_TEMPLATE = 3;
+const LINE_COMMENT = 4;
+const BLOCK_COMMENT = 5;
+const REGEX_LITERAL = 6;
+
 // The table state a string opened by this quote starts: 1 after ", 2 after ', 3 after `.
 function stringStateOf(quote: number): number {
   if (quote === DOUBLE_QUOTE) {
-    return 1;
+    return IN_DOUBLE;
   }
-  return quote === SINGLE_QUOTE ? 2 : 3;
+  return quote === SINGLE_QUOTE ? IN_SINGLE : IN_TEMPLATE;
 }
 
 // The longest regex literal looked for: a "/" read as a regex start that does not close
@@ -220,25 +234,25 @@ export function regexEnd(src: string, slashAt: number): number {
  */
 export class JsLexer {
   readonly table: Uint8Array;
-  private state = 0;
+  private state = CODE;
   private i = 0;
   // Cached next offsets of " ' ` / \n \r U+2028 U+2029 */ { } ${ (see nextOf).
-  private nextDouble = -2;
-  private nextSingle = -2;
-  private nextBacktick = -2;
-  private nextSlash = -2;
-  private nextLf = -2;
-  private nextCr = -2;
-  private nextLineSep = -2;
-  private nextParaSep = -2;
+  private nextDouble = NOT_SEARCHED;
+  private nextSingle = NOT_SEARCHED;
+  private nextBacktick = NOT_SEARCHED;
+  private nextSlash = NOT_SEARCHED;
+  private nextLf = NOT_SEARCHED;
+  private nextCr = NOT_SEARCHED;
+  private nextLineSep = NOT_SEARCHED;
+  private nextParaSep = NOT_SEARCHED;
   // Next "\n" and "\r" for a string's end: apart from lf and cr, which a skipped escaped
   // line break would move past a comment's end.
-  private slf = -2;
-  private scr = -2;
-  private nextCommentEnd = -2;
-  private nextOpenBrace = -2;
-  private nextCloseBrace = -2;
-  private nextDollarBrace = -2;
+  private slf = NOT_SEARCHED;
+  private scr = NOT_SEARCHED;
+  private nextCommentEnd = NOT_SEARCHED;
+  private nextOpenBrace = NOT_SEARCHED;
+  private nextCloseBrace = NOT_SEARCHED;
+  private nextDollarBrace = NOT_SEARCHED;
   // Brace depth inside each open template ${...}, innermost last.
   private readonly braces: number[] = [];
   private finished = false;
@@ -269,7 +283,7 @@ export class JsLexer {
   private runSteps(steps: number): void {
     const length = this.src.length;
     for (let step = 0; step < steps && this.i < length; step++) {
-      if (this.state === 0) {
+      if (this.state === CODE) {
         this.leaveCode();
       } else if (!this.leaveOpen()) {
         break;
@@ -282,7 +296,7 @@ export class JsLexer {
     if (this.i >= this.src.length) {
       return false;
     }
-    return this.state === 0 || this.endOfOpen() !== -1;
+    return this.state === CODE || this.endOfOpen() !== -1;
   }
 
   // From code position: to just past the next quote or comment start (entering it), or to
@@ -317,7 +331,7 @@ export class JsLexer {
     const src = this.src;
     const next = src.charCodeAt(slashAt + 1);
     if (next === SLASH || next === STAR) {
-      this.state = next === SLASH ? 4 : 5;
+      this.state = next === SLASH ? LINE_COMMENT : BLOCK_COMMENT;
       this.table[slashAt + 1] = this.state;
       this.i = slashAt + 2;
       return;
@@ -329,7 +343,7 @@ export class JsLexer {
     if (end === -1) {
       return;
     }
-    this.table.fill(6, slashAt + 1, end + 1);
+    this.table.fill(REGEX_LITERAL, slashAt + 1, end + 1);
     this.i = end + 1;
   }
 
@@ -342,7 +356,7 @@ export class JsLexer {
       return;
     }
     this.braces.pop();
-    this.state = 3;
+    this.state = IN_TEMPLATE;
   }
 
   // Offset of the next " ' ` or / at or after i, and of { or } inside a template ${...},
@@ -370,11 +384,11 @@ export class JsLexer {
       return false;
     }
     this.table.fill(this.state, this.i, end + 1);
-    this.i = end + (this.state === 5 ? 2 : 1);
-    if (this.state === 3 && this.src.charCodeAt(end) === OPEN_BRACE) {
+    this.i = end + (this.state === BLOCK_COMMENT ? 2 : 1);
+    if (this.state === IN_TEMPLATE && this.src.charCodeAt(end) === OPEN_BRACE) {
       this.braces.push(0);
     }
-    this.state = 0;
+    this.state = CODE;
     return true;
   }
 
@@ -383,18 +397,18 @@ export class JsLexer {
   private endOfOpen(): number {
     const { src, i, state } = this;
     let end: number;
-    if (state === 4) {
+    if (state === LINE_COMMENT) {
       this.nextLf = nextOf(src, "\n", this.nextLf, i);
       this.nextCr = nextOf(src, "\r", this.nextCr, i);
       this.nextLineSep = nextOf(src, "\u2028", this.nextLineSep, i);
       this.nextParaSep = nextOf(src, "\u2029", this.nextParaSep, i);
       end = Math.min(this.nextLf, this.nextCr, this.nextLineSep, this.nextParaSep);
-    } else if (state === 5) {
+    } else if (state === BLOCK_COMMENT) {
       end = this.nextCommentEnd = nextOf(src, "*/", this.nextCommentEnd, i);
-    } else if (state === 3) {
+    } else if (state === IN_TEMPLATE) {
       end = Math.min(this.closingQuote("`"), this.expressionStart() + 1);
     } else {
-      end = Math.min(this.closingQuote(state === 1 ? '"' : "'"), this.stringLineBreak());
+      end = Math.min(this.closingQuote(state === IN_DOUBLE ? '"' : "'"), this.stringLineBreak());
     }
     return end === Infinity ? -1 : end;
   }
@@ -419,7 +433,7 @@ export class JsLexer {
     const src = this.src;
     this.nextDollarBrace = nextOf(src, "${", this.nextDollarBrace, this.i);
     while (this.nextDollarBrace !== Infinity && isEscaped(src, this.nextDollarBrace)) {
-      this.nextDollarBrace = nextOf(src, "${", -2, this.nextDollarBrace + 1);
+      this.nextDollarBrace = nextOf(src, "${", NOT_SEARCHED, this.nextDollarBrace + 1);
     }
     return this.nextDollarBrace;
   }
