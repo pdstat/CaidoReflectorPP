@@ -24,7 +24,7 @@ type TargetResponse = {
 type Target = (value: string) => TargetResponse;
 
 function decodeQ(query: string): string {
-  const raw = query.match(/(?:^|&)q=([^&]*)/)?.[1] ?? "";
+  const raw = /(?:^|&)q=([^&]*)/.exec(query)?.[1] ?? "";
   try {
     return decodeURIComponent(raw);
   } catch {
@@ -56,7 +56,9 @@ function makeSdk(target: Target, shouldFailSends = false) {
   return {
     console: { log: vi.fn(), error: vi.fn() },
     requests: { send },
-    findings: { create: vi.fn(async (_spec: FindingSpec): Promise<undefined> => undefined) },
+    findings: {
+      create: vi.fn((_spec: FindingSpec): Promise<undefined> => Promise.resolve(undefined)),
+    },
   };
 }
 
@@ -108,7 +110,9 @@ beforeAll(() => {
   configStore.set("probeRatePerSecond", 0);
 });
 
-afterAll(() => configStore.set("extendedProbes", true));
+afterAll(() => {
+  configStore.set("extendedProbes", true);
+});
 
 beforeEach(() => {
   reqParamsStore._store = undefined;

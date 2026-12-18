@@ -33,11 +33,13 @@ function makeServer(host: string, query: string, errorPage: (v: string) => strin
   const sdk = {
     console: { log: vi.fn(), error: vi.fn() },
     requests: {
-      send: vi.fn(async (spec: ProbeSpec, _options?: SendOptions): Promise<Exchange> =>
-        fakeExchange(reflect(spec.getQuery())),
+      send: vi.fn((spec: ProbeSpec, _options?: SendOptions): Promise<Exchange> =>
+        Promise.resolve(fakeExchange(reflect(spec.getQuery()))),
       ),
     },
-    findings: { create: vi.fn(async (_finding: FindingSpec): Promise<undefined> => undefined) },
+    findings: {
+      create: vi.fn((_finding: FindingSpec): Promise<undefined> => Promise.resolve(undefined)),
+    },
   };
   return { input: { request, response: reflect(query) }, sdk };
 }

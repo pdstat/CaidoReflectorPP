@@ -48,7 +48,7 @@ function makeSdk() {
 let endpointCounter = 0;
 function uniqueSpec(base: Partial<SpecOptions> = {}, path?: string): ProbeSpec {
   endpointCounter++;
-  const unique = "/a" + endpointCounter;
+  const unique = `/a${String(endpointCounter)}`;
   return { ...makeSpec(base), getPath: () => path ?? unique };
 }
 
@@ -75,7 +75,11 @@ describe("enumerateRequestParameters", () => {
     const sdk = makeSdk();
     const spec = makeSpec({ body: "a=1&b=2", contentType: "application/x-www-form-urlencoded" });
     const out = enumerateRequestParameters(spec, sdk, 201, true);
-    expect(out.map((param) => param.key).sort()).toEqual(["a", "b"]);
+    expect(
+      out
+        .map((param) => param.key)
+        .sort((left, right) => (left < right ? -1 : Number(left > right))),
+    ).toEqual(["a", "b"]);
     expect(out.every((param) => param.source === "Body")).toBe(true);
     // Response code captured
     expect(out[0]?.code).toBe(201);
@@ -121,7 +125,11 @@ describe("enumerateRequestParameters", () => {
     const sdk = makeSdk();
     const spec = makeSpec({ query: "a=1&flag&b=2" });
     const out = enumerateRequestParameters(spec, sdk, 200, true);
-    expect(out.map((param) => param.key).sort()).toEqual(["a", "b"]);
+    expect(
+      out
+        .map((param) => param.key)
+        .sort((left, right) => (left < right ? -1 : Number(left > right))),
+    ).toEqual(["a", "b"]);
   });
 
   test("extracts JSON string values from form body params", () => {

@@ -32,10 +32,8 @@ describe("mergeEncodedSignals", () => {
     expect(merged.size).toBe(2);
     const param = signalNamed(merged, "param");
     expect(param).toBeDefined();
-    expect(Array.from(param.contexts).sort()).toEqual(
-      ["attributeEscaped", "eventHandlerEscaped", "html"].sort(),
-    );
-    expect(Array.from(param.evidence).sort()).toEqual(["%22", "%3C"].sort());
+    expect(param.contexts).toEqual(new Set(["attributeEscaped", "eventHandlerEscaped", "html"]));
+    expect(param.evidence).toEqual(new Set(["%22", "%3C"]));
     expect(param.count).toBe(3); // 2 + 1
     const other = signalNamed(merged, "other");
     expect(other).toBeDefined();

@@ -154,9 +154,9 @@ describe("checkSsti", () => {
     const response = fakeResponse({ body: "" });
     const request = fakeRequest({ url: "http://ssti.test/abort?q=1" });
     let sends = 0;
-    const sdk = fakeScanSdk(async (): Promise<Exchange> => {
+    const sdk = fakeScanSdk((): Promise<Exchange> => {
       sends++;
-      return fakeExchange(response);
+      return Promise.resolve(fakeExchange(response));
     });
     const { scan } = sdk;
     const params: RequestParameter[] = [

@@ -20,20 +20,22 @@ function htmlResponse(body: string, code = 200, headers: Record<string, string> 
 
 // Echoes the decoded `q` value into HTML; `status` picks the probe response code.
 function makeSdk(status: () => number = () => 200, headers: Record<string, string> = {}) {
-  const send = vi.fn(async (spec: ProbeSpec, _options?: SendOptions): Promise<Exchange> => {
-    const match = spec.getQuery().match(/q=([^&]*)/);
-    let value = "";
+  const send = vi.fn((spec: ProbeSpec, _options?: SendOptions): Promise<Exchange> => {
+    const match = /q=([^&]*)/.exec(spec.getQuery());
+    let value: string;
     try {
       value = decodeURIComponent(match?.[1] ?? "");
     } catch {
       value = match?.[1] ?? "";
     }
-    return fakeExchange(htmlResponse(`<p>${value}</p>`, status(), headers));
+    return Promise.resolve(fakeExchange(htmlResponse(`<p>${value}</p>`, status(), headers)));
   });
   return {
     console: { log: vi.fn(), error: vi.fn() },
     requests: { send },
-    findings: { create: vi.fn(async (_spec: FindingSpec): Promise<undefined> => undefined) },
+    findings: {
+      create: vi.fn((_spec: FindingSpec): Promise<undefined> => Promise.resolve(undefined)),
+    },
   };
 }
 
@@ -160,20 +162,22 @@ describe("run() low-severity findings toggle", () => {
 
   function headerEchoSdk() {
     const sdk = makeSdk();
-    sdk.requests.send.mockImplementation(async (spec: ProbeSpec) => {
-      const match = spec.getQuery().match(/q=([^&]*)/);
-      let value = "";
+    sdk.requests.send.mockImplementation((spec: ProbeSpec) => {
+      const match = /q=([^&]*)/.exec(spec.getQuery());
+      let value: string;
       try {
         value = decodeURIComponent(match?.[1] ?? "");
       } catch {
         value = match?.[1] ?? "";
       }
-      return fakeExchange(headerEcho(value));
+      return Promise.resolve(fakeExchange(headerEcho(value)));
     });
     return sdk;
   }
 
-  afterEach(() => configStore.set("logLowFindings", false));
+  afterEach(() => {
+    configStore.set("logLowFindings", false);
+  });
 
   test("is off by default: a low-only reflection creates no finding", async () => {
     expect(configStore.get("logLowFindings")).toBe(false);
@@ -204,20 +208,22 @@ describe("run() gadget findings toggle", () => {
 
   function tagNameSdk() {
     const sdk = makeSdk();
-    sdk.requests.send.mockImplementation(async (spec: ProbeSpec) => {
-      const match = spec.getQuery().match(/q=([^&]*)/);
-      let value = "";
+    sdk.requests.send.mockImplementation((spec: ProbeSpec) => {
+      const match = /q=([^&]*)/.exec(spec.getQuery());
+      let value: string;
       try {
         value = decodeURIComponent(match?.[1] ?? "");
       } catch {
         value = match?.[1] ?? "";
       }
-      return fakeExchange(tagNamePage(value));
+      return Promise.resolve(fakeExchange(tagNamePage(value)));
     });
     return sdk;
   }
 
-  afterEach(() => configStore.set("logGadgetFindings", true));
+  afterEach(() => {
+    configStore.set("logGadgetFindings", true);
+  });
 
   test("is on by default: a low gadget is reported while low findings are hidden", async () => {
     expect(configStore.get("logGadgetFindings")).toBe(true);
@@ -266,20 +272,22 @@ describe("run() finding dedupe key", () => {
 
   function redirectSdk() {
     const sdk = makeSdk();
-    sdk.requests.send.mockImplementation(async (spec: ProbeSpec) => {
-      const match = spec.getQuery().match(/q=([^&]*)/);
-      let value = "";
+    sdk.requests.send.mockImplementation((spec: ProbeSpec) => {
+      const match = /q=([^&]*)/.exec(spec.getQuery());
+      let value: string;
       try {
         value = decodeURIComponent(match?.[1] ?? "");
       } catch {
         value = match?.[1] ?? "";
       }
-      return fakeExchange(redirectTo(value));
+      return Promise.resolve(fakeExchange(redirectTo(value)));
     });
     return sdk;
   }
 
-  afterEach(() => configStore.set("logLowFindings", false));
+  afterEach(() => {
+    configStore.set("logLowFindings", false);
+  });
 
   test("a later value that reaches further gets a key of its own", async () => {
     configStore.set("logLowFindings", true);

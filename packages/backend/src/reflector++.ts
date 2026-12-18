@@ -404,7 +404,7 @@ function dedupeKeyOf(
         `${param.name}@${(param.context || "").toLowerCase()}` +
         (param.redirectPosition ? `#${param.redirectPosition}` : ""),
     )
-    .sort();
+    .sort((left, right) => (left < right ? -1 : Number(left > right)));
   return `${target.method}:${target.endpoint}|${keyParts.join(",")}`;
 }
 

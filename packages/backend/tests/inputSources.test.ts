@@ -60,16 +60,20 @@ function server(render: Render, path: string) {
       { toSpec: () => specOf(state, path), getQuery: () => state.query },
     );
   }
-  const sdk = fakeScanSdk(async (spec: ProbeSpec): Promise<Exchange> => {
+  const sdk = fakeScanSdk((spec: ProbeSpec): Promise<Exchange> => {
     sent++;
     const state = stateOf(spec);
-    return fakeExchange(response(state.query, state.body), requestOf(state));
+    return Promise.resolve(fakeExchange(response(state.query, state.body), requestOf(state)));
   });
   return { sdk, requestOf, sentCount: () => sent };
 }
 
-beforeAll(() => configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES));
-beforeEach(() => configStore.set("extendedProbes", true));
+beforeAll(() => {
+  configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES);
+});
+beforeEach(() => {
+  configStore.set("extendedProbes", true);
+});
 
 describe("sourcesIn", () => {
   test("a whole pair is the raw query, a lone name a parameter name", () => {

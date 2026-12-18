@@ -35,7 +35,9 @@ function confirmed(out: AnalyzedReflectedParameter[]): AnalyzedReflectedParamete
 }
 
 describe("script string into innerHTML, inside an attribute", () => {
-  beforeAll(() => configStore.set("extendedProbes", true));
+  beforeAll(() => {
+    configStore.set("extendedProbes", true);
+  });
 
   test("a raw ' ends the single-quoted attribute: high", async () => {
     const finding = confirmed(await found("sq", page("'"), entities));

@@ -85,7 +85,9 @@ describe("reqParamsStore", () => {
     expect(store.paramTested(ENDPOINT, paramA)).toBe(false);
     expect(store.paramTested(ENDPOINT, makeParam({ key: "a", value: "other" }))).toBe(false);
     expect(store.paramTested(ENDPOINT, paramB)).toBe(true);
-    expect(() => store.release("http://ex/unknown", [paramA])).not.toThrow();
+    expect(() => {
+      store.release("http://ex/unknown", [paramA]);
+    }).not.toThrow();
   });
 });
 

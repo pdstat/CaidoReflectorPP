@@ -1,5 +1,5 @@
 import { mutateParamValue } from "#utils/query";
-import type { RequestParameter } from "#core/types";
+import type { ParamSource, RequestParameter } from "#core/types";
 import type { ProbeSpec } from "#core/caido";
 import { fakeSpec, type FakeHeaders } from "#fakes/caido";
 
@@ -68,26 +68,26 @@ describe("query utilities", () => {
       expect(spec.getQuery()).toBe(expected);
     });
 
-    test.each([
+    test.each<[string, ParamSource, string, string]>([
       ["a query value, encoded once", "URL", "a@b.com x", "a%40b.com%20xzzz"],
       ["a form value, encoded once", "Body", "a@b.com", "a%40b.com" + "zzz"],
     ])("a prefix goes in front of the probe: %s", (_why, source, prefix, expected) => {
       const spec = specWith({ query: "q=a%40b.com", body: "q=a%40b.com" });
-      const param = {
+      const param: RequestParameter = {
         key: "q",
         value: "a%40b.com",
         source,
         method: "GET",
         code: 200,
         valuePrefix: prefix,
-      } as RequestParameter;
+      };
       mutateParamValue(spec, param, "zzz", sdk());
       expect(source === "URL" ? spec.getQuery() : bodyOf(spec)).toBe(`q=${expected}`);
     });
 
     test("a prefix goes in front of a JSON leaf as text", () => {
       const spec = specWith({ body: '{"email":"a@b.com"}' });
-      const param = {
+      const param: RequestParameter = {
         key: "email",
         value: "a@b.com",
         source: "BodyJsonRaw",
@@ -95,7 +95,7 @@ describe("query utilities", () => {
         method: "POST",
         code: 200,
         valuePrefix: "a@b.com",
-      } as RequestParameter;
+      };
       mutateParamValue(spec, param, '"zzz', sdk());
       expect(parse(bodyOf(spec))).toMatchObject({ email: 'a@b.com"zzz' });
     });

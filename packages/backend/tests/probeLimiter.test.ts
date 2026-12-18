@@ -332,9 +332,9 @@ describe("ProbeLimiter deadlines", () => {
     void limiter.send(send, spec("x.com"), limiter.beginScan(log));
     const starved = limiter.beginScan(log);
     const pending = limiter.send(send, spec("x.com"), starved);
-    const assertion = expect(pending).rejects.toBeInstanceOf(ScanAbortedError);
+    const settled = pending.catch((error: unknown) => error);
     await clock.advance(LIMITS.queueWaitMs);
-    await assertion;
+    expect(await settled).toBeInstanceOf(ScanAbortedError);
     expect(starved.abortReason).toMatch(/deadline/);
   });
 

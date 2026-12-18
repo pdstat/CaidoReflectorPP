@@ -137,6 +137,15 @@ const SCRIPT_SRC = "script-src";
 const DEFAULT_SRC = "default-src";
 const STRICT_DYNAMIC = "'strict-dynamic'";
 
+// A host source: optional scheme, a host or "*." wildcard host, optional port and path.
+const CSP_SOURCE = new RegExp(
+  String.raw`^(?:([a-z][a-z0-9+.-]*):\/\/)?` +
+    String.raw`(\*\.[^/:]+|[^/:*']+)` +
+    String.raw`(?::(\d+|\*))?` +
+    String.raw`(\/.*)?$`,
+  "i",
+);
+
 export function scriptHosts(csp: string): Source[] {
   const directives = csp.split(";").map((directive) => directive.trim().split(/\s+/));
   const found =
@@ -151,9 +160,7 @@ export function scriptHosts(csp: string): Source[] {
   }
   const out: Source[] = [];
   for (const token of tokens) {
-    const match = /^(?:([a-z][a-z0-9+.-]*):\/\/)?(\*\.[^/:]+|[^/:*']+)(?::(\d+|\*))?(\/.*)?$/i.exec(
-      token,
-    );
+    const match = CSP_SOURCE.exec(token);
     const [, scheme, host, port, path] = match ?? [];
     if (host === undefined) {
       continue;

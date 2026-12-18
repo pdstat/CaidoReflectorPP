@@ -3,6 +3,7 @@ import type { CaidoRequest, ProbeSpec } from "#core/caido";
 import { configStore } from "#stores/configStore";
 
 type EndpointSource = CaidoRequest | ProbeSpec | undefined;
+type HeaderValue = string | string[] | undefined;
 
 /** The request's scheme, host and path. Throws for a missing request, as it always has. */
 export function buildEndpoint(target: EndpointSource): string {
@@ -30,14 +31,14 @@ const JS_CONTENT_TYPES = new Set<string>([
 ]);
 
 /** The first header value that is not blank. */
-export function nonBlankHeaderValue(raw: string | string[] | undefined): string | undefined {
+export function nonBlankHeaderValue(raw: HeaderValue): string | undefined {
   if (Array.isArray(raw)) {
     return raw.find((value) => value && value.trim().length > 0);
   }
   return typeof raw === "string" && raw.trim().length > 0 ? raw : undefined;
 }
 
-export function isJsContentType(rawContentType: string | string[] | undefined): boolean {
+export function isJsContentType(rawContentType: HeaderValue): boolean {
   const base = nonBlankHeaderValue(rawContentType)?.split(";")[0]?.trim().toLowerCase();
   return !!base && JS_CONTENT_TYPES.has(base);
 }
@@ -50,7 +51,7 @@ const XML_CONTENT_TYPES = new Set<string>([
   "application/rdf+xml",
 ]);
 
-function baseContentType(raw: string | string[] | undefined): string {
+function baseContentType(raw: HeaderValue): string {
   const contentType = Array.isArray(raw)
     ? raw.find((value) => value && value.trim().length > 0)
     : raw;
@@ -60,7 +61,7 @@ function baseContentType(raw: string | string[] | undefined): string {
 
 // An XML document, read by its own generator (analysis/xmlSse.ts). Whether it is scanned at
 // all still follows the content-type list.
-export function isXmlContentType(raw: string | string[] | undefined): boolean {
+export function isXmlContentType(raw: HeaderValue): boolean {
   return XML_CONTENT_TYPES.has(baseContentType(raw));
 }
 
@@ -68,16 +69,13 @@ const EVENT_STREAM_TYPE = "text/event-stream";
 const NOSNIFF = "nosniff";
 
 // Server-sent events: never rendered, but a line break in a field adds events (Q16).
-export function isEventStream(raw: string | string[] | undefined): boolean {
+export function isEventStream(raw: HeaderValue): boolean {
   return baseContentType(raw) === EVENT_STREAM_TYPE;
 }
 
 // Whether a response's body is scanned: an HTML-like or sniffable type, a standalone script
 // (behind its toggle) or an event stream.
-export function bodyScannable(
-  rawContentType: string | string[] | undefined,
-  rawNoSniff: string | string[] | undefined,
-): boolean {
+export function bodyScannable(rawContentType: HeaderValue, rawNoSniff: HeaderValue): boolean {
   return (
     passesContentTypeGating(rawContentType, rawNoSniff) ||
     (configStore.get("checkJsResponseReflections") && isJsContentType(rawContentType)) ||
@@ -87,8 +85,8 @@ export function bodyScannable(
 
 // Content-type gating (HTML-like or sniffable with missing headers)
 export function passesContentTypeGating(
-  rawContentType: string | string[] | undefined,
-  rawNoSniff: string | string[] | undefined,
+  rawContentType: HeaderValue,
+  rawNoSniff: HeaderValue,
 ): boolean {
   const normalizedCT = nonBlankHeaderValue(rawContentType);
   const noSniffContentTypes = configStore.get("noSniffContentTypes");
@@ -101,7 +99,7 @@ export function passesContentTypeGating(
   return isHtmlLike || isMissingCtAndNoNoSniff;
 }
 
-function lowerNoSniff(rawNoSniff: string | string[] | undefined): string | undefined {
+function lowerNoSniff(rawNoSniff: HeaderValue): string | undefined {
   if (Array.isArray(rawNoSniff)) {
     return rawNoSniff.join(",").toLowerCase();
   }

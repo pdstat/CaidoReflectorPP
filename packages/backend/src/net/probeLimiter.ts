@@ -122,7 +122,9 @@ interface HostState {
 const realClock: Clock = {
   now: () => Date.now(),
   setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  clearTimeout: (handle) => {
+    clearTimeout(handle as ReturnType<typeof setTimeout>);
+  },
 };
 
 function configLimits(): LimitSettings {
@@ -331,7 +333,9 @@ export class ProbeLimiter {
     const kept: Pending[] = [];
     for (const queued of state.queue) {
       if (queued.scan === scan) {
-        this.settle(queued, () => queued.reject(err));
+        this.settle(queued, () => {
+          queued.reject(err);
+        });
       } else {
         kept.push(queued);
       }
@@ -358,7 +362,9 @@ export class ProbeLimiter {
       const now = this.clock.now();
       const readyAt = Math.max(state.cooldownUntil, rps > 0 ? state.nextDispatchAt : 0);
       if (readyAt > now) {
-        state.wakeTimer = this.clock.setTimeout(() => this.pump(state), readyAt - now);
+        state.wakeTimer = this.clock.setTimeout(() => {
+          this.pump(state);
+        }, readyAt - now);
         return;
       }
       const entry = state.queue.shift() as Pending;
@@ -385,8 +391,10 @@ export class ProbeLimiter {
       state.nextDispatchAt = now + MS_PER_SECOND / rps;
     }
     entry.rawSend(entry.spec, { timeouts: SEND_TIMEOUTS }).then(
-      (result) => this.onResult(state, entry, result),
-      (error) => {
+      (result) => {
+        this.onResult(state, entry, result);
+      },
+      (error: unknown) => {
         state.inFlight--;
         entry.reject(error);
         this.pump(state);
@@ -428,7 +436,7 @@ export class ProbeLimiter {
     }
     const backoff =
       LIMITS.backoffMs[Math.min(state.consecutiveBlocks, LIMITS.backoffMs.length) - 1];
-    const wait = block.retryAfterMs ?? (backoff as number);
+    const wait = block.retryAfterMs ?? backoff ?? LAST_BACKOFF_SECONDS * MS_PER_SECOND;
     state.cooldownUntil = Math.max(state.cooldownUntil, now + wait);
     log(
       `[Reflector++] ${state.key} answered HTTP ${String(block.code)}; cooling down for ` +

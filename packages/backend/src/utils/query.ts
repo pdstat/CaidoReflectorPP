@@ -37,7 +37,9 @@ function percentEncode(char: string): string {
 }
 
 function encodeAsBrowserQuery(raw: string): string {
-  return [...raw].map((char) => (RAW_QUERY_CHARS.has(char) ? char : percentEncode(char))).join("");
+  return Array.from(raw)
+    .map((char) => (RAW_QUERY_CHARS.has(char) ? char : percentEncode(char)))
+    .join("");
 }
 
 const POST = "POST";
@@ -72,16 +74,19 @@ function rewriteIn(
   rewrite: (value: string | undefined) => string,
   isEveryPair = false,
 ): string | undefined {
-  let isDone = false;
+  let rewrites = 0;
   const pairs = raw.split("&").map((pair) => {
     const eqIndex = pair.indexOf("=");
-    if ((isDone && !isEveryPair) || (eqIndex === -1 ? pair : pair.slice(0, eqIndex)) !== name) {
+    if (
+      (rewrites > 0 && !isEveryPair) ||
+      (eqIndex === -1 ? pair : pair.slice(0, eqIndex)) !== name
+    ) {
       return pair;
     }
-    isDone = true;
+    rewrites += 1;
     return rewrite(eqIndex === -1 ? undefined : pair.slice(eqIndex + 1));
   });
-  return isDone ? pairs.join("&") : undefined;
+  return rewrites > 0 ? pairs.join("&") : undefined;
 }
 
 // Rewrites the first pair named `name` (raw, not decoded) in the query, else the body,

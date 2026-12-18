@@ -24,7 +24,9 @@ class TestedParamStore {
   }
 
   private static contextKey(contexts: string[]): string {
-    return [...new Set(contexts)].sort().join("|");
+    return [...new Set(contexts)]
+      .sort((left, right) => (left < right ? -1 : Number(left > right)))
+      .join("|");
   }
 
   paramTested(endpoint: string, candidate: TrackedParam): boolean {

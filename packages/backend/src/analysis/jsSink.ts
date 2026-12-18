@@ -8,6 +8,8 @@ import { SCHEME_VARIANTS } from "#utils/scheme";
 
 export type JsSinkKind = "html" | "code" | "url";
 
+type Quote = "'" | '"';
+
 export interface JsSink {
   kind: JsSinkKind;
   // The sink as written, e.g. "innerHTML", "document.write", "location.href".
@@ -16,7 +18,7 @@ export interface JsSink {
   atStart: boolean;
   // For a code sink: the quote of the string literal, inside that code, holding the value.
   // For an HTML sink: the quote of the attribute value, inside that markup, holding it.
-  quote?: "'" | '"';
+  quote?: Quote;
 }
 
 interface Tok {
@@ -359,9 +361,9 @@ function sinkOfHop(
 }
 
 // The quote left open before the value in a string that is run as code, if any.
-function nestedQuote(prefix: string): "'" | '"' | undefined {
+function nestedQuote(prefix: string): Quote | undefined {
   const code = decodeJsString(prefix);
-  let open: "'" | '"' | undefined;
+  let open: Quote | undefined;
   for (let i = 0; i < code.length; i += 1) {
     const char = code[i];
     if (char === BACKSLASH) {
@@ -375,7 +377,7 @@ function nestedQuote(prefix: string): "'" | '"' | undefined {
   return open;
 }
 
-type MarkupState = "text" | "tag" | "equals" | "'" | '"';
+type MarkupState = "text" | "tag" | "equals" | Quote;
 
 const LESS_THAN = "<";
 const GREATER_THAN = ">";
@@ -408,7 +410,7 @@ function tagStep(state: "tag" | "equals", char: string): MarkupState {
 
 // The quote of the attribute value left open before the value in markup an HTML sink
 // parses, if any.
-function attributeQuote(prefix: string): "'" | '"' | undefined {
+function attributeQuote(prefix: string): Quote | undefined {
   const html = decodeJsString(prefix);
   let state: MarkupState = "text";
   for (let i = 0; i < html.length; i += 1) {
@@ -418,7 +420,7 @@ function attributeQuote(prefix: string): "'" | '"' | undefined {
 }
 
 // The quote the value must break in the code or markup its sink receives, if any.
-function sinkQuote(kind: JsSinkKind, prefix: string): "'" | '"' | undefined {
+function sinkQuote(kind: JsSinkKind, prefix: string): Quote | undefined {
   if (kind === "code") {
     return nestedQuote(prefix);
   }
@@ -479,7 +481,16 @@ export function jsSinkAt(script: string, index: number): JsSink | undefined {
 export function decodeJsString(raw: string): string {
   return raw.replace(
     /\\(?:x([0-9a-fA-F]{2})|u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|([0-7]{1,3})|([\s\S]))/g,
-    (match: string, ...groups: [string, string, string, string, string]) => {
+    (
+      match: string,
+      ...groups: [
+        string | undefined,
+        string | undefined,
+        string | undefined,
+        string | undefined,
+        string,
+      ]
+    ) => {
       const [hex, brace, uni, oct, char] = groups;
       if (brace) {
         return decodeCodePointEscape(match, brace);

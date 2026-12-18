@@ -3,7 +3,7 @@ import type { TrackedParam } from "#stores/trackedParam";
 
 // Test-visible subclass exposing protected internals through thin wrappers
 class TestStore extends BaseTrackedParamStore {
-  constructor() {
+  public constructor() {
     super();
   }
   addParam(endpoint: string, param: TrackedParam, isValueSensitive = false) {

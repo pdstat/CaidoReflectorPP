@@ -47,7 +47,7 @@ describe("callback position", () => {
       let body = "";
       const length = Math.floor(next() * 14);
       for (let i = 0; i < length; i++) {
-        body += alphabet[Math.floor(next() * alphabet.length)];
+        body += alphabet[Math.floor(next() * alphabet.length)] ?? "";
       }
       for (let start = 0; start <= body.length; start++) {
         for (let end = start; end <= body.length; end++) {
@@ -237,7 +237,9 @@ function identifier(value: string) {
 }
 
 describe("JSONP callbacks in the body scan", () => {
-  beforeAll(() => configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES));
+  beforeAll(() => {
+    configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES);
+  });
 
   test("a callback filtered to identifier chars and . is a jsonp-callback gadget", async () => {
     const finding = required((await runFixture(fixture("dot", identifier))).body[0]);
@@ -308,16 +310,20 @@ describe("run() reports a callback when a CSP allowing it turns up", () => {
     return {
       console: { log: vi.fn(), error: vi.fn() },
       requests: {
-        send: vi.fn(async (spec: ProbeSpec): Promise<Exchange> => {
+        send: vi.fn((spec: ProbeSpec): Promise<Exchange> => {
           const callbackName = identifier(
             decodeURIComponent(/callback=([^&]*)/.exec(spec.getQuery())?.[1] ?? ""),
           );
-          return fakeExchange(
-            response(`${callbackName}({"a":1})`, { "Content-Type": "application/javascript" }),
+          return Promise.resolve(
+            fakeExchange(
+              response(`${callbackName}({"a":1})`, { "Content-Type": "application/javascript" }),
+            ),
           );
         }),
       },
-      findings: { create: vi.fn(async (_spec: FindingSpec): Promise<undefined> => undefined) },
+      findings: {
+        create: vi.fn((_spec: FindingSpec): Promise<undefined> => Promise.resolve(undefined)),
+      },
     };
   }
 
