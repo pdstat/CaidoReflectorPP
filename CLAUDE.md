@@ -106,7 +106,7 @@ Vitest, configured in `packages/backend/vitest.config.ts` with two projects: `un
 
 Property tests (`docs/adr/0010-property-based-testing.md`, `tests/*.property.test.ts`) run with one fixed seed in every run of the `unit` project, set in `tests/fastCheckSetup.ts`; `.github/workflows/properties.yml` runs them weekly with random seeds. A failure prints a seed and path: replay it with `FC_SEED=<seed> FC_PATH=<path> pnpm test:properties`, then keep the shrunk input as an example test next to the fix.
 
-Mutation tests (`docs/adr/0009-mutation-testing.md`) run Stryker over the files in `packages/backend/stryker.config.json` with `vitest.mutation.config.ts`; `.github/workflows/mutation.yml` runs them incrementally on pull requests and in full weekly, in the shards `packages/backend/mutation-shards.json` defines; renaming a method it names as a cut point fails the plan job until the file names another. On WSL, run Stryker from a checkout on the Linux filesystem: under `/mnt/` its sandbox copy is too slow and the initial test run times out.
+Mutation tests (`docs/adr/0009-mutation-testing.md`) run Stryker over the files in `packages/backend/stryker.config.json` with `vitest.mutation.config.ts`; `.github/workflows/mutation.yml` runs them weekly and on demand (workflow_dispatch), not on pull requests, in the shards `packages/backend/mutation-shards.json` defines; renaming a method it names as a cut point fails the plan job until the file names another. On WSL, run Stryker from a checkout on the Linux filesystem: under `/mnt/` its sandbox copy is too slow and the initial test run times out.
 
 Contract tests (`docs/adr/0011-contract-tests.md`) guard the outputs other programs read:
 
