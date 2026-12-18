@@ -108,7 +108,9 @@ describe("what a header probe sends", () => {
       ["Location"],
       recordingSdk(seen),
     );
-    expect(seen[1]).toMatch(/^hdrcanary.*:.*\/.*\?/);
+    expect(seen[1]).toMatch(
+      /^hdrcanary[^:\n\r\u2028\u2029]*:[^/\n\r\u2028\u2029]*\/[^?\n\r\u2028\u2029]*\?/,
+    );
     expect(seen[1]).not.toContain("%3A");
   });
 });

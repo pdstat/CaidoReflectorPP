@@ -17,10 +17,10 @@ vi.mock("#utils/text", async (importOriginal) => {
 // Provide a programmable mock for each payload generator
 type Detection = { context: string; char: string };
 const mockDetectImpl = vi.fn(
-  (pre: string, ch: string, suf: string, body: string): Detection[] => [],
+  (_pre: string, _ch: string, _suf: string, _body: string): Detection[] => [],
 );
 const jsonDetectImpl = vi.fn(
-  (pre: string, ch: string, suf: string, body: string): Detection[] => [],
+  (_pre: string, _ch: string, _suf: string, _body: string): Detection[] => [],
 );
 vi.mock("#payload/responseBodyPayloadGenerator", async (importOriginal) => {
   const { default: Real } =
@@ -140,9 +140,9 @@ afterAll(() => {
 
 beforeEach(() => {
   mockDetectImpl.mockReset();
-  mockDetectImpl.mockImplementation((pre: string, ch: string, suf: string, body: string) => []);
+  mockDetectImpl.mockImplementation(() => []);
   jsonDetectImpl.mockReset();
-  jsonDetectImpl.mockImplementation((pre: string, ch: string, suf: string, body: string) => []);
+  jsonDetectImpl.mockImplementation(() => []);
 });
 
 describe("runProbes()", () => {

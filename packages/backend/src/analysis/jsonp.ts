@@ -67,6 +67,16 @@ function calledAt(body: string, name: string): boolean {
   return false;
 }
 
+function calledCallback(body: string, first: string, second: string): { dot: boolean } | undefined {
+  if (calledAt(body, `${first}.${second}`)) {
+    return { dot: true };
+  }
+  if (calledAt(body, `${first}${second}`)) {
+    return { dot: false };
+  }
+  return undefined;
+}
+
 // One request with a fresh dotted name: whether a callback of our choosing is called, and
 // whether its "." survives.
 export async function probeCallback(
@@ -81,13 +91,7 @@ export async function probeCallback(
   try {
     const probe = await sdk.requests.send(spec);
     const body: string = probe.response?.getBody?.()?.toText?.() ?? "";
-    if (calledAt(body, `${a}.${b}`)) {
-      return { dot: true };
-    }
-    if (calledAt(body, `${a}${b}`)) {
-      return { dot: false };
-    }
-    return undefined;
+    return calledCallback(body, a, b);
   } catch (e) {
     if (isScanAborted(e)) {
       throw e;
@@ -151,29 +155,37 @@ export function scriptHosts(csp: string): Source[] {
 
 const DEFAULT_PORT: Record<string, string> = { "http:": "80", "https:": "443" };
 
-function allows(src: Source, url: URL): boolean {
+function hostAllows(src: Source, url: URL): boolean {
   const host = url.hostname.toLowerCase();
-  const hostOk = src.host.startsWith("*.") ? host.endsWith(src.host.slice(1)) : host === src.host;
-  if (!hostOk) {
-    return false;
-  }
-  // An http: source also allows https: (CSP's scheme upgrade).
-  if (
+  return src.host.startsWith("*.") ? host.endsWith(src.host.slice(1)) : host === src.host;
+}
+
+// An http: source also allows https: (CSP's scheme upgrade).
+function schemeAllows(src: Source, url: URL): boolean {
+  return !(
     src.scheme &&
     src.scheme !== url.protocol.slice(0, -1) &&
     !(src.scheme === "http" && url.protocol === "https:")
-  ) {
-    return false;
-  }
-  // A source with no port allows only the URL scheme's default port.
+  );
+}
+
+// A source with no port allows only the URL scheme's default port.
+function portAllows(src: Source, url: URL): boolean {
   const port = url.port || DEFAULT_PORT[url.protocol];
-  if (src.port !== "*" && (src.port ?? DEFAULT_PORT[url.protocol]) !== port) {
-    return false;
-  }
+  return src.port === "*" || (src.port ?? DEFAULT_PORT[url.protocol]) === port;
+}
+
+function pathAllows(src: Source, url: URL): boolean {
   if (!src.path) {
     return true;
   }
   return src.path.endsWith("/") ? url.pathname.startsWith(src.path) : url.pathname === src.path;
+}
+
+function allows(src: Source, url: URL): boolean {
+  return (
+    hostAllows(src, url) && schemeAllows(src, url) && portAllows(src, url) && pathAllows(src, url)
+  );
 }
 
 export interface JsonpEntry {
@@ -192,10 +204,13 @@ export function originOf(request: any): string {
   const tls = request.getTls?.() ?? false;
   const port = request.getPort?.();
   const host = request.getHost?.() ?? "";
-  const scheme = tls ? "https" : "http";
-  const defaultPort = tls ? "443" : "80";
+  const [scheme, defaultPort] = schemeAndDefaultPort(tls);
   const portPart = port && String(port) !== defaultPort ? `:${port}` : "";
   return `${scheme}://${host}${portPart}`;
+}
+
+function schemeAndDefaultPort(tls: unknown): [string, string] {
+  return tls ? ["https", "443"] : ["http", "80"];
 }
 
 function allowingOrigins(entry: { url: string; origin: string }): string[] {
@@ -227,9 +242,17 @@ export function observeCsp(
   if (!sources.length) {
     return [];
   }
+  mergePolicy(origin, sources);
+  return newlyBypassed(origin);
+}
+
+function mergePolicy(origin: string, sources: Source[]): void {
   const known = policies.get(origin) ?? [];
   const seen = new Set(known.map((s) => JSON.stringify(s)));
   policies.set(origin, [...known, ...sources.filter((s) => !seen.has(JSON.stringify(s)))]);
+}
+
+function newlyBypassed(origin: string): Array<{ entry: JsonpEntry; origins: string[] }> {
   const out: Array<{ entry: JsonpEntry; origins: string[] }> = [];
   for (const entry of callbacks.values()) {
     const origins = allowingOrigins(entry);

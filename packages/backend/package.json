@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@caido/sdk-backend": "0.59.0",
+    "@caido/sdk-shared": "0.2.2",
     "@fast-check/vitest": "0.6.2",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",

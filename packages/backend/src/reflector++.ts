@@ -318,101 +318,127 @@ async function reportReflections(
   await createFinding(sdk, request, response, reflectedParameters, encodedSignals);
 }
 
+function escapedContext(contexts: Set<string>): string {
+  if (contexts.has(CONTEXT.ATTRIBUTE_ESCAPED)) {
+    return CONTEXT.ATTRIBUTE_ESCAPED;
+  }
+  if (contexts.has(CONTEXT.EVENT_HANDLER_ESCAPED)) {
+    return CONTEXT.EVENT_HANDLER_ESCAPED;
+  }
+  if (contexts.has(CONTEXT.JSON_ESCAPED)) {
+    return CONTEXT.JSON_ESCAPED;
+  }
+  return CONTEXT.HTML;
+}
+
+function appendEncodedSignals(
+  reflectedParameters: ReflectedParameter[],
+  encodedSignals: ReturnType<typeof getEncodedSignals> | undefined,
+): void {
+  if (!encodedSignals?.length) {
+    return;
+  }
+  const merged = mergeEncodedSignals(encodedSignals);
+  for (const [name, m] of merged.entries()) {
+    const ctx = escapedContext(m.contexts);
+    reflectedParameters.push({
+      name,
+      matches: new Array(m.count).fill([0, 0]) as Array<[number, number]>,
+      context: prettyPrintContext(ctx) ?? ctx,
+      source: m.source as ReflectedParameter["source"],
+      confirmed: false,
+      severity: "info",
+    });
+  }
+}
+
+// The report body: the request context line, one section per reflection (most severe
+// first, sorting `reflectedParameters` in place), the encoded signals and the data block.
+function findingDescription(
+  response: HttpInput,
+  target: { method: string; endpoint: string },
+  reflectedParameters: ReflectedParameter[],
+  encodedSignals: ReturnType<typeof getEncodedSignals> | undefined,
+): string {
+  const statusCode = response.getCode?.() ?? 0;
+  const bodyText = response.getBody()?.toText() || "";
+  const ctHeader = response.getHeader("Content-Type");
+  const cspHeader = response.getHeader("Content-Security-Policy");
+  const xctoHeader = response.getHeader("X-Content-Type-Options");
+  const contentType = firstHeaderValue(ctHeader);
+  const csp = firstHeaderValue(cspHeader);
+  const xcto = firstHeaderValue(xctoHeader);
+
+  let description = buildRequestContextLine({
+    method: target.method,
+    url: target.endpoint,
+    statusCode,
+    contentType,
+    csp,
+    xcto,
+  });
+  description += "\n\n---\n\n";
+
+  reflectedParameters.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
+
+  for (const p of reflectedParameters) {
+    description += generateReport(p, bodyText) + "\n\n---\n\n";
+  }
+
+  if (encodedSignals?.length) {
+    description += buildEncodedSignalsSection(encodedSignals);
+    description += "\n\n---\n\n";
+  }
+
+  return description + buildStructuredDataBlock(reflectedParameters);
+}
+
+// A redirect's position is part of the key: a later value of the param that reaches
+// further (a relative path, then an absolute URL on the site's origin) is a finding
+// of its own, where the same position again is a duplicate.
+function dedupeKeyOf(
+  target: { method: string; endpoint: string },
+  reflectedParameters: ReflectedParameter[],
+): string {
+  const keyParts = reflectedParameters
+    .map(
+      (r) =>
+        `${r.name}@${(r.context || "").toLowerCase()}` +
+        (r.redirectPosition ? `#${r.redirectPosition}` : ""),
+    )
+    .sort();
+  return `${target.method}:${target.endpoint}|${keyParts.join(",")}`;
+}
+
 // One finding for `reflectedParameters` on this request; `encodedSignals` are added when
 // unconfirmed findings are logged.
 async function createFinding(
   sdk: SDK,
-  request: any,
-  response: any,
+  request: HttpInput,
+  response: HttpInput,
   reflectedParameters: ReflectedParameter[],
   encodedSignals: ReturnType<typeof getEncodedSignals> | undefined,
 ): Promise<void> {
-  if (encodedSignals?.length) {
-    const merged = mergeEncodedSignals(encodedSignals);
-    for (const [name, m] of merged.entries()) {
-      let ctx: string;
-      if (m.contexts.has(CONTEXT.ATTRIBUTE_ESCAPED)) {
-        ctx = CONTEXT.ATTRIBUTE_ESCAPED;
-      } else if (m.contexts.has(CONTEXT.EVENT_HANDLER_ESCAPED)) {
-        ctx = CONTEXT.EVENT_HANDLER_ESCAPED;
-      } else if (m.contexts.has(CONTEXT.JSON_ESCAPED)) {
-        ctx = CONTEXT.JSON_ESCAPED;
-      } else {
-        ctx = CONTEXT.HTML;
-      }
-      reflectedParameters.push({
-        name,
-        matches: new Array(m.count).fill([0, 0]) as Array<[number, number]>,
-        context: prettyPrintContext(ctx) ?? ctx,
-        source: m.source as ReflectedParameter["source"],
-        confirmed: false,
-        severity: "info",
-      });
-    }
-  }
+  appendEncodedSignals(reflectedParameters, encodedSignals);
 
   const hasLiteral = reflectedParameters.length > 0;
   const hasEncoded = !!encodedSignals?.length;
 
-  if (hasLiteral || hasEncoded) {
-    sdk.console.log(`[Reflector++] Found ${reflectedParameters.length} reflected parameter(s)`);
-
-    const endpoint = buildEndpoint(request);
-    const method = request.getMethod?.() || "GET";
-    const statusCode = response.getCode?.() ?? 0;
-    const bodyText = response.getBody()?.toText() || "";
-    const ctHeader = response.getHeader("Content-Type");
-    const cspHeader = response.getHeader("Content-Security-Policy");
-    const xctoHeader = response.getHeader("X-Content-Type-Options");
-    const contentType = firstHeaderValue(ctHeader);
-    const csp = firstHeaderValue(cspHeader);
-    const xcto = firstHeaderValue(xctoHeader);
-
-    let description = buildRequestContextLine({
-      method,
-      url: endpoint,
-      statusCode,
-      contentType,
-      csp,
-      xcto,
-    });
-    description += "\n\n---\n\n";
-
-    reflectedParameters.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
-
-    for (const p of reflectedParameters) {
-      description += generateReport(p, bodyText) + "\n\n---\n\n";
-    }
-
-    if (hasEncoded && encodedSignals) {
-      description += buildEncodedSignalsSection(encodedSignals);
-      description += "\n\n---\n\n";
-    }
-
-    description += buildStructuredDataBlock(reflectedParameters);
-
-    const title = buildFindingTitle(reflectedParameters, hasLiteral);
-
-    // A redirect's position is part of the key: a later value of the param that reaches
-    // further (a relative path, then an absolute URL on the site's origin) is a finding
-    // of its own, where the same position again is a duplicate.
-    const keyParts = reflectedParameters
-      .map(
-        (r) =>
-          `${r.name}@${(r.context || "").toLowerCase()}` +
-          (r.redirectPosition ? `#${r.redirectPosition}` : ""),
-      )
-      .sort();
-    const dedupeKey = `${method}:${endpoint}|${keyParts.join(",")}`;
-
-    await sdk.findings.create({
-      title,
-      reporter: "Reflector++",
-      request,
-      description,
-      dedupeKey,
-    });
-  } else {
+  if (!hasLiteral && !hasEncoded) {
     sdk.console.log("[Reflector++] No reflected parameters found");
+    return;
   }
+  sdk.console.log(`[Reflector++] Found ${reflectedParameters.length} reflected parameter(s)`);
+
+  const target = { method: request.getMethod?.() || "GET", endpoint: buildEndpoint(request) };
+  const description = findingDescription(response, target, reflectedParameters, encodedSignals);
+  const title = buildFindingTitle(reflectedParameters, hasLiteral);
+
+  await sdk.findings.create({
+    title,
+    reporter: "Reflector++",
+    request,
+    description,
+    dedupeKey: dedupeKeyOf(target, reflectedParameters),
+  });
 }

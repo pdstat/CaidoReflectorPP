@@ -70,8 +70,16 @@ export function hostPositionIn(url: string, value: string): "host" | "subdomain"
   if (!authority || at < authority[0].length) {
     return undefined;
   }
-  const before = url.slice(authority[0].length, at).replace(/^[^/\\?#@]*@/, "");
-  const after = /^[^/\\?#]*/.exec(url.slice(at + value.length))?.[0] ?? "";
+  return hostPositionBetween(url.slice(authority[0].length, at), url.slice(at + value.length));
+}
+
+// The host position of a value between `authorityStart` (the authority up to it) and `rest`.
+function hostPositionBetween(
+  authorityStart: string,
+  rest: string,
+): "host" | "subdomain" | undefined {
+  const before = authorityStart.replace(/^[^/\\?#@]*@/, "");
+  const after = /^[^/\\?#]*/.exec(rest)?.[0] ?? "";
   if (/[\s/\\?#@]/.test(before) || /[\s@]/.test(after)) {
     return undefined;
   }

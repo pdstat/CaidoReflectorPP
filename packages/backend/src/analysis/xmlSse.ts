@@ -51,6 +51,20 @@ export function xmlSeverity(label: string, chars: string[]): SeverityTier {
   return quote && needed.every((c) => chars.includes(c)) ? "high" : "low";
 }
 
+function hrefLoadsFrom(
+  tag: string,
+  value: string,
+  page: { chars: string[]; scheme: PageScheme },
+): boolean {
+  const href = /\bhref\s*=\s*(["'])(.*?)\1/i.exec(tag)?.[2];
+  if (!href?.includes(value)) {
+    return false;
+  }
+  const position = detectRedirectPosition(href, value, "location", page.scheme);
+  const host = position === "host" || position === "host-suffix";
+  return host || (position === "full-url" && page.chars.includes("/"));
+}
+
 // A value that sets where an <?xml-stylesheet?> loads from: its host, or the whole URL with
 // a raw "/" to start one.
 export function stylesheetControl(
@@ -59,19 +73,12 @@ export function stylesheetControl(
   matches: Array<[number, number]>,
   page: { chars: string[]; scheme: PageScheme },
 ): string | undefined {
-  const { chars, scheme } = page;
   for (const m of body.matchAll(/<\?xml-stylesheet\b[^?]*\?>/gi)) {
     const start = m.index ?? 0;
     if (!matches.some(([s]) => s >= start && s < start + m[0].length)) {
       continue;
     }
-    const href = /\bhref\s*=\s*(["'])(.*?)\1/i.exec(m[0])?.[2];
-    if (!href?.includes(value)) {
-      continue;
-    }
-    const position = detectRedirectPosition(href, value, "location", scheme);
-    const host = position === "host" || position === "host-suffix";
-    if (host || (position === "full-url" && chars.includes("/"))) {
+    if (hrefLoadsFrom(m[0], value, page)) {
       return STYLESHEET;
     }
   }

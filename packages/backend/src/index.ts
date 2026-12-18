@@ -1,16 +1,21 @@
-import type { DefineAPI, SDK } from "caido:plugin";
+import type { SDK } from "caido:plugin";
 import type { Request, Response } from "caido:utils";
+import type { DefinePluginPackageSpec } from "@caido/sdk-shared";
 import { retryDroppedScans, run as reflectorRun } from "#reflector++";
 import { scanRetries, type ScanDropStats } from "#stores/scanRetryStore";
 import { configStore } from "#stores/configStore";
 import { isSettingKey, parseSetting, type SettingKey, type SettingValue } from "shared/settings";
 import { probeLimiter, type ThrottledHost } from "#net/probeLimiter";
 
-export type API = DefineAPI<{
-  updateSetting: (sdk: SDK, key: SettingKey, value: SettingValue) => void;
-  getThrottledHosts: (sdk: SDK) => Promise<ThrottledHost[]>;
-  resetThrottledHost: (sdk: SDK, host: string) => Promise<boolean>;
-  getScanDrops: (sdk: SDK) => Promise<ScanDropStats>;
+export type API = DefinePluginPackageSpec<{
+  manifestId: "reflector";
+  api: {
+    updateSetting: (key: SettingKey, value: SettingValue) => void;
+    getThrottledHosts: () => Promise<ThrottledHost[]>;
+    resetThrottledHost: (host: string) => Promise<boolean>;
+    getScanDrops: () => Promise<ScanDropStats>;
+  };
+  events: Record<string, never>;
 }>;
 
 /** The frontend is a separate process: check what it sends before applying it. */

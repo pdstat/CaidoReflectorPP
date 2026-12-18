@@ -40,9 +40,12 @@ const remaining = (ms: number) => {
   return s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`;
 };
 
-onMounted(() => {
-  refresh();
-  timer = setInterval(refresh, REFRESH_MS);
+onMounted(async () => {
+  const firstRefresh = refresh();
+  timer = setInterval(() => {
+    void refresh();
+  }, REFRESH_MS);
+  await firstRefresh;
 });
 
 onUnmounted(() => {

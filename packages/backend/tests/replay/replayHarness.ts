@@ -144,19 +144,36 @@ const transformChar = (ch: string, mode: EscapeMode): string => {
   }
 };
 
-const applyEscape = (value: string, escape?: EscapeSpec): string => {
+function escapeChars(value: string, escape: EscapeSpec | undefined): string {
   const map = escape?.map ?? {};
   const def: EscapeMode = escape?.default ?? "raw";
   let out = "";
   for (const ch of value) {
     out += transformChar(ch, map[ch] ?? def);
   }
-  for (let i = 0; i < (escape?.jsonStringLayers ?? 0); i++) {
+  return out;
+}
+
+function jsonStringEscape(value: string, layers: number): string {
+  let out = value;
+  for (let i = 0; i < layers; i++) {
     out = JSON.stringify(out).slice(1, -1);
   }
-  for (const [seq, replacement] of Object.entries(escape?.sequences ?? {})) {
+  return out;
+}
+
+function replaceSequences(value: string, sequences: Record<string, string>): string {
+  let out = value;
+  for (const [seq, replacement] of Object.entries(sequences)) {
     out = out.split(seq).join(replacement);
   }
+  return out;
+}
+
+const applyEscape = (value: string, escape?: EscapeSpec): string => {
+  let out = escapeChars(value, escape);
+  out = jsonStringEscape(out, escape?.jsonStringLayers ?? 0);
+  out = replaceSequences(out, escape?.sequences ?? {});
   return escape?.custom ? escape.custom(out) : out;
 };
 
@@ -164,52 +181,81 @@ const applyEscape = (value: string, escape?: EscapeSpec): string => {
 // %C0%BC becomes U+FFFD instead of failing the whole value.
 const safeDecode = (v: string): string => lenientUnescape(v.replace(/\+/g, "%20"));
 
-/** Extract the current value of the reflected param from a mutated request spec. */
-const extractInjected = (spec: any, reflection: ReflectionSpec): string | undefined => {
-  if (reflection.source === "BodyJsonRaw") {
-    const body = spec.getBody?.()?.toText?.() || "";
-    try {
-      let target: any = JSON.parse(body);
-      for (const seg of reflection.jsonPath ?? []) {
-        target = target[/^\d+$/.test(seg) ? parseInt(seg, 10) : seg];
-        if (target == null) {
-          return undefined;
-        }
-      }
-      return typeof target === "string" ? target : undefined;
-    } catch {
-      return undefined;
-    }
-  }
-  if (reflection.source === "Header") {
-    return spec.getHeader?.(reflection.param)?.[0];
-  }
-  // A cookie parser URL-decodes the value but leaves "+"; a router decodes a path segment.
-  if (reflection.source === "Cookie") {
-    for (const pair of (spec.getHeader?.("Cookie")?.[0] ?? "").split(/;\s*/)) {
-      const eq = pair.indexOf("=");
-      if (eq !== -1 && pair.slice(0, eq) === reflection.param) {
-        return lenientUnescape(pair.slice(eq + 1));
+interface ReplaySpec {
+  getBody?: () => { toText?: () => string } | undefined;
+  getHeader?: (name: string) => string[] | undefined;
+  getPath?: () => string;
+  getQuery?: () => string;
+}
+
+function bodyText(spec: ReplaySpec): string {
+  return spec.getBody?.()?.toText?.() || "";
+}
+
+function bodyJsonRawValue(spec: ReplaySpec, jsonPath: string[]): string | undefined {
+  const body = bodyText(spec);
+  try {
+    let target: any = JSON.parse(body);
+    for (const seg of jsonPath) {
+      target = target[/^\d+$/.test(seg) ? parseInt(seg, 10) : seg];
+      if (target === null || target === undefined) {
+        return undefined;
       }
     }
+    return typeof target === "string" ? target : undefined;
+  } catch {
     return undefined;
   }
-  if (reflection.source === "Path") {
-    const segment = (spec.getPath?.() ?? "").split("/").filter(Boolean)[Number(reflection.param)];
-    return segment === undefined ? undefined : lenientUnescape(segment);
+}
+
+// A cookie parser URL-decodes the value but leaves "+"; a router decodes a path segment.
+function cookieValue(spec: ReplaySpec, name: string): string | undefined {
+  for (const pair of (spec.getHeader?.("Cookie")?.[0] ?? "").split(/;\s*/)) {
+    const eq = pair.indexOf("=");
+    if (eq !== -1 && pair.slice(0, eq) === name) {
+      return lenientUnescape(pair.slice(eq + 1));
+    }
   }
-  const raw =
-    reflection.source === "Body" ? spec.getBody?.()?.toText?.() || "" : spec.getQuery?.() || "";
+  return undefined;
+}
+
+function pathSegmentValue(spec: ReplaySpec, index: string): string | undefined {
+  const segment = (spec.getPath?.() ?? "").split("/").filter(Boolean)[Number(index)];
+  return segment === undefined ? undefined : lenientUnescape(segment);
+}
+
+function formValue(raw: string, name: string): string | undefined {
   for (const pair of raw.split("&")) {
     const eq = pair.indexOf("=");
     if (eq === -1) {
       continue;
     }
-    if (pair.slice(0, eq) === reflection.param) {
+    if (pair.slice(0, eq) === name) {
       return safeDecode(pair.slice(eq + 1));
     }
   }
   return undefined;
+}
+
+function formText(spec: ReplaySpec, source: ReflectionSpec["source"]): string {
+  return source === "Body" ? bodyText(spec) : spec.getQuery?.() || "";
+}
+
+/** Extract the current value of the reflected param from a mutated request spec. */
+const extractInjected = (spec: ReplaySpec, reflection: ReflectionSpec): string | undefined => {
+  if (reflection.source === "BodyJsonRaw") {
+    return bodyJsonRawValue(spec, reflection.jsonPath ?? []);
+  }
+  if (reflection.source === "Header") {
+    return spec.getHeader?.(reflection.param)?.[0];
+  }
+  if (reflection.source === "Cookie") {
+    return cookieValue(spec, reflection.param);
+  }
+  if (reflection.source === "Path") {
+    return pathSegmentValue(spec, reflection.param);
+  }
+  return formValue(formText(spec, reflection.source), reflection.param);
 };
 
 const substitute = (template: string, injected: string, r: ReflectionSpec): string => {
@@ -220,6 +266,31 @@ const substitute = (template: string, injected: string, r: ReflectionSpec): stri
   return out.split(SENTINEL).join(applyEscape(injected, r.escape));
 };
 
+function probeResponseBody(fixture: ReplayFixture, injected: string): string {
+  const reflection = fixture.reflection;
+  return (
+    fixture.probeBody?.(injected) ??
+    (reflection.bodyTemplate !== undefined
+      ? substitute(reflection.bodyTemplate, injected, reflection)
+      : (fixture.baseline.body ?? ""))
+  );
+}
+
+function probeResponseHeaders(
+  fixture: ReplayFixture,
+  injected: string,
+): Record<string, string | string[]> {
+  const reflection = fixture.reflection;
+  const headers: Record<string, string | string[]> = {};
+  for (const [k, v] of Object.entries(fixture.baseline.headers ?? {})) {
+    headers[k] = v;
+  }
+  for (const [k, tpl] of Object.entries(reflection.headerTemplates ?? {})) {
+    headers[k] = substitute(tpl, injected, reflection);
+  }
+  return headers;
+}
+
 /**
  * Build a mocked SDK whose `requests.send` behaves like the fixture's vulnerable server:
  * it reads the probe's injected value, transforms it per the escape map, and reflects it
@@ -229,21 +300,10 @@ export const buildReplaySdk = (fixture: ReplayFixture) =>
   ({
     console: { log: () => {} },
     requests: {
-      send: async (spec: any) => {
+      send: async (spec: ReplaySpec) => {
         const injected = extractInjected(spec, fixture.reflection) ?? "";
-        const r = fixture.reflection;
-        const body =
-          fixture.probeBody?.(injected) ??
-          (r.bodyTemplate != null
-            ? substitute(r.bodyTemplate, injected, r)
-            : (fixture.baseline.body ?? ""));
-        const headers: Record<string, string | string[]> = {};
-        for (const [k, v] of Object.entries(fixture.baseline.headers ?? {})) {
-          headers[k] = v;
-        }
-        for (const [k, tpl] of Object.entries(r.headerTemplates ?? {})) {
-          headers[k] = substitute(tpl, injected, r);
-        }
+        const body = probeResponseBody(fixture, injected);
+        const headers = probeResponseHeaders(fixture, injected);
         return {
           response: {
             getCode: () => fixture.probeCode?.(injected) ?? fixture.baseline.code ?? 200,
@@ -251,7 +311,7 @@ export const buildReplaySdk = (fixture: ReplayFixture) =>
             getHeaders: () => headers,
             getHeader: (name: string) => {
               const h = headers[name];
-              if (h == null) {
+              if (h === undefined) {
                 return undefined;
               }
               return Array.isArray(h) ? h : [h];
@@ -315,7 +375,7 @@ const buildBaselineResponse = (fixture: ReplayFixture) => ({
   getHeaders: () => fixture.baseline.headers ?? {},
   getHeader: (name: string) => {
     const h = fixture.baseline.headers?.[name];
-    if (h == null) {
+    if (h === undefined) {
       return undefined;
     }
     return Array.isArray(h) ? h : [h];

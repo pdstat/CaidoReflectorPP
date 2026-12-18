@@ -128,18 +128,8 @@ const JsResponseBodyPayloadGenerator = class {
       encodeURIComponent(markerBase),
     ]);
     for (const marker of candidates) {
-      if (!marker) {
-        continue;
-      }
-      let idx = -1;
-      while ((idx = this.body.indexOf(marker, idx + 1)) !== -1) {
-        for (const c of this._contextAt(idx)) {
-          contextSet.add(c);
-        }
-        const ends = JsResponseBodyPayloadGenerator._TERMINATORS[this._lexStateAt(idx)];
-        for (const t of ends ?? []) {
-          payloadSet.add(t);
-        }
+      if (marker) {
+        this.collectAt(marker, contextSet, payloadSet);
       }
     }
     if (contextSet.size === 0) {
@@ -149,6 +139,20 @@ const JsResponseBodyPayloadGenerator = class {
       `[Reflector++] JS payload generation contexts: ${Array.from(contextSet).join(", ")}`,
     );
     return { payload: Array.from(payloadSet), context: Array.from(contextSet) };
+  }
+
+  // Adds the context and terminators of every occurrence of `marker` in the body.
+  private collectAt(marker: string, contextSet: Set<string>, payloadSet: Set<string>): void {
+    let idx = -1;
+    while ((idx = this.body.indexOf(marker, idx + 1)) !== -1) {
+      for (const c of this._contextAt(idx)) {
+        contextSet.add(c);
+      }
+      const ends = JsResponseBodyPayloadGenerator._TERMINATORS[this._lexStateAt(idx)];
+      for (const t of ends ?? []) {
+        payloadSet.add(t);
+      }
+    }
   }
 
   public detect(

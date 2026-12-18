@@ -47,6 +47,59 @@ export const XML_CLOSERS: Record<XmlContext, string[]> = {
   xmlPi: ["?", ">"],
 };
 
+// The lexer state, and the text that ends the construct it is in.
+interface XmlLex {
+  state: number;
+  closer: string;
+}
+
+// Moves `lex` past body[i], a "<" when in text; returns how many chars that read.
+function xmlStep(lex: XmlLex, body: string, i: number): number {
+  const char = body[i];
+  if (lex.state === TEXT) {
+    return enterMarkup(lex, body, i);
+  }
+  if (lex.state === TAG) {
+    lex.state = tagStateAfter(char);
+    return 1;
+  }
+  if (lex.state === DQ || lex.state === SQ) {
+    lex.state = quotedStateAfter(lex.state, char);
+    return 1;
+  }
+  if (!body.startsWith(lex.closer, i)) {
+    return 1;
+  }
+  lex.state = TEXT;
+  return lex.closer.length;
+}
+
+// After a "<" in text: the construct it opens, or a tag.
+function enterMarkup(lex: XmlLex, body: string, i: number): number {
+  const opener = OPENERS.find(([open]) => body.startsWith(open, i));
+  if (!opener) {
+    lex.state = TAG;
+    return 1;
+  }
+  [, lex.state, lex.closer] = opener;
+  return opener[0].length;
+}
+
+function tagStateAfter(char: string | undefined): number {
+  if (char === '"') {
+    return DQ;
+  }
+  if (char === "'") {
+    return SQ;
+  }
+  return char === ">" ? TEXT : TAG;
+}
+
+function quotedStateAfter(state: number, char: string | undefined): number {
+  const quote = state === DQ ? '"' : "'";
+  return char === quote ? TAG : state;
+}
+
 export const XmlResponseBodyPayloadGenerator = class {
   body: string;
   private _table?: Uint8Array;
@@ -62,41 +115,17 @@ export const XmlResponseBodyPayloadGenerator = class {
     }
     const body = this.body;
     const table = new Uint8Array(body.length + 1);
-    let state = TEXT;
-    let closer = "";
+    const lex: XmlLex = { state: TEXT, closer: "" };
     let i = 0;
     while (i < body.length) {
-      table[i] = state;
-      const ch = body[i];
-      let step = 1;
-      if (state === TEXT && ch === "<") {
-        const opener = OPENERS.find(([open]) => body.startsWith(open, i));
-        if (opener) {
-          [, state, closer] = opener;
-          step = opener[0].length;
-        } else {
-          state = TAG;
-        }
-      } else if (state === TAG) {
-        if (ch === '"') {
-          state = DQ;
-        } else if (ch === "'") {
-          state = SQ;
-        } else if (ch === ">") {
-          state = TEXT;
-        }
-      } else if ((state === DQ && ch === '"') || (state === SQ && ch === "'")) {
-        state = TAG;
-      } else if (state >= CDATA && body.startsWith(closer, i)) {
-        state = TEXT;
-        step = closer.length;
-      }
+      table[i] = lex.state;
+      const step = lex.state === TEXT && body[i] !== "<" ? 1 : xmlStep(lex, body, i);
       for (let k = 1; k < step && i + k < body.length; k++) {
         table[i + k] = table[i]!;
       }
       i += step;
     }
-    table[body.length] = state;
+    table[body.length] = lex.state;
     this._table = table;
     return table;
   }

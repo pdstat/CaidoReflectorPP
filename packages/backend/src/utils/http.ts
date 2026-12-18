@@ -5,7 +5,7 @@ import { configStore } from "#stores/configStore";
 // toSpec(); in that case unwrap before reading connection details.
 export const buildEndpoint = (obj: any) => {
   let target = obj;
-  if (target && typeof target.getTls !== "function" && typeof target.toSpec === "function") {
+  if (isSpecWrapper(target)) {
     try {
       target = target.toSpec();
     } catch {
@@ -17,6 +17,13 @@ export const buildEndpoint = (obj: any) => {
   const path = typeof target.getPath === "function" ? target.getPath() : "";
   return (getTls ? "https://" : "http://") + host + path;
 };
+
+function isSpecWrapper(target: unknown): boolean {
+  const candidate = target as { getTls?: unknown; toSpec?: unknown } | null | undefined;
+  return (
+    !!candidate && typeof candidate.getTls !== "function" && typeof candidate.toSpec === "function"
+  );
+}
 
 export const pageSchemeOf = (obj: any): PageScheme =>
   buildEndpoint(obj).startsWith("https://") ? "https" : "http";
@@ -87,13 +94,18 @@ export const passesContentTypeGating = (
   const ctValue = normalizedCT?.split(";")[0]?.toLowerCase();
   const htmlLike = !!ctValue && noSniffContentTypes.includes(ctValue);
 
-  let nosniffLower: string | undefined;
-  if (Array.isArray(rawNoSniff)) {
-    nosniffLower = rawNoSniff.join(",").toLowerCase();
-  } else if (typeof rawNoSniff === "string") {
-    nosniffLower = rawNoSniff.toLowerCase();
-  }
+  const nosniffLower = lowerNoSniff(rawNoSniff);
   const hasNoSniff = !!nosniffLower && nosniffLower.includes("nosniff");
   const missingCtAndNoNoSniff = !normalizedCT && !hasNoSniff;
   return htmlLike || missingCtAndNoNoSniff;
 };
+
+function lowerNoSniff(rawNoSniff: string | string[] | undefined): string | undefined {
+  if (Array.isArray(rawNoSniff)) {
+    return rawNoSniff.join(",").toLowerCase();
+  }
+  if (typeof rawNoSniff === "string") {
+    return rawNoSniff.toLowerCase();
+  }
+  return undefined;
+}

@@ -6,7 +6,7 @@ const sdk = { console: { log: (_: string): void => {} } };
 // Runs detection for one param and returns its recorded JSON-escaped hit count (0 if none).
 function jsonEscapedCount(value: string, body: string): number {
   const input = {};
-  detectEncodedOnly(sdk, input, "p", "URL", value, body);
+  detectEncodedOnly(sdk, input, { key: "p", source: "URL", value }, body);
   const signal = getEncodedSignals(input)?.find((s) => s.contexts.includes("jsonEscaped"));
   return signal?.count ?? 0;
 }

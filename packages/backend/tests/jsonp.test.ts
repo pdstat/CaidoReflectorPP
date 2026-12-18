@@ -130,47 +130,47 @@ describe("CSP correlation", () => {
   });
 
   test.each([
-    [
-      "the same origin",
-      "api3a.test",
-      "https://api3a.test",
-      "script-src https://api3a.test",
-      "/j",
-      true,
-    ],
-    [
-      "another path",
-      "api3b.test",
-      "https://app3b.test",
-      "script-src https://api3b.test/other/",
-      "/j",
-      true,
-    ],
-    [
-      "an exact path, below which the endpoint sits",
-      "api3c.test",
-      "https://app3c.test",
-      "script-src https://api3c.test/j",
-      "/j/x",
-      true,
-    ],
-    [
-      "another port",
-      "api3d.test",
-      "https://app3d.test",
-      "script-src https://api3d.test:8443",
-      "/j",
-      true,
-    ],
-    [
-      "https only, for an http endpoint",
-      "api3e.test",
-      "https://app3e.test",
-      "script-src https://api3e.test",
-      "/j",
-      false,
-    ],
-  ])("no bypass from %s", (_why, host, origin, csp, path, tls) => {
+    {
+      why: "the same origin",
+      host: "api3a.test",
+      origin: "https://api3a.test",
+      csp: "script-src https://api3a.test",
+      path: "/j",
+      tls: true,
+    },
+    {
+      why: "another path",
+      host: "api3b.test",
+      origin: "https://app3b.test",
+      csp: "script-src https://api3b.test/other/",
+      path: "/j",
+      tls: true,
+    },
+    {
+      why: "an exact path, below which the endpoint sits",
+      host: "api3c.test",
+      origin: "https://app3c.test",
+      csp: "script-src https://api3c.test/j",
+      path: "/j/x",
+      tls: true,
+    },
+    {
+      why: "another port",
+      host: "api3d.test",
+      origin: "https://app3d.test",
+      csp: "script-src https://api3d.test:8443",
+      path: "/j",
+      tls: true,
+    },
+    {
+      why: "https only, for an http endpoint",
+      host: "api3e.test",
+      origin: "https://app3e.test",
+      csp: "script-src https://api3e.test",
+      path: "/j",
+      tls: false,
+    },
+  ])("no bypass from $why", ({ host, origin, csp, path, tls }) => {
     observeCsp(origin, csp);
     expect(registerJsonp(req(host, path, tls), {}, gadget()).cspBypassFor).toBeUndefined();
   });

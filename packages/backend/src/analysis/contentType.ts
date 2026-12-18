@@ -133,6 +133,10 @@ type ParamIdentity = {
 const same = (a: RequestParameter, b: ParamIdentity) =>
   a.key === (b.name ?? b.key) && a.source === b.source;
 
+function isHtmlCarrying(contentType: string, body: string, needle: string): boolean {
+  return mimeOf(contentType) === "text/html" && body.includes(needle);
+}
+
 // One request with the Content-Type param set to text/html and every other body-echoed param
 // set to `m1<m2`: markup arrives when the response is text/html with a raw `m1<m2` in it. A
 // JSON body is the usual case: the body probes never test "<" there, as JSON is not rendered.
@@ -152,7 +156,7 @@ async function markupWithHtmlMime(
   try {
     const res = (await sdk.requests.send(spec)).response;
     const body: string = res.getBody?.()?.toText?.() ?? "";
-    return mimeOf(contentTypeOf(res)) === "text/html" && body.includes(needle);
+    return isHtmlCarrying(contentTypeOf(res), body, needle);
   } catch (e) {
     if (isScanAborted(e)) {
       throw e;
@@ -160,6 +164,41 @@ async function markupWithHtmlMime(
     sdk.console.log(`[Reflector++] Content-Type markup probe error for ${ctParam.key}: ${e}`);
     return false;
   }
+}
+
+type MarkupProbe = (ctParam: RequestParameter, others: RequestParameter[]) => Promise<boolean>;
+
+function dispositionGraded(
+  reflection: AnalyzedReflectedParameter,
+  hasMarkup: boolean,
+  isBodyEchoed: boolean,
+): AnalyzedReflectedParameter {
+  const context = dispositionWithBody(reflection.context, hasMarkup, isBodyEchoed);
+  return context === reflection.context
+    ? reflection
+    : { ...reflection, context, severity: dispositionSeverity(context) };
+}
+
+async function contentTypeGradedContext(
+  reflection: AnalyzedReflectedParameter,
+  echoed: { header: RequestParameter[]; body: RequestParameter[] },
+  probeMarkup: MarkupProbe,
+): Promise<string | undefined> {
+  const ctParam = echoed.header.find((p) => same(p, reflection));
+  const others = echoed.body.filter((p) => !same(p, reflection));
+  let context: string | undefined;
+  if (
+    reflection.context === LABEL.mime &&
+    ctParam &&
+    others.length > 0 &&
+    (await probeMarkup(ctParam, others))
+  ) {
+    context = LABEL.mimeMarkup;
+  }
+  if (reflection.context === LABEL.charset && others.length > 0) {
+    context = LABEL.charsetBody;
+  }
+  return context;
 }
 
 // Header findings graded by what the body of the same response carries. MIME control is
@@ -174,31 +213,16 @@ export async function applyBodyContext(
   echoed: { header: RequestParameter[]; body: RequestParameter[] },
   bodyFound: AnalyzedReflectedParameter[],
 ): Promise<AnalyzedReflectedParameter[]> {
-  const { header: headerEchoed, body: bodyEchoed } = echoed;
   const markup = bodyFound.some((b) => b.confirmed && b.aggressive?.includes("<"));
   const out: AnalyzedReflectedParameter[] = [];
   for (const h of header) {
     if (DISPOSITION_LABEL.test(h.context.toLowerCase())) {
-      const context = dispositionWithBody(h.context, markup, bodyEchoed.length > 0);
-      out.push(
-        context === h.context ? h : { ...h, context, severity: dispositionSeverity(context) },
-      );
+      out.push(dispositionGraded(h, markup, echoed.body.length > 0));
       continue;
     }
-    const ctParam = headerEchoed.find((p) => same(p, h));
-    const others = bodyEchoed.filter((p) => !same(p, h));
-    let context: string | undefined;
-    if (
-      h.context === LABEL.mime &&
-      ctParam &&
-      others.length > 0 &&
-      (await markupWithHtmlMime(sdk, request, ctParam, others))
-    ) {
-      context = LABEL.mimeMarkup;
-    }
-    if (h.context === LABEL.charset && others.length > 0) {
-      context = LABEL.charsetBody;
-    }
+    const context = await contentTypeGradedContext(h, echoed, (ctParam, others) =>
+      markupWithHtmlMime(sdk, request, ctParam, others),
+    );
     out.push(context ? { ...h, context, severity: contentTypeSeverity(context) } : h);
   }
   return out;

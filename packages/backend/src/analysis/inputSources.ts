@@ -32,10 +32,11 @@ export function sourcesIn(
 function discoveredParams(
   request: any,
   response: any,
+  bodyText: string,
   name: string,
   value: string,
 ): RequestParameter[] {
-  const found = sourcesIn(response?.getBody?.()?.toText?.() ?? "", name, value);
+  const found = sourcesIn(bodyText, name, value);
   const base = {
     method: request.getMethod?.() ?? "GET",
     code: response.getCode?.() ?? 0,
@@ -79,8 +80,14 @@ async function discover(request: any, sdk: any): Promise<Discovery | undefined> 
   addPair(spec, name, value);
   try {
     const probe = await sdk.requests.send(spec);
-    const params = discoveredParams(request, probe.response, name, value);
-    return params.length ? { input: probe, params, name, value } : undefined;
+    const params = discoveredParams(
+      request,
+      probe.response,
+      probe.response?.getBody?.()?.toText?.() ?? "",
+      name,
+      value,
+    );
+    return { input: probe, params, name, value };
   } catch (e) {
     if (isScanAborted(e)) {
       throw e;
@@ -107,7 +114,7 @@ export async function checkInputSources(
   discovered.add(endpoint);
   sdk.scan?.onAbort.push(() => discovered.delete(endpoint));
   const found = await discover(request, sdk);
-  if (!found) {
+  if (!found || found.params.length === 0) {
     return [];
   }
   sdk.console.log(

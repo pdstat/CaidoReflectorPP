@@ -164,27 +164,34 @@ function extractWrappedValues(parentKey: string, rawValue: string): WrappedSubPa
     return [];
   }
   const tag = `${parentKey}[${found.wrapping === "jwt" ? "jwt" : "b64"}]`;
-  if (startsLikeJson(found.text)) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(found.text);
-    } catch {
-      parsed = undefined;
-    }
-    if (parsed && typeof parsed === "object") {
-      return collectJsonStringLeaves(parsed).map((leaf) => ({
-        key: `${tag}.${leaf.display}`,
-        value: leaf.value,
-        parentKey,
-        jsonPath: leaf.jsonPath,
-        wrapping: found.wrapping,
-      }));
-    }
+  const parsed = jsonObjectOf(found.text);
+  if (parsed) {
+    return collectJsonStringLeaves(parsed).map((leaf) => ({
+      key: `${tag}.${leaf.display}`,
+      value: leaf.value,
+      parentKey,
+      jsonPath: leaf.jsonPath,
+      wrapping: found.wrapping,
+    }));
   }
   if (found.wrapping === "jwt" || found.text.length < MIN_JSON_STRING_LEN) {
     return [];
   }
   return [{ key: tag, value: found.text, parentKey, jsonPath: [], wrapping: found.wrapping }];
+}
+
+// The object or array `text` parses to when it looks like JSON, else undefined.
+function jsonObjectOf(text: string): object | undefined {
+  if (!startsLikeJson(text)) {
+    return undefined;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  return parsed && typeof parsed === "object" ? parsed : undefined;
 }
 
 interface JsonLeaf {
@@ -199,10 +206,7 @@ interface JsonLeaf {
 function collectJsonStringLeaves(parsed: unknown): JsonLeaf[] {
   const results: JsonLeaf[] = [];
   function walk(obj: unknown, path: string[], depth: number) {
-    if (depth > MAX_JSON_DEPTH) {
-      return;
-    }
-    if (results.length >= MAX_JSON_PARAMS) {
+    if (depth > MAX_JSON_DEPTH || results.length >= MAX_JSON_PARAMS) {
       return;
     }
     if (typeof obj === "string") {
@@ -211,20 +215,27 @@ function collectJsonStringLeaves(parsed: unknown): JsonLeaf[] {
       }
       return;
     }
-    if (Array.isArray(obj)) {
-      for (let i = 0; i < obj.length; i++) {
-        walk(obj[i], [...path, String(i)], depth + 1);
-      }
-      return;
-    }
-    if (typeof obj === "object" && obj !== null) {
-      for (const [k, v] of Object.entries(obj)) {
-        walk(v, [...path, k], depth + 1);
-      }
+    for (const [k, v] of childEntries(obj)) {
+      walk(v, [...path, k], depth + 1);
     }
   }
   walk(parsed, [], 0);
   return results;
+}
+
+// The key and value of each element of an array or entry of an object, in order.
+function childEntries(obj: unknown): Array<[string, unknown]> {
+  if (Array.isArray(obj)) {
+    const entries: Array<[string, unknown]> = [];
+    for (let i = 0; i < obj.length; i++) {
+      entries.push([String(i), obj[i]]);
+    }
+    return entries;
+  }
+  if (typeof obj === "object" && obj !== null) {
+    return Object.entries(obj);
+  }
+  return [];
 }
 
 interface RequestBody {

@@ -3,11 +3,12 @@
 
 const STD = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const URL_SAFE = STD.slice(0, 62) + "-_";
+const PADDING = "=";
 
 // Decodes standard or URL-safe base64, padded or not. undefined for any other character or
 // an impossible length.
 export function decodeBase64(text: string): Uint8Array | undefined {
-  const body = text.replace(/=+$/, "");
+  const body = withoutPadding(text);
   if (body.length % 4 === 1) {
     return undefined;
   }
@@ -30,6 +31,15 @@ export function decodeBase64(text: string): Uint8Array | undefined {
     }
   }
   return Uint8Array.from(bytes);
+}
+
+// `text` without the "=" padding at its end.
+function withoutPadding(text: string): string {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === PADDING) {
+    end--;
+  }
+  return text.slice(0, end);
 }
 
 export function encodeBase64(bytes: Uint8Array, urlSafe: boolean): string {
@@ -87,19 +97,36 @@ export function decodeUtf8(bytes: Uint8Array): string | undefined {
       return undefined;
     }
     const extra = lead[2];
-    let cp = b & (0x7f >> extra);
-    for (let k = 1; k <= extra; k++) {
-      const c = bytes[i + k];
-      if (c === undefined || (c & 0xc0) !== 0x80) {
-        return undefined;
-      }
-      cp = (cp << 6) | (c & 63);
-    }
-    if (cp < UTF8_MIN[extra]! || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
+    const cp = sequenceCodePoint(bytes, i, b, extra);
+    if (
+      cp === undefined ||
+      cp < UTF8_MIN[extra]! ||
+      cp > 0x10ffff ||
+      (cp >= 0xd800 && cp <= 0xdfff)
+    ) {
       return undefined;
     }
     out += String.fromCodePoint(cp);
     i += extra + 1;
   }
   return out;
+}
+
+// The code point of the sequence at `i` led by `lead` with `extra` continuation bytes, or
+// undefined when one of them is missing or is not a continuation byte.
+function sequenceCodePoint(
+  bytes: Uint8Array,
+  i: number,
+  lead: number,
+  extra: number,
+): number | undefined {
+  let codePoint = lead & (0x7f >> extra);
+  for (let k = 1; k <= extra; k++) {
+    const byte = bytes[i + k];
+    if (byte === undefined || (byte & 0xc0) !== 0x80) {
+      return undefined;
+    }
+    codePoint = (codePoint << 6) | (byte & 63);
+  }
+  return codePoint;
 }

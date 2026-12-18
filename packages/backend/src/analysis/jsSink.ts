@@ -49,31 +49,50 @@ function skipComment(src: string, i: number): number {
   return close < 0 ? src.length : close + 2;
 }
 
+// Where whitespace or a comment starting at `i` ends, if one starts there.
+function skipEnd(src: string, i: number): number | undefined {
+  const char = src[i] ?? "";
+  if (/\s/.test(char)) {
+    return i + 1;
+  }
+  if (char === "/" && (src[i + 1] === "/" || src[i + 1] === "*")) {
+    return skipComment(src, i);
+  }
+  return undefined;
+}
+
+function wordEnd(src: string, i: number): number {
+  return i + (/^[\w$]+/.exec(src.slice(i))?.[0].length ?? 1);
+}
+
+function punctEnd(src: string, i: number): number {
+  const op = PUNCT.find((p) => src.startsWith(p, i));
+  return i + (op?.length ?? 1);
+}
+
+function tokenAt(src: string, i: number): { kind: Tok["kind"]; end: number } {
+  const char = src[i] ?? "";
+  if (char === '"' || char === "'" || char === "`") {
+    return { kind: "str", end: scanString(src, i) };
+  }
+  if (/[\w$]/.test(char)) {
+    return { kind: "word", end: wordEnd(src, i) };
+  }
+  return { kind: "punct", end: punctEnd(src, i) };
+}
+
 // Strings, words and punctuation, with the quote and comment rules of the JS response
 // lexer (jsResponseBodyPayloadGenerator.ts). Regex literals are not tracked.
 export function tokenizeJs(src: string): Tok[] {
   const toks: Tok[] = [];
   let i = 0;
   while (i < src.length) {
-    const ch = src[i] ?? "";
-    let end: number;
-    let kind: Tok["kind"] = "punct";
-    if (/\s/.test(ch)) {
-      i += 1;
+    const skipped = skipEnd(src, i);
+    if (skipped !== undefined) {
+      i = skipped;
       continue;
-    } else if (ch === "/" && (src[i + 1] === "/" || src[i + 1] === "*")) {
-      i = skipComment(src, i);
-      continue;
-    } else if (ch === '"' || ch === "'" || ch === "`") {
-      kind = "str";
-      end = scanString(src, i);
-    } else if (/[\w$]/.test(ch)) {
-      kind = "word";
-      end = i + (/^[\w$]+/.exec(src.slice(i))?.[0].length ?? 1);
-    } else {
-      const op = PUNCT.find((p) => src.startsWith(p, i));
-      end = i + (op?.length ?? 1);
     }
+    const { kind, end } = tokenAt(src, i);
     toks.push({ kind, text: src.slice(i, end), start: i, end });
     i = end;
   }
@@ -99,28 +118,42 @@ function groupStart(toks: Tok[], close: number): number {
   return -1;
 }
 
+function isMemberAccess(tok: Tok | undefined): boolean {
+  return isPunct(tok, ".") || isPunct(tok, "?.");
+}
+
+// At a call group closing at `k`: the word it is called on, or where the chain stops.
+function callReceiver(toks: Tok[], k: number): { at: number } | { stop: number } {
+  if (!isPunct(toks[k], ")")) {
+    return { at: k };
+  }
+  const open = groupStart(toks, k);
+  if (open < 0) {
+    return { stop: k + 1 };
+  }
+  if (toks[open - 1]?.kind !== "word") {
+    return { stop: open };
+  }
+  return { at: open - 1 };
+}
+
 // The member chain ending at `end` ("document.body.innerHTML", "$('#x').html"), read
 // leftwards over words, "." and call groups. Returns its words and its first token index.
 function chainLeft(toks: Tok[], end: number): { words: string[]; start: number } {
   const words: string[] = [];
   let k = end;
   for (;;) {
-    if (isPunct(toks[k], ")")) {
-      const open = groupStart(toks, k);
-      if (open < 0) {
-        return { words, start: k + 1 };
-      }
-      k = open - 1;
-      if (toks[k]?.kind !== "word") {
-        return { words, start: open };
-      }
+    const receiver = callReceiver(toks, k);
+    if ("stop" in receiver) {
+      return { words, start: receiver.stop };
     }
+    k = receiver.at;
     const t = toks[k];
     if (t?.kind !== "word") {
       return { words, start: k + 1 };
     }
     words.unshift(t.text);
-    if (!isPunct(toks[k - 1], ".") && !isPunct(toks[k - 1], "?.")) {
+    if (!isMemberAccess(toks[k - 1])) {
       return { words, start: k };
     }
     k -= 2;
@@ -195,6 +228,46 @@ function assignmentTarget(toks: Tok[], s: number): Target {
   return { hop: name };
 }
 
+function isJqueryReceiver(first: string | undefined): boolean {
+  return first === "jQuery" || (first ?? "").startsWith("$");
+}
+
+function writeOrJqueryTarget(callee: string[], last: string, name: string): Target {
+  if ((last === "write" || last === "writeln") && callee.includes("document")) {
+    return { sink: { kind: "html", name } };
+  }
+  const jquery = isJqueryReceiver(callee[0]);
+  if (JQUERY_HTML_CALLS.has(last) && callee.length > 1 && jquery) {
+    return { sink: { kind: "html", name } };
+  }
+  return undefined;
+}
+
+function fragmentOrWrapperTarget(callee: string[], last: string, name: string): Target {
+  if (last === "createContextualFragment" || last === "$compile") {
+    return { sink: { kind: "html", name: last } };
+  }
+  if (callee.length === 1 && (last === "$" || last === "jQuery")) {
+    return { sink: { kind: "html", name } };
+  }
+  return undefined;
+}
+
+function codeCallTarget(last: string, name: string): Target {
+  if (CODE_CALLS.has(last) || ANGULAR_EXPRESSION_CALLS.has(last)) {
+    return { sink: { kind: "code", name } };
+  }
+  return undefined;
+}
+
+function urlCallTarget(callee: string[], last: string, name: string): Target {
+  const navigation = (last === "assign" || last === "replace") && callee.includes("location");
+  if (navigation || (last === "open" && (callee.length === 1 || callee[0] === "window"))) {
+    return { sink: { kind: "url", name } };
+  }
+  return undefined;
+}
+
 function callTarget(callee: string[], argIndex: number): Target {
   const last = callee[callee.length - 1] ?? "";
   const name = callee.join(".");
@@ -204,27 +277,12 @@ function callTarget(callee: string[], argIndex: number): Target {
   if (argIndex !== 0) {
     return undefined;
   }
-  if ((last === "write" || last === "writeln") && callee.includes("document")) {
-    return { sink: { kind: "html", name } };
-  }
-  const jquery = callee[0] === "jQuery" || (callee[0] ?? "").startsWith("$");
-  if (JQUERY_HTML_CALLS.has(last) && callee.length > 1 && jquery) {
-    return { sink: { kind: "html", name } };
-  }
-  if (last === "createContextualFragment" || last === "$compile") {
-    return { sink: { kind: "html", name: last } };
-  }
-  if (callee.length === 1 && (last === "$" || last === "jQuery")) {
-    return { sink: { kind: "html", name } };
-  }
-  if (CODE_CALLS.has(last) || ANGULAR_EXPRESSION_CALLS.has(last)) {
-    return { sink: { kind: "code", name } };
-  }
-  const navigation = (last === "assign" || last === "replace") && callee.includes("location");
-  if (navigation || (last === "open" && (callee.length === 1 || callee[0] === "window"))) {
-    return { sink: { kind: "url", name } };
-  }
-  return undefined;
+  return (
+    writeOrJqueryTarget(callee, last, name) ??
+    fragmentOrWrapperTarget(callee, last, name) ??
+    codeCallTarget(last, name) ??
+    urlCallTarget(callee, last, name)
+  );
 }
 
 // What the expression starting at token `s` is handed to: a sink, or a variable/property
@@ -308,6 +366,10 @@ function markupStep(state: MarkupState, ch: string, next: string): MarkupState {
   if (state === "text") {
     return ch === "<" && /[a-z]/i.test(next) ? "tag" : "text";
   }
+  return tagStep(state, ch);
+}
+
+function tagStep(state: "tag" | "equals", ch: string): MarkupState {
   if (ch === ">") {
     return "text";
   }
@@ -375,23 +437,16 @@ export function jsSinkAt(script: string, index: number): JsSink | undefined {
     return undefined;
   }
   const atStartHere = prefix === "" && s === t;
-  if ("sink" in target) {
-    const quote = sinkQuote(target.sink.kind, prefix);
-    return {
-      ...target.sink,
-      atStart: atStartHere,
-      ...(quote ? { quote } : {}),
-    };
-  }
-  const hop = sinkOfHop(toks, target.hop, t + 1);
-  if (!hop) {
+  const sink =
+    "sink" in target ? { ...target.sink, first: true } : sinkOfHop(toks, target.hop, t + 1);
+  if (!sink) {
     return undefined;
   }
-  const quote = sinkQuote(hop.kind, prefix);
+  const quote = sinkQuote(sink.kind, prefix);
   return {
-    kind: hop.kind,
-    name: hop.name,
-    atStart: atStartHere && hop.first,
+    kind: sink.kind,
+    name: sink.name,
+    atStart: atStartHere && sink.first,
     ...(quote ? { quote } : {}),
   };
 }
@@ -400,7 +455,8 @@ export function jsSinkAt(script: string, index: number): JsSink | undefined {
 export function decodeJsString(raw: string): string {
   return raw.replace(
     /\\(?:x([0-9a-fA-F]{2})|u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|([0-7]{1,3})|([\s\S]))/g,
-    (m: string, hex: string, brace: string, uni: string, oct: string, ch: string) => {
+    (m: string, ...groups: [string, string, string, string, string]) => {
+      const [hex, brace, uni, oct, ch] = groups;
       if (brace) {
         return decodeCodePointEscape(m, brace);
       }
@@ -456,12 +512,16 @@ export const CALL_CHARS = ["(", "`"];
 // needed, since String.fromCharCode builds any string.
 export const ANGULAR_EXPRESSION_CHARS = ["(", ")", ".", "[", "]"];
 
+function arrivesBoth(chars: string[], open: string, close: string): boolean {
+  return arrivesAs(chars, open) && arrivesAs(chars, close);
+}
+
 // An AngularJS expression sink: high when a call and a property access arrive, medium when
 // one of them does. $interpolate also needs the braces of {{ }}.
 function angularSeverity(name: string, chars: string[]): SeverityTier {
-  const call = arrivesAs(chars, "(") && arrivesAs(chars, ")");
-  const access = arrivesAs(chars, ".") || (arrivesAs(chars, "[") && arrivesAs(chars, "]"));
-  const braces = arrivesAs(chars, "{") && arrivesAs(chars, "}");
+  const call = arrivesBoth(chars, "(", ")");
+  const access = arrivesAs(chars, ".") || arrivesBoth(chars, "[", "]");
+  const braces = arrivesBoth(chars, "{", "}");
   if (name.endsWith("$interpolate") && !braces) {
     return "low";
   }
@@ -479,33 +539,55 @@ function angularSeverity(name: string, chars: string[]): SeverityTier {
 // (window.open, a link's href, a src). An AngularJS code sink is scored by angularSeverity.
 // Anything else is a low sink-fed-string gadget.
 export function jsSinkSeverity(label: string, chars: string[]): SeverityTier {
-  const m = LABEL_RE.exec(label.trim());
-  const kind = m?.[1]?.toLowerCase();
-  const quoted = /, quoted\)$/i.test(label.trim());
+  const sink = parseSinkLabel(label);
   const quoteArrives = arrivesAs(chars, "'") || arrivesAs(chars, '"');
-  if (kind === "html") {
-    if (arrivesAs(chars, "<")) {
-      return "critical";
-    }
-    return quoted && quoteArrives ? "high" : "low";
+  if (sink.kind === "html") {
+    return htmlSinkSeverity(chars, sink.isQuoted && quoteArrives);
   }
-  if (kind === "code") {
-    const quoteOk = !quoted || quoteArrives;
-    if (!quoteOk) {
-      return "low";
-    }
-    const name = (m?.[3] ?? "").replace(/, quoted$/i, "");
-    if (isAngularSink(name)) {
-      return angularSeverity(name, chars);
-    }
-    return chars.some((c) => CALL_CHARS.includes(c)) ? "critical" : "low";
+  if (sink.kind === "code") {
+    return codeSinkSeverity(sink.name, chars, !sink.isQuoted || quoteArrives);
   }
-  if (kind === "url") {
-    const name = (m?.[3] ?? "").replace(/, quoted$/i, "");
-    if (m?.[2]) {
-      return NAVIGATION_SINK.test(name) ? "high" : "medium";
-    }
-    return chars.some((c) => SCHEME_VARIANTS.includes(c)) ? "critical" : "low";
+  if (sink.kind === "url") {
+    return urlSinkSeverity(sink.name, chars, sink.isHost);
   }
   return "low";
+}
+
+function parseSinkLabel(label: string): {
+  kind: string | undefined;
+  name: string;
+  isHost: boolean;
+  isQuoted: boolean;
+} {
+  const m = LABEL_RE.exec(label.trim());
+  return {
+    kind: m?.[1]?.toLowerCase(),
+    name: (m?.[3] ?? "").replace(/, quoted$/i, ""),
+    isHost: Boolean(m?.[2]),
+    isQuoted: /, quoted\)$/i.test(label.trim()),
+  };
+}
+
+function htmlSinkSeverity(chars: string[], canBreakQuote: boolean): SeverityTier {
+  if (arrivesAs(chars, "<")) {
+    return "critical";
+  }
+  return canBreakQuote ? "high" : "low";
+}
+
+function codeSinkSeverity(name: string, chars: string[], isQuoteOk: boolean): SeverityTier {
+  if (!isQuoteOk) {
+    return "low";
+  }
+  if (isAngularSink(name)) {
+    return angularSeverity(name, chars);
+  }
+  return chars.some((c) => CALL_CHARS.includes(c)) ? "critical" : "low";
+}
+
+function urlSinkSeverity(name: string, chars: string[], isHost: boolean): SeverityTier {
+  if (isHost) {
+    return NAVIGATION_SINK.test(name) ? "high" : "medium";
+  }
+  return chars.some((c) => SCHEME_VARIANTS.includes(c)) ? "critical" : "low";
 }

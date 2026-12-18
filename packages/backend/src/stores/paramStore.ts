@@ -97,15 +97,23 @@ class TestedParamStore {
     for (const p of params) {
       const name = this.nameKey(endpoint, p);
       const value = p.value ?? "";
-      const seen = this.values.get(name);
-      seen?.delete(value);
-      if (seen?.size === 0) {
-        this.values.delete(name);
-      }
+      this.forgetSeenValue(name, value);
       this.confirmed.delete(name);
-      for (const values of this.unconfirmed.get(name)?.values() ?? []) {
-        values.delete(value);
-      }
+      this.forgetUnconfirmedValue(name, value);
+    }
+  }
+
+  private forgetSeenValue(name: string, value: string): void {
+    const seen = this.values.get(name);
+    seen?.delete(value);
+    if (seen?.size === 0) {
+      this.values.delete(name);
+    }
+  }
+
+  private forgetUnconfirmedValue(name: string, value: string): void {
+    for (const values of this.unconfirmed.get(name)?.values() ?? []) {
+      values.delete(value);
     }
   }
 }

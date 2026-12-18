@@ -9,7 +9,7 @@ export function getSubdomainBreakoutChars(allowedChars: string[]): string[] {
 function extractUrl(headerValue: string, headerName: string): string {
   if (headerName.toLowerCase() === "refresh") {
     const match = headerValue.match(/;\s*url\s*=\s*/i);
-    if (match?.index != null) {
+    if (match?.index !== undefined) {
       return headerValue.substring(match.index + match[0].length);
     }
   }
@@ -43,12 +43,16 @@ export function detectRedirectPosition(
   const suffix = url.substring(idx + paramValue.length);
 
   if (!prefix.trim()) {
-    if (suffix.startsWith("://")) {
-      return "scheme";
-    }
-    return "full-url";
+    return suffix.startsWith("://") ? "scheme" : "full-url";
   }
+  return classifyAfterPrefix(prefix, suffix, pageScheme);
+}
 
+function classifyAfterPrefix(
+  prefix: string,
+  suffix: string,
+  pageScheme: PageScheme,
+): RedirectPosition {
   // A browser reads a backslash as "/" in an http(s) URL, so "/" + backslash + host is as
   // protocol-relative as "//host". An http(s) scheme with fewer slashes names a host only when
   // it is not the page's own: "http:/host" on an https page leaves it, "https:/host" is the
@@ -74,28 +78,23 @@ function classifySameSiteRelative(rest: string): RedirectPosition {
   return position === "unknown" ? "path" : position;
 }
 
+// The fragment or query `text` opens, else `fallback`.
+function fragmentOrQuery(text: string, fallback: RedirectPosition): RedirectPosition {
+  if (text.includes("#")) {
+    return "fragment";
+  }
+  if (text.includes("?")) {
+    return "query";
+  }
+  return fallback;
+}
+
 function classifyRelative(prefix: string): RedirectPosition {
   // Right after the leading "/": a "/" or a backslash in the value makes a protocol-relative "//host".
   if (prefix === "/") {
     return "path-root";
   }
-  if (prefix.startsWith("/")) {
-    if (prefix.includes("#")) {
-      return "fragment";
-    }
-    if (prefix.includes("?")) {
-      return "query";
-    }
-    return "path";
-  }
-
-  if (prefix.includes("#")) {
-    return "fragment";
-  }
-  if (prefix.includes("?")) {
-    return "query";
-  }
-  return "unknown";
+  return fragmentOrQuery(prefix, prefix.startsWith("/") ? "path" : "unknown");
 }
 
 // `afterAuth` is the text between "//" and the value. A browser ends the authority at the
@@ -104,13 +103,7 @@ function classifyRelative(prefix: string): RedirectPosition {
 // ("https://VAL%5C@site.com/": an encoded backslash ends nothing).
 function classifyAuthorityOrPath(afterAuth: string, suffix: string): RedirectPosition {
   if (/[/\\?#]/.test(afterAuth)) {
-    if (afterAuth.includes("#")) {
-      return "fragment";
-    }
-    if (afterAuth.includes("?")) {
-      return "query";
-    }
-    return "path";
+    return fragmentOrQuery(afterAuth, "path");
   }
   if (/^[^/\\?#]*@/.test(suffix)) {
     return "userinfo";
@@ -134,10 +127,19 @@ function classifyAuthorityOrPath(afterAuth: string, suffix: string): RedirectPos
   return "subdomain";
 }
 
-export function classifyRedirectSeverity(
+function leadingSlashSeverity(allowedChars: string[]): SeverityTier {
+  return allowedChars.includes("/") || allowedChars.includes("\\") ? "high" : "low";
+}
+
+function breakoutSeverity(allowedChars: string[], fallback: SeverityTier): SeverityTier {
+  return getSubdomainBreakoutChars(allowedChars).length > 0 ? "high" : fallback;
+}
+
+// The severity of a position from which a value can take the redirect to another site.
+function siteLeavingSeverity(
   position: RedirectPosition | undefined,
   allowedChars: string[],
-): SeverityTier {
+): SeverityTier | undefined {
   switch (position) {
     case "full-url":
     case "host":
@@ -145,17 +147,33 @@ export function classifyRedirectSeverity(
     case "scheme":
       return "high";
     case "subdomain":
-      if (getSubdomainBreakoutChars(allowedChars).length > 0) {
-        return "high";
-      }
-      return "medium";
+      return breakoutSeverity(allowedChars, "medium");
     // A user name before a fixed host: only a char that ends the authority first leaves it.
     case "userinfo":
-      return getSubdomainBreakoutChars(allowedChars).length > 0 ? "high" : "low";
+      return breakoutSeverity(allowedChars, "low");
     // A path on a fixed host redirects within that site only: a canonical-host, HTTPS or
     // trailing-slash redirect keeps the request's path. Only a leading "/" or "\\" leaves it.
     case "path-root":
-      return allowedChars.includes("/") || allowedChars.includes("\\") ? "high" : "low";
+      return leadingSlashSeverity(allowedChars);
+    default:
+      return undefined;
+  }
+}
+
+export function classifyRedirectSeverity(
+  position: RedirectPosition | undefined,
+  allowedChars: string[],
+): SeverityTier {
+  return (
+    siteLeavingSeverity(position, allowedChars) ?? otherPositionSeverity(position, allowedChars)
+  );
+}
+
+function otherPositionSeverity(
+  position: RedirectPosition | undefined,
+  allowedChars: string[],
+): SeverityTier {
+  switch (position) {
     case "path":
     case "query":
     case "fragment":

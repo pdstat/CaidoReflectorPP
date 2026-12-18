@@ -10,6 +10,59 @@ function markupEndOf(rest: string): string {
   return /^[/!?]/.test(rest) ? ">" : "";
 }
 
+// Steps a start tag's attribute scanner over `ch`; true when `ch` is the ">" that ends the tag.
+function stepStartTag(state: { quote: string; afterEq: boolean }, ch: string): boolean {
+  if (state.quote) {
+    if (ch === state.quote) {
+      state.quote = "";
+    }
+    return false;
+  }
+  if (state.afterEq && /\s/.test(ch)) {
+    return false;
+  }
+  if (state.afterEq && (ch === '"' || ch === "'")) {
+    state.quote = ch;
+    state.afterEq = false;
+    return false;
+  }
+  state.afterEq = ch === "=";
+  return ch === ">";
+}
+
+function startTagEnd(body: string, from: number): number {
+  const state = { quote: "", afterEq: false };
+  let end = from;
+  while (end < body.length && !stepStartTag(state, body[end] as string)) {
+    end++;
+  }
+  return end;
+}
+
+// Where the scan resumes after the start tag at `tagStart`, past a raw-text element's content;
+// -1 when the tag or its raw text runs to the end of the body.
+function afterStartTag(body: string, rest: string, tagStart: number): number {
+  const end = startTagEnd(body, tagStart + 1);
+  if (end >= body.length) {
+    return -1;
+  }
+  const name = (/^[a-z][^\s/>]*/i.exec(rest)?.[0] ?? "").toLowerCase();
+  if (!RAW_TEXT.includes(name)) {
+    return end + 1;
+  }
+  return body.toLowerCase().indexOf(`</${name}`, end + 1);
+}
+
+// Where the scan resumes after a "<" that opens no start tag; -1 when its markup never closes.
+function afterMarkup(body: string, rest: string, ltIndex: number): number {
+  const end = markupEndOf(rest);
+  if (!end) {
+    return ltIndex + 1;
+  }
+  const close = body.indexOf(end, end === "-->" ? ltIndex + 2 : ltIndex + 1);
+  return close === -1 ? -1 : close + end.length;
+}
+
 // Tag starts as a character loop: a "<" opens a start tag before a letter, an end tag before
 // "/" and a letter; comments, other markup, quoted values and raw text open none.
 function referenceTagStarts(body: string): number[] {
@@ -21,60 +74,14 @@ function referenceTagStarts(body: string): number[] {
       continue;
     }
     const rest = body.slice(i + 1);
-    if (/^[a-z]/i.test(rest)) {
-      out.push(i);
-      let j = i + 1;
-      let quote = "";
-      let afterEq = false;
-      for (; j < body.length; j++) {
-        const ch = body[j] as string;
-        if (quote) {
-          if (ch === quote) {
-            quote = "";
-          }
-          continue;
-        }
-        if (afterEq && /\s/.test(ch)) {
-          continue;
-        }
-        if (afterEq && (ch === '"' || ch === "'")) {
-          quote = ch;
-          afterEq = false;
-          continue;
-        }
-        afterEq = ch === "=";
-        if (ch === ">") {
-          break;
-        }
-      }
-      if (j >= body.length) {
-        return out;
-      }
-      const name = (/^[a-z][^\s/>]*/i.exec(rest)?.[0] ?? "").toLowerCase();
-      if (!RAW_TEXT.includes(name)) {
-        i = j + 1;
-        continue;
-      }
-      const close = body.toLowerCase().indexOf(`</${name}`, j + 1);
-      if (close === -1) {
-        return out;
-      }
-      i = close;
-      continue;
-    }
-    if (/^\/[a-z]/i.test(rest)) {
+    const isStartTag = /^[a-z]/i.test(rest);
+    if (isStartTag || /^\/[a-z]/i.test(rest)) {
       out.push(i);
     }
-    const end = markupEndOf(rest);
-    if (!end) {
-      i++;
-      continue;
-    }
-    const close = body.indexOf(end, end === "-->" ? i + 2 : i + 1);
-    if (close === -1) {
+    i = isStartTag ? afterStartTag(body, rest, i) : afterMarkup(body, rest, i);
+    if (i === -1) {
       return out;
     }
-    i = close + end.length;
   }
   return out;
 }
@@ -87,39 +94,53 @@ function referenceTagStart(body: string, pos: number): number {
   );
 }
 
+type AttrQuote = '"' | "'" | "" | null;
+
+function isQuoteChar(value: string | null | undefined): value is '"' | "'" {
+  return value === '"' || value === "'";
+}
+
+// The quote the value after the "=" at `eqIndex` opens ("" when unquoted), and the index the
+// scan continues from.
+function afterEquals(body: string, eqIndex: number, pos: number): [AttrQuote, number] {
+  let j = eqIndex + 1;
+  while (j < pos && /\s/.test(body[j] as string)) {
+    j++;
+  }
+  const q = body[j];
+  if (j < pos && isQuoteChar(q)) {
+    return [q, j];
+  }
+  return ["", j - 1];
+}
+
+// The attribute quote in effect at `pos` in the tag at `tagStart`; "closed" if the tag ends.
+function attrQuoteAt(body: string, tagStart: number, pos: number): AttrQuote | "closed" {
+  let quote: AttrQuote = null;
+  for (let i = tagStart + 1; i < pos; i++) {
+    const ch = body[i] as string;
+    if (isQuoteChar(quote)) {
+      quote = ch === quote ? null : quote;
+    } else if (ch === ">") {
+      return "closed";
+    } else if (quote === "") {
+      quote = /\s/.test(ch) ? null : "";
+    } else if (ch === "=") {
+      [quote, i] = afterEquals(body, i, pos);
+    }
+  }
+  return quote;
+}
+
 // The per-offset rescans TagPositions replaces, kept as the reference its answers must match.
 function referencePositionAt(body: string, pos: number): string {
   const tagStart = referenceTagStart(body, pos);
   if (tagStart === -1 || !/[a-z]/i.test(body[tagStart + 1] ?? "")) {
     return "text";
   }
-  let quote: '"' | "'" | "" | null = null;
-  for (let i = tagStart + 1; i < pos; i++) {
-    const ch = body[i] as string;
-    if (quote === '"' || quote === "'") {
-      if (ch === quote) {
-        quote = null;
-      }
-    } else if (ch === ">") {
-      return "text";
-    } else if (quote === "") {
-      if (/\s/.test(ch)) {
-        quote = null;
-      }
-    } else if (ch === "=") {
-      let j = i + 1;
-      while (j < pos && /\s/.test(body[j] as string)) {
-        j++;
-      }
-      const q = body[j];
-      if (j < pos && (q === '"' || q === "'")) {
-        quote = q;
-        i = j;
-      } else {
-        quote = "";
-        i = j - 1;
-      }
-    }
+  const quote = attrQuoteAt(body, tagStart, pos);
+  if (quote === "closed") {
+    return "text";
   }
   if (quote === null) {
     return "tag";

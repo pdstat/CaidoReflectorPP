@@ -7,12 +7,12 @@ import JsonResponseBodyPayloadGenerator from "#payload/jsonResponseBodyPayloadGe
 
 const sdk = { console: { log: (_: string): void => {} } };
 const jsContexts = (body: string, value: string): string[] =>
-  new JsResponseBodyPayloadGenerator(body).generate(sdk, value).context.sort();
+  new JsResponseBodyPayloadGenerator(body).generate(sdk, value).context.toSorted();
 const jsonDetect = (body: string, pre: string, ch: string, suf: string): string[] =>
   new JsonResponseBodyPayloadGenerator(body)
     .detect(sdk, { context: [] }, pre, ch, suf)
     .map((r) => r.context)
-    .sort();
+    .toSorted();
 
 describe("JS response lexer state", () => {
   test.each([
@@ -30,7 +30,7 @@ describe("JS response lexer state", () => {
   ])("%j -> %j", (body, expected) => {
     const ctx = jsContexts(body, "VAL");
     // No match in a comment falls back to "js"; only assert the comment cases yield nothing else.
-    expect(ctx).toEqual(expected.length ? expected.sort() : ["js"]);
+    expect(ctx).toEqual(expected.length ? expected.toSorted() : ["js"]);
   });
 
   test("a comment-only occurrence adds no context beside a code occurrence in a string", () => {
@@ -79,6 +79,6 @@ describe("JSON response string state", () => {
     }
     items.push(`{"raw":true}`);
     const g = new JsonResponseBodyPayloadGenerator(`[${items.join(",")}]`);
-    expect(g.generate(sdk, "true").context.sort()).toEqual(["jsonString", "jsonStructure"]);
+    expect(g.generate(sdk, "true").context.toSorted()).toEqual(["jsonString", "jsonStructure"]);
   });
 });

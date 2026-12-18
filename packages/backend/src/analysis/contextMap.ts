@@ -264,15 +264,7 @@ const URL_CONTROL_LABEL = /^url (?:host|subdomain|path) control \(.+\)$/;
 // "Script String into HTML Sink (innerHTML)" and its code/URL forms (analysis/jsSink.ts).
 const JS_SINK_LABEL = /^script string into (?:html|code|url) sink(?:, host)? \(.+\)$/;
 
-/** @public param-repeater's scripts/reflector-parity imports this. */
-export function toCanonical(raw?: string): CanonicalContext | undefined {
-  if (!raw) {
-    return undefined;
-  }
-  const norm = raw.trim().toLowerCase();
-  if ((ALIASES as any)[norm]) {
-    return ALIASES[norm];
-  }
+function markupLabelFamily(norm: string): CanonicalContext | undefined {
   if (URL_CONTROL_LABEL.test(norm)) {
     return "urlControl";
   }
@@ -291,6 +283,10 @@ export function toCanonical(raw?: string): CanonicalContext | undefined {
   if (DISPOSITION_LABEL.test(norm)) {
     return "contentDisposition";
   }
+  return undefined;
+}
+
+function documentLabelFamily(norm: string): CanonicalContext | undefined {
   if (CHARSET_LABEL.test(norm)) {
     return "charsetSniffing";
   }
@@ -309,15 +305,99 @@ export function toCanonical(raw?: string): CanonicalContext | undefined {
   if (ATTRIBUTE_CONTROL_LABEL.test(norm)) {
     return "attributeControl";
   }
-  // remove common decoration words
-  const simplified = norm.replace(/\s+value$/, "").replace(/\s*\(quoted\)/, "");
-  // Direct lowercase canonical match (case-insensitive for camelCase entries)
+  return undefined;
+}
+
+// Drops the decoration words "value" and "(quoted)", then matches a canonical name in any case.
+function simplifiedCanonical(norm: string): CanonicalContext | undefined {
+  const simplified = norm.replace(/(?<!\s)\s+value$/, "").replace(/(?<!\s)\s*\(quoted\)/, "");
   for (const c of CANONICAL_SET) {
     if (c.toLowerCase() === simplified) {
       return c;
     }
   }
-  return undefined; // unknown / leave as-is at call site if needed
+  return undefined;
+}
+
+/** @public param-repeater's scripts/reflector-parity imports this. */
+export function toCanonical(raw?: string): CanonicalContext | undefined {
+  if (!raw) {
+    return undefined;
+  }
+  const norm = raw.trim().toLowerCase();
+  if ((ALIASES as any)[norm]) {
+    return ALIASES[norm];
+  }
+  return markupLabelFamily(norm) ?? documentLabelFamily(norm) ?? simplifiedCanonical(norm);
+}
+
+function fixedLabel(canonical: string): string | undefined {
+  const labels = new Map<string, string>([
+    ["js", "Script"],
+    ["jsInQuote", "Script String"],
+    ["jsTemplateLiteral", "JS Template Literal"],
+    ["dataUri", "Data URI"],
+    ["css", "Style"],
+    ["cssInQuote", "Style String"],
+    ["eventHandler", "Event Handler Attribute"],
+    ["eventHandlerEscaped", "Event Handler Attribute (encoded)"],
+    ["attribute", "Tag Attribute (unquoted) Value"],
+    ["attributeInQuote", "Tag Attribute (quoted) Value"],
+    ["attributeEscaped", "Tag Attribute (encoded)"],
+    ["jsonEscaped", "Script (JSON block, \\uXXXX)"],
+    ["jsonString", "JSON String"],
+    ["jsonStructure", "JSON Structure"],
+    ["html", "HTML"],
+    ["htmlComment", "HTML Comment"],
+    ["htmlBaseInjection", "HTML (Base Tag Injection)"],
+    ["rawtextElement", "RAWTEXT/RCDATA Element"],
+    ["svgContext", "SVG Context"],
+    ["mathContext", "MathML Context"],
+    ["domClobber", "DOM Clobbering (id/name)"],
+    ["importMap", "Import Map"],
+    ["importMapString", "Import Map String"],
+    ["responseHeader", "Response Header"],
+    ["tagName", "Tag Name"],
+  ]);
+  return labels.get(canonical);
+}
+
+// A context whose label carries a marker: [marker, label with it, label without it].
+function markedLabel(canonical: string, lower: string): string | undefined {
+  const variants = new Map<string, [string, string, string]>([
+    ["jsUri", ["(hidden link)", "JavaScript URI (hidden link)", "JavaScript URI"]],
+    [
+      "responseSplitting",
+      ["headers only", "Response Splitting (CRLF, headers only)", "Response Splitting (CRLF)"],
+    ],
+    ["scriptDataBlock", ["(template)", "Script Data Block (template)", "Script Data Block"]],
+    ["attributeName", ["(partial)", "Attribute Name (partial)", "Attribute Name"]],
+  ]);
+  const variant = variants.get(canonical);
+  if (!variant) {
+    return undefined;
+  }
+  const [marker, marked, plain] = variant;
+  return lower.includes(marker) ? marked : plain;
+}
+
+// Contexts whose label is built where it is found, so the report shows it as it came.
+function isLabelFamily(canonical: string): boolean {
+  const families = new Set<string>([
+    "urlControl",
+    "jsSink",
+    "csti",
+    "ssti",
+    "contentType",
+    "contentDisposition",
+    "charsetSniffing",
+    "metaTag",
+    "xml",
+    "eventStream",
+    "jsonpCallback",
+    "attributeControl",
+  ]);
+  return families.has(canonical);
 }
 
 // Human readable label (used in reporting)
@@ -330,92 +410,9 @@ export function prettyPrintContext(raw?: string): string | undefined {
     return "HTML Comment";
   }
   const canonical = toCanonical(raw) ?? raw; // fallback to raw
-  switch (canonical) {
-    case "js":
-      return "Script";
-    case "jsInQuote":
-      return "Script String";
-    case "jsTemplateLiteral":
-      return "JS Template Literal";
-    case "jsUri":
-      return lower.includes("(hidden link)") ? "JavaScript URI (hidden link)" : "JavaScript URI";
-    case "dataUri":
-      return "Data URI";
-    case "css":
-      return "Style";
-    case "cssInQuote":
-      return "Style String";
-    case "eventHandler":
-      return "Event Handler Attribute";
-    case "eventHandlerEscaped":
-      return "Event Handler Attribute (encoded)";
-    case "attribute":
-      return "Tag Attribute (unquoted) Value";
-    case "attributeInQuote":
-      return "Tag Attribute (quoted) Value";
-    case "attributeEscaped":
-      return "Tag Attribute (encoded)";
-    case "jsonEscaped":
-      return "Script (JSON block, \\uXXXX)";
-    case "jsonString":
-      return "JSON String";
-    case "jsonStructure":
-      return "JSON Structure";
-    case "html":
-      return "HTML";
-    case "htmlComment":
-      return "HTML Comment";
-    case "htmlBaseInjection":
-      return "HTML (Base Tag Injection)";
-    case "rawtextElement":
-      return "RAWTEXT/RCDATA Element";
-    case "svgContext":
-      return "SVG Context";
-    case "mathContext":
-      return "MathML Context";
-    case "domClobber":
-      return "DOM Clobbering (id/name)";
-    case "importMap":
-      return "Import Map";
-    case "importMapString":
-      return "Import Map String";
-    case "responseHeader":
-      return "Response Header";
-    case "responseSplitting":
-      return lower.includes("headers only")
-        ? "Response Splitting (CRLF, headers only)"
-        : "Response Splitting (CRLF)";
-    case "scriptDataBlock":
-      return lower.includes("(template)") ? "Script Data Block (template)" : "Script Data Block";
-    case "tagName":
-      return "Tag Name";
-    case "attributeName":
-      return lower.includes("(partial)") ? "Attribute Name (partial)" : "Attribute Name";
-    case "urlControl":
-      return raw.trim();
-    case "jsSink":
-      return raw.trim();
-    case "csti":
-      return raw.trim();
-    case "ssti":
-      return raw.trim();
-    case "contentType":
-      return raw.trim();
-    case "contentDisposition":
-      return raw.trim();
-    case "charsetSniffing":
-      return raw.trim();
-    case "metaTag":
-      return raw.trim();
-    case "xml":
-      return raw.trim();
-    case "eventStream":
-      return raw.trim();
-    case "jsonpCallback":
-      return raw.trim();
-    case "attributeControl":
-      return raw.trim();
-    default:
-      return canonical;
-  }
+  return (
+    fixedLabel(canonical) ??
+    markedLabel(canonical, lower) ??
+    (isLabelFamily(canonical) ? raw.trim() : canonical)
+  );
 }

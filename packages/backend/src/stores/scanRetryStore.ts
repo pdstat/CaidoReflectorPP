@@ -23,6 +23,17 @@ export interface ScanDropStats {
   missedRequests: string[];
 }
 
+interface DroppedRequest {
+  getMethod?: () => string;
+  getUrl?: () => string;
+  getPath?: () => string;
+  getHost?: () => string;
+}
+
+function requestLabel(request: DroppedRequest): string {
+  return `${request.getMethod?.() ?? "GET"} ${request.getUrl?.() ?? request.getPath?.() ?? ""}`;
+}
+
 export class ScanRetryStore {
   private pending: DroppedScan[] = [];
   private retried = 0;
@@ -31,9 +42,9 @@ export class ScanRetryStore {
 
   /** Records a dropped scan of `input`; `attempt` is 0 for a first scan, 1 for a retry. */
   dropped(input: any, attempt: number): "pending" | "missed" {
-    const request = input.request;
-    const label = `${request.getMethod?.() ?? "GET"} ${request.getUrl?.() ?? request.getPath?.() ?? ""}`;
-    const host = String(request.getHost?.() ?? "");
+    const request: DroppedRequest = input.request;
+    const label = requestLabel(request);
+    const host = request.getHost?.() ?? "";
     // The same request already waiting covers this one.
     if (attempt === 0 && this.pending.some((d) => d.label === label)) {
       return "pending";
