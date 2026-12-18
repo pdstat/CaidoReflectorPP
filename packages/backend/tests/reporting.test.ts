@@ -1431,7 +1431,7 @@ describe("trapped handler and javascript: URL values", () => {
       "",
     );
   }
-  const PAREN_FREE = ["'", "=", ">", "{", "}", ",", "+", "/", "*"];
+  const parenFree = ["'", "=", ">", "{", "}", ",", "+", "/", "*"];
 
   test("a quoted string whose quote and parens arrive breaks out with a call", () => {
     const out = report("JavaScript URI", ["'", "(", ")", ";"], "'");
@@ -1441,7 +1441,7 @@ describe("trapped handler and javascript: URL values", () => {
   });
 
   test("blocked parens describe a paren-free call when its chars arrive", () => {
-    const out = report("JavaScript URI", PAREN_FREE, "'");
+    const out = report("JavaScript URI", parenFree, "'");
     expect(out).toContain("`(` `)` are blocked, but a call without them works");
     expect(out).toContain("`x=x=>{throw/**/onerror=alert,1}`");
     expect(out).toContain("`window+''`");
@@ -1451,7 +1451,7 @@ describe("trapped handler and javascript: URL values", () => {
   test("without a comment, the paren-free call uses a space", () => {
     const out = report(
       "JavaScript URI",
-      PAREN_FREE.filter((char) => char !== "*"),
+      parenFree.filter((char) => char !== "*"),
       "'",
     );
     expect(out).toContain("`x=x=>{throw onerror=alert,1}`");

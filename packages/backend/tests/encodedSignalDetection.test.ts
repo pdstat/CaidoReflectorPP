@@ -14,11 +14,11 @@ function jsonEscapedCount(value: string, body: string): number {
 function jsonBlock(json: string): string {
   return `<script type="application/json">${json}</script>`;
 }
-function uEscape(text: string, upper = false): string {
+function uEscape(text: string, isUpper = false): string {
   return [...text]
     .map((char) => {
       const hex = char.charCodeAt(0).toString(16).padStart(4, "0");
-      return "\\u" + (upper ? hex.toUpperCase() : hex);
+      return "\\u" + (isUpper ? hex.toUpperCase() : hex);
     })
     .join("");
 }

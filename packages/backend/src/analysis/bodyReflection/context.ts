@@ -35,21 +35,21 @@ export function getTags(body: string): Tag[] {
 
 // Determine whether the reflection range lies inside a quoted attribute or script string.
 export function inQuotes(body: string, start: number, end: number, tag: Tag, quoteChar: string) {
-  let inQuote = false;
+  let isInQuote = false;
   for (let i = tag.start; i < start; i++) {
     if (body[i] === quoteChar) {
-      inQuote = !inQuote;
+      isInQuote = !isInQuote;
     }
   }
-  if (!inQuote) {
+  if (!isInQuote) {
     return false;
   }
   for (let i = start; i < end; i++) {
     if (body[i] === quoteChar) {
-      inQuote = !inQuote;
+      isInQuote = !isInQuote;
     }
   }
-  return inQuote; // true only if we never closed before end
+  return isInQuote; // true only if we never closed before end
 }
 
 // Classify reflection context based on surrounding tag / quotes.
@@ -58,7 +58,7 @@ export function getReflectionContext(
   body: string,
   precomputedTags?: Tag[],
 ): string {
-  const CONTEXTS = {
+  const contexts = {
     OUT_OF_TAG: "HTML",
     TAG_UNQUOTED: "Tag",
     TAG_DQUOTE: 'Tag Attribute (") Value',
@@ -73,23 +73,23 @@ export function getReflectionContext(
 
   function classifyInsideTag(tag: Tag, start: number, end: number): string {
     const isScript = tag.name === "script";
-    const dQuoted = inQuotes(body, start, end, tag, '"');
-    if (dQuoted) {
-      return isScript ? CONTEXTS.SCRIPT_DQUOTE : CONTEXTS.TAG_DQUOTE;
+    const isDoubleQuoted = inQuotes(body, start, end, tag, '"');
+    if (isDoubleQuoted) {
+      return isScript ? contexts.SCRIPT_DQUOTE : contexts.TAG_DQUOTE;
     }
-    const sQuoted = inQuotes(body, start, end, tag, "'");
-    if (sQuoted) {
-      return isScript ? CONTEXTS.SCRIPT_SQUOTE : CONTEXTS.TAG_SQUOTE;
+    const isSingleQuoted = inQuotes(body, start, end, tag, "'");
+    if (isSingleQuoted) {
+      return isScript ? contexts.SCRIPT_SQUOTE : contexts.TAG_SQUOTE;
     }
-    return isScript ? CONTEXTS.SCRIPT_UNQUOTED : CONTEXTS.TAG_UNQUOTED;
+    return isScript ? contexts.SCRIPT_UNQUOTED : contexts.TAG_UNQUOTED;
   }
 
   for (const [start, end] of matches) {
     const containing = tags.find((tag) => tag.start < start && tag.end > end);
     if (!containing) {
-      return CONTEXTS.OUT_OF_TAG;
+      return contexts.OUT_OF_TAG;
     }
     return classifyInsideTag(containing, start, end);
   }
-  return CONTEXTS.FALLBACK; // no matches -> fallback
+  return contexts.FALLBACK; // no matches -> fallback
 }

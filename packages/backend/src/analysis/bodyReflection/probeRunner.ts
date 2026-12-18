@@ -644,11 +644,11 @@ async function runJsUrlProbes(
     if (!found) {
       return undefined;
     }
-    const hit = found.some(({ script, index }) => {
+    const isHit = found.some(({ script, index }) => {
       const lit = literalAround(script, index);
       return lit !== undefined && urlSchemeIsJavascript(decodeJsString(lit.before));
     });
-    if (hit) {
+    if (isHit) {
       return variant;
     }
   }
@@ -660,11 +660,11 @@ async function runJsUrlProbes(
     "//" + marker + URL_CONTROL_PROBE_SUFFIX,
     marker,
   );
-  const host = (found ?? []).some(({ script, index }) => {
+  const hasHost = (found ?? []).some(({ script, index }) => {
     const lit = literalAround(script, index);
     return lit !== undefined && urlControlPosition(decodeJsString(lit.whole), marker) === "host";
   });
-  return host ? "host" : undefined;
+  return hasHost ? "host" : undefined;
 }
 
 // Sends pre.mid[mid2]suf once: which of ".", "[" and "]" arrive in the script, literal or as a
@@ -833,10 +833,10 @@ async function applyCsti(
 // otherwise be unconfirmed (sealed HTML text or attribute value).
 function keepsOverTemplate(state: Verdict, rank: number): boolean {
   const current = SEVERITY_RANK[severityOf(state.bestContext, state.chars)];
-  const sealed = SEALED_WITHOUT_BREAKOUT.has(toCanonical(state.bestContext) ?? "");
+  const isSealed = SEALED_WITHOUT_BREAKOUT.has(toCanonical(state.bestContext) ?? "");
   return (
     state.confirmed &&
-    (rank < current || (rank === current && !(current === SEVERITY_RANK.low && sealed)))
+    (rank < current || (rank === current && !(current === SEVERITY_RANK.low && isSealed)))
   );
 }
 
@@ -1037,9 +1037,9 @@ function liveEncodedDetections(
   marker: Marker,
   body: string,
 ): Detections {
-  const entity = body.includes(marker.pre + "&");
-  const percent = body.includes(marker.pre + "%");
-  if (!entity && !percent) {
+  const hasEntity = body.includes(marker.pre + "&");
+  const hasPercent = body.includes(marker.pre + "%");
+  if (!hasEntity && !hasPercent) {
     return [];
   }
   const out = detectPg
@@ -1052,11 +1052,11 @@ function liveEncodedDetections(
     )
     .filter(
       (detection) =>
-        (entity && ENTITY_DECODED_CONTEXTS.has(detection.context)) ||
-        (percent && PERCENT_DECODED_CONTEXTS.has(detection.context)),
+        (hasEntity && ENTITY_DECODED_CONTEXTS.has(detection.context)) ||
+        (hasPercent && PERCENT_DECODED_CONTEXTS.has(detection.context)),
     );
   const svgScript =
-    entity && "svgScriptContextOf" in detectPg
+    hasEntity && "svgScriptContextOf" in detectPg
       ? detectPg.svgScriptContextOf(marker.pre + marker.ch + marker.suf)
       : undefined;
   if (svgScript) {
@@ -1077,8 +1077,8 @@ interface Hit {
 // The browser decoded a form only when the response holds it as it was sent. A server that
 // decoded the form and wrote its own encoding back (%u003B in, %3b out) did the decoding,
 // though the browser then decodes that encoding.
-function hitLayer(body: string, marker: Marker, foundDecoded: boolean): EncodingVariant["layer"] {
-  if (foundDecoded) {
+function hitLayer(body: string, marker: Marker, isFoundDecoded: boolean): EncodingVariant["layer"] {
+  if (isFoundDecoded) {
     return "server";
   }
   if (!marker.via) {
@@ -1312,7 +1312,7 @@ const JS_TRAPPED_CHARS = [";", "(", ")", " ", "\\", '"', "'", "//"];
 const JS_TRAP = /^(?:eventHandler|jsUri)(NestedString|LineComment):(.*)$/s;
 
 function jsTrapLeavesExploitable(ctxArr: string[], successfulChars: Set<string>): boolean {
-  let gated = false;
+  let isGated = false;
   for (const ctx of ctxArr) {
     const trap = jsTrapFlag(ctx);
     if (!trap || (trap.escape !== undefined && successfulChars.has(trap.escape))) {
@@ -1323,9 +1323,9 @@ function jsTrapLeavesExploitable(ctxArr: string[], successfulChars: Set<string>)
         successfulChars.delete(trapped);
       }
     }
-    gated = true;
+    isGated = true;
   }
-  return !gated || [...successfulChars].some((char) => char !== "");
+  return !isGated || [...successfulChars].some((char) => char !== "");
 }
 
 // The char that frees the value from a trap flag, and the attribute's breaker.
@@ -1336,9 +1336,9 @@ function jsTrapFlag(
   if (!trap) {
     return undefined;
   }
-  const inString = trap.kind === "NestedString";
-  const escape = inString ? trap.rest[0] : "\n";
-  const attrBreaker = inString ? trap.rest[1] : trap.rest[0];
+  const isInString = trap.kind === "NestedString";
+  const escape = isInString ? trap.rest[0] : "\n";
+  const attrBreaker = isInString ? trap.rest[1] : trap.rest[0];
   return { escape, attrBreaker };
 }
 
@@ -2090,7 +2090,7 @@ export async function runProbes(
   if (readout.blocked.length) {
     await bisectBlocked(run, readout.blocked);
   }
-  const charsetEscapes = takeCharsetEscapes(state, orderedPayload);
+  const wasCharsetEscapeLive = takeCharsetEscapes(state, orderedPayload);
   const breakoutPayload = orderedPayload.filter((char) => !CHARSET_ESCAPES.includes(char));
   const alternates = readout.hasBatchFailed ? undefined : await runAlternates(run, breakoutPayload);
   const variants = alternateVariantsOf(alternates);
@@ -2099,7 +2099,7 @@ export async function runProbes(
     bestContext: state.bestContext,
     chars: successfulChars,
   };
-  const { reflected } = state;
+  const { reflected: wasReflected } = state;
   await checkBackslashCombo(target, verdict);
   await checkScriptClose(target, verdict, variants);
   const ctxArr = contextInfo.context;
@@ -2118,14 +2118,14 @@ export async function runProbes(
   await applyCsti(sdk, request, param, ctxArr, scheme);
   const jsTrap = await applyJsTrap(sdk, request, param, ctxArr, scheme);
   return probeResult({
-    reflected,
+    reflected: wasReflected,
     successfulChars,
     literalChars: state.literalChars,
     scheme,
     readout,
     variants,
     alternates,
-    charsetEscapes,
+    charsetEscapes: wasCharsetEscapeLive,
     jsTrap,
   });
 }

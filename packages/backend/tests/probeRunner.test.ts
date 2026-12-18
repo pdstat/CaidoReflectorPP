@@ -26,7 +26,7 @@ const jsonDetectImpl = vi.fn(
   (_pre: string, _ch: string, _suf: string, _body: string): Detection[] => [],
 );
 vi.mock("#payload/responseBodyPayloadGenerator", async (importOriginal) => {
-  const { default: Real } =
+  const { default: realGenerator } =
     await importOriginal<typeof import("#payload/responseBodyPayloadGenerator")>();
   return {
     __esModule: true,
@@ -42,7 +42,7 @@ vi.mock("#payload/responseBodyPayloadGenerator", async (importOriginal) => {
         return { payload: [], context: [] };
       }
       isInScriptOutsideString(needle: string) {
-        return new Real(this.body).isInScriptOutsideString(needle);
+        return new realGenerator(this.body).isInScriptOutsideString(needle);
       }
       templateProbeHits(): never[] {
         return [];
@@ -51,7 +51,7 @@ vi.mock("#payload/responseBodyPayloadGenerator", async (importOriginal) => {
         return { vue: false, htmx: false, knockout: false };
       }
       isQuoteInertInScript(start: string, pre: string, char: string, suf: string) {
-        return new Real(this.body).isQuoteInertInScript(start, pre, char, suf);
+        return new realGenerator(this.body).isQuoteInertInScript(start, pre, char, suf);
       }
     },
   };

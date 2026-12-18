@@ -554,8 +554,8 @@ function caseSafe(payload: string, decoder: ServerDecoder | undefined, context: 
     return payload;
   }
   const canonical = toCanonical(context);
-  const inAttribute = canonical === CONTEXT.JS_URI || canonical === CONTEXT.EVENT_HANDLER;
-  const alert = inAttribute ? /()alert\(/g : /(\bon[a-z]+=|javascript:)alert\(/gi;
+  const isInAttribute = canonical === CONTEXT.JS_URI || canonical === CONTEXT.EVENT_HANDLER;
+  const alert = isInAttribute ? /()alert\(/g : /(\bon[a-z]+=|javascript:)alert\(/gi;
   return payload.replace(alert, `$1${ALERT_AS_REFERENCES}(`);
 }
 

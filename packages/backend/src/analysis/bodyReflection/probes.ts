@@ -75,8 +75,8 @@ function isStableLikeBaseline(probe: Exchange, baseline: Baseline): boolean {
   if (!bodyScannable(ctHeader, nosniffHeader)) {
     return false;
   }
-  const codeEqual = probe.response.getCode() === baseline.code;
-  if (!codeEqual) {
+  const isCodeEqual = probe.response.getCode() === baseline.code;
+  if (!isCodeEqual) {
     return false;
   }
   const body = probe.response.getBody()?.toText() || "";
