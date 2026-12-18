@@ -33,18 +33,28 @@ function echoedPage(spec: ProbeSpec): string {
   return injectedBody || `<html>${injectedQuery}</html>`;
 }
 
+// Runs `make` as an async function would: a throw becomes a rejection.
+async function settle<T>(make: () => T | Promise<T>): Promise<T> {
+  const value = await make();
+  return value;
+}
+
 // Helper to build a minimal SDK with controllable probe responses
 function makeSdk(probeResponder?: (spec: ProbeSpec) => ProbeReply): ScanSdk {
-  return fakeScanSdk(async (spec) => {
-    const response = probeResponder ? probeResponder(spec) : undefined;
-    const bodyText = response?.body ?? echoedPage(spec);
-    return fakeExchange(
-      fakeResponse(
-        { code: response?.code ?? 200, body: bodyText },
-        { getHeader: (name) => replyHeader(response, name) },
-      ),
-    );
-  }, vi.fn());
+  return fakeScanSdk(
+    (spec) =>
+      settle(() => {
+        const response = probeResponder ? probeResponder(spec) : undefined;
+        const bodyText = response?.body ?? echoedPage(spec);
+        return fakeExchange(
+          fakeResponse(
+            { code: response?.code ?? 200, body: bodyText },
+            { getHeader: (name) => replyHeader(response, name) },
+          ),
+        );
+      }),
+    vi.fn(),
+  );
 }
 
 interface RequestOptions {
@@ -100,14 +110,16 @@ function qsEchoSdk(
   bodyOf: (decoded: string) => string,
   codeOf: (decoded: string) => number,
 ): ScanSdk {
-  return fakeScanSdk(async (spec) => {
-    const decoded = decodedQs(spec.getQuery());
-    return fakeExchange(fakeResponse({ code: codeOf(decoded), body: bodyOf(decoded) }));
-  });
+  return fakeScanSdk((spec) =>
+    settle(() => {
+      const decoded = decodedQs(spec.getQuery());
+      return fakeExchange(fakeResponse({ code: codeOf(decoded), body: bodyOf(decoded) }));
+    }),
+  );
 }
 
 function decodedQs(query: string): string {
-  const found = query.match(/qs=([^&]*)/);
+  const found = /qs=([^&]*)/.exec(query);
   try {
     return decodeURIComponent(found?.[1] ?? "");
   } catch {
@@ -118,7 +130,7 @@ function decodedQs(query: string): string {
 describe("checkBodyReflections (expanded)", () => {
   test("literal reflection in JS quoted string (no crash, may or may not confirm)", async () => {
     const value = "abc";
-    const html = `<script>var a=\"${value}\";</script>`;
+    const html = `<script>var a="${value}";</script>`;
     const sdk = makeSdk();
     const out = await checkBodyReflections(
       { request: baseRequest(`p=${value}`), response: makeResponse(html) },
@@ -146,9 +158,7 @@ describe("checkBodyReflections (expanded)", () => {
     const out = await checkBodyReflections(input, sdk);
     expect(out.length).toBe(0);
     const signals = getEncodedSignals(input);
-    if (signals) {
-      expect(signals.some((signal) => signal.name === "p")).toBe(true);
-    }
+    expect(signals?.some((signal) => signal.name === "p") ?? true).toBe(true);
   });
 
   test("an encoded-only echo in HTML is recorded, in JSON or a script it is not", async () => {
@@ -206,7 +216,7 @@ describe("checkBodyReflections (expanded)", () => {
 
     const sdk = makeSdk((spec) => {
       const path = spec.getPath();
-      const markerMatch = path.match(/\/cgi\/([a-zA-Z0-9]+)\//);
+      const markerMatch = /\/cgi\/([a-zA-Z0-9]+)\//.exec(path);
       const marker = markerMatch?.[1] || "";
       if (marker && marker !== pathSeg) {
         return {
@@ -232,9 +242,7 @@ describe("checkBodyReflections (expanded)", () => {
     );
 
     const match = out.find((reflected) => reflected.name.includes(pathSeg));
-    if (match) {
-      expect(match.reflectionCount).toBe(1);
-    }
+    expect(match === undefined || match.reflectionCount === 1).toBe(true);
   });
 
   test("path segment: suppresses false positive when count probe finds 0 reflections", async () => {
@@ -375,7 +383,6 @@ describe("checkBodyReflections (expanded)", () => {
     vi.doMock("#payload/jsonResponseBodyPayloadGenerator", () => {
       return {
         default: class {
-          constructor(_body: string) {}
           generate(sdk: unknown, value: string) {
             return generateMock(sdk, value);
           }

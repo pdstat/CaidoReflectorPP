@@ -133,7 +133,9 @@ export async function checkBodyReflections(
   // tested: release them so the next request carrying them is probed again. Snapshot
   // first -- modifyAmbiguousParameters rewrites short values in place.
   const enumerated = requestParameters.map((param) => ({ ...param }));
-  sdk.scan.onAbort.push(() => reqParamsStore.get().release(endpoint, enumerated));
+  sdk.scan.onAbort.push(() => {
+    reqParamsStore.get().release(endpoint, enumerated);
+  });
   let own: OwnBaseline[];
   [input, requestParameters, own] = await modifyAmbiguousParameters(sdk, input, requestParameters);
   const ownKeys = new Set(own.map(({ param }) => paramId(param)));
@@ -406,7 +408,8 @@ async function probeReflection(
   const isEchoed = run.probes.confirmed || run.probes.reflected;
   const pathCount = await pathCountProbe(scan, run.param, baseline, isEchoed);
   if (pathCount.isFalse) {
-    return noteUnconfirmed(scan, run.param, analysis.reflectedIn, run.probes.batchFailed);
+    noteUnconfirmed(scan, run.param, analysis.reflectedIn, run.probes.batchFailed);
+    return undefined;
   }
   // Echoed for the probes too, confirmed or not: worth the server-side template probe.
   if (isEchoed) {
@@ -904,9 +907,9 @@ function noteUnconfirmed(
   param: RequestParameter,
   reflectedIn: string[],
   hasBatchFailed: boolean,
-): undefined {
+): void {
   if (hasBatchFailed || scan.sdk.scan.abortReason) {
-    return undefined;
+    return;
   }
   if (reqParamsStore.get().recordUnconfirmed(scan.endpoint, param, reflectedIn)) {
     scan.sdk.console.log(
@@ -915,7 +918,6 @@ function noteUnconfirmed(
         `not probing new values there until reload`,
     );
   }
-  return undefined;
 }
 
 // Severity for a probe-confirmed reflection, and whether it stays confirmed.

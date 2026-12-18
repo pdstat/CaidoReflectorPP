@@ -2,7 +2,7 @@ import { resolveBestContext } from "#analysis/bodyReflection/contextResolution";
 
 describe("resolveBestContext", () => {
   const html = `<div>REF</div>`;
-  const matches = [[5, 8]] as Array<[number, number]>;
+  const matches: Array<[number, number]> = [[5, 8]];
 
   test("uses baseline classification when no contextInfo", () => {
     const best = resolveBestContext(matches, html, undefined, undefined);

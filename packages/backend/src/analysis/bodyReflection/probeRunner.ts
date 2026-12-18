@@ -57,6 +57,7 @@ import { yieldToHost } from "#utils/schedule";
 import { isScanAborted, probeLimiter, type ScanSdk } from "#net/probeLimiter";
 
 const LESS_THAN = "<";
+const CONTENT_TYPE_HEADER = "Content-Type";
 const DOUBLE_QUOTE = '"';
 const SINGLE_QUOTE = "'";
 const BACKTICK = "`";
@@ -256,7 +257,7 @@ async function backslashQuoteCombo(
   try {
     const probe = await sdk.requests.send(probeSpec);
     const body: string = probe.response.getBody()?.toText() || "";
-    const generator = isJsContentType(probe.response.getHeader("Content-Type"))
+    const generator = isJsContentType(probe.response.getHeader(CONTENT_TYPE_HEADER))
       ? new JsResponseBodyPayloadGenerator(body)
       : new ResponseBodyPayloadGenerator(body);
     if (generator instanceof JsResponseBodyPayloadGenerator && body.includes(suf)) {
@@ -299,7 +300,8 @@ async function scriptCloseOutcome(
   const markers = [randomValue(AFFIX_LEN), ...forms.map(() => randomValue(AFFIX_LEN))];
   const probeSpec = request.toSpec();
   const value =
-    markers[0] + forms.map((form, i) => encodeForSource(param, form) + markers[i + 1]).join("");
+    String(markers[0]) +
+    forms.map((form, i) => encodeForSource(param, form) + String(markers[i + 1])).join("");
   mutateParamValue(probeSpec, param, value, sdk);
   sdk.console.log(`[Reflector++] Script-close combo probe for ${param.key}`);
   try {
@@ -597,7 +599,7 @@ const JS_STRING_CONTEXTS = ["jsInQuote", "jsTemplateLiteral"];
 // executable scripts.
 function scriptsOf(probe: Exchange): string[] {
   const body: string = probe.response.getBody()?.toText() || "";
-  if (isJsContentType(probe.response.getHeader("Content-Type"))) {
+  if (isJsContentType(probe.response.getHeader(CONTENT_TYPE_HEADER))) {
     return [body];
   }
   return new ResponseBodyPayloadGenerator(body).executableScriptTexts();
@@ -1006,7 +1008,7 @@ function detectorFor(probe: Exchange): Detector {
 }
 
 function newDetector(probe: Exchange): Detector {
-  const ctHeader = probe.response.getHeader("Content-Type");
+  const ctHeader = probe.response.getHeader(CONTENT_TYPE_HEADER);
   const probeBody = probe.response.getBody()?.toText() || "";
   const normalizedContentType = nonBlankHeaderValue(ctHeader) ?? "";
   const contentType = normalizedContentType.toLowerCase();
@@ -1045,7 +1047,7 @@ async function readyToAnalyse(probe: Exchange, markers: Marker[]): Promise<void>
   await yieldToHost();
   if (
     !bodyScannable(
-      probe.response.getHeader("Content-Type"),
+      probe.response.getHeader(CONTENT_TYPE_HEADER),
       probe.response.getHeader("X-Content-Type-Options"),
     )
   ) {
@@ -1176,7 +1178,7 @@ function landedInJsonString(state: ProbeState, detectPg: Detector, probeStart: s
 }
 
 function analyseProbe(reader: ProbeReader, markers: Marker[], probe: Exchange): Hit[] {
-  const ctHeader = probe.response.getHeader("Content-Type");
+  const ctHeader = probe.response.getHeader(CONTENT_TYPE_HEADER);
   const nosniffHeader = probe.response.getHeader("X-Content-Type-Options");
   if (!bodyScannable(ctHeader, nosniffHeader)) {
     reader.sdk.console.log(
@@ -1866,7 +1868,9 @@ function liveVariants(
       continue;
     }
     const form = alternateText(marker.ch, marker.via) ?? marker.wire;
-    (variants[marker.ch] ??= []).push({ form, via: marker.via, layer });
+    const entries = variants[marker.ch] ?? [];
+    entries.push({ form, via: marker.via, layer });
+    variants[marker.ch] = entries;
   }
   return variants;
 }
@@ -1968,7 +1972,7 @@ async function readBatches(
 // per-char probe was an escaped (e.g. nested-serialized) copy, not a live one.
 async function checkBackslashCombo(target: ProbeTarget, verdict: Verdict): Promise<void> {
   const successfulChars = verdict.chars;
-  const enclosingQuote = verdict.bestContext.match(/\((['"])\)$/)?.[1];
+  const enclosingQuote = /\((['"])\)$/.exec(verdict.bestContext)?.[1];
   if (
     verdict.confirmed &&
     enclosingQuote &&

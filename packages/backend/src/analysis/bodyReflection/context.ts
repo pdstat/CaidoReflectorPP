@@ -14,12 +14,8 @@ export interface Tag {
 // Scan for <tag ...> occurrences; naive but fast for reflection classification purposes.
 export function getTags(body: string): Tag[] {
   const tags: Tag[] = [];
-  let start = 0;
-  while (true) {
-    start = body.indexOf("<", start);
-    if (start === -1) {
-      break;
-    }
+  let start = body.indexOf("<");
+  while (start !== -1) {
     const end = body.indexOf(">", start);
     if (end === -1) {
       break;
@@ -30,13 +26,19 @@ export function getTags(body: string): Tag[] {
     }
     const name = body.slice(start + 1, nameEnd).toLowerCase();
     tags.push({ start, end: end + 1, name });
-    start = end + 1;
+    start = body.indexOf("<", end + 1);
   }
   return tags;
 }
 
 // Determine whether the reflection range lies inside a quoted attribute or script string.
-export function inQuotes(body: string, start: number, end: number, tag: Tag, quoteChar: string) {
+export function inQuotes(
+  body: string,
+  start: number,
+  end: number,
+  tag: Tag,
+  quoteChar: string,
+): boolean {
   let isInQuote = false;
   for (let i = tag.start; i < start; i++) {
     if (body[i] === quoteChar) {

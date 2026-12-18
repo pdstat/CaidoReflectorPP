@@ -15,7 +15,7 @@ function jsonBlock(json: string): string {
   return `<script type="application/json">${json}</script>`;
 }
 function uEscape(text: string, isUpper = false): string {
-  return [...text]
+  return Array.from(text)
     .map((char) => {
       const hex = char.charCodeAt(0).toString(16).padStart(4, "0");
       return "\\u" + (isUpper ? hex.toUpperCase() : hex);

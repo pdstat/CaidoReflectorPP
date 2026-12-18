@@ -33,8 +33,14 @@ function makeResponse(body: string, code = 200): CaidoResponse {
   return fakeResponse({ code, body, headers: { "Content-Type": "text/html" } });
 }
 
-function probeSdk(send: (spec: ProbeSpec) => Promise<Exchange>): ScanSdk {
-  return fakeScanSdk(send);
+// Runs `make` as an async function would: a throw becomes a rejection.
+async function settle<T>(make: () => T | Promise<T>): Promise<T> {
+  const value = await make();
+  return value;
+}
+
+function probeSdk(send: (spec: ProbeSpec) => Exchange | Promise<Exchange>): ScanSdk {
+  return fakeScanSdk((spec) => settle(() => send(spec)));
 }
 
 let originalNoSniff: readonly string[];
@@ -58,7 +64,7 @@ describe("sendProbe", () => {
     ];
     const sent: Array<{ query: string; cookie: string[] | undefined; body: string | undefined }> =
       [];
-    const sdk = probeSdk(async (spec) => {
+    const sdk = probeSdk((spec) => {
       sent.push({
         query: spec.getQuery(),
         cookie: spec.getHeader("Cookie"),
@@ -84,7 +90,7 @@ describe("modifyAmbiguousParameters", () => {
     const params: RequestParameter[] = [
       { key: "param", value: "value", source: "URL", method: "GET", code: 200 },
     ];
-    const sdk = probeSdk(async () => fakeExchange(makeResponse(keywordsBody, 200)));
+    const sdk = probeSdk(() => fakeExchange(makeResponse(keywordsBody, 200)));
     const [updatedInput, newParams] = await modifyAmbiguousParameters(sdk, input, params);
     expect(updatedInput).toBe(input); // unchanged
     expect(newParams[0]?.value).toBe("value");
@@ -96,7 +102,7 @@ describe("modifyAmbiguousParameters", () => {
       { key: "a", value: "x", source: "URL", method: "GET", code: 200 },
       { key: "b", value: "y", source: "URL", method: "GET", code: 200 },
     ];
-    const sdk = probeSdk(async () => fakeExchange(makeResponse(keywordsBody, 200)));
+    const sdk = probeSdk(() => fakeExchange(makeResponse(keywordsBody, 200)));
     const [updatedInput, newParams] = await modifyAmbiguousParameters(sdk, input, params);
     // Input replaced with bulk probe response (not strictly asserting identity; ensure values changed)
     expect(updatedInput).not.toBe(input);
@@ -114,7 +120,7 @@ describe("modifyAmbiguousParameters", () => {
     const unstableResp = fakeExchange(makeResponse(unstableBody, 200));
     const sendSequence = [unstableResp, stableResp, unstableResp];
     const sdk = probeSdk(
-      vi.fn(async () => {
+      vi.fn(() => {
         const next = sendSequence.shift();
         if (!next) {
           throw new Error("more probes sent than the test scripted");
@@ -141,7 +147,7 @@ describe("modifyAmbiguousParameters", () => {
       const value = /page=([^&]*)/.exec(spec.getQuery())?.[1] ?? "";
       return fakeExchange(makeResponse(`<p>Invalid page: ${value}</p>`, 500));
     }
-    const sdk = probeSdk(vi.fn(async (spec: ProbeSpec) => echo(spec)));
+    const sdk = probeSdk(vi.fn((spec: ProbeSpec) => echo(spec)));
     const input = fakeExchange(makeResponse(keywordsBody, 200), makeRequest("page=1"));
     const params: RequestParameter[] = [
       { key: "page", value: "1", source: "URL", method: "GET", code: 200 },

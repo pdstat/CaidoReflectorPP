@@ -67,6 +67,7 @@ const ERB_OUTPUT_OPEN = "<%=";
 const UNDERSCORE_EJS_MARK = "underscore/ejs";
 const ANGULARJS_MARK = ", angularjs)";
 const KNOCKOUT_MARK = ", knockout)";
+const HOST_SUFFIX = "host-suffix" satisfies RedirectPosition;
 
 export { prettyPrintContext as canonicalizeContext };
 
@@ -602,8 +603,10 @@ function caseSafe(payload: string, decoder: ServerDecoder | undefined, context: 
   }
   const canonical = toCanonical(context);
   const isInAttribute = canonical === CONTEXT.JS_URI || canonical === CONTEXT.EVENT_HANDLER;
-  const alert = isInAttribute ? /()alert\(/g : /(\bon[a-z]+=|javascript:)alert\(/gi;
-  return payload.replace(alert, `$1${ALERT_AS_REFERENCES}(`);
+  if (isInAttribute) {
+    return payload.replace(/alert\(/g, `${ALERT_AS_REFERENCES}(`);
+  }
+  return payload.replace(/(\bon[a-z]+=|javascript:)alert\(/gi, `$1${ALERT_AS_REFERENCES}(`);
 }
 
 type Variants = Record<string, EncodingVariant[]>;
@@ -617,7 +620,9 @@ function payloadForm(variants: EncodingVariant[] | undefined): string | undefine
 
 // A payload with each char that got through only in another form written in that form.
 function inAlternateForms(payload: string, variants: Variants | undefined): string {
-  return [...payload].map((char) => payloadForm(variants?.[char]) ?? char).join("");
+  return Array.from(payload)
+    .map((char) => payloadForm(variants?.[char]) ?? char)
+    .join("");
 }
 
 function inCode(char: string): string {
@@ -948,7 +953,7 @@ function authorityRedirectAssessment(
       return "Scheme injection — protocol manipulation";
     case "host":
       return "Open redirect — host control";
-    case "host-suffix":
+    case HOST_SUFFIX:
       return "Open redirect — the value ends the host: `.evil.com` makes it an attacker's subdomain";
     case "subdomain":
       return subdomainRedirectAssessment(chars);
@@ -1267,7 +1272,7 @@ function authorityTestPayload(
       return { payload: "http" };
     case "host":
       return { payload: "evil.com" };
-    case "host-suffix":
+    case HOST_SUFFIX:
       return { payload: ".evil.com" };
     case "subdomain":
       return { payload: subdomainTestPayload(chars) };
@@ -1642,11 +1647,11 @@ export function buildRequestContextLine(ctx: RequestContext): string {
 }
 
 function decodeEvidence(enc: string): string | undefined {
-  const urlHex = enc.match(/^%([0-9a-f]{2})$/i)?.[1];
+  const urlHex = /^%([0-9a-f]{2})$/i.exec(enc)?.[1];
   if (urlHex) {
     return String.fromCharCode(parseInt(urlHex, 16));
   }
-  const uniHex = enc.match(/^\\u([0-9a-f]{4})$/i)?.[1];
+  const uniHex = /^\\u([0-9a-f]{4})$/i.exec(enc)?.[1];
   if (uniHex) {
     return String.fromCharCode(parseInt(uniHex, 16));
   }
@@ -1713,7 +1718,7 @@ function isOpenRedirectPosition(pos: RedirectPosition | undefined): boolean {
   return (
     pos === "full-url" ||
     pos === "host" ||
-    pos === "host-suffix" ||
+    pos === HOST_SUFFIX ||
     pos === "scheme" ||
     pos === "subdomain"
   );

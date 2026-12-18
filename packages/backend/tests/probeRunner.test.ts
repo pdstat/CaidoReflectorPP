@@ -7,10 +7,12 @@ import type { CaidoRequest, CaidoResponse, ProbeSpec } from "#core/caido";
 import type { ParamSource, RequestParameter } from "#core/types";
 import { configStore } from "#stores/configStore";
 import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
+import type * as TextModule from "#utils/text";
+import type * as PayloadGeneratorModule from "#payload/responseBodyPayloadGenerator";
 
 // Mock randomValue so we get deterministic pre/suf wrappers (length param respected)
 vi.mock("#utils/text", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("#utils/text")>();
+  const actual = await importOriginal<typeof TextModule>();
   return {
     ...actual,
     randomValue: vi.fn((len: number = 8) => "R".repeat(len)),
@@ -26,8 +28,7 @@ const jsonDetectImpl = vi.fn(
   (_pre: string, _ch: string, _suf: string, _body: string): Detection[] => [],
 );
 vi.mock("#payload/responseBodyPayloadGenerator", async (importOriginal) => {
-  const { default: realGenerator } =
-    await importOriginal<typeof import("#payload/responseBodyPayloadGenerator")>();
+  const { default: realGenerator } = await importOriginal<typeof PayloadGeneratorModule>();
   return {
     __esModule: true,
     default: class MockPayloadGenerator {
@@ -75,12 +76,20 @@ vi.mock("#payload/jsonResponseBodyPayloadGenerator", () => {
 });
 
 // Helper to build a minimal SDK / request / response environment
-function buildSdk(sendImpl: (spec: ProbeSpec) => Promise<{ response: CaidoResponse }>) {
+// Runs `make` as an async function would: a throw becomes a rejection.
+async function settle<T>(make: () => T | Promise<T>): Promise<T> {
+  const value = await make();
+  return value;
+}
+
+function buildSdk(
+  sendImpl: (spec: ProbeSpec) => { response: CaidoResponse } | Promise<{ response: CaidoResponse }>,
+) {
   return {
     console: { log: vi.fn() },
     requests: {
       send: vi.fn((spec: ProbeSpec) =>
-        sendImpl(spec).then(({ response }) => fakeExchange(response)),
+        settle(() => sendImpl(spec)).then(({ response }) => fakeExchange(response)),
       ),
     },
   };
@@ -128,7 +137,7 @@ beforeEach(() => {
 
 describe("runProbes()", () => {
   test("Early return when contextInfo has no payload", async () => {
-    const sdk = buildSdk(async () => {
+    const sdk = buildSdk(() => {
       throw new Error("should not send");
     });
     const result = await runProbes(
@@ -161,7 +170,7 @@ describe("runProbes()", () => {
     function responseBodyNeedle(char: string) {
       return "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
     }
-    const sdk = buildSdk(async () => ({
+    const sdk = buildSdk(() => ({
       response: buildResponse(baselineBody + responseBodyNeedle("<")),
     }));
 
@@ -190,7 +199,7 @@ describe("runProbes()", () => {
     function responseBodyNeedle(char: string) {
       return "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
     }
-    const sdk = buildSdk(async () => ({
+    const sdk = buildSdk(() => ({
       response: buildResponse(baselineBody + responseBodyNeedle("/")),
     }));
 
@@ -221,7 +230,7 @@ describe("runProbes()", () => {
       return "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
     }
     let call = 0;
-    const sdk = buildSdk(async () => {
+    const sdk = buildSdk(() => {
       call++;
       if (call === 1) {
         return { response: buildResponse(baselineBody + firstBatch.map(needleFor).join("")) };
@@ -253,7 +262,7 @@ describe("runProbes()", () => {
     const baselineBody = "abc";
     // Response contains the DECODED form (pre + < + suf), not the encoded form (pre + %3C + suf)
     const decodedNeedle = "R".repeat(12) + "<" + "R".repeat(5);
-    const sdk = buildSdk(async () => ({ response: buildResponse(baselineBody + decodedNeedle) }));
+    const sdk = buildSdk(() => ({ response: buildResponse(baselineBody + decodedNeedle) }));
 
     const result = await runProbes(
       sdk,
@@ -285,7 +294,7 @@ describe("runProbes()", () => {
       return "R".repeat(12) + char + "R".repeat(5);
     }
     const bodyContent = baselineBody + chars.map(needle).join("");
-    const sdk = buildSdk(async () => ({ response: buildResponse(bodyContent) }));
+    const sdk = buildSdk(() => ({ response: buildResponse(bodyContent) }));
 
     const result = await runProbes(
       sdk,
@@ -320,7 +329,7 @@ describe("runProbes()", () => {
       return "R".repeat(12) + char + "R".repeat(5);
     }
     const bodyContent = baselineBody + chars.map(needle).join("");
-    const sdk = buildSdk(async () => ({ response: buildResponse(bodyContent) }));
+    const sdk = buildSdk(() => ({ response: buildResponse(bodyContent) }));
 
     const result = await runProbes(
       sdk,
@@ -353,7 +362,7 @@ describe("runProbes()", () => {
       return "R".repeat(12) + char + "R".repeat(5);
     }
     const bodyContent = baselineBody + chars.map(needle).join("");
-    const sdk = buildSdk(async () => ({ response: buildResponse(bodyContent) }));
+    const sdk = buildSdk(() => ({ response: buildResponse(bodyContent) }));
 
     const result = await runProbes(
       sdk,
@@ -388,7 +397,7 @@ describe("runProbes()", () => {
         .filter((char) => char !== '"' && char !== "\\")
         .map((char) => responseBodyNeedle(char))
         .join("");
-    const sdk = buildSdk(async () => ({
+    const sdk = buildSdk(() => ({
       response: buildResponse(bodyContent, 200, "application/json"),
     }));
 
@@ -421,7 +430,7 @@ describe("runProbes()", () => {
     const baselineBody = "abc";
     const allChars = ['"', ",", "}"];
     const bodyContent = baselineBody + allChars.map((char) => responseBodyNeedle(char)).join("");
-    const sdk = buildSdk(async () => ({
+    const sdk = buildSdk(() => ({
       response: buildResponse(bodyContent, 200, "application/json"),
     }));
 
@@ -454,7 +463,7 @@ describe("runProbes()", () => {
     const baselineBody = "abc";
     const allChars = ['"', "\\", ",", "}"];
     const bodyContent = baselineBody + [",", "}"].map((char) => responseBodyNeedle(char)).join("");
-    const sdk = buildSdk(async () => ({
+    const sdk = buildSdk(() => ({
       response: buildResponse(bodyContent, 200, "application/json"),
     }));
 
@@ -489,7 +498,7 @@ describe("runProbes()", () => {
     const allChars = ['"', "\\", "<", ",", "}", "]", ":", ""];
     const bodyContent =
       baselineBody + [",", "}", "]", ":", ""].map((char) => responseBodyNeedle(char)).join("");
-    const sdk = buildSdk(async () => ({
+    const sdk = buildSdk(() => ({
       response: buildResponse(bodyContent, 200, "text/html"),
     }));
 
@@ -516,7 +525,7 @@ describe("runProbes()", () => {
         : [],
     );
     const baselineBody = "abc";
-    const sdk = buildSdk(async () => ({
+    const sdk = buildSdk(() => ({
       response: buildResponse(baselineBody + responseBodyNeedle("<"), 200, "application/json"),
     }));
 
@@ -543,7 +552,7 @@ describe("runProbes()", () => {
     mockDetectImpl.mockImplementation((pre, probeChar, suf, body) =>
       body.includes(pre + probeChar + suf) ? [{ context: "html", char: probeChar }] : [],
     );
-    const sdk = buildSdk(async (spec: ProbeSpec) => {
+    const sdk = buildSdk((spec: ProbeSpec) => {
       const query: string = spec.getQuery();
       const decoded = decodeURIComponent(query.slice(query.indexOf("=") + 1));
       const quoteIndex = decoded.indexOf("'");
@@ -584,7 +593,7 @@ describe("runProbes()", () => {
     function needle(char: string) {
       return "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
     }
-    const sdk = buildSdk(async () => ({ response: buildResponse(baselineBody + needle('"')) }));
+    const sdk = buildSdk(() => ({ response: buildResponse(baselineBody + needle('"')) }));
     const result = await runProbes(
       sdk,
       buildRequest(),
@@ -605,7 +614,7 @@ describe("runProbes()", () => {
       body.includes(pre + probeChar + suf) ? [{ context: "html", char: probeChar }] : [],
     );
     const baselineBody = "abc";
-    const sdk = buildSdk(async (spec: ProbeSpec) => {
+    const sdk = buildSdk((spec: ProbeSpec) => {
       // Simulate Express decoding the path segment exactly once.
       const seg = spec.getPath().split("/").pop() ?? "";
       const decodedOnce = decodeURIComponent(seg);
@@ -625,11 +634,15 @@ describe("runProbes()", () => {
   describe("backslash+quote combo probe", () => {
     // Every marker is "RRRRR" here: the alternate-form pass (Extended probes) would add
     // requests this mock server does not model.
-    beforeAll(() => configStore.set("extendedProbes", false));
-    afterAll(() => configStore.set("extendedProbes", true));
+    beforeAll(() => {
+      configStore.set("extendedProbes", false);
+    });
+    afterAll(() => {
+      configStore.set("extendedProbes", true);
+    });
     // Server reflects the decoded "p" value into a double-quoted inline-script string.
     function scriptSdk(transform: (v: string) => string, fail?: (v: string) => boolean) {
-      return buildSdk(async (spec: ProbeSpec) => {
+      return buildSdk((spec: ProbeSpec) => {
         const value = decodeURIComponent(spec.getQuery().replace(/^p=/, ""));
         if (fail?.(value)) {
           throw new Error("network");
@@ -695,7 +708,7 @@ describe("runProbes()", () => {
       mockDetectImpl.mockImplementation((pre, probeChar, suf, body) =>
         body.includes(pre + probeChar + suf) ? [{ context: "jsInQuote", char: probeChar }] : [],
       );
-      const sdk = buildSdk(async (spec: ProbeSpec) => {
+      const sdk = buildSdk((spec: ProbeSpec) => {
         const value = decodeURIComponent(spec.getQuery().replace(/^p=/, ""));
         return { response: buildResponse(`abc<script>${wrap(value)}</script>`) };
       });
@@ -726,11 +739,15 @@ describe("runProbes()", () => {
   describe("script-close combo probe", () => {
     // Every marker is "RRRRR" here: the alternate-form pass (Extended probes) would add
     // requests this mock server does not model.
-    beforeAll(() => configStore.set("extendedProbes", false));
-    afterAll(() => configStore.set("extendedProbes", true));
+    beforeAll(() => {
+      configStore.set("extendedProbes", false);
+    });
+    afterAll(() => {
+      configStore.set("extendedProbes", true);
+    });
     // Simulates a server that reflects the decoded "p" value through `transform`.
     function reflectingSdk(transform: (v: string) => string) {
-      return buildSdk(async (spec: ProbeSpec) => {
+      return buildSdk((spec: ProbeSpec) => {
         const raw = spec.getQuery().replace(/^p=/, "");
         return { response: buildResponse("abc" + transform(decodeURIComponent(raw))) };
       });
@@ -778,7 +795,7 @@ describe("runProbes()", () => {
     });
 
     test("keeps < when the combo probe throws", async () => {
-      const sdk = buildSdk(async (spec: ProbeSpec) => {
+      const sdk = buildSdk((spec: ProbeSpec) => {
         const raw = decodeURIComponent(spec.getQuery().replace(/^p=/, ""));
         if (raw.includes("</script>")) {
           throw new Error("network");
@@ -847,7 +864,7 @@ describe("runProbes() first-batch count", () => {
 
   test("counts the leading marker's reflections and records the status", async () => {
     const body = `<p>${countMarker}x</p><p>${countMarker}y</p>`;
-    const sdk = buildSdk(async () => ({ response: buildResponse(body, 200) }));
+    const sdk = buildSdk(() => ({ response: buildResponse(body, 200) }));
     const result = await runProbes(
       sdk,
       buildRequest(),
@@ -869,7 +886,7 @@ describe("runProbes() first-batch count", () => {
   test("is taken from the first batch only, even when it fails the content-type gate", async () => {
     const payload = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
     let call = 0;
-    const sdk = buildSdk(async () => {
+    const sdk = buildSdk(() => {
       call++;
       return { response: buildResponse(call === 1 ? countMarker : "", 302, "image/png") };
     });
@@ -887,7 +904,7 @@ describe("runProbes() first-batch count", () => {
   });
 
   test("is absent when the first batch request throws", async () => {
-    const sdk = buildSdk(async () => {
+    const sdk = buildSdk(() => {
       throw new Error("network fail");
     });
     const result = await runProbes(
@@ -905,7 +922,7 @@ describe("runCountProbe()", () => {
   test("returns matches and marker value when probe reflects", async () => {
     const marker = "R".repeat(12);
     const responseBody = `<html><p>${marker}</p><p>${marker}</p></html>`;
-    const sdk = buildSdk(async () => ({
+    const sdk = buildSdk(() => ({
       response: buildResponse(responseBody),
     }));
     const result = await runCountProbe(sdk, buildRequest(), param());
@@ -915,7 +932,7 @@ describe("runCountProbe()", () => {
   });
 
   test("returns zero matches when probe value not reflected", async () => {
-    const sdk = buildSdk(async () => ({
+    const sdk = buildSdk(() => ({
       response: buildResponse("<html>no reflection</html>"),
     }));
     const result = await runCountProbe(sdk, buildRequest(), param());
@@ -924,7 +941,7 @@ describe("runCountProbe()", () => {
   });
 
   test("returns undefined on network error", async () => {
-    const sdk = buildSdk(async () => {
+    const sdk = buildSdk(() => {
       throw new Error("network fail");
     });
     const result = await runCountProbe(sdk, buildRequest(), param());
@@ -934,7 +951,7 @@ describe("runCountProbe()", () => {
   test("path param: marker URL-encoded in path, found decoded in body", async () => {
     const marker = "R".repeat(12);
     const responseBody = `<script>var u="/cgi/${marker}/page";</script>`;
-    const sdk = buildSdk(async () => ({
+    const sdk = buildSdk(() => ({
       response: buildResponse(responseBody),
     }));
     const result = await runCountProbe(
@@ -950,7 +967,7 @@ describe("runCountProbe()", () => {
   test("path param: static content has fewer marker matches than baseline value", async () => {
     const marker = "R".repeat(12);
     const responseBody = `<script>var a="/cgi/${marker}/p"; var b="/cgi/original/x"; var c="/cgi/original/y";</script>`;
-    const sdk = buildSdk(async () => ({
+    const sdk = buildSdk(() => ({
       response: buildResponse(responseBody),
     }));
     const result = await runCountProbe(
@@ -980,7 +997,7 @@ describe("runCountProbe()", () => {
       // the string but ' does not, so nothing breaks out.
       const survive = new Set([";", "(", ")", "\\"]);
       mockDetectImpl.mockImplementation(detectSurviving(survive));
-      const sdk = buildSdk(async () => ({ response: buildResponse(bodyFor([...survive])) }));
+      const sdk = buildSdk(() => ({ response: buildResponse(bodyFor([...survive])) }));
       const result = await runProbes(
         sdk,
         buildRequest(),
@@ -999,7 +1016,7 @@ describe("runCountProbe()", () => {
     test("enclosing-quote breakout survives -> confirmed", async () => {
       const survive = new Set([";", "(", ")", "'"]);
       mockDetectImpl.mockImplementation(detectSurviving(survive));
-      const sdk = buildSdk(async () => ({ response: buildResponse(bodyFor([...survive])) }));
+      const sdk = buildSdk(() => ({ response: buildResponse(bodyFor([...survive])) }));
       const result = await runProbes(
         sdk,
         buildRequest(),
@@ -1017,7 +1034,7 @@ describe("runCountProbe()", () => {
     test("code position (no nested-string flag) stays confirmed on code chars", async () => {
       const survive = new Set([";", "(", ")"]);
       mockDetectImpl.mockImplementation(detectSurviving(survive));
-      const sdk = buildSdk(async () => ({ response: buildResponse(bodyFor([...survive])) }));
+      const sdk = buildSdk(() => ({ response: buildResponse(bodyFor([...survive])) }));
       const result = await runProbes(
         sdk,
         buildRequest(),
