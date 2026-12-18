@@ -318,6 +318,36 @@ function bestContextOf(
   return resolveBestContext(baselineMatches, scan.bodyText, scan.tags, contextInfo);
 }
 
+type ProbeRun = Awaited<ReturnType<typeof probeOrRetry>>;
+type CountProbe = Awaited<ReturnType<typeof runCountProbe>>;
+
+// What the baseline body says about a reflecting value, before any probe is sent.
+interface BaselineAnalysis {
+  metaAt: ReturnType<typeof metaTagAt>;
+  contextInfo: ReturnType<typeof withExtraPayload>;
+  bestContext: string;
+  reflectedIn: string[];
+}
+
+// A probed param and what its probes found, passed through the stages of probeReflection.
+interface ProbeOutcome {
+  scan: BodyScan;
+  param: ProbeRun["param"];
+  baseline: BaselineMatch;
+  analysis: BaselineAnalysis;
+  run: ProbeRun;
+  // Some probe came back, confirmed or not.
+  isEchoed: boolean;
+  pathCount: CountProbe;
+}
+
+// The chars that broke out, the context they broke out of, and the grade they earn.
+interface Graded {
+  allowedChars: string[];
+  resolvedCtx: string;
+  grade: ReturnType<typeof gradeConfirmed>;
+}
+
 // Probes a param whose value reflects in the baseline body. `baseline.needle` is the text that
 // reflects: the value itself, or the value as the server decoded it.
 async function probeReflection(
@@ -325,205 +355,344 @@ async function probeReflection(
   param: any,
   baseline: BaselineMatch,
 ): Promise<ReflectedParameter | undefined> {
-  const { sdk, request, bodyText, baselineCode, endpoint } = scan;
-  const { matches: baselineMatches, needle } = baseline;
-  sdk.console.log(
-    `[Reflector++] Found ${baselineMatches.length} baseline reflection(s) for "${param.key}"`,
+  scan.sdk.console.log(
+    `[Reflector++] Found ${baseline.matches.length} baseline reflection(s) for "${param.key}"`,
   );
+  const analysis = await analyseBaseline(scan, baseline, param.source === "Header");
+  // Reflected without confirming for several values in these same contexts already:
+  // a rotating value (token, nonce) that is safely encoded. Not worth re-probing.
+  if (reqParamsStore.get().capped(scan.endpoint, param, analysis.reflectedIn)) {
+    return undefined;
+  }
+  const run = await probeOrRetry(
+    scan,
+    param,
+    analysis.contextInfo,
+    analysis.bestContext,
+    baseline.matches.length,
+  );
+  const isEchoed = run.probes.confirmed || run.probes.reflected;
+  const pathCount = await pathCountProbe(scan, run.param, baseline, isEchoed);
+  if (pathCount.isFalse) {
+    return noteUnconfirmed(scan, run.param, analysis.reflectedIn, run.probes.batchFailed);
+  }
+  // Echoed for the probes too, confirmed or not: worth the server-side template probe.
+  if (isEchoed) {
+    scan.reflectedOut.push(run.param);
+  }
+  const outcome: ProbeOutcome = {
+    scan,
+    param: run.param,
+    baseline,
+    analysis,
+    run,
+    isEchoed,
+    pathCount: pathCount.result,
+  };
+  const graded = gradeOutcome(outcome);
+  return (await overridingFindingOf(outcome, graded)) ?? (await reportedFinding(outcome, graded));
+}
+
+// The value's contexts in the baseline body, and the <meta> tag that holds it, if one does.
+async function analyseBaseline(
+  scan: BodyScan,
+  baseline: BaselineMatch,
+  isHeaderValue: boolean,
+): Promise<BaselineAnalysis> {
+  const { matches, needle } = baseline;
   // A turn of its own for the baseline analysis that follows (payload generation).
   await yieldToHost();
   await scan.payloadGenerator.prepare?.();
-  const generated = scan.payloadGenerator.generate(sdk, needle);
-  const metaAt = metaTagAt(bodyText, needle, baselineMatches);
-  const withExtra = withExtraPayload(generated, [
+  const generated = scan.payloadGenerator.generate(scan.sdk, needle);
+  const metaAt = metaTagAt(scan.bodyText, needle, matches);
+  const withExtra = withExtraPayload(generated, extraProbeChars(scan, metaAt, isHeaderValue));
+  const contextInfo = withHostSinks(scan, withExtra, needle);
+  const bestContext = bestContextOf(scan, contextInfo, matches);
+  return { metaAt, contextInfo, bestContext, reflectedIn: reflectedInOf(contextInfo, bestContext) };
+}
+
+function extraProbeChars(
+  scan: BodyScan,
+  metaAt: ReturnType<typeof metaTagAt>,
+  isHeaderValue: boolean,
+): string[] {
+  return [
     // A header value cannot carry ESC (a control char), so only other sources take the escapes.
-    ...(scan.noCharset && scan.loadableAsPage && param.source !== "Header" ? CHARSET_ESCAPES : []),
+    ...(scan.noCharset && scan.loadableAsPage && !isHeaderValue ? CHARSET_ESCAPES : []),
     // In a meta CSP, ";" decides whether the value can add its own report-uri.
     ...(metaAt?.kind === "csp" ? [";"] : []),
-  ]);
-  // URL attributes that hold the value, for passive host control in the probe runner.
+  ];
+}
+
+// URL attributes that hold the value, for passive host control in the probe runner.
+function withHostSinks(
+  scan: BodyScan,
+  contextInfo: ReturnType<typeof withExtraPayload>,
+  needle: string,
+): ReturnType<typeof withExtraPayload> {
   const hostSinks = scan.payloadGenerator.urlSinksWith?.(needle) ?? [];
-  const contextInfo = hostSinks.length && withExtra ? { ...withExtra, hostSinks } : withExtra;
-  const bestContext = bestContextOf(scan, contextInfo, baselineMatches);
+  return hostSinks.length && contextInfo ? { ...contextInfo, hostSinks } : contextInfo;
+}
+
+function reflectedInOf(
+  contextInfo: ReturnType<typeof withExtraPayload>,
+  bestContext: string,
+): string[] {
   const reflectedIn: string[] =
     contextInfo?.context?.length > 0 ? contextInfo.context : [bestContext];
-  // Reflected without confirming for several values in these same contexts already:
-  // a rotating value (token, nonce) that is safely encoded. Not worth re-probing.
-  if (reqParamsStore.get().capped(endpoint, param, reflectedIn)) {
-    return undefined;
-  }
+  return reflectedIn;
+}
 
-  const {
-    probes,
-    param: probed,
-    after,
-  } = await probeOrRetry(scan, param, contextInfo, bestContext, baselineMatches.length);
-  param = probed;
-  const {
-    confirmed,
-    reflected,
-    successfulChars: probeChars,
-    bestContext: probedCtx,
-    firstBatchCount,
-    batchFailed,
-    variants,
-    refusedForms,
-    charsetEscapes,
-    literalChars,
-    jsTrap,
-  } = probes;
-  const unconfirmed = (): undefined => noteUnconfirmed(scan, param, reflectedIn, batchFailed);
-
-  let pathCountResult: Awaited<ReturnType<typeof runCountProbe>>;
-  if (param.source === "Path" && (confirmed || reflected)) {
-    pathCountResult = await runCountProbe(sdk, request, param);
-    if (pathCountResult && pathCountResult.matches.length === 0) {
-      sdk.console.log(
-        `[Reflector++] Path segment "${param.key}" — count probe found 0 reflections, suppressing false positive (baseline had ${baselineMatches.length} natural word matches)`,
-      );
-      return unconfirmed();
-    }
-    if (pathCountResult && pathCountResult.code !== baselineCode) {
-      sdk.console.log(
-        `[Reflector++] Path segment "${param.key}" — count probe returned ${pathCountResult.code} (baseline ${baselineCode}), suppressing error-page reflection`,
-      );
-      return unconfirmed();
-    }
+// A Path segment's copies are counted with a unique marker: none, or a different status (an
+// error page), means the baseline matches were the page's own words.
+async function pathCountProbe(
+  scan: BodyScan,
+  param: ProbeRun["param"],
+  baseline: BaselineMatch,
+  isEchoed: boolean,
+): Promise<{ result: CountProbe; isFalse: boolean }> {
+  if (param.source !== "Path" || !isEchoed) {
+    return { result: undefined, isFalse: false };
   }
-
-  // Echoed for the probes too, confirmed or not: worth the server-side template probe.
-  if (confirmed || reflected) {
-    scan.reflectedOut.push(param);
+  const { sdk, baselineCode } = scan;
+  const result = await runCountProbe(sdk, scan.request, param);
+  if (result && result.matches.length === 0) {
+    sdk.console.log(
+      `[Reflector++] Path segment "${param.key}" — count probe found 0 reflections, suppressing false positive (baseline had ${baseline.matches.length} natural word matches)`,
+    );
+    return { result, isFalse: true };
   }
-  const allowedChars = confirmed ? Array.from(probeChars) : [];
-  // A value that sets an <?xml-stylesheet?> host outranks its processing-instruction position.
-  const resolvedCtx =
-    (scan.structured === "xml" &&
-      confirmed &&
-      stylesheetControl(bodyText, needle, baselineMatches, {
-        chars: allowedChars,
-        scheme: pageSchemeOf(request),
-      })) ||
-    probedCtx;
+  if (result && result.code !== baselineCode) {
+    sdk.console.log(
+      `[Reflector++] Path segment "${param.key}" — count probe returned ${result.code} (baseline ${baselineCode}), suppressing error-page reflection`,
+    );
+    return { result, isFalse: true };
+  }
+  return { result, isFalse: false };
+}
+
+function gradeOutcome(outcome: ProbeOutcome): Graded {
+  const { scan } = outcome;
+  const { confirmed, successfulChars } = outcome.run.probes;
+  const allowedChars = confirmed ? Array.from(successfulChars) : [];
+  const resolvedCtx = resolvedContextOf(outcome, allowedChars);
   const grade = confirmed
     ? gradeConfirmed(scan, resolvedCtx, allowedChars)
     : { isConfirmed: false, severity: "info" as const };
+  const { charsetEscapes } = outcome.run.probes;
   const charsetNoted = charsetEscapes !== undefined || (scan.noCharset && !scan.loadableAsPage);
-  if (charsetNoted && (confirmed || reflected)) {
-    noteCharset(scan, param, baselineMatches, charsetEscapes ?? false, resolvedCtx);
-  }
-  const live = (confirmed || reflected) && !sdk.scan?.abortReason;
-  const metaFound = metaAt ? metaChars(metaAt, allowedChars, literalChars) : [];
-  const attr =
-    live && !metaAt && !scan.structured && !scan.scriptLike
-      ? await probedAttributeControl(scan, param, baselineMatches)
-      : undefined;
-  // A value in a <meta> tag (Q22) or a gadget attribute such as target or nonce (Q21).
-  let override: ReflectedParameter | undefined;
-  if (live && metaAt) {
-    override = overridingFinding(
-      param,
-      metaLabel(metaAt, metaFound),
-      baselineMatches,
-      metaFound,
-      grade,
+  if (charsetNoted && outcome.isEchoed) {
+    noteCharset(
+      scan,
+      outcome.param,
+      outcome.baseline.matches,
+      charsetEscapes ?? false,
+      resolvedCtx,
     );
-  } else if (attr) {
-    override = overridingFinding(param, attributeControlLabel(attr), baselineMatches, [], grade);
   }
+  return { allowedChars, resolvedCtx, grade };
+}
+
+// A value that sets an <?xml-stylesheet?> host outranks its processing-instruction position.
+function resolvedContextOf(outcome: ProbeOutcome, allowedChars: string[]): string {
+  const { scan, baseline } = outcome;
+  const { confirmed, bestContext } = outcome.run.probes;
+  if (scan.structured !== "xml" || !confirmed) {
+    return bestContext;
+  }
+  const stylesheet = stylesheetControl(scan.bodyText, baseline.needle, baseline.matches, {
+    chars: allowedChars,
+    scheme: pageSchemeOf(scan.request),
+  });
+  return stylesheet || bestContext;
+}
+
+// A value in a <meta> tag (Q22) or a gadget attribute such as target or nonce (Q21).
+async function overridingFindingOf(
+  outcome: ProbeOutcome,
+  graded: Graded,
+): Promise<ReflectedParameter | undefined> {
+  const { scan } = outcome;
+  if (!outcome.isEchoed || scan.sdk.scan?.abortReason) {
+    return undefined;
+  }
+  const { metaAt } = outcome.analysis;
+  const override = metaAt
+    ? metaOverride(outcome, graded, metaAt)
+    : await attributeOverride(outcome, graded);
   if (override) {
-    reqParamsStore.get().markConfirmed(endpoint, param);
-    return override;
+    reqParamsStore.get().markConfirmed(scan.endpoint, outcome.param);
   }
-  if (grade.isConfirmed) {
-    const otherContexts = otherContextsOf(contextInfo, resolvedCtx);
-    // Matches stay those of the baseline body, which the snippets index; a unique marker's
-    // count replaces their number, since the baseline value can also occur where the param
-    // never reaches.
-    let markerCount: number | undefined;
-    if (param.source === "Path" && pathCountResult) {
-      markerCount = pathCountResult.matches.length;
-    } else {
-      // The first probe batch carries a unique leading marker, so its count stands in
-      // for a separate count probe -- unless the batch changed the response status (e.g. a
-      // quote triggered an error page) so its count is unrepresentative, or the param is a
-      // Path segment, whose count probe also does false-positive suppression.
-      const useFirstBatch = param.source !== "Path" && firstBatchCount?.code === baselineCode;
-      const countResult =
-        useFirstBatch && firstBatchCount
-          ? firstBatchCount
-          : await runCountProbe(sdk, request, param);
-      if (countResult && countResult.matches.length > 0) {
-        markerCount = countResult.matches.length;
-      }
-    }
-    const reflectionCount =
-      markerCount !== undefined && markerCount !== baselineMatches.length ? markerCount : undefined;
-    // An aborted scan creates no finding, so it must not dedupe the param either.
-    if (sdk.scan?.abortReason) {
-      return undefined;
-    }
-    // Reflection confirmed here: dedupe this param by name from now on, so
-    // later values are not re-probed now that a finding exists for it.
-    reqParamsStore.get().markConfirmed(endpoint, param);
-    return {
-      name: param.key,
-      matches: baselineMatches,
-      ...(reflectionCount !== undefined ? { reflectionCount } : {}),
-      context: resolvedCtx,
-      aggressive: allowedChars.length ? allowedChars : undefined,
-      source: param.source,
-      value: param.value,
-      confirmed: true,
-      severity: grade.severity,
-      otherContexts,
-      isJsResponse: scan.isJsResponse,
-      ...unverifiedJwt(param),
-      ...(variants ? { variants } : {}),
-      ...(refusedForms ? { refusedForms } : {}),
-      ...(jsTrap ? { jsTrap } : {}),
-      ...(after !== undefined ? { probedAfterValue: after } : {}),
-    };
+  return override;
+}
+
+function metaOverride(
+  outcome: ProbeOutcome,
+  graded: Graded,
+  metaAt: NonNullable<ReturnType<typeof metaTagAt>>,
+): ReflectedParameter | undefined {
+  const found = metaChars(metaAt, graded.allowedChars, outcome.run.probes.literalChars);
+  const label = metaLabel(metaAt, found);
+  return overridingFinding(outcome.param, label, outcome.baseline.matches, found, graded.grade);
+}
+
+async function attributeOverride(
+  outcome: ProbeOutcome,
+  graded: Graded,
+): Promise<ReflectedParameter | undefined> {
+  const { scan, baseline } = outcome;
+  if (scan.structured || scan.scriptLike) {
+    return undefined;
   }
-  // A claim changed without re-signing came back: the token's signature is not verified.
-  if (reflected && param.wrapping === "jwt" && !sdk.scan?.abortReason) {
-    reqParamsStore.get().markConfirmed(endpoint, param);
-    return {
-      name: param.key,
-      matches: baselineMatches,
-      context: resolvedCtx,
-      source: param.source,
-      value: param.value,
-      confirmed: true,
-      severity: "low",
-      ...unverifiedJwt(param),
-    };
+  const attr = await probedAttributeControl(scan, outcome.param, baseline.matches);
+  if (!attr) {
+    return undefined;
   }
-  // A callback name with no breakout char: one dotted probe tells whether it is ours (Q20).
-  if (!grade.isConfirmed && scan.scriptLike && inCallbackPosition(bodyText, baselineMatches)) {
-    const callback = sdk.scan?.abortReason ? undefined : await probeCallback(sdk, request, param);
-    if (callback && !sdk.scan?.abortReason) {
-      reqParamsStore.get().markConfirmed(endpoint, param);
-      return jsonpFinding(param, baselineMatches, callback.dot);
-    }
+  const label = attributeControlLabel(attr);
+  return overridingFinding(outcome.param, label, baseline.matches, [], graded.grade);
+}
+
+async function reportedFinding(
+  outcome: ProbeOutcome,
+  graded: Graded,
+): Promise<ReflectedParameter | undefined> {
+  if (graded.grade.isConfirmed) {
+    return confirmedFinding(outcome, graded);
   }
-  unconfirmed();
-  if (scan.logUnconfirmed && reflected) {
-    sdk.console.log(
-      `[Reflector++] Logging unconfirmed reflection for "${param.key}" (probe markers reflected, no dangerous chars confirmed)`,
-    );
-    return {
-      name: param.key,
-      matches: baselineMatches,
-      context: resolvedCtx,
-      aggressive: undefined,
-      source: param.source,
-      value: param.value,
-      confirmed: false,
-      severity: "info",
-    };
+  return (
+    unverifiedJwtFinding(outcome, graded) ??
+    (await callbackFinding(outcome)) ??
+    unconfirmedFinding(outcome, graded)
+  );
+}
+
+async function confirmedFinding(
+  outcome: ProbeOutcome,
+  graded: Graded,
+): Promise<ReflectedParameter | undefined> {
+  const { scan, baseline } = outcome;
+  const { allowedChars, resolvedCtx } = graded;
+  const otherContexts = otherContextsOf(outcome.analysis.contextInfo, resolvedCtx);
+  const markerCount = await markerCountOf(outcome);
+  const reflectionCount =
+    markerCount !== undefined && markerCount !== baseline.matches.length ? markerCount : undefined;
+  // An aborted scan creates no finding, so it must not dedupe the param either.
+  if (scan.sdk.scan?.abortReason) {
+    return undefined;
   }
-  return undefined;
+  // Reflection confirmed here: dedupe this param by name from now on, so
+  // later values are not re-probed now that a finding exists for it.
+  reqParamsStore.get().markConfirmed(scan.endpoint, outcome.param);
+  return {
+    name: outcome.param.key,
+    matches: baseline.matches,
+    ...(reflectionCount !== undefined ? { reflectionCount } : {}),
+    context: resolvedCtx,
+    aggressive: allowedChars.length ? allowedChars : undefined,
+    source: outcome.param.source,
+    value: outcome.param.value,
+    confirmed: true,
+    severity: graded.grade.severity,
+    otherContexts,
+    isJsResponse: scan.isJsResponse,
+    ...unverifiedJwt(outcome.param),
+    ...probeDetails(outcome.run),
+  };
+}
+
+// What the probes learnt beyond the chars: forms that got through, forms refused, a JS trap,
+// and the value kept in front of the probes.
+function probeDetails(run: ProbeRun): Partial<ReflectedParameter> {
+  const { variants, refusedForms, jsTrap } = run.probes;
+  return {
+    ...(variants ? { variants } : {}),
+    ...(refusedForms ? { refusedForms } : {}),
+    ...(jsTrap ? { jsTrap } : {}),
+    ...(run.after !== undefined ? { probedAfterValue: run.after } : {}),
+  };
+}
+
+// Matches stay those of the baseline body, which the snippets index; a unique marker's count
+// replaces their number, since the baseline value can also occur where the param never reaches.
+async function markerCountOf(outcome: ProbeOutcome): Promise<number | undefined> {
+  const { scan, pathCount } = outcome;
+  const isPath = outcome.param.source === "Path";
+  if (isPath && pathCount) {
+    return pathCount.matches.length;
+  }
+  const countResult =
+    (isPath ? undefined : firstBatchCountOf(outcome)) ??
+    (await runCountProbe(scan.sdk, scan.request, outcome.param));
+  return countResult && countResult.matches.length > 0 ? countResult.matches.length : undefined;
+}
+
+// The first probe batch carries a unique leading marker, so its count stands in for a count
+// probe, unless the batch changed the response status (a quote raised an error page, say).
+function firstBatchCountOf(outcome: ProbeOutcome): ProbeResult["firstBatchCount"] {
+  const { firstBatchCount } = outcome.run.probes;
+  return firstBatchCount?.code === outcome.scan.baselineCode ? firstBatchCount : undefined;
+}
+
+// A claim changed without re-signing came back: the token's signature is not verified.
+function unverifiedJwtFinding(
+  outcome: ProbeOutcome,
+  graded: Graded,
+): ReflectedParameter | undefined {
+  const { scan, baseline } = outcome;
+  const isJwt = outcome.param.wrapping === "jwt";
+  if (!outcome.run.probes.reflected || !isJwt || scan.sdk.scan?.abortReason) {
+    return undefined;
+  }
+  reqParamsStore.get().markConfirmed(scan.endpoint, outcome.param);
+  return {
+    name: outcome.param.key,
+    matches: baseline.matches,
+    context: graded.resolvedCtx,
+    source: outcome.param.source,
+    value: outcome.param.value,
+    confirmed: true,
+    severity: "low",
+    ...unverifiedJwt(outcome.param),
+  };
+}
+
+// A callback name with no breakout char: one dotted probe tells whether it is ours (Q20).
+async function callbackFinding(outcome: ProbeOutcome): Promise<ReflectedParameter | undefined> {
+  const { scan, baseline } = outcome;
+  const { sdk } = scan;
+  if (!scan.scriptLike || !inCallbackPosition(scan.bodyText, baseline.matches)) {
+    return undefined;
+  }
+  if (sdk.scan?.abortReason) {
+    return undefined;
+  }
+  const callback = await probeCallback(sdk, scan.request, outcome.param);
+  if (!callback || sdk.scan?.abortReason) {
+    return undefined;
+  }
+  reqParamsStore.get().markConfirmed(scan.endpoint, outcome.param);
+  return jsonpFinding(outcome.param, baseline.matches, callback.dot);
+}
+
+function unconfirmedFinding(outcome: ProbeOutcome, graded: Graded): ReflectedParameter | undefined {
+  const { scan, baseline, run } = outcome;
+  noteUnconfirmed(scan, outcome.param, outcome.analysis.reflectedIn, run.probes.batchFailed);
+  if (!scan.logUnconfirmed || !run.probes.reflected) {
+    return undefined;
+  }
+  scan.sdk.console.log(
+    `[Reflector++] Logging unconfirmed reflection for "${outcome.param.key}" (probe markers reflected, no dangerous chars confirmed)`,
+  );
+  return {
+    name: outcome.param.key,
+    matches: baseline.matches,
+    context: graded.resolvedCtx,
+    aggressive: undefined,
+    source: outcome.param.source,
+    value: outcome.param.value,
+    confirmed: false,
+    severity: "info",
+  };
 }
 
 // Sources where a value can be kept in front of the probe: the added name or raw query has no
