@@ -228,7 +228,7 @@ function collectJsonStringLeaves(parsed: unknown): JsonLeaf[] {
 }
 
 interface RequestBody {
-  toText: () => string;
+  toText?: () => string;
 }
 
 interface RequestSpec {
@@ -392,10 +392,10 @@ function addBodyParams(ctx: EnumerationContext, spec: RequestSpec): void {
   }
   const contentType = firstHeaderValue(spec, "Content-Type");
   if (contentType.includes("application/json")) {
-    addRawJsonBodyParams(ctx, bodyObj.toText());
+    addRawJsonBodyParams(ctx, bodyObj.toText?.() ?? "");
   }
   if (contentType.includes("application/x-www-form-urlencoded")) {
-    addEncodedPairs(ctx, bodyObj.toText(), {
+    addEncodedPairs(ctx, (bodyObj.toText as () => string)(), {
       plain: "Body",
       wrapped: "BodyB64",
       json: "BodyJson",
