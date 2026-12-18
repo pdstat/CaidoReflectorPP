@@ -14,9 +14,8 @@ type Quote = '"' | "'" | "`";
 
 // The value of a cached offset before its first search.
 const NOT_SEARCHED = -2;
-const LINE_FEED = "\n";
-const CARRIAGE_RETURN_CHAR = "\r";
-const CRLF = CARRIAGE_RETURN_CHAR + LINE_FEED;
+const LINE_FEED = 10;
+const CARRIAGE_RETURN = 13;
 
 // Next offset of `ch` at or after `from`, reusing the last answer while it is still ahead.
 class NextOf {
@@ -83,7 +82,9 @@ export function buildQuoteOpenTable(src: string): Int32Array {
 
 // Offset just past the escape whose "\" is at `esc`: a "\r\n" after it is one line break.
 function escapeEnd(src: string, esc: number): number {
-  return src.startsWith(CRLF, esc + 1) ? esc + 1 + CRLF.length : esc + 2;
+  const end = esc + 2;
+  const isCrLf = src.charCodeAt(esc + 1) === CARRIAGE_RETURN && src.charCodeAt(end) === LINE_FEED;
+  return isCrLf ? end + 1 : end;
 }
 
 // Whether an odd run of "\" ends just before src[offset].
@@ -101,8 +102,8 @@ function continuesLine(src: string, offset: number): boolean {
     return true;
   }
   return (
-    src[offset] === LINE_FEED &&
-    src[offset - 1] === CARRIAGE_RETURN_CHAR &&
+    src.charCodeAt(offset) === LINE_FEED &&
+    src.charCodeAt(offset - 1) === CARRIAGE_RETURN &&
     isEscaped(src, offset - 1)
   );
 }
@@ -145,12 +146,10 @@ function stringStateOf(quote: number): number {
 // The longest regex literal looked for: a "/" read as a regex start that does not close
 // within it is division, so a misread never scans a whole minified line.
 const REGEX_MAX = 2_000;
-const BACKSLASH_CHAR = "\\";
-const SLASH_CHAR = "/";
-const OPEN_BRACKET = "[";
-const CLOSE_BRACKET = "]";
-// "++" and "--" end a value: a "/" after them divides.
-const UPDATE_OPERATOR_CHARS = new Set(["+", "-"]);
+const OPEN_BRACKET = 91;
+const CLOSE_BRACKET = 93;
+const PLUS = 43;
+const MINUS = 45;
 const LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
 // Keywords after which "/" starts a regex literal rather than dividing.
 const REGEX_KEYWORDS = new Set([
@@ -178,7 +177,9 @@ export function regexAllowedAt(src: string, slashAt: number): boolean {
     return true;
   }
   const prevChar = src.charAt(prevAt);
-  if (UPDATE_OPERATOR_CHARS.has(prevChar) && src[prevAt - 1] === prevChar) {
+  const prevCode = src.charCodeAt(prevAt);
+  // "++" and "--" end a value: a "/" after them divides.
+  if ((prevCode === PLUS || prevCode === MINUS) && src.charCodeAt(prevAt - 1) === prevCode) {
     return false;
   }
   if ("(,=:[!&|?{};+-*%<>~^}".includes(prevChar)) {
@@ -214,17 +215,17 @@ export function regexEnd(src: string, slashAt: number): number {
   const limit = Math.min(src.length, slashAt + 1 + REGEX_MAX);
   let isInClass = false;
   for (let j = slashAt + 1; j < limit; j++) {
-    const char = src.charAt(j);
-    if (LINE_TERMINATOR.test(char)) {
+    if (LINE_TERMINATOR.test(src.charAt(j))) {
       return -1;
     }
-    if (char === BACKSLASH_CHAR) {
+    const code = src.charCodeAt(j);
+    if (code === BACKSLASH) {
       j++;
-    } else if (char === OPEN_BRACKET) {
+    } else if (code === OPEN_BRACKET) {
       isInClass = true;
-    } else if (char === CLOSE_BRACKET) {
+    } else if (code === CLOSE_BRACKET) {
       isInClass = false;
-    } else if (char === SLASH_CHAR && !isInClass) {
+    } else if (code === SLASH && !isInClass) {
       return j;
     }
   }
