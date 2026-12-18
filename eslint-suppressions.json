@@ -527,9 +527,6 @@
     "func-style": {
       "count": 1
     },
-    "id-length": {
-      "count": 95
-    },
     "local/no-literal-comparison": {
       "count": 140
     },
@@ -1507,13 +1504,10 @@
   },
   "packages/backend/tests/responseBodyPayloadGenerator.test.ts": {
     "@typescript-eslint/naming-convention": {
-      "count": 2
+      "count": 1
     },
     "func-style": {
       "count": 9
-    },
-    "id-length": {
-      "count": 203
     },
     "no-useless-escape": {
       "count": 3
