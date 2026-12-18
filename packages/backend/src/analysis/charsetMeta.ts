@@ -1,3 +1,4 @@
+import type { CaidoRequest, CaidoResponse, ProbeSpec } from "#core/caido";
 import type { GadgetType, SeverityTier } from "#core/types";
 import { matchTags } from "#utils/text";
 
@@ -17,14 +18,13 @@ const CHARSET = {
 export const CHARSET_LABEL =
   /^charset sniffing \(iso-2022-jp(?:, quoted)?\)$|^no charset declared$/;
 
-function contentTypeOf(response: any): string {
-  const ct = response?.getHeader?.("Content-Type");
-  return (Array.isArray(ct) ? ct[0] : ct) ?? "";
+function contentTypeOf(message: CaidoResponse | ProbeSpec): string {
+  return message.getHeader("Content-Type")?.[0] ?? "";
 }
 
 // An HTML response that declares no charset in its Content-Type, a <meta> or a BOM: the
 // browser guesses one, and escape sequences in reflected text can make it pick ISO-2022-JP.
-export function lacksCharset(response: any, body: string): boolean {
+export function lacksCharset(response: CaidoResponse, body: string): boolean {
   const ct = contentTypeOf(response).toLowerCase();
   if (!ct.startsWith("text/html")) {
     return false;
@@ -47,9 +47,9 @@ const FORM_BODY_TYPES = new Set([
 // charset: a GET, or a POST with a body a form can send. fetch and XHR read a page with no
 // charset as UTF-8 (checked in Chromium), so a JSON POST, a PUT or a DELETE never decodes as
 // ISO-2022-JP.
-export function loadableAsPage(request: any): boolean {
-  const spec = typeof request?.toSpec === "function" ? request.toSpec() : request;
-  const method = String(spec?.getMethod?.() ?? "GET").toUpperCase();
+export function loadableAsPage(request: CaidoRequest | ProbeSpec): boolean {
+  const spec = "toSpec" in request ? request.toSpec() : request;
+  const method = spec.getMethod().toUpperCase();
   if (isSafeMethod(method)) {
     return true;
   }
@@ -64,7 +64,8 @@ function isSafeMethod(method: string): boolean {
 }
 
 function isFormBodyType(contentType: string): boolean {
-  const base = contentType.split(";")[0]!.trim().toLowerCase();
+  const [mime = ""] = contentType.split(";");
+  const base = mime.trim().toLowerCase();
   return !base || FORM_BODY_TYPES.has(base);
 }
 

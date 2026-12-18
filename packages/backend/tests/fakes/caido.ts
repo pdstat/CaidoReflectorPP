@@ -128,7 +128,7 @@ export function fakeExchange(
 }
 
 /** A scan that has not been aborted, as ProbeLimiter.beginScan creates one. */
-export function fakeScan(log: (message: string) => void = () => undefined): Scan {
+function fakeScan(log: (message: string) => void = () => undefined): Scan {
   return { id: 1, startedAt: 0, log, onAbort: [] };
 }
 

@@ -1,3 +1,4 @@
+import type { CaidoRequest, CaidoResponse, ProbeSpec } from "#core/caido";
 import type { RedirectPosition, RequestParameter } from "#core/types";
 import { safeDecodeURIComponent } from "#utils/decode";
 import { pageSchemeOf } from "#utils/http";
@@ -37,8 +38,8 @@ function startsTarget(
   return LEAVES_SITE.has(detectRedirectPosition(target.value, name, target.header, scheme));
 }
 
-function redirectTargets(response: any): Array<{ header: string; value: string }> {
-  const headers: Record<string, string | string[]> = response?.getHeaders?.() ?? {};
+function redirectTargets(response: CaidoResponse): Array<{ header: string; value: string }> {
+  const headers = response.getHeaders();
   const targets: Array<{ header: string; value: string }> = [];
   for (const [header, raw] of Object.entries(headers)) {
     if (!REDIRECT_HEADER.test(header)) {
@@ -51,19 +52,6 @@ function redirectTargets(response: any): Array<{ header: string; value: string }
     }
   }
   return targets;
-}
-
-interface QuerySpec {
-  getQuery?: () => string;
-  getMethod?: () => string;
-}
-
-function methodOf(spec: QuerySpec | undefined): string {
-  return spec?.getMethod?.() ?? "GET";
-}
-
-function queryOf(spec: QuerySpec | undefined): string {
-  return spec?.getQuery?.() ?? "";
 }
 
 // Each distinct name in `query` that starts a redirect target, in query order.
@@ -87,17 +75,19 @@ function targetStartingNames(
   return names;
 }
 
-export function redirectNameParams(request: any, response: any): RequestParameter[] {
-  const spec: QuerySpec | undefined =
-    typeof request?.toSpec === "function" ? request.toSpec() : request;
-  const query = queryOf(spec);
+export function redirectNameParams(
+  request: CaidoRequest | ProbeSpec,
+  response: CaidoResponse,
+): RequestParameter[] {
+  const spec = "toSpec" in request ? request.toSpec() : request;
+  const query = spec.getQuery();
   const targets = redirectTargets(response);
   if (!query || targets.length === 0) {
     return [];
   }
   const scheme = pageSchemeOf(spec);
-  const method = methodOf(spec);
-  const code: number = response.getCode?.() ?? 0;
+  const method = spec.getMethod();
+  const code = response.getCode();
   return targetStartingNames(query, targets, scheme).map((name) => ({
     method,
     code,

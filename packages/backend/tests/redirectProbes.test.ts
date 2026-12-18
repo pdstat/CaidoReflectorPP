@@ -1,57 +1,34 @@
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { headerParamsStore } from "#stores/paramStore";
 import { redirectShapes } from "#analysis/redirectShapes";
+import type { ProbeSpec } from "#core/caido";
+import type { ParamSource, RequestParameter } from "#core/types";
+import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 
 // Servers that check a redirect target before they redirect, and one that copies its path.
 // The plain probe (a canary and test chars) is no URL, so each refuses it.
 
 type Server = (value: string) => Record<string, string>;
 
-const request = (query: string, path = "/go", tls = true) => ({
-  toSpec: () => {
-    let q = query;
-    let p = path;
-    return {
-      getQuery: () => q,
-      setQuery: (v: string) => {
-        q = v;
-      },
-      getMethod: () => "GET",
-      getPath: () => p,
-      setPath: (v: string) => {
-        p = v;
-      },
-      getHeader: (): string[] | undefined => undefined,
-      getBody: (): { toText: () => string } | undefined => undefined,
-      getTls: () => tls,
-      getHost: () => "shop.example",
-    };
-  },
-});
+const request = (query: string, path = "/go", tls = true) =>
+  fakeRequest({ url: `${tls ? "https" : "http"}://shop.example${path}?${query}` });
 
-const response = (headers: Record<string, string>) => ({
-  getCode: () => 302,
-  getHeaders: () => headers,
-  getBody: () => ({ toText: () => "" }),
-});
+const response = (headers: Record<string, string>) =>
+  fakeResponse({ code: 302, headers, body: "" });
 
-const queryValue = (spec: any): string => {
-  const pair = String(spec.getQuery())
+const queryValue = (spec: ProbeSpec): string => {
+  const pair = spec
+    .getQuery()
     .split("&")
     .find((p) => p.startsWith("next="));
   return decodeURIComponent((pair ?? "next=").slice(5).replace(/\+/g, " "));
 };
 
 const serving = (server: Server, sent: string[] = []) =>
-  ({
-    console: { log: vi.fn() },
-    requests: {
-      send: async (spec: any) => {
-        sent.push(queryValue(spec));
-        return { response: response(server(queryValue(spec))) };
-      },
-    },
-  }) as any;
+  fakeScanSdk((spec) => {
+    sent.push(queryValue(spec));
+    return Promise.resolve(fakeExchange(response(server(queryValue(spec)))));
+  });
 
 async function scan(original: string, server: Server, sent: string[] = [], tls = true) {
   const query = `next=${encodeURIComponent(original)}`;
@@ -66,7 +43,7 @@ async function scan(original: string, server: Server, sent: string[] = [], tls =
 const isUrl = (v: string) => /^https?:\/\/[^\s<>"'\\]+$/.test(v);
 
 beforeEach(() => {
-  (headerParamsStore as any)._store = undefined;
+  headerParamsStore._store = undefined;
 });
 
 describe("a redirect that refuses the plain probe", () => {
@@ -229,21 +206,11 @@ describe("a redirect that copies the path and adds a trailing /", () => {
   const trailingSlash = (path: string): Record<string, string> =>
     /\.[a-z0-9]+$/i.test(path) ? {} : { Location: `${path}/` };
   const pathServer = (sent: string[]) =>
-    ({
-      console: { log: vi.fn() },
-      requests: {
-        send: async (spec: any) => {
-          sent.push(spec.getPath());
-          return { response: response(trailingSlash(spec.getPath())) };
-        },
-      },
-    }) as any;
-  const onScheme = (https: boolean) => ({
-    toSpec: () => ({
-      ...request("", "/about").toSpec(),
-      getTls: () => https,
-    }),
-  });
+    fakeScanSdk((spec) => {
+      sent.push(spec.getPath());
+      return Promise.resolve(fakeExchange(response(trailingSlash(spec.getPath()))));
+    });
+  const onScheme = (https: boolean) => request("", "/about", https);
 
   test("over HTTPS a path starting // leaves the site: host, high", async () => {
     const sent: string[] = [];
@@ -299,10 +266,16 @@ describe("a redirect confirmed below high", () => {
 const SITE = { https: true, host: "shop.example" };
 
 describe("redirectShapes", () => {
-  const param = (source: string) => ({ key: "next", value: "x", source, method: "GET", code: 302 });
+  const param = (source: ParamSource): RequestParameter => ({
+    key: "next",
+    value: "x",
+    source,
+    method: "GET",
+    code: 302,
+  });
 
   test("a relative value tries // and /\\ first, then forms a filter on // lets through", () => {
-    const values = redirectShapes(param("URL") as any, "/account", "C", SITE).map((s) => s.value);
+    const values = redirectShapes(param("URL"), "/account", "C", SITE).map((s) => s.value);
     expect(values).toEqual([
       "//C.invalid/",
       "/\\C.invalid/",
@@ -313,7 +286,7 @@ describe("redirectShapes", () => {
   });
 
   test("the single-slash form takes the scheme the page does not use", () => {
-    const values = redirectShapes(param("URL") as any, "/account", "C", {
+    const values = redirectShapes(param("URL"), "/account", "C", {
       ...SITE,
       https: false,
     }).map((s) => s.value);
@@ -322,7 +295,7 @@ describe("redirectShapes", () => {
   });
 
   test("an absolute value adds its origin with . and @", () => {
-    const values = redirectShapes(param("URL") as any, "https://shop.example/cart", "C", SITE).map(
+    const values = redirectShapes(param("URL"), "https://shop.example/cart", "C", SITE).map(
       (s) => s.value,
     );
     expect(values).toEqual([
@@ -336,7 +309,7 @@ describe("redirectShapes", () => {
   });
 
   test("each test puts an attacker's host where the canary's was", () => {
-    const tests = redirectShapes(param("URL") as any, "https://shop.example/cart", "C", SITE).map(
+    const tests = redirectShapes(param("URL"), "https://shop.example/cart", "C", SITE).map(
       (s) => s.test,
     );
     expect(tests).toContain("https://evil.com\\@shop.example/");
@@ -344,16 +317,14 @@ describe("redirectShapes", () => {
   });
 
   test("a short value with no / or : gets none; / alone still does", () => {
-    expect(redirectShapes(param("URL") as any, "1", "C", SITE)).toEqual([]);
-    expect(redirectShapes(param("URL") as any, "/", "C", SITE)).not.toEqual([]);
+    expect(redirectShapes(param("URL"), "1", "C", SITE)).toEqual([]);
+    expect(redirectShapes(param("URL"), "/", "C", SITE)).not.toEqual([]);
   });
 
   test("a path segment gets one raw // probe with no dot, over HTTPS only", () => {
-    expect(redirectShapes(param("Path") as any, "about", "C", SITE)).toEqual([
+    expect(redirectShapes(param("Path"), "about", "C", SITE)).toEqual([
       { value: "/C", end: "C", test: "/evil%2ecom", raw: true },
     ]);
-    expect(redirectShapes(param("Path") as any, "about", "C", { ...SITE, https: false })).toEqual(
-      [],
-    );
+    expect(redirectShapes(param("Path"), "about", "C", { ...SITE, https: false })).toEqual([]);
   });
 });

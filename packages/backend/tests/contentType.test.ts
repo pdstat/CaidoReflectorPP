@@ -3,54 +3,25 @@ import { checkHeaderReflections } from "#analysis/headerReflection";
 import { gadgetFor } from "#analysis/gadgets";
 import { generateReport } from "#analysis/reporting";
 import { configStore } from "#stores/configStore";
+import type { RequestParameter } from "#core/types";
+import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 
 // A server whose response headers are a function of the q value.
 function server(headersFor: (v: string) => Record<string, string>, initial: string) {
   const sent: string[] = [];
-  const respond = (value: string) => {
-    const headers = headersFor(value);
-    return {
-      getCode: () => 200,
-      getHeaders: () => headers,
-      getHeader: (n: string) => {
-        const key = Object.keys(headers).find((k) => k.toLowerCase() === n.toLowerCase());
-        return key ? [headers[key]] : undefined;
-      },
-      getBody: () => ({ toText: () => "<html><body>static</body></html>" }),
-    };
-  };
-  const sdk = {
-    console: { log: () => {} },
-    requests: {
-      send: async (spec: any) => {
-        const raw = /(?:^|&)q=([^&]*)/.exec(spec.getQuery())?.[1] ?? "";
-        const value = decodeURIComponent(raw);
-        sent.push(value);
-        return { response: respond(value) };
-      },
-    },
-  };
+  const respond = (value: string) =>
+    fakeResponse({ headers: headersFor(value), body: "<html><body>static</body></html>" });
+  const sdk = fakeScanSdk((spec) => {
+    const raw = /(?:^|&)q=([^&]*)/.exec(spec.getQuery())?.[1] ?? "";
+    const value = decodeURIComponent(raw);
+    sent.push(value);
+    return Promise.resolve(fakeExchange(respond(value)));
+  });
   return { sdk, sent, baseline: respond(initial) };
 }
 
 function request(host: string, value: string) {
-  return {
-    toSpec: () => {
-      let query = `q=${value}`;
-      return {
-        getQuery: () => query,
-        setQuery: (q: string) => {
-          query = q;
-        },
-        getMethod: () => "GET",
-        getHeader: (): undefined => undefined,
-        getBody: (): undefined => undefined,
-        getTls: () => false,
-        getHost: () => host,
-        getPath: () => "/p",
-      };
-    },
-  };
+  return fakeRequest({ url: `http://${host}/p?q=${value}` });
 }
 
 async function finding(
@@ -60,6 +31,9 @@ async function finding(
 ) {
   const { sdk, baseline, sent } = server(headersFor, value);
   const [f] = await checkHeaderReflections(request(host, value), baseline, sdk);
+  if (f === undefined) {
+    throw new Error("expected a header finding");
+  }
   return { f, sent };
 }
 
@@ -84,8 +58,8 @@ describe("contentTypePosition", () => {
 describe("checkHeaderReflections with Content-Type", () => {
   test("a value that sets the MIME type is high Content-Type Control (MIME)", async () => {
     const { f, sent } = await finding("a.test", "application/json", (v) => ({ "Content-Type": v }));
-    expect(f!.context).toBe("Content-Type Control (MIME)");
-    expect(f!.severity).toBe("high");
+    expect(f.context).toBe("Content-Type Control (MIME)");
+    expect(f.severity).toBe("high");
     expect(sent).toContain("text/html");
   });
 
@@ -93,9 +67,9 @@ describe("checkHeaderReflections with Content-Type", () => {
     const { f, sent } = await finding("b.test", "utf-8", (v) => ({
       "Content-Type": `text/html; charset=${v}`,
     }));
-    expect(f!.context).toBe("Content-Type Control (charset)");
-    expect(f!.severity).toBe("low");
-    expect(gadgetFor(f!)).toBe("charset-control");
+    expect(f.context).toBe("Content-Type Control (charset)");
+    expect(f.severity).toBe("low");
+    expect(gadgetFor(f)).toBe("charset-control");
     expect(sent).toContain("ISO-2022-JP");
   });
 
@@ -104,15 +78,15 @@ describe("checkHeaderReflections with Content-Type", () => {
       "Content-Type": `text/html; charset=${v === "ISO-2022-JP" ? "utf-8" : v}`,
     });
     const { f } = await finding("c.test", "utf-8", pinned);
-    expect(f!.context).toBe("Content-Type Control (parameters)");
-    expect(gadgetFor(f!)).toBe("content-type-param");
+    expect(f.context).toBe("Content-Type Control (parameters)");
+    expect(gadgetFor(f)).toBe("content-type-param");
   });
 
   test('a value inside the subtype where ";" survives can add parameters', async () => {
     const { f, sent } = await finding("d.test", "abc123", (v) => ({
       "Content-Type": `application/x-${v}`,
     }));
-    expect(f!.context).toBe("Content-Type Control (parameters)");
+    expect(f.context).toBe("Content-Type Control (parameters)");
     expect(sent).not.toContain("text/html");
   });
 
@@ -121,14 +95,14 @@ describe("checkHeaderReflections with Content-Type", () => {
     const html = (v: string) => ({ "Content-Type": `text/html; x=${v}` });
     const { f, sent } = await finding("e.test", "text/html", html);
     expect(sent).toHaveLength(1);
-    expect(f!.context).toBe("Content-Type Control (parameters)");
+    expect(f.context).toBe("Content-Type Control (parameters)");
   });
 
   test("a stronger header finding is kept", async () => {
     const both = (v: string) => ({ "Set-Cookie": `a=${v}`, "Content-Type": `text/html; x=${v}` });
     const { f } = await finding("f.test", "abc123", both);
-    expect(f!.context).toBe("Response Header");
-    expect(f!.severity).toBe("high");
+    expect(f.context).toBe("Response Header");
+    expect(f.severity).toBe("high");
   });
 });
 
@@ -140,40 +114,22 @@ describe("applyBodyContext", () => {
       const get = (k: string) =>
         decodeURIComponent(new RegExp(`(?:^|&)${k}=([^&]*)`).exec(query)?.[1] ?? "");
       const headers = { "Content-Type": ct(get("type")) };
-      const body = `{"msg":"${get("q")}"}`;
-      return {
-        getCode: () => 200,
-        getHeaders: () => headers,
-        getHeader: (n: string) =>
-          n.toLowerCase() === "content-type" ? [headers["Content-Type"]] : undefined,
-        getBody: () => ({ toText: () => body }),
-      };
+      return fakeResponse({ headers, body: `{"msg":"${get("q")}"}` });
     };
-    const sdk = {
-      console: { log: () => {} },
-      requests: {
-        send: async (spec: any) => {
-          lastSent = spec.getQuery();
-          return { response: respond(lastSent) };
-        },
-      },
-    };
-    const req = {
-      toSpec: () => {
-        let query = "type=application/json&q=hello";
-        return {
-          getQuery: () => query,
-          setQuery: (q: string) => {
-            query = q;
-          },
-          getMethod: () => "GET",
-        };
-      },
-    };
+    const sdk = fakeScanSdk((spec) => {
+      lastSent = spec.getQuery();
+      return Promise.resolve(fakeExchange(respond(lastSent)));
+    });
+    const req = fakeRequest({ url: `https://${host}.test/?type=application/json&q=hello` });
     return { sdk, req, sent: () => lastSent };
   }
-  const p = (key: string, value: string) =>
-    ({ key, value, source: "URL", method: "GET", code: 200 }) as any;
+  const p = (key: string, value: string): RequestParameter => ({
+    key,
+    value,
+    source: "URL",
+    method: "GET",
+    code: 200,
+  });
   const header = (context: string) => ({
     name: "type",
     source: "URL" as const,
@@ -192,8 +148,8 @@ describe("applyBodyContext", () => {
       { header: [p("type", "application/json")], body: [p("q", "hello")] },
       [],
     );
-    expect(h!.context).toBe("Content-Type Control (MIME, body markup)");
-    expect(h!.severity).toBe("critical");
+    expect(h?.context).toBe("Content-Type Control (MIME, body markup)");
+    expect(h?.severity).toBe("critical");
     expect(sent()).toMatch(/type=text(?:%2F|\/)html&q=[a-z0-9]+%3C[a-z0-9]+/);
   });
 
@@ -206,7 +162,7 @@ describe("applyBodyContext", () => {
       { header: [p("type", "application/json")], body: [p("q", "hello")] },
       [],
     );
-    expect(h!.context).toBe("Content-Type Control (MIME)");
+    expect(h?.context).toBe("Content-Type Control (MIME)");
   });
 
   test("MIME control with no other body echo sends nothing", async () => {
@@ -218,7 +174,7 @@ describe("applyBodyContext", () => {
       { header: [p("type", "application/json")], body: [p("type", "application/json")] },
       [],
     );
-    expect(h!.context).toBe("Content-Type Control (MIME)");
+    expect(h?.context).toBe("Content-Type Control (MIME)");
     expect(sent()).toBe("");
   });
 
@@ -231,8 +187,8 @@ describe("applyBodyContext", () => {
       { header: [p("type", "utf-8")], body: [p("q", "hello")] },
       [],
     );
-    expect(h!.context).toBe("Content-Type Control (charset, body reflection)");
-    expect(h!.severity).toBe("high");
+    expect(h?.context).toBe("Content-Type Control (charset, body reflection)");
+    expect(h?.severity).toBe("high");
   });
 
   test("charset control echoed only by itself stays a gadget", async () => {
@@ -244,7 +200,7 @@ describe("applyBodyContext", () => {
       { header: [p("type", "utf-8")], body: [p("type", "utf-8")] },
       [],
     );
-    expect(h!.context).toBe("Content-Type Control (charset)");
+    expect(h?.context).toBe("Content-Type Control (charset)");
   });
 });
 
@@ -258,7 +214,7 @@ describe("report", () => {
       confirmed: true,
       source: "URL",
       headers: ["Content-Type"],
-    } as any);
+    });
     expect(out).toContain("the body renders as HTML");
     expect(out).toContain("Test: `text/html`");
   });
@@ -272,7 +228,7 @@ describe("report", () => {
       confirmed: true,
       source: "URL",
       headers: ["Content-Type"],
-    } as any);
+    });
     expect(out).toContain("reaches the Content-Type parameters (gadget)");
     expect(out).not.toContain("Test:");
   });

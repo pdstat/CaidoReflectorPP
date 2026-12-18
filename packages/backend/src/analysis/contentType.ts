@@ -1,5 +1,6 @@
+import type { CaidoRequest, CaidoResponse } from "#core/caido";
 import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "#core/types";
-import { isScanAborted } from "#net/probeLimiter";
+import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
 import { encodeForSource, mutateParamValue } from "#utils/query";
 import { randomValue } from "#utils/text";
 import {
@@ -38,16 +39,16 @@ export function contentTypePosition(
 }
 
 function mimeOf(contentType: string): string {
-  return contentType.split(";")[0]!.trim().toLowerCase();
+  const [mime = ""] = contentType.split(";");
+  return mime.trim().toLowerCase();
 }
 
 function charsetOf(contentType: string): string | undefined {
   return /charset\s*=\s*"?([^";\s]+)/i.exec(contentType)?.[1]?.toLowerCase();
 }
 
-function contentTypeOf(response: any): string {
-  const v = response?.getHeader?.("Content-Type");
-  return (Array.isArray(v) ? v[0] : v) ?? "";
+function contentTypeOf(response: CaidoResponse): string {
+  return response.getHeader("Content-Type")?.[0] ?? "";
 }
 
 const PROBES: Record<"mime" | "charset", string> = { mime: "text/html", charset: "ISO-2022-JP" };
@@ -56,8 +57,8 @@ const PROBES: Record<"mime" | "charset", string> = { mime: "text/html", charset:
 // reports whether the response Content-Type took it. A baseline that is already text/html
 // gains nothing from MIME control. A send error is inconclusive.
 async function probeContentType(
-  sdk: any,
-  request: any,
+  sdk: ScanSdk,
+  request: CaidoRequest,
   param: RequestParameter,
   baselineCt: string,
   position: "mime" | "charset",
@@ -94,8 +95,8 @@ export const CONTENT_TYPE_LABEL = /^content-type control \((?:mime|charset|param
 // The Content-Type finding for a reflected value, before the body is taken into account: a
 // confirmed MIME or charset probe, else a value in the parameters, or a ";" that can add one.
 export async function contentTypeControl(
-  sdk: any,
-  request: any,
+  sdk: ScanSdk,
+  request: CaidoRequest,
   param: RequestParameter,
   baselineCt: string,
   chars: string[],
@@ -141,8 +142,8 @@ function isHtmlCarrying(contentType: string, body: string, needle: string): bool
 // set to `m1<m2`: markup arrives when the response is text/html with a raw `m1<m2` in it. A
 // JSON body is the usual case: the body probes never test "<" there, as JSON is not rendered.
 async function markupWithHtmlMime(
-  sdk: any,
-  request: any,
+  sdk: ScanSdk,
+  request: CaidoRequest,
   ctParam: RequestParameter,
   others: RequestParameter[],
 ): Promise<boolean> {
@@ -155,7 +156,7 @@ async function markupWithHtmlMime(
   sdk.console.log(`[Reflector++] Content-Type markup probe for ${ctParam.key}`);
   try {
     const res = (await sdk.requests.send(spec)).response;
-    const body: string = res.getBody?.()?.toText?.() ?? "";
+    const body = res.getBody()?.toText() ?? "";
     return isHtmlCarrying(contentTypeOf(res), body, needle);
   } catch (e) {
     if (isScanAborted(e)) {
@@ -207,8 +208,8 @@ async function contentTypeGradedContext(
 // a confirmed body reflection delivers "<"; a filename is medium when anything is echoed.
 // Without that they keep their header-only label.
 export async function applyBodyContext(
-  sdk: any,
-  request: any,
+  sdk: ScanSdk,
+  request: CaidoRequest,
   header: AnalyzedReflectedParameter[],
   echoed: { header: RequestParameter[]; body: RequestParameter[] },
   bodyFound: AnalyzedReflectedParameter[],

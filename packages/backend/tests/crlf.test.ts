@@ -3,6 +3,8 @@ import { checkHeaderReflections } from "#analysis/headerReflection";
 import { classifySeverity } from "#analysis/scoring";
 import { generateReport } from "#analysis/reporting";
 import { configStore } from "#stores/configStore";
+import type { AnalyzedReflectedParameter, RequestParameter } from "#core/types";
+import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 
 // A server that writes the q value into "X-Custom: <value>" after `filter`, then parses the
 // result as a real client would: each line break starts a new header line, an empty line
@@ -14,72 +16,66 @@ interface ServerOpts {
   header?: string;
   headerPrefix?: string;
 }
+// Header lines as a client parses them, after the probe's Content-Type.
+function headerFields(lines: string[]): Record<string, string> {
+  const headers: Record<string, string> = { "Content-Type": "text/html" };
+  for (const line of lines) {
+    const colon = line.indexOf(":");
+    if (colon > 0) {
+      headers[line.slice(0, colon)] = line.slice(colon + 1).trim();
+    }
+  }
+  return headers;
+}
+
 function server(filter: (v: string) => string, opts: ServerOpts = {}) {
   const sent: string[] = [];
   const respond = (value: string) => {
     const head = `${opts.header ?? "X-Custom"}: ${opts.headerPrefix ?? ""}`;
     const lines = `${head}${filter(value)}`.split(/\r\n|\n|\r/);
-    const headers: Record<string, string> = { "Content-Type": "text/html" };
+    const end = lines.indexOf("");
+    const headers = headerFields(end === -1 ? lines : lines.slice(0, end));
     let body = "<html><body>static</body></html>";
-    let i = 0;
-    for (; i < lines.length && lines[i] !== ""; i++) {
-      const colon = lines[i]!.indexOf(":");
-      if (colon > 0) {
-        headers[lines[i]!.slice(0, colon)] = lines[i]!.slice(colon + 1).trim();
-      }
+    if (end !== -1 && !opts.noBody) {
+      body = lines.slice(end + 1).join("\n") + body;
     }
-    if (i < lines.length && !opts.noBody) {
-      body = lines.slice(i + 1).join("\n") + body;
-    }
-    return {
-      getCode: () => opts.code ?? 200,
-      getHeaders: () => headers,
-      getHeader: (n: string) => (headers[n] ? [headers[n]] : undefined),
-      getBody: () => ({ toText: () => body }),
-    };
+    return fakeResponse({ code: opts.code ?? 200, headers, body });
   };
-  const sdk = {
-    console: { log: () => {} },
-    requests: {
-      send: async (spec: any) => {
-        const raw = /(?:^|&)q=([^&]*)/.exec(spec.getQuery())?.[1] ?? "";
-        const value = decodeURIComponent(raw);
-        sent.push(value);
-        return { response: respond(value) };
-      },
-    },
-  };
+  const sdk = fakeScanSdk((spec) => {
+    const raw = /(?:^|&)q=([^&]*)/.exec(spec.getQuery())?.[1] ?? "";
+    const value = decodeURIComponent(raw);
+    sent.push(value);
+    return Promise.resolve(fakeExchange(respond(value)));
+  });
   return { sdk, sent, baseline: respond("refval123") };
 }
 
 function request(host: string) {
-  return {
-    toSpec: () => {
-      let query = "q=refval123";
-      return {
-        getQuery: () => query,
-        setQuery: (q: string) => {
-          query = q;
-        },
-        getMethod: () => "GET",
-        getHeader: (): undefined => undefined,
-        getBody: (): undefined => undefined,
-        getTls: () => false,
-        getHost: () => host,
-        getPath: () => "/p",
-      };
-    },
-  };
+  return fakeRequest({ url: `http://${host}/p?q=refval123` });
 }
 
-const param = { key: "q", value: "refval123", source: "URL", method: "GET", code: 200 } as any;
+const param: RequestParameter = {
+  key: "q",
+  value: "refval123",
+  source: "URL",
+  method: "GET",
+  code: 200,
+};
 const stripRaw = (v: string) => v.replace(/[\r\n]/g, "");
+
+function first(findings: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter {
+  const [finding] = findings;
+  if (finding === undefined) {
+    throw new Error("expected a finding");
+  }
+  return finding;
+}
 
 describe("runCrlfLadder", () => {
   test("a raw CRLF that reaches the body is a full split via %0D%0A", async () => {
     const { sdk } = server((v) => v);
     expect(await runCrlfLadder(sdk, request("a.test"), param)).toEqual({
-      variant: expect.objectContaining({ label: "%0D%0A" }),
+      variant: { decoded: "\r\n", label: "%0D%0A" },
       body: true,
     });
   });
@@ -126,7 +122,7 @@ describe("runCrlfLadder", () => {
       headerPrefix: "https://x.test/?g=",
     });
     expect((await runCrlfLadder(sdk, request("f2.test"), param))?.body).toBe(false);
-    expect(sent.at(-1)!.startsWith("\r\n\r\n<b>")).toBe(true);
+    expect(sent.at(-1)?.startsWith("\r\n\r\n<b>")).toBe(true);
   });
 
   test("a value that opens Location: emptied without the value, the body renders", async () => {
@@ -146,9 +142,8 @@ describe("runCrlfLadder", () => {
 
   test("a request header source never carries a raw line break", async () => {
     const { sdk, sent } = server((v) => v);
-    const header = { ...param, source: "Header" };
-    const spec = request("h.test");
-    await runCrlfLadder(sdk, { toSpec: () => ({ ...spec.toSpec(), setHeader: () => {} }) }, header);
+    const header: RequestParameter = { ...param, source: "Header" };
+    await runCrlfLadder(sdk, request("h.test"), header);
     expect(sent.every((v) => !/[\r\n]/.test(v))).toBe(true);
   });
 });
@@ -158,17 +153,17 @@ describe("checkHeaderReflections with CRLF", () => {
 
   test("a split that reaches the body is critical Response Splitting", async () => {
     const { sdk, baseline } = server((v) => v);
-    const [f] = await checkHeaderReflections(request("i.test"), baseline, sdk);
-    expect(f!.context).toBe("Response Splitting (CRLF)");
-    expect(f!.severity).toBe("critical");
-    expect(f!.aggressive).toEqual(["%0D%0A"]);
+    const f = first(await checkHeaderReflections(request("i.test"), baseline, sdk));
+    expect(f.context).toBe("Response Splitting (CRLF)");
+    expect(f.severity).toBe("critical");
+    expect(f.aggressive).toEqual(["%0D%0A"]);
   });
 
   test("headers-only injection is high", async () => {
     const { sdk, baseline } = server((v) => v, { noBody: true });
-    const [f] = await checkHeaderReflections(request("j.test"), baseline, sdk);
-    expect(f!.context).toBe("Response Splitting (CRLF, headers only)");
-    expect(f!.severity).toBe("high");
+    const f = first(await checkHeaderReflections(request("j.test"), baseline, sdk));
+    expect(f.context).toBe("Response Splitting (CRLF, headers only)");
+    expect(f.severity).toBe("high");
   });
 
   test("a split inside a redirect is high, headers only", async () => {
@@ -177,10 +172,10 @@ describe("checkHeaderReflections with CRLF", () => {
       header: "Location",
       headerPrefix: "https://x.test/?g=",
     });
-    const [f] = await checkHeaderReflections(request("j2.test"), baseline, sdk);
-    expect(f!.context).toBe("Response Splitting (CRLF, headers only)");
-    expect(f!.severity).toBe("high");
-    expect(generateReport(f!)).toContain("or the response redirects");
+    const f = first(await checkHeaderReflections(request("j2.test"), baseline, sdk));
+    expect(f.context).toBe("Response Splitting (CRLF, headers only)");
+    expect(f.severity).toBe("high");
+    expect(generateReport(f)).toContain("or the response redirects");
   });
 
   test("a value that is the whole Location also reports the open redirect", async () => {
@@ -201,8 +196,8 @@ describe("checkHeaderReflections with CRLF", () => {
   test("Extended probes off: a plain header reflection, no ladder", async () => {
     configStore.set("extendedProbes", false);
     const { sdk, baseline, sent } = server((v) => v);
-    const [f] = await checkHeaderReflections(request("k.test"), baseline, sdk);
-    expect(f!.context).toBe("Response Header");
+    const f = first(await checkHeaderReflections(request("k.test"), baseline, sdk));
+    expect(f.context).toBe("Response Header");
     expect(sent).toHaveLength(1);
   });
 });
@@ -225,7 +220,7 @@ describe("scoring and report", () => {
       source: "URL",
       aggressive: ["%0A"],
       headers: ["X-Custom"],
-    } as any);
+    });
     expect(out).toContain("Response Splitting (CRLF, headers only)");
     expect(out).toContain("CRLF injection via `%0A`: headers can be added");
     expect(out).toContain("Test: `%0ASet-Cookie: injected=1`");

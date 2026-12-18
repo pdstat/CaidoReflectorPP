@@ -8,20 +8,21 @@ import { applyRequestHeaderDelivery } from "#analysis/delivery";
 import { gadgetFor } from "#analysis/gadgets";
 import { generateReport } from "#analysis/reporting";
 import { configStore } from "#stores/configStore";
+import type { ProbeSpec } from "#core/caido";
 import type { AnalyzedReflectedParameter } from "#core/types";
+import { fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
 type Headers = Record<string, string>;
 
-const responseOf = (headers: Headers, body = "") => ({
-  getCode: () => 200,
-  getHeaders: () => Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, [v]])),
-  getHeader: (n: string) => {
-    const k = Object.keys(headers).find((h) => h.toLowerCase() === n.toLowerCase());
-    return k ? [headers[k]!] : undefined;
-  },
-  getBody: () => ({ toText: () => body }),
-});
+const responseOf = (headers: Headers, body = "") => fakeResponse({ headers, body });
+
+function defined<T>(value: T | undefined): T {
+  if (value === undefined) {
+    throw new Error("expected a value");
+  }
+  return value;
+}
 
 describe("isCacheable", () => {
   test.each([
@@ -50,7 +51,7 @@ describe("isCacheable", () => {
 });
 
 describe("cacheable reflections (passive)", () => {
-  const get = { getMethod: () => "GET" };
+  const get = fakeRequest({ method: "GET" });
   const cached = responseOf({ "Cache-Control": "public, max-age=300" });
   const finding = (over: Partial<AnalyzedReflectedParameter> = {}): AnalyzedReflectedParameter => ({
     name: "header:User-Agent",
@@ -65,9 +66,9 @@ describe("cacheable reflections (passive)", () => {
 
   test("a request header on a cacheable page is a candidate, with the severity it was capped from", () => {
     const [p] = applyCacheability(applyRequestHeaderDelivery([finding()]), get, cached);
-    expect(p!.severity).toBe("low");
-    expect(gadgetFor(p!)).toBe("cache-poison-candidate");
-    expect(generateReport(p!)).toContain(
+    expect(p?.severity).toBe("low");
+    expect(gadgetFor(defined(p))).toBe("cache-poison-candidate");
+    expect(generateReport(defined(p))).toContain(
       "one request serves the reflection to every visitor (critical if an attacker sets it)",
     );
   });
@@ -78,14 +79,14 @@ describe("cacheable reflections (passive)", () => {
       context: "Response Header",
       headers: ["Timing-Allow-Origin", "Access-Control-Allow-Origin"],
     });
-    expect(applyCacheability([p], get, cached)[0]!.gadget).toBe("cache-poison-candidate");
+    expect(applyCacheability([p], get, cached)[0]?.gadget).toBe("cache-poison-candidate");
   });
 
   test("a cookie keeps its severity and gains the flag", () => {
     const [p] = applyCacheability([finding({ name: "session", source: "Cookie" })], get, cached);
-    expect(p!.severity).toBe("critical");
-    expect(gadgetFor(p!)).toBe("cache-poison-candidate");
-    expect(generateReport(p!)).toContain("from a cookie not listed in `Vary`");
+    expect(p?.severity).toBe("critical");
+    expect(gadgetFor(defined(p))).toBe("cache-poison-candidate");
+    expect(generateReport(defined(p))).toContain("from a cookie not listed in `Vary`");
   });
 
   test.each([
@@ -102,7 +103,7 @@ describe("cacheable reflections (passive)", () => {
       responseOf({ "Cache-Control": "public, max-age=300", Vary: "Cookie" }),
     ],
     ["the source is the URL", finding({ name: "q", source: "URL" }), get, cached],
-    ["the request is a POST", finding(), { getMethod: () => "POST" }, cached],
+    ["the request is a POST", finding(), fakeRequest({ method: "POST" }), cached],
     ["the reflection is unconfirmed", finding({ confirmed: false, severity: "info" }), get, cached],
     ["the page is not cacheable", finding(), get, responseOf({ "Cache-Control": "no-store" })],
     [
@@ -122,7 +123,7 @@ describe("cacheable reflections (passive)", () => {
       responseOf({ "Cache-Control": "private, no-store", "X-Cache": "HIT, MISS" }),
     ],
   ])("no candidate when %s", (_why, p, request, response) => {
-    expect(applyCacheability([p], request, response)[0]!.gadget).toBeUndefined();
+    expect(defined(applyCacheability([p], request, response)[0]).gadget).toBeUndefined();
   });
 });
 
@@ -132,38 +133,14 @@ type Render = (h: Headers, query: string) => { body?: string; headers?: Headers 
 
 function server(render: Render, path: string) {
   const sent: Array<{ headers: Headers; query: string }> = [];
-  const specOf = (state: { headers: Headers; query: string }) => {
-    const s = { headers: { ...state.headers }, query: state.query };
-    return {
-      getQuery: () => s.query,
-      setQuery: (q: string) => {
-        s.query = q;
-      },
-      getBody: (): undefined => undefined,
-      setBody: () => {},
-      getMethod: () => "GET",
-      getHost: () => "cache.test",
-      getPath: () => path,
-      getTls: () => false,
-      getPort: () => 80,
-      getHeader: (n: string) => (s.headers[n] !== undefined ? [s.headers[n]] : undefined),
-      getHeaders: () => s.headers,
-      setHeader: (n: string, v: string) => {
-        s.headers[n] = v;
-      },
-      snapshot: () => ({ headers: { ...s.headers }, query: s.query }),
-    };
-  };
-  const requestOf = (state: { headers: Headers; query: string }) => ({
-    toSpec: () => specOf(state),
-    getMethod: () => "GET",
-    getHost: () => "cache.test",
-    getPath: () => path,
-    getTls: () => false,
-    getPort: () => 80,
-    getQuery: () => state.query,
-    getHeaders: () => state.headers,
+  const snapshot = (spec: ProbeSpec) => ({
+    headers: Object.fromEntries(
+      Object.entries(spec.getHeaders()).map(([name, values]) => [name, values.join(", ")]),
+    ),
+    query: spec.getQuery(),
   });
+  const requestOf = (state: { headers: Headers; query: string }) =>
+    fakeRequest({ url: `http://cache.test${path}?${state.query}`, headers: state.headers });
   const respond = (state: { headers: Headers; query: string }) => {
     const lower = Object.fromEntries(
       Object.entries(state.headers).map(([k, v]) => [k.toLowerCase(), v]),
@@ -174,16 +151,11 @@ function server(render: Render, path: string) {
       `<html><body>${out.body ?? ""}</body></html>`,
     );
   };
-  const sdk = {
-    console: { log: () => {} },
-    requests: {
-      send: async (spec: any) => {
-        const s = spec.snapshot();
-        sent.push(s);
-        return { request: requestOf(s), response: respond(s) };
-      },
-    },
-  };
+  const sdk = fakeScanSdk((spec) => {
+    const s = snapshot(spec);
+    sent.push(s);
+    return Promise.resolve({ request: requestOf(s), response: respond(s) });
+  });
   return { sdk, sent, request: requestOf({ headers: {}, query: "a=1" }) };
 }
 
@@ -226,7 +198,7 @@ describe("forwarding headers (active)", () => {
     expect(
       srv.sent
         .filter((s) => s.headers["Forwarded"])
-        .every((s) => s.headers["Forwarded"]!.startsWith("host=")),
+        .every((s) => s.headers["Forwarded"]?.startsWith("host=") === true),
     ).toBe(true);
   });
 
@@ -287,9 +259,9 @@ describe("forwarding headers (active)", () => {
 
   test("a header the request already carries is left to the normal scan", async () => {
     const srv = server((h) => ({ body: h["x-forwarded-host"] ?? "" }), "/carried");
-    const request = { ...srv.request, getHeaders: () => ({ "X-Forwarded-Host": "cache.test" }) };
+    const request = { ...srv.request, getHeaders: () => ({ "X-Forwarded-Host": ["cache.test"] }) };
     await checkCacheHeaders(request, srv.sdk, false, { body: true, headers: true });
-    expect(srv.sent[0]!.headers["X-Forwarded-Host"]).toBeUndefined();
+    expect(defined(srv.sent[0]).headers["X-Forwarded-Host"]).toBeUndefined();
   });
 
   test.each([
@@ -342,14 +314,13 @@ describe("containsIgnoringCase", () => {
 describe("each endpoint is probed once per session", () => {
   test("again only after the scan that probed it is aborted", async () => {
     const srv = server(() => ({}), "/abort");
-    const scan = { onAbort: [] as Array<() => void> };
-    const sdk = { ...srv.sdk, scan };
+    const { sdk } = srv;
     await checkCacheHeaders(srv.request, sdk, false, { body: true, headers: true });
     const first = srv.sent.length;
     expect(first).toBeGreaterThan(0);
     await checkCacheHeaders(srv.request, sdk, false, { body: true, headers: true });
     expect(srv.sent.length).toBe(first);
-    for (const undo of scan.onAbort) {
+    for (const undo of sdk.scan.onAbort) {
       undo();
     }
     await checkCacheHeaders(srv.request, sdk, false, { body: true, headers: true });
