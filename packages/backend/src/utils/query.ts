@@ -167,12 +167,19 @@ export function setPathSegment(requestSpec: any, param: RequestParameter, text: 
   requestSpec.setPath?.(segments.join("/"));
 }
 
-// eslint-disable-next-line sonarjs/redundant-type-aliases -- Caido's RequestSpec, untyped
-type UntypedRequestSpec = any;
+// The RequestSpec methods the mutators call. Optional where a spec without the method is tolerated.
+interface MutableRequestSpec {
+  getQuery?: () => string;
+  setQuery: (query: string) => void;
+  getBody: () => { toText: () => string } | undefined;
+  setBody: (body: string) => void;
+  getHeader?: (name: string) => string[] | undefined;
+  setHeader?: (name: string, value: string) => void;
+}
 
-type Mutator = (spec: UntypedRequestSpec, param: RequestParameter, value: string) => void;
+type Mutator = (spec: MutableRequestSpec, param: RequestParameter, value: string) => void;
 
-function mutateParamName(spec: UntypedRequestSpec, param: RequestParameter, value: string): void {
+function mutateParamName(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
   if (param.parentKey) {
     rewritePair(spec, param.parentKey, (pairValue) =>
       pairValue === undefined ? value : `${value}=${pairValue}`,
@@ -180,14 +187,14 @@ function mutateParamName(spec: UntypedRequestSpec, param: RequestParameter, valu
   }
 }
 
-function mutateRawUrl(spec: UntypedRequestSpec, param: RequestParameter, value: string): void {
+function mutateRawUrl(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
   const key = param.parentKey;
   if (key) {
     rewritePair(spec, key, () => `${key}=${value}`);
   }
 }
 
-function mutateWrapped(spec: UntypedRequestSpec, param: RequestParameter, value: string): void {
+function mutateWrapped(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
   const key = param.parentKey;
   if (!key) {
     return;
@@ -216,7 +223,7 @@ function rewriteCookie(raw: string, name: string, value: string): string | undef
   return parts.map((part) => (isCookieNamed(part, name) ? `${name}=${value}` : part)).join("; ");
 }
 
-function mutateCookie(spec: UntypedRequestSpec, param: RequestParameter, value: string): void {
+function mutateCookie(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
   const raw = spec.getHeader?.("Cookie")?.join("; ") ?? "";
   if (!raw) {
     return;
@@ -230,7 +237,7 @@ function mutateCookie(spec: UntypedRequestSpec, param: RequestParameter, value: 
 // Only the probed pair changes: every other byte of the query or form is sent as it was
 // (a decoded %26 or %20 elsewhere splits a pair or breaks the request). Each pair of a
 // repeated name gets the probe, as a server may read the first or the last.
-function mutateQuery(spec: UntypedRequestSpec, param: RequestParameter, value: string): void {
+function mutateQuery(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
   const query = rewriteIn(spec.getQuery?.() ?? "", param.key, () => `${param.key}=${value}`, true);
   if (query !== undefined) {
     spec.setQuery(query);
@@ -295,17 +302,17 @@ function rewriteJsonPair(
   return undefined;
 }
 
-function mutateUrlJson(spec: UntypedRequestSpec, param: RequestParameter, value: string): void {
+function mutateUrlJson(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
   if (!param.parentKey || !param.jsonPath?.length) {
     return;
   }
-  const query = rewriteJsonPair(spec.getQuery() || "", param.parentKey, param.jsonPath, value);
+  const query = rewriteJsonPair(spec.getQuery?.() ?? "", param.parentKey, param.jsonPath, value);
   if (query !== undefined) {
     spec.setQuery(query);
   }
 }
 
-function mutateBodyJson(spec: UntypedRequestSpec, param: RequestParameter, value: string): void {
+function mutateBodyJson(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
   if (!param.parentKey || !param.jsonPath?.length) {
     return;
   }
@@ -319,7 +326,7 @@ function mutateBodyJson(spec: UntypedRequestSpec, param: RequestParameter, value
   }
 }
 
-function mutateBodyJsonRaw(spec: UntypedRequestSpec, param: RequestParameter, value: string): void {
+function mutateBodyJsonRaw(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
   if (!param.jsonPath?.length) {
     return;
   }
@@ -336,7 +343,7 @@ function mutateBodyJsonRaw(spec: UntypedRequestSpec, param: RequestParameter, va
   }
 }
 
-function mutateBody(spec: UntypedRequestSpec, param: RequestParameter, value: string): void {
+function mutateBody(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
   if (!spec.getBody()) {
     return;
   }
@@ -350,7 +357,7 @@ function mutateBody(spec: UntypedRequestSpec, param: RequestParameter, value: st
   }
 }
 
-function mutateHeader(spec: UntypedRequestSpec, param: RequestParameter, value: string): void {
+function mutateHeader(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
   spec.setHeader?.(param.key.replace(/^header:/, ""), value);
   const buster = param.cacheBuster;
   if (buster) {
@@ -358,7 +365,7 @@ function mutateHeader(spec: UntypedRequestSpec, param: RequestParameter, value: 
   }
 }
 
-function mutatePath(spec: UntypedRequestSpec, param: RequestParameter, value: string): void {
+function mutatePath(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
   setPathSegment(spec, param, encodeURIComponent(value));
 }
 
@@ -382,7 +389,7 @@ function mutatorFor(source: ParamSource): Mutator | undefined {
 
 // Mutate a specific parameter value in a RequestSpec (URL query, JSON body, or form body)
 export function mutateParamValue(
-  requestSpec: UntypedRequestSpec,
+  requestSpec: any,
   param: RequestParameter,
   newValue: string,
   sdk: { console: { log: (msg: string) => void } },
