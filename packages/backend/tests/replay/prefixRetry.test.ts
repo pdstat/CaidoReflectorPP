@@ -16,6 +16,10 @@ const searchPage = (v: string) =>
   (/^title:\w/.test(v) ? `<p>Refine: <a href="?q=">${v} and more</a></p>` : "<p>None.</p>") +
   "</body></html>";
 
+// Matchers are typed any; held as unknown they go into toMatchObject without an unsafe assignment.
+const ANY_STRING: unknown = expect.any(String);
+const ATTRIBUTE_CONTEXT: unknown = expect.stringMatching(/Attribute/);
+
 const fixture = (name: string, value: string, page: (v: string) => string): ReplayFixture => ({
   name,
   request: { query: `q=${encodeURIComponent(value)}`, host: `${name}.example`, path: "/p" },
@@ -34,8 +38,8 @@ describe("a server that takes only values of its own shape", () => {
     expect(body.find((p) => p.name === "q")).toMatchObject({
       confirmed: true,
       severity: "high",
-      probedAfterValue: expect.any(String),
-      context: expect.stringMatching(/Attribute/),
+      probedAfterValue: ANY_STRING,
+      context: ATTRIBUTE_CONTEXT,
     });
   });
 
@@ -44,7 +48,7 @@ describe("a server that takes only values of its own shape", () => {
     expect(body.find((p) => p.name === "q")).toMatchObject({
       confirmed: true,
       severity: "high",
-      probedAfterValue: expect.any(String),
+      probedAfterValue: ANY_STRING,
     });
   });
 

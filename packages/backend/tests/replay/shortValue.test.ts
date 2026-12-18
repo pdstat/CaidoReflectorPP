@@ -3,6 +3,9 @@ import { runFixture, type ReplayFixture } from "./replayHarness.js";
 // A value of 2 chars or fewer is swapped for a random one before it is probed (a "2" matches
 // too much of any page). The body searched for it must then be the response to that swap.
 
+// A matcher is typed any; held as unknown it goes into toMatchObject without an unsafe assignment.
+const URL_ATTRIBUTE_CONTEXT: unknown = expect.stringMatching(/URL Attribute/);
+
 const canonicalPage = (value: string): ReplayFixture => {
   const page = (v: string) =>
     `<html><head><link rel="canonical" href="https://news.example/list?page=${v}"></head>` +
@@ -21,7 +24,7 @@ describe("a short value", () => {
     expect(body.find((p) => p.name === "page")).toMatchObject({
       confirmed: true,
       severity: "high",
-      context: expect.stringMatching(/URL Attribute/),
+      context: URL_ATTRIBUTE_CONTEXT,
     });
   });
 

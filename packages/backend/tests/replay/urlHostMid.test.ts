@@ -1,4 +1,4 @@
-import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.js";
+import { runFixture, type ReplayFixture, type EscapeSpec, required } from "./replayHarness.js";
 import { configStore } from "#stores/configStore";
 import { generateReport } from "#analysis/reporting";
 
@@ -117,8 +117,8 @@ describe("with Extended probes off", () => {
   });
 
   test("the report suggests a host with no dot", async () => {
-    const f = await finding(
-      fixture("off-report", page(`<script src="//__REFLECT__/app.js"></script>`)),
+    const f = required(
+      await finding(fixture("off-report", page(`<script src="//__REFLECT__/app.js"></script>`))),
     );
     expect(generateReport(f)).toContain("2130706433");
   });

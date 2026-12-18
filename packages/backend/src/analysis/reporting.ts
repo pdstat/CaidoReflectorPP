@@ -1249,9 +1249,7 @@ function buildSnippets(matches: Array<[number, number]>, body: string, maxSnippe
     return [];
   }
   const snippets: string[] = [];
-  const limit = Math.min(matches.length, maxSnippets);
-  for (let i = 0; i < limit; i++) {
-    const [start, end] = matches[i]!;
+  for (const [start, end] of matches.slice(0, maxSnippets)) {
     // An empty match stands for a reflection with no position (an encoded-only echo).
     if (start === end) {
       continue;
@@ -1562,8 +1560,8 @@ export function generateReport(param: AnalyzedReflectedParameter, responseBody?:
 export function buildRequestContextLine(ctx: RequestContext): string {
   const parts = [`\`${ctx.method}\``, `\`${ctx.url}\``, `\`${ctx.statusCode}\``];
   if (ctx.contentType) {
-    const ct = ctx.contentType.split(";")[0]!.trim();
-    parts.push(`\`${ct}\``);
+    const [mimeType = ""] = ctx.contentType.split(";");
+    parts.push(`\`${mimeType.trim()}\``);
   }
   if (!ctx.csp) {
     parts.push("No CSP");
@@ -1693,14 +1691,14 @@ export function buildFindingTitle(
   params: AnalyzedReflectedParameter[],
   hasLiteral: boolean,
 ): string {
-  if (!params.length) {
-    return "Encoded reflections (informational)";
-  }
-
   const sorted = [...params].sort(
     (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity],
   );
-  const topTier = sorted[0]!.severity;
+  const [top] = sorted;
+  if (top === undefined) {
+    return "Encoded reflections (informational)";
+  }
+  const topTier = top.severity;
 
   const confirmed = sorted.filter((p) => p.confirmed);
   const display = confirmed.length ? confirmed : sorted;

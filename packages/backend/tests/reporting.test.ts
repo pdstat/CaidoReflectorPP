@@ -1,3 +1,11 @@
+import type {
+  AnalyzedReflectedParameter,
+  CorsExposure,
+  EncodingVariant,
+  JsTrap,
+  ParamSource,
+  SeverityTier,
+} from "#core/types";
 import {
   canonicalizeContext,
   generateReport,
@@ -6,6 +14,34 @@ import {
   buildStructuredDataBlock,
   buildFindingTitle,
 } from "#analysis/reporting";
+
+// The fields of a REFLECTOR_DATA entry these tests read.
+interface DataEntry {
+  param?: unknown;
+  severity?: unknown;
+  confirmed?: unknown;
+  chars?: unknown;
+  reflections?: unknown;
+  gadget?: unknown;
+  gadgetType?: unknown;
+}
+
+function isEntryList(value: unknown): value is DataEntry[] {
+  return (
+    Array.isArray(value) && value.every((entry) => typeof entry === "object" && entry !== null)
+  );
+}
+
+// The entries of a REFLECTOR_DATA block.
+function dataEntries(block: string): DataEntry[] {
+  const parsed: unknown = JSON.parse(
+    block.replace(/<!-- REFLECTOR_DATA\n/, "").replace(/\n-->/, ""),
+  );
+  if (!isEntryList(parsed)) {
+    throw new Error(`REFLECTOR_DATA is not a list of objects: ${block}`);
+  }
+  return parsed;
+}
 
 describe("canonicalizeContext", () => {
   const cases: Array<[string, string]> = [
@@ -35,7 +71,7 @@ describe("canonicalizeContext", () => {
 
 describe("generateReport", () => {
   test("confirmed param with chars, value, snippets", () => {
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "q",
       matches: [
         [10, 14],
@@ -64,7 +100,7 @@ describe("generateReport", () => {
   });
 
   test("unconfirmed param with no chars", () => {
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "id",
       matches: [[0, 2]],
       context: "html",
@@ -81,7 +117,7 @@ describe("generateReport", () => {
   });
 
   test("header reflection shows header names", () => {
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "redir",
       matches: [[0, 0]],
       context: "Response Header",
@@ -99,7 +135,7 @@ describe("generateReport", () => {
   });
 
   test("header reflection skips body snippets", () => {
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "tok",
       matches: [[0, 0]],
       context: "Response Header",
@@ -114,7 +150,7 @@ describe("generateReport", () => {
   });
 
   test("otherContexts displayed", () => {
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "t",
       matches: [[0, 1]],
       context: "js",
@@ -128,7 +164,7 @@ describe("generateReport", () => {
   });
 
   test("value truncated at 60 chars", () => {
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "long",
       matches: [[0, 1]],
       context: "html",
@@ -149,7 +185,7 @@ describe("generateReport", () => {
       [300, 304],
       [400, 404],
     ];
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "x",
       matches,
       context: "html",
@@ -191,7 +227,7 @@ describe("buildRequestContextLine", () => {
 });
 
 describe("generateReport CORS exposure", () => {
-  const cors = (corsExposure?: string) =>
+  const cors = (corsExposure?: CorsExposure) =>
     generateReport({
       name: "header:Origin",
       source: "Header",
@@ -201,7 +237,7 @@ describe("generateReport CORS exposure", () => {
       matches: [[0, 0]],
       headers: ["Access-Control-Allow-Origin"],
       ...(corsExposure ? { corsExposure } : {}),
-    } as any);
+    });
 
   test("says why each exposure matters", () => {
     expect(cors("credentialed")).toContain("reads this response as the victim");
@@ -215,7 +251,7 @@ describe("generateReport CORS exposure", () => {
 });
 
 describe("generateReport redirect test", () => {
-  const redirect = (source: string, redirectTest?: string) =>
+  const redirect = (source: ParamSource, redirectTest?: string) =>
     generateReport({
       name: source === "Path" ? "path:0:about" : "next",
       source,
@@ -226,7 +262,7 @@ describe("generateReport redirect test", () => {
       headers: ["Location"],
       redirectPosition: "host",
       ...(redirectTest ? { redirectTest } : {}),
-    } as any);
+    });
 
   test("the target a probe proved is the test", () => {
     expect(redirect("URL", "/\\evil.com/")).toContain("Test: `/\\evil.com/`");
@@ -256,7 +292,7 @@ describe("generateReport probes kept after the value", () => {
       aggressive: ['"', "<"],
       value: "a%40b.com",
       ...(probedAfterValue !== undefined ? { probedAfterValue } : {}),
-    } as any);
+    });
 
   test("the test starts with the value's text, and the report says why", () => {
     const out = report("a@b.com");
@@ -283,7 +319,7 @@ describe("generateReport for a value the server upper-cases", () => {
       aggressive,
       value: "x",
       serverDecodes: "upper",
-    } as any);
+    });
 
   test("a javascript: URL test writes alert as character references", () => {
     const out = report("JavaScript URI", ["javascript:"]);
@@ -303,7 +339,7 @@ describe("generateReport for a value the server upper-cases", () => {
 });
 
 describe("generateReport for a redirect value in the user name", () => {
-  const report = (aggressive: string[], severity: string) =>
+  const report = (aggressive: string[], severity: SeverityTier) =>
     generateReport({
       name: "next",
       source: "URL",
@@ -314,7 +350,7 @@ describe("generateReport for a redirect value in the user name", () => {
       headers: ["Location"],
       redirectPosition: "userinfo",
       aggressive,
-    } as any);
+    });
 
   test("with a char that ends the authority it is an open redirect", () => {
     const out = report(["/"], "high");
@@ -339,7 +375,7 @@ describe("generateReport encoded-only echo", () => {
         severity: "info",
         confirmed: false,
         matches: [[0, 0]],
-      } as any,
+      },
       "<html>a%3Cb</html>",
     );
     expect(out).toContain("### p · Tag Attribute (encoded) · Info");
@@ -383,7 +419,7 @@ describe("buildEncodedSignalsSection", () => {
 
 describe("buildStructuredDataBlock", () => {
   test("produces HTML comment with JSON array", () => {
-    const params: any[] = [
+    const params: AnalyzedReflectedParameter[] = [
       {
         name: "q",
         source: "URL",
@@ -400,20 +436,19 @@ describe("buildStructuredDataBlock", () => {
     const block = buildStructuredDataBlock(params);
     expect(block).toMatch(/^<!-- REFLECTOR_DATA/);
     expect(block).toMatch(/-->$/);
-    const json = block.replace(/<!-- REFLECTOR_DATA\n/, "").replace(/\n-->/, "");
-    const parsed = JSON.parse(json);
+    const parsed = dataEntries(block);
     expect(parsed).toHaveLength(1);
-    expect(parsed[0].param).toBe("q");
-    expect(parsed[0].severity).toBe("critical");
-    expect(parsed[0].confirmed).toBe(true);
-    expect(parsed[0].chars).toEqual(['"', "<"]);
-    expect(parsed[0].reflections).toBe(2);
-    expect(parsed[0].gadget).toBe(false);
+    expect(parsed[0]?.param).toBe("q");
+    expect(parsed[0]?.severity).toBe("critical");
+    expect(parsed[0]?.confirmed).toBe(true);
+    expect(parsed[0]?.chars).toEqual(['"', "<"]);
+    expect(parsed[0]?.reflections).toBe(2);
+    expect(parsed[0]?.gadget).toBe(false);
     expect(parsed[0]).not.toHaveProperty("gadgetType");
   });
 
   test("a marker count stands for the reflections, in the data and the report", () => {
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "q",
       source: "URL",
       context: "jsonString",
@@ -427,17 +462,13 @@ describe("buildStructuredDataBlock", () => {
       ],
       reflectionCount: 1,
     };
-    const parsed = JSON.parse(
-      buildStructuredDataBlock([param])
-        .replace(/<!-- REFLECTOR_DATA\n/, "")
-        .replace(/\n-->/, ""),
-    );
-    expect(parsed[0].reflections).toBe(1);
+    const parsed = dataEntries(buildStructuredDataBlock([param]));
+    expect(parsed[0]?.reflections).toBe(1);
     expect(generateReport(param, "false")).toContain("· 1 reflection\n");
   });
 
   test('the value-reflects probe ("") is not listed as a char', () => {
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "q",
       source: "URL",
       context: "Script String (')",
@@ -446,12 +477,8 @@ describe("buildStructuredDataBlock", () => {
       aggressive: ["\\", "(", ""],
       matches: [[0, 1]],
     };
-    const parsed = JSON.parse(
-      buildStructuredDataBlock([param])
-        .replace(/<!-- REFLECTOR_DATA\n/, "")
-        .replace(/\n-->/, ""),
-    );
-    expect(parsed[0].chars).toEqual(["\\", "("]);
+    const parsed = dataEntries(buildStructuredDataBlock([param]));
+    expect(parsed[0]?.chars).toEqual(["\\", "("]);
     expect(generateReport(param, "x")).toMatch(/\*\*Reflected chars:\*\* `\\` `\(`\n/);
   });
 
@@ -468,9 +495,9 @@ describe("buildStructuredDataBlock", () => {
         gadget: "name-control",
       },
     ]);
-    const parsed = JSON.parse(block.replace(/<!-- REFLECTOR_DATA\n/, "").replace(/\n-->/, ""));
-    expect(parsed[0].gadget).toBe(true);
-    expect(parsed[0].gadgetType).toBe("name-control");
+    const parsed = dataEntries(block);
+    expect(parsed[0]?.gadget).toBe(true);
+    expect(parsed[0]?.gadgetType).toBe("name-control");
   });
 });
 
@@ -485,7 +512,7 @@ describe("generateReport scheme control", () => {
         confirmed: true,
         source: "URL",
         aggressive: ["java\tscript:"],
-      } as any,
+      },
       "",
     );
     expect(out).toContain("Scheme control: `java\\tscript:` runs as javascript:");
@@ -494,7 +521,7 @@ describe("generateReport scheme control", () => {
 });
 
 describe("generateReport URL control", () => {
-  const report = (context: string, severity: string) =>
+  const report = (context: string, severity: SeverityTier) =>
     generateReport(
       {
         name: "u",
@@ -504,7 +531,7 @@ describe("generateReport URL control", () => {
         confirmed: true,
         source: "URL",
         aggressive: ["//"],
-      } as any,
+      },
       "",
     );
 
@@ -540,7 +567,7 @@ describe("generateReport script string sinks", () => {
         confirmed: true,
         source: "URL",
         aggressive,
-      } as any,
+      },
       "",
     );
 
@@ -615,7 +642,7 @@ describe("generateReport script string sinks", () => {
 });
 
 describe("generateReport client-side templates", () => {
-  const report = (context: string, severity = "critical") =>
+  const report = (context: string, severity: SeverityTier = "critical") =>
     generateReport(
       {
         name: "q",
@@ -625,7 +652,7 @@ describe("generateReport client-side templates", () => {
         confirmed: true,
         source: "URL",
         aggressive: ["{{", "}}"],
-      } as any,
+      },
       "",
     );
 
@@ -663,7 +690,7 @@ describe("generateReport client-side templates", () => {
         confirmed: true,
         source: "URL",
         aggressive: ["<", ">"],
-      } as any,
+      },
       "",
     );
     expect(out).toContain("Template script block: `<`/`>` inject markup");
@@ -969,7 +996,7 @@ describe("buildFindingTitle", () => {
 
 describe("generateReport — new contexts", () => {
   test("jsUri report shows JavaScript URI assessment", () => {
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "q",
       matches: [[0, 5]],
       context: "jsUri",
@@ -986,7 +1013,7 @@ describe("generateReport — new contexts", () => {
   });
 
   test("responseSplitting report shows CRLF assessment", () => {
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "redir",
       matches: [[0, 0]],
       context: "Response Splitting (CRLF)",
@@ -1002,7 +1029,7 @@ describe("generateReport — new contexts", () => {
   });
 
   test("jsTemplateLiteral with $ and { shows expression hole", () => {
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "t",
       matches: [[0, 1]],
       context: "jsTemplateLiteral",
@@ -1018,7 +1045,7 @@ describe("generateReport — new contexts", () => {
   });
 
   test("importMapString shows import map assessment", () => {
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "mod",
       matches: [[0, 1]],
       context: "importMapString",
@@ -1033,7 +1060,7 @@ describe("generateReport — new contexts", () => {
   });
 
   test("dataUri shows data URI assessment", () => {
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "src",
       matches: [[0, 1]],
       context: "dataUri",
@@ -1048,7 +1075,7 @@ describe("generateReport — new contexts", () => {
   });
 
   test("rawtextElement with closing tag shows escape payload", () => {
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "q",
       matches: [[0, 1]],
       context: "rawtextElement",
@@ -1063,7 +1090,7 @@ describe("generateReport — new contexts", () => {
   });
 
   test("svgContext with < shows SVG assessment", () => {
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "q",
       matches: [[0, 1]],
       context: "svgContext",
@@ -1078,7 +1105,7 @@ describe("generateReport — new contexts", () => {
   });
 
   test("htmlBaseInjection with < shows base tag payload", () => {
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "q",
       matches: [[0, 1]],
       context: "htmlBaseInjection",
@@ -1093,7 +1120,7 @@ describe("generateReport — new contexts", () => {
   });
 
   test("domClobber shows clobbering assessment", () => {
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "n",
       matches: [[0, 1]],
       context: "domClobber",
@@ -1107,7 +1134,7 @@ describe("generateReport — new contexts", () => {
   });
 
   test("CSS with @ shows @-rule assessment", () => {
-    const param: any = {
+    const param: AnalyzedReflectedParameter = {
       name: "c",
       matches: [[0, 1]],
       context: "css",
@@ -1123,7 +1150,7 @@ describe("generateReport — new contexts", () => {
 });
 
 describe("generateReport - standalone JS response PoC", () => {
-  const mk = (over: any): any => ({
+  const mk = (over: Partial<AnalyzedReflectedParameter>): AnalyzedReflectedParameter => ({
     name: "cbName",
     matches: [[10, 14]],
     context: "jsInQuote",
@@ -1172,7 +1199,7 @@ describe("generateReport - standalone JS response PoC", () => {
 });
 
 describe("generateReport server-side templates", () => {
-  const report = (context: string, evidence?: string, severity = "critical") =>
+  const report = (context: string, evidence?: string, severity: SeverityTier = "critical") =>
     generateReport(
       {
         name: "q",
@@ -1183,7 +1210,7 @@ describe("generateReport server-side templates", () => {
         source: "URL",
         aggressive: ["{{", "}}"],
         evidence,
-      } as any,
+      },
       "<html><body>baseline body text</body></html>",
     );
 
@@ -1224,7 +1251,7 @@ describe("generateReport quote of a quoted context", () => {
       confirmed: true,
       source: "URL",
       aggressive: ['"', "'"],
-    } as any);
+    });
     expect(out).toContain("String breakout via `'`");
     expect(out).toContain("Test: `'-alert(1)-'`");
   });
@@ -1242,7 +1269,7 @@ describe("generateReport subdomain redirects and snippet escaping", () => {
       aggressive,
       headers: ["Location"],
       redirectPosition: "subdomain",
-    } as any);
+    });
 
   test("names the chars that break out of the subdomain", () => {
     expect(redirect(["?", "\\", "<"])).toContain(
@@ -1265,7 +1292,7 @@ describe("generateReport subdomain redirects and snippet escaping", () => {
       aggressive: [],
       headers: ["Location"],
       redirectPosition: "host-suffix",
-    } as any);
+    });
     expect(out).toContain("the value ends the host: `.evil.com` makes it an attacker's subdomain");
     expect(out).toContain("Test: `.evil.com`");
   });
@@ -1281,7 +1308,7 @@ describe("generateReport subdomain redirects and snippet escaping", () => {
         source: "URL",
         value: "abc",
         aggressive: ["<"],
-      } as any,
+      },
       "abc|`\\",
     );
     expect(out).toContain("`abc\\|\\`\\\\` (offset 0)");
@@ -1289,7 +1316,7 @@ describe("generateReport subdomain redirects and snippet escaping", () => {
 });
 
 describe("generateReport encodings that got through", () => {
-  const report = (variants: any, refusedForms?: number) =>
+  const report = (variants: Record<string, EncodingVariant[]> | undefined, refusedForms?: number) =>
     generateReport(
       {
         name: "q",
@@ -1299,9 +1326,9 @@ describe("generateReport encodings that got through", () => {
         confirmed: true,
         source: "URL",
         aggressive: ["<", ">"],
-        variants,
+        ...(variants ? { variants } : {}),
         ...(refusedForms ? { refusedForms } : {}),
-      } as any,
+      },
       "",
     );
 
@@ -1354,7 +1381,9 @@ describe("generateReport encodings that got through", () => {
   });
 
   test("REFLECTOR_DATA carries variants in place of via", () => {
-    const variants = { "<": [{ form: "&#60;", via: "html-entity", layer: "server" }] };
+    const variants: Record<string, EncodingVariant[]> = {
+      "<": [{ form: "&#60;", via: "html-entity", layer: "server" }],
+    };
     const block = buildStructuredDataBlock([
       {
         name: "q",
@@ -1364,7 +1393,7 @@ describe("generateReport encodings that got through", () => {
         confirmed: true,
         aggressive: ["<"],
         variants,
-      } as any,
+      },
     ]);
     expect(block).toContain(`"variants":${JSON.stringify(variants)}`);
     expect(block).not.toContain('"via":{');
@@ -1372,7 +1401,7 @@ describe("generateReport encodings that got through", () => {
 });
 
 describe("trapped handler and javascript: URL values", () => {
-  const report = (context: string, aggressive: string[], jsTrap?: string) =>
+  const report = (context: string, aggressive: string[], jsTrap?: JsTrap) =>
     generateReport(
       {
         name: "(param name)",
@@ -1383,7 +1412,7 @@ describe("trapped handler and javascript: URL values", () => {
         source: "ParamName",
         aggressive,
         ...(jsTrap ? { jsTrap } : {}),
-      } as any,
+      },
       "",
     );
   const PAREN_FREE = ["'", "=", ">", "{", "}", ",", "+", "/", "*"];
