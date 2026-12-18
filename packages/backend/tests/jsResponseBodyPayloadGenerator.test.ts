@@ -167,7 +167,7 @@ describe("JsResponseBodyPayloadGenerator.prepare()", () => {
     lines.push(
       i % 997 === 0
         ? `f(REF); s = "REF"; t = \`REF\`; // REF\nq = 'a\\'REF';`
-        : `g${i} = \`row \${a} => \${b}\` + "s\\"x" + 'y'; /* c */ // n${i}`,
+        : `g${String(i)} = \`row \${a} => \${b}\` + "s\\"x" + 'y'; /* c */ // n${String(i)}`,
     );
   }
   const body = lines.join("\n");

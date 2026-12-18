@@ -31,7 +31,7 @@ describe("JS quote state", () => {
   test("every occurrence of a value in a large script is classified", () => {
     const lines: string[] = [];
     for (let i = 0; i < 2000; i++) {
-      lines.push(`var s${i} = "q${i}"; call(\`t\${i}\`, 'x\\'y');`);
+      lines.push(`var s${String(i)} = "q${String(i)}"; call(\`t\${i}\`, 'x\\'y');`);
     }
     lines.push(`var last = 'VAL';`);
     const html = `<script>${lines.join("\n")}</script>`;

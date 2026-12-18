@@ -42,7 +42,7 @@ describe("JS response lexer state", () => {
   test("every one of many occurrences in a large body is classified", () => {
     const lines: string[] = [];
     for (let i = 0; i < 3000; i++) {
-      lines.push(`f${i}("s\\"${i}", true); // true`);
+      lines.push(`f${String(i)}("s\\"${String(i)}", true); // true`);
     }
     lines.push("x = `true`;");
     expect(jsContexts(lines.join("\n"), "true")).toEqual(["js", "jsTemplateLiteral"]);
@@ -79,7 +79,7 @@ describe("JSON response string state", () => {
   test("every one of many occurrences in a large body is classified", () => {
     const items: string[] = [];
     for (let i = 0; i < 3000; i++) {
-      items.push(`{"n":"item \\"${i}\\"","v":"true"}`);
+      items.push(`{"n":"item \\"${String(i)}\\"","v":"true"}`);
     }
     items.push(`{"raw":true}`);
     const generator = new JsonResponseBodyPayloadGenerator(`[${items.join(",")}]`);

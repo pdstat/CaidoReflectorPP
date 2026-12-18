@@ -63,5 +63,5 @@ export function rewrap(wrapping: Wrapping, original: string, text: string): stri
     return encodeBase64(bytes, wrapping === "base64url");
   }
   const [header, , signature] = original.split(".");
-  return `${header}.${encodeBase64(bytes, true)}.${signature}`;
+  return `${String(header)}.${encodeBase64(bytes, true)}.${String(signature)}`;
 }
