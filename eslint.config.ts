@@ -37,8 +37,8 @@ function sonarjsRecommended(): Linter.Config {
 }
 
 /**
- * The Vue presets set some rules to "warn". Warnings cannot be frozen in the suppressions file and
- * are ignored in practice (docs/adr/0004), so every rule is an error.
+ * The Vue presets set some rules to "warn". Warnings are ignored in practice
+ * (docs/adr/0022), so every rule is an error.
  */
 function warningsAsErrors(configs: Linter.Config[]): Linter.Config[] {
   return configs.map((config) => ({

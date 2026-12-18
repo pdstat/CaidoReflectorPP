@@ -268,8 +268,7 @@ function sourceOf(element: unknown): string {
   return "text" in element && typeof element.text === "string" ? element.text : "";
 }
 
-// Moved from src/payloadGenerator.ts (original location) for modularization.
-// NOTE: Keep default export name stable for existing imports via shim.
+// param-repeater imports the default export by name: keep it.
 class ResponseBodyPayloadGenerator {
   root: HTMLElement;
   body = "";

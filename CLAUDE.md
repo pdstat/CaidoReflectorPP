@@ -21,11 +21,8 @@ pnpm watch
 # Type-check all packages
 pnpm typecheck
 
-# Lint (type-aware; existing violations are frozen in eslint-suppressions.json, docs/adr/0004)
+# Lint (type-aware; no frozen violations, docs/adr/0022)
 pnpm lint
-
-# After fixing frozen violations, shrink the suppressions file
-pnpm exec eslint . --prune-suppressions
 
 # Unused files, exports and dependencies (knip), and duplicated source (jscpd)
 pnpm knip
