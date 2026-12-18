@@ -37,8 +37,10 @@ function fixture(page: (v: string) => string, escape: EscapeSpec): ReplayFixture
 }
 
 async function finding(page: (v: string) => string, escape: EscapeSpec) {
-  const f = (await runFixture(fixture(page, escape))).body.find((p) => p.name === "name");
-  return f && { context: f.context, severity: f.severity };
+  const found = (await runFixture(fixture(page, escape))).body.find(
+    (param) => param.name === "name",
+  );
+  return found && { context: found.context, severity: found.severity };
 }
 
 beforeAll(() => configStore.set("logLowFindings", true));
@@ -46,14 +48,14 @@ afterAll(() => configStore.set("logLowFindings", false));
 
 describe("a short value that also occurs where the param never reaches", () => {
   test("escaped in a quoted attribute: no script finding, as on the page without it", async () => {
-    const f = await finding(withChanceMatches, htmlEscape);
-    expect(f?.context).not.toBe("Script");
-    expect(f).toEqual(await finding(plain, htmlEscape));
+    const found = await finding(withChanceMatches, htmlEscape);
+    expect(found?.context).not.toBe("Script");
+    expect(found).toEqual(await finding(plain, htmlEscape));
   });
 
   test("raw in a quoted attribute: the attribute's quote breakout, as without them", async () => {
-    const f = await finding(withChanceMatches, {});
-    expect(f).toEqual({ context: 'Tag Attribute (") Value', severity: "high" });
-    expect(f).toEqual(await finding(plain, {}));
+    const found = await finding(withChanceMatches, {});
+    expect(found).toEqual({ context: 'Tag Attribute (") Value', severity: "high" });
+    expect(found).toEqual(await finding(plain, {}));
   });
 });

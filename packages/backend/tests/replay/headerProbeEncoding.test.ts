@@ -20,9 +20,9 @@ test("a path segment after the leading / shows '/', so it can leave the site", a
     baseline: { code: 302, headers: { Location: "/dashboard" }, body: "" },
     reflection: { source: "Path", param: "1", headerTemplates: { Location: "/__REFLECT__" } },
   });
-  const f = header.find((p) => p.redirectPosition === "path-root");
-  expect(f?.aggressive).toEqual(expect.arrayContaining(["/", "\\"]));
-  expect(f?.severity).toBe("high");
+  const finding = header.find((param) => param.redirectPosition === "path-root");
+  expect(finding?.aggressive).toEqual(expect.arrayContaining(["/", "\\"]));
+  expect(finding?.severity).toBe("high");
 });
 
 test("a request header reflected in Location shows its URL chars", async () => {
@@ -36,8 +36,8 @@ test("a request header reflected in Location shows its URL chars", async () => {
       headerTemplates: { Location: "__REFLECT__" },
     },
   });
-  const f = header.find((p) => p.source === "Header");
-  expect(f?.aggressive).toEqual(expect.arrayContaining([":", "/", "?", "#"]));
+  const finding = header.find((param) => param.source === "Header");
+  expect(finding?.aggressive).toEqual(expect.arrayContaining([":", "/", "?", "#"]));
 });
 
 describe("what a header probe sends", () => {

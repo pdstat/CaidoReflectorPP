@@ -29,17 +29,17 @@ function fixture(
       bodyTemplate: template,
       escape: {
         ...escape,
-        custom: (v) => {
-          sent.push(v);
-          return escape.custom ? escape.custom(v) : v;
+        custom: (value) => {
+          sent.push(value);
+          return escape.custom ? escape.custom(value) : value;
         },
       },
     },
   };
 }
 
-async function finding(f: ReplayFixture) {
-  return (await runFixture(f)).body.find((p) => p.name === "q");
+async function finding(replay: ReplayFixture) {
+  return (await runFixture(replay)).body.find((param) => param.name === "q");
 }
 
 describe("with Extended probes off", () => {
@@ -76,21 +76,21 @@ describe("with Extended probes off", () => {
     "a value as the host, %s, is host control from the baseline",
     async (name, inner, context, severity) => {
       const sent: string[] = [];
-      const f = await finding(fixture(`off-${name.replace(/\W+/g, "-")}`, page(inner), sent));
-      expect(f?.context).toBe(context);
-      expect(f?.severity).toBe(severity);
-      expect(f?.confirmed).toBe(true);
-      expect(sent.some((v) => v.includes(".invalid"))).toBe(false);
+      const found = await finding(fixture(`off-${name.replace(/\W+/g, "-")}`, page(inner), sent));
+      expect(found?.context).toBe(context);
+      expect(found?.severity).toBe(severity);
+      expect(found?.confirmed).toBe(true);
+      expect(sent.some((value) => value.includes(".invalid"))).toBe(false);
     },
   );
 
   test("a value at the start of a URL needs the probe: no host control", async () => {
     const sent: string[] = [];
-    const f = await finding(
+    const found = await finding(
       fixture("off-start", page(`<script src="__REFLECT__"></script>`), sent),
     );
-    expect(f?.context ?? "").not.toMatch(/^URL (Host|Subdomain)/);
-    expect(sent.some((v) => v.includes(".invalid"))).toBe(false);
+    expect(found?.context ?? "").not.toMatch(/^URL (Host|Subdomain)/);
+    expect(sent.some((value) => value.includes(".invalid"))).toBe(false);
   });
 
   test.each([
@@ -98,37 +98,39 @@ describe("with Extended probes off", () => {
     ["the userinfo", `<script src="https://__REFLECT__@cdn.example/app.js"></script>`],
     ["the query", `<script src="//cdn.example/app.js?v=__REFLECT__"></script>`],
   ])("a value in %s is not host control", async (name, inner) => {
-    const f = await finding(fixture(`off-${name.replace(/\W+/g, "-")}`, page(inner)));
-    expect(f?.context ?? "").not.toMatch(/^URL (Host|Subdomain)/);
+    const found = await finding(fixture(`off-${name.replace(/\W+/g, "-")}`, page(inner)));
+    expect(found?.context ?? "").not.toMatch(/^URL (Host|Subdomain)/);
   });
 
   test("the baseline alone is not enough: the probe's marker must come back in the host", async () => {
     const keepsOwnHost: EscapeSpec = {
       ...ENCODED,
-      custom: (v) => (v === "refval123" ? v : `cdn.example/${v}`),
+      custom: (value) => (value === "refval123" ? value : `cdn.example/${value}`),
     };
-    const f = fixture(
+    const replay = fixture(
       "off-fixed",
       page(`<script src="//__REFLECT__/app.js"></script>`),
       [],
       keepsOwnHost,
     );
-    expect((await finding(f))?.context ?? "").not.toMatch(/^URL Host/);
+    expect((await finding(replay))?.context ?? "").not.toMatch(/^URL Host/);
   });
 
   test("the report suggests a host with no dot", async () => {
-    const f = required(
+    const found = required(
       await finding(fixture("off-report", page(`<script src="//__REFLECT__/app.js"></script>`))),
     );
-    expect(generateReport(f)).toContain("2130706433");
+    expect(generateReport(found)).toContain("2130706433");
   });
 });
 
 describe("with Extended probes on", () => {
   test("the value at the start of a URL is probed for host control", async () => {
     const sent: string[] = [];
-    const f = await finding(fixture("on-start", page(`<script src="__REFLECT__"></script>`), sent));
-    expect(f?.context).toBe("URL Host Control (script source)");
-    expect(sent.some((v) => v.includes(".invalid"))).toBe(true);
+    const found = await finding(
+      fixture("on-start", page(`<script src="__REFLECT__"></script>`), sent),
+    );
+    expect(found?.context).toBe("URL Host Control (script source)");
+    expect(sent.some((value) => value.includes(".invalid"))).toBe(true);
   });
 });

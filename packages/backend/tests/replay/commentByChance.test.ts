@@ -29,9 +29,9 @@ const fixture = (name: string, template: string): ReplayFixture => ({
 describe("a value that a comment holds only by chance", () => {
   test("is reported in the script string it reflects in, not as a comment breakout", async () => {
     const { body } = await runFixture(fixture("comment-by-chance", page("__REFLECT__")));
-    const p = body.find((r) => r.name === "offerType");
-    expect(p?.context).toMatch(/^Script String/);
-    expect(p?.severity).not.toMatch(/high|critical/);
+    const param = body.find((reflected) => reflected.name === "offerType");
+    expect(param?.context).toMatch(/^Script String/);
+    expect(param?.severity).not.toMatch(/high|critical/);
   });
 
   test("a value that does reflect in a comment is still a comment reflection", async () => {
@@ -40,7 +40,7 @@ describe("a value that a comment holds only by chance", () => {
       ...fixture("comment-real", template),
       reflection: { source: "URL", param: "offerType", bodyTemplate: template },
     });
-    expect(body.find((r) => r.name === "offerType")).toMatchObject({
+    expect(body.find((param) => param.name === "offerType")).toMatchObject({
       context: "HTML Comment",
       confirmed: true,
     });

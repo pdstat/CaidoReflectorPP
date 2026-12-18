@@ -9,8 +9,8 @@ import { fakeExchange, fakeRequest, fakeResponse, fakeSpec } from "#fakes/caido"
 function makeServer(host: string, query: string, extra: (v: string) => string) {
   const response = (body: string) =>
     fakeResponse({ body, headers: { "Content-Type": "text/html" } });
-  const reflect = (q: string) => {
-    const raw = /(?:^|&)q=([^&]*)/.exec(q)?.[1] ?? "";
+  const reflect = (queryText: string) => {
+    const raw = /(?:^|&)q=([^&]*)/.exec(queryText)?.[1] ?? "";
     let value = raw.replace(/\+/g, " ");
     try {
       value = decodeURIComponent(value);
@@ -28,8 +28,8 @@ function makeServer(host: string, query: string, extra: (v: string) => string) {
   const request = fakeRequest(init, { getQuery: () => query, toSpec: spec });
   const sdk = {
     console: { log: vi.fn(), error: vi.fn() },
-    requests: { send: vi.fn(async (s: ProbeSpec) => fakeExchange(reflect(s.getQuery()))) },
-    findings: { create: vi.fn(async (_f: FindingSpec): Promise<undefined> => undefined) },
+    requests: { send: vi.fn(async (probe: ProbeSpec) => fakeExchange(reflect(probe.getQuery()))) },
+    findings: { create: vi.fn(async (_spec: FindingSpec): Promise<undefined> => undefined) },
   };
   return { input: fakeExchange(reflect(query), request), sdk };
 }
@@ -39,8 +39,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function reported(sdk: ReturnType<typeof makeServer>["sdk"]): Array<Record<string, unknown>> {
-  return sdk.findings.create.mock.calls.flatMap(([f]) => {
-    const json = /<!-- REFLECTOR_DATA([\s\S]*?)-->/.exec(f.description ?? "")?.[1];
+  return sdk.findings.create.mock.calls.flatMap(([spec]) => {
+    const json = /<!-- REFLECTOR_DATA([\s\S]*?)-->/.exec(spec.description ?? "")?.[1];
     const parsed: unknown = json === undefined ? [] : JSON.parse(json.trimStart());
     return Array.isArray(parsed) ? parsed.filter(isRecord) : [];
   });
@@ -50,7 +50,7 @@ function firstDescription(sdk: ReturnType<typeof makeServer>["sdk"]): string | u
   return sdk.findings.create.mock.calls[0]?.[0].description;
 }
 
-const entities = (v: string) => v.replace(/&lt;/g, "<").replace(/&#x3c;/gi, "<");
+const entities = (value: string) => value.replace(/&lt;/g, "<").replace(/&#x3c;/gi, "<");
 
 beforeAll(() => {
   configStore.set("noSniffContentTypes", ["text/html"]);
@@ -65,9 +65,9 @@ beforeEach(() => {
 
 describe("a value the server decodes before reflecting (gap plan E6)", () => {
   test('"+" as a space is found, probed and reported with its decoding', async () => {
-    const { input, sdk } = makeServer("plus.test", "q=two+words", (v) => v);
+    const { input, sdk } = makeServer("plus.test", "q=two+words", (value) => value);
     await run(input, sdk);
-    const entry = reported(sdk).find((e) => e["param"] === "q");
+    const entry = reported(sdk).find((row) => row["param"] === "q");
     expect(entry).toMatchObject({
       context: "html",
       severity: "high",
@@ -83,18 +83,20 @@ describe("a value the server decodes before reflecting (gap plan E6)", () => {
   test("an entity-encoded value decoded by the server is found", async () => {
     const { input, sdk } = makeServer("entity.test", "q=ab%26lt%3Bcd", entities);
     await run(input, sdk);
-    expect(reported(sdk).find((e) => e["param"] === "q")).toMatchObject({
+    expect(reported(sdk).find((row) => row["param"] === "q")).toMatchObject({
       severity: "high",
       serverDecodes: "entity",
     });
   });
 
   test("a value the server %u-decodes is found and probed", async () => {
-    const percentU = (v: string) =>
-      v.replace(/%u([0-9a-f]{4})/gi, (_m, h: string) => String.fromCharCode(parseInt(h, 16)));
+    const percentU = (value: string) =>
+      value.replace(/%u([0-9a-f]{4})/gi, (_match, hex: string) =>
+        String.fromCharCode(parseInt(hex, 16)),
+      );
     const { input, sdk } = makeServer("percentu.test", "q=ab%25u003Ccd", percentU);
     await run(input, sdk);
-    expect(reported(sdk).find((e) => e["param"] === "q")).toMatchObject({
+    expect(reported(sdk).find((row) => row["param"] === "q")).toMatchObject({
       severity: "high",
       serverDecodes: "percentU",
     });
@@ -102,25 +104,27 @@ describe("a value the server decodes before reflecting (gap plan E6)", () => {
   });
 
   test("a plain value reports no server decoding", async () => {
-    const { input, sdk } = makeServer("plain.test", "q=hello", (v) => v);
+    const { input, sdk } = makeServer("plain.test", "q=hello", (value) => value);
     await run(input, sdk);
-    const entry = reported(sdk).find((e) => e["param"] === "q");
+    const entry = reported(sdk).find((row) => row["param"] === "q");
     expect(entry).toBeDefined();
     expect(entry).not.toHaveProperty("serverDecodes");
   });
 
   test('a literal "%" ("100%" sent as 100%25) is probed, not a URIError', async () => {
-    const { input, sdk } = makeServer("percent.test", "q=100%25+off", (v) => v);
+    const { input, sdk } = makeServer("percent.test", "q=100%25+off", (value) => value);
     await expect(run(input, sdk)).resolves.not.toThrow();
-    expect(reported(sdk).find((e) => e["context"] === "html")).toMatchObject({ severity: "high" });
+    expect(reported(sdk).find((row) => row["context"] === "html")).toMatchObject({
+      severity: "high",
+    });
   });
 });
 
 describe("a value the server reflects in another case", () => {
   test("an upper-cased value is probed and its payload written without lowercase", async () => {
-    const { input, sdk } = makeServer("upper.test", "q=hello", (v) => v.toUpperCase());
+    const { input, sdk } = makeServer("upper.test", "q=hello", (value) => value.toUpperCase());
     await run(input, sdk);
-    const entry = reported(sdk).find((e) => e["param"] === "q");
+    const entry = reported(sdk).find((row) => row["param"] === "q");
     expect(entry).toMatchObject({
       context: "html",
       severity: "high",
@@ -133,9 +137,9 @@ describe("a value the server reflects in another case", () => {
   });
 
   test("a lower-cased value is probed", async () => {
-    const { input, sdk } = makeServer("lower.test", "q=HelloWorld", (v) => v.toLowerCase());
+    const { input, sdk } = makeServer("lower.test", "q=HelloWorld", (value) => value.toLowerCase());
     await run(input, sdk);
-    expect(reported(sdk).find((e) => e["param"] === "q")).toMatchObject({
+    expect(reported(sdk).find((row) => row["param"] === "q")).toMatchObject({
       severity: "high",
       confirmed: true,
       serverDecodes: "lower",
@@ -147,6 +151,6 @@ describe("a value the server reflects in another case", () => {
   test("a value that shows in another case only by chance is not confirmed", async () => {
     const { input, sdk } = makeServer("chance.test", "q=hello", () => "HELLO");
     await run(input, sdk);
-    expect(reported(sdk).filter((e) => e["confirmed"])).toEqual([]);
+    expect(reported(sdk).filter((row) => row["confirmed"])).toEqual([]);
   });
 });

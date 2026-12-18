@@ -16,9 +16,9 @@ function fixture(name: string, template: string, escape: EscapeSpec = ENCODED): 
   };
 }
 
-async function finding(f: ReplayFixture) {
-  const { body } = await runFixture(f);
-  return body.find((p) => p.name === "q");
+async function finding(replay: ReplayFixture) {
+  const { body } = await runFixture(replay);
+  return body.find((param) => param.name === "q");
 }
 
 // Quotes and angle brackets HTML-encoded: no tag or attribute breakout.
@@ -28,28 +28,28 @@ const ENCODED: EscapeSpec = {
 };
 // Braces encoded as well: the DOM still holds "{{" once the entities are decoded.
 const BRACES_ENCODED: EscapeSpec = {
-  custom: (v) => v.replace(/[{}"'<>]/g, (c) => `&#${c.charCodeAt(0)};`),
+  custom: (value) => value.replace(/[{}"'<>]/g, (char) => `&#${char.charCodeAt(0)};`),
 };
 // Inside a script block only "</" is neutralised.
-const NO_CLOSE: EscapeSpec = { custom: (v) => v.replace(/<\//g, "<\\/") };
+const NO_CLOSE: EscapeSpec = { custom: (value) => value.replace(/<\//g, "<\\/") };
 
 const page = (body: string, head = "") => `<html><head>${head}</head><body>${body}</body></html>`;
 
 describe("interpolation", () => {
   test("{{ }} in HTML text inside ng-app is critical AngularJS template injection", async () => {
-    const f = required(
+    const found = required(
       await finding(
         fixture("ng-text", `<html><body ng-app><p>Hello __REFLECT__</p></body></html>`),
       ),
     );
-    expect(f.confirmed).toBe(true);
-    expect(f.context).toBe("Client-Side Template Injection (AngularJS)");
-    expect(f.severity).toBe("critical");
-    expect(f.aggressive).toEqual(["{{", "}}"]);
+    expect(found.confirmed).toBe(true);
+    expect(found.context).toBe("Client-Side Template Injection (AngularJS)");
+    expect(found.severity).toBe("critical");
+    expect(found.aggressive).toEqual(["{{", "}}"]);
   });
 
   test("entity-encoded braces still reach AngularJS as {{ }}", async () => {
-    const f = required(
+    const found = required(
       await finding(
         fixture(
           "ng-enc",
@@ -58,11 +58,11 @@ describe("interpolation", () => {
         ),
       ),
     );
-    expect(f.context).toBe("Client-Side Template Injection (AngularJS)");
+    expect(found.context).toBe("Client-Side Template Injection (AngularJS)");
   });
 
   test("an attribute value inside ng-app is interpolated too", async () => {
-    const f = required(
+    const found = required(
       await finding(
         fixture(
           "ng-attr",
@@ -70,49 +70,51 @@ describe("interpolation", () => {
         ),
       ),
     );
-    expect(f.context).toBe("Client-Side Template Injection (AngularJS)");
+    expect(found.context).toBe("Client-Side Template Injection (AngularJS)");
   });
 
   test("petite-vue v-scope interpolates text", async () => {
-    const f = required(
+    const found = required(
       await finding(fixture("pvue", page(`<div v-scope><p>__REFLECT__</p></div>`))),
     );
-    expect(f.context).toBe("Client-Side Template Injection (petite-vue)");
+    expect(found.context).toBe("Client-Side Template Injection (petite-vue)");
   });
 
   test("ng-non-bindable switches interpolation off: a delimiter gadget", async () => {
-    const f = required(
+    const found = required(
       await finding(
         fixture("ng-nb", `<html><body ng-app><p ng-non-bindable>__REFLECT__</p></body></html>`),
       ),
     );
-    expect(f.context).toBe("Template Delimiters (no framework scope)");
-    expect(f.severity).toBe("low");
-    expect(gadgetFor(f)).toBe("template-delimiter");
+    expect(found.context).toBe("Template Delimiters (no framework scope)");
+    expect(found.severity).toBe("low");
+    expect(gadgetFor(found)).toBe("template-delimiter");
   });
 
   test("{{ }} in text with no framework scope is a delimiter gadget", async () => {
-    const f = required(await finding(fixture("noscope", page(`<p>Results for __REFLECT__</p>`))));
-    expect(f.context).toBe("Template Delimiters (no framework scope)");
+    const found = required(
+      await finding(fixture("noscope", page(`<p>Results for __REFLECT__</p>`))),
+    );
+    expect(found.context).toBe("Template Delimiters (no framework scope)");
   });
 
   test("{{ }} in an attribute with no framework scope is not reported", async () => {
-    const f = await finding(fixture("noscope-attr", page(`<input value="__REFLECT__">`)));
-    expect(f?.context ?? "").not.toMatch(/Template|Directive|Data Attribute/);
+    const found = await finding(fixture("noscope-attr", page(`<input value="__REFLECT__">`)));
+    expect(found?.context ?? "").not.toMatch(/Template|Directive|Data Attribute/);
   });
 
   test("a real tag breakout outranks a delimiter gadget", async () => {
-    const f = required(
+    const found = required(
       await finding(fixture("raw-html", page(`<p>__REFLECT__</p>`), { default: "raw" })),
     );
-    expect(f.context).not.toMatch(/Template|Delimiter/);
-    expect(f.severity).toBe("high");
+    expect(found.context).not.toMatch(/Template|Delimiter/);
+    expect(found.severity).toBe("high");
   });
 });
 
 describe("directives", () => {
   test("ng-click inside ng-app with ( arriving is critical", async () => {
-    const f = required(
+    const found = required(
       await finding(
         fixture(
           "ng-click",
@@ -120,20 +122,20 @@ describe("directives", () => {
         ),
       ),
     );
-    expect(f.context).toBe("Framework Directive (ng-click, AngularJS)");
-    expect(f.severity).toBe("critical");
+    expect(found.context).toBe("Framework Directive (ng-click, AngularJS)");
+    expect(found.severity).toBe("critical");
   });
 
   test("ng-click without ng-app is a library-data-attr gadget", async () => {
-    const f = required(
+    const found = required(
       await finding(fixture("ng-click-off", page(`<button ng-click="__REFLECT__">go</button>`))),
     );
-    expect(f.context).toBe("Library Data Attribute (ng-click)");
-    expect(gadgetFor(f)).toBe("library-data-attr");
+    expect(found.context).toBe("Library Data Attribute (ng-click)");
+    expect(gadgetFor(found)).toBe("library-data-attr");
   });
 
   test("Alpine x-on:click inside x-data is critical", async () => {
-    const f = required(
+    const found = required(
       await finding(
         fixture(
           "alpine",
@@ -141,11 +143,11 @@ describe("directives", () => {
         ),
       ),
     );
-    expect(f.context).toBe("Framework Directive (x-on:click, Alpine)");
+    expect(found.context).toBe("Framework Directive (x-on:click, Alpine)");
   });
 
   test("Knockout data-bind is critical when knockout is loaded", async () => {
-    const f = required(
+    const found = required(
       await finding(
         fixture(
           "ko",
@@ -156,21 +158,21 @@ describe("directives", () => {
         ),
       ),
     );
-    expect(f.context).toBe("Framework Directive (data-bind, Knockout)");
-    expect(f.severity).toBe("critical");
+    expect(found.context).toBe("Framework Directive (data-bind, Knockout)");
+    expect(found.severity).toBe("critical");
   });
 
   test("data-bind without knockout is a gadget", async () => {
-    const f = required(
+    const found = required(
       await finding(fixture("ko-off", page(`<span data-bind="__REFLECT__"></span>`))),
     );
-    expect(f.context).toBe("Library Data Attribute (data-bind)");
+    expect(found.context).toBe("Library Data Attribute (data-bind)");
   });
 });
 
 describe("Bootstrap data attributes", () => {
   test("data-content rendered as HTML with < arriving is high", async () => {
-    const f = required(
+    const found = required(
       await finding(
         fixture(
           "bs-html",
@@ -178,24 +180,24 @@ describe("Bootstrap data attributes", () => {
         ),
       ),
     );
-    expect(f.context).toBe("Bootstrap HTML Data Attribute (data-content)");
-    expect(f.severity).toBe("high");
+    expect(found.context).toBe("Bootstrap HTML Data Attribute (data-content)");
+    expect(found.severity).toBe("high");
   });
 
   test("data-bs-content without data-bs-html is a gadget", async () => {
-    const f = required(
+    const found = required(
       await finding(
         fixture("bs-text", page(`<a data-bs-toggle="popover" data-bs-content="__REFLECT__">i</a>`)),
       ),
     );
-    expect(f.context).toBe("Library Data Attribute (data-bs-content)");
-    expect(gadgetFor(f)).toBe("library-data-attr");
+    expect(found.context).toBe("Library Data Attribute (data-bs-content)");
+    expect(gadgetFor(found)).toBe("library-data-attr");
   });
 });
 
 describe("templating script types", () => {
   test("a Vue x-template on a page that loads Vue is critical", async () => {
-    const f = required(
+    const found = required(
       await finding(
         fixture(
           "vue-xt",
@@ -207,23 +209,23 @@ describe("templating script types", () => {
         ),
       ),
     );
-    expect(f.context).toBe("Client-Side Template Injection (Vue x-template)");
-    expect(f.severity).toBe("critical");
+    expect(found.context).toBe("Client-Side Template Injection (Vue x-template)");
+    expect(found.severity).toBe("critical");
   });
 
   test("an underscore text/template with <% arriving is critical", async () => {
-    const f = required(
+    const found = required(
       await finding(
         fixture("us-tpl", page(`<script type="text/template">hi __REFLECT__</script>`), NO_CLOSE),
       ),
     );
-    expect(f.context).toBe("Client-Side Template Injection (underscore/EJS template)");
-    expect(f.aggressive).toEqual(["<%"]);
+    expect(found.context).toBe("Client-Side Template Injection (underscore/EJS template)");
+    expect(found.aggressive).toEqual(["<%"]);
   });
 
   test("a handlebars template with < and > but no </script> is high", async () => {
-    const strip = { custom: (v: string) => v.replace(/<\//g, "<\\/").replace(/[{}]/g, "") };
-    const f = required(
+    const strip = { custom: (value: string) => value.replace(/<\//g, "<\\/").replace(/[{}]/g, "") };
+    const found = required(
       await finding(
         fixture(
           "hbs",
@@ -232,13 +234,13 @@ describe("templating script types", () => {
         ),
       ),
     );
-    expect(f.context).toBe("Script Data Block (template)");
-    expect(f.severity).toBe("high");
-    expect(f.aggressive).toEqual(["<", ">"]);
+    expect(found.context).toBe("Script Data Block (template)");
+    expect(found.severity).toBe("high");
+    expect(found.aggressive).toEqual(["<", ">"]);
   });
 
   test("an x-template without Vue keeps its script data block finding", async () => {
-    const f = required(
+    const found = required(
       await finding(
         fixture(
           "xt-novue",
@@ -247,20 +249,20 @@ describe("templating script types", () => {
         ),
       ),
     );
-    expect(f.context).toBe("Script Data Block (template)");
+    expect(found.context).toBe("Script Data Block (template)");
   });
 });
 
 describe("template medium cap", () => {
   test("a JS template literal is not capped as if it were a <template> element", async () => {
-    const f = required(
+    const found = required(
       await finding(
         fixture("tpl-literal", page("<script>const m = `Hello __REFLECT__`;</script>"), {
           default: "raw",
         }),
       ),
     );
-    expect(f.context).toBe("JS Template Literal");
-    expect(f.severity).toBe("critical");
+    expect(found.context).toBe("JS Template Literal");
+    expect(found.severity).toBe("critical");
   });
 });

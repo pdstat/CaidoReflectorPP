@@ -26,10 +26,10 @@ const fixture: ReplayFixture = {
     bodyTemplate: `(function(){})();s.ss_(window,'QQ',['https://ads.example.com/vt/1/?fst\\x3d1795454305879\\x26eid\\x3d__REFLECT__\\x26u_h\\x3d1440']);`,
     // Observed live: everything percent-encoded except "(" and ")" ("'" -> %27, "*" -> %2A).
     escape: {
-      custom: (v) =>
-        encodeURIComponent(v).replace(
+      custom: (value) =>
+        encodeURIComponent(value).replace(
           /[!'*~]/g,
-          (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+          (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
         ),
     },
   },

@@ -114,8 +114,8 @@ export interface ReplayFixture {
 
 const SENTINEL = "__REFLECT__";
 
-const htmlEntity = (ch: string): string => {
-  switch (ch) {
+const htmlEntity = (char: string): string => {
+  switch (char) {
     case "<":
       return "&lt;";
     case ">":
@@ -127,24 +127,24 @@ const htmlEntity = (ch: string): string => {
     case "'":
       return "&#39;";
     default:
-      return ch;
+      return char;
   }
 };
 
-const transformChar = (ch: string, mode: EscapeMode): string => {
+const transformChar = (char: string, mode: EscapeMode): string => {
   switch (mode) {
     case "raw":
-      return ch;
+      return char;
     case "drop":
       return "";
     case "htmlentity":
-      return htmlEntity(ch);
+      return htmlEntity(char);
     case "backslash":
-      return "\\" + ch;
+      return "\\" + char;
     case "percent":
-      return encodeURIComponent(ch);
+      return encodeURIComponent(char);
     default:
-      return ch;
+      return char;
   }
 };
 
@@ -152,8 +152,8 @@ function escapeChars(value: string, escape: EscapeSpec | undefined): string {
   const map = escape?.map ?? {};
   const def: EscapeMode = escape?.default ?? "raw";
   let out = "";
-  for (const ch of value) {
-    out += transformChar(ch, map[ch] ?? def);
+  for (const char of value) {
+    out += transformChar(char, map[char] ?? def);
   }
   return out;
 }
@@ -183,7 +183,7 @@ const applyEscape = (value: string, escape?: EscapeSpec): string => {
 
 // Decodes as Express does (querystring.unescape): a malformed sequence such as an overlong
 // %C0%BC becomes U+FFFD instead of failing the whole value.
-const safeDecode = (v: string): string => lenientUnescape(v.replace(/\+/g, "%20"));
+const safeDecode = (value: string): string => lenientUnescape(value.replace(/\+/g, "%20"));
 
 function bodyText(spec: ProbeSpec): string {
   return spec.getBody()?.toText() || "";
@@ -208,9 +208,9 @@ function bodyJsonRawValue(spec: ProbeSpec, jsonPath: string[]): string | undefin
 // A cookie parser URL-decodes the value but leaves "+"; a router decodes a path segment.
 function cookieValue(spec: ProbeSpec, name: string): string | undefined {
   for (const pair of (spec.getHeader("Cookie")?.[0] ?? "").split(/;\s*/)) {
-    const eq = pair.indexOf("=");
-    if (eq !== -1 && pair.slice(0, eq) === name) {
-      return lenientUnescape(pair.slice(eq + 1));
+    const eqIndex = pair.indexOf("=");
+    if (eqIndex !== -1 && pair.slice(0, eqIndex) === name) {
+      return lenientUnescape(pair.slice(eqIndex + 1));
     }
   }
   return undefined;
@@ -223,12 +223,12 @@ function pathSegmentValue(spec: ProbeSpec, index: string): string | undefined {
 
 function formValue(raw: string, name: string): string | undefined {
   for (const pair of raw.split("&")) {
-    const eq = pair.indexOf("=");
-    if (eq === -1) {
+    const eqIndex = pair.indexOf("=");
+    if (eqIndex === -1) {
       continue;
     }
-    if (pair.slice(0, eq) === name) {
-      return safeDecode(pair.slice(eq + 1));
+    if (pair.slice(0, eqIndex) === name) {
+      return safeDecode(pair.slice(eqIndex + 1));
     }
   }
   return undefined;
@@ -255,12 +255,12 @@ const extractInjected = (spec: ProbeSpec, reflection: ReflectionSpec): string | 
   return formValue(formText(spec, reflection.source), reflection.param);
 };
 
-const substitute = (template: string, injected: string, r: ReflectionSpec): string => {
+const substitute = (template: string, injected: string, probe: ReflectionSpec): string => {
   let out = template;
-  for (const [sentinel, spec] of Object.entries(r.extraSentinels ?? {})) {
+  for (const [sentinel, spec] of Object.entries(probe.extraSentinels ?? {})) {
     out = out.split(sentinel).join(applyEscape(injected, spec));
   }
-  return out.split(SENTINEL).join(applyEscape(injected, r.escape));
+  return out.split(SENTINEL).join(applyEscape(injected, probe.escape));
 };
 
 function probeResponseBody(fixture: ReplayFixture, injected: string): string {
@@ -279,8 +279,8 @@ function probeResponseHeaders(
 ): Record<string, string | string[]> {
   const reflection = fixture.reflection;
   const headers: Record<string, string | string[]> = {};
-  for (const [k, v] of Object.entries(fixture.baseline.headers ?? {})) {
-    headers[k] = v;
+  for (const [k, value] of Object.entries(fixture.baseline.headers ?? {})) {
+    headers[k] = value;
   }
   for (const [k, tpl] of Object.entries(reflection.headerTemplates ?? {})) {
     headers[k] = substitute(tpl, injected, reflection);

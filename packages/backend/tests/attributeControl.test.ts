@@ -10,7 +10,7 @@ import {
 } from "./replay/replayHarness.js";
 
 describe("attributeControlAt", () => {
-  const at = (body: string) =>
+  const controlAt = (body: string) =>
     attributeControlAt(body, [[body.indexOf("VAL"), body.indexOf("VAL") + 3]]);
   test.each([
     ['<a href="/x" target="VAL">x</a>', "target"],
@@ -28,7 +28,7 @@ describe("attributeControlAt", () => {
     ['<button commandfor="VAL" command="show-modal">x</button>', "commandfor"],
     ['<a href="/" accesskey="VAL">x</a>', "accesskey"],
   ])("%s → %s", (body, expected) => {
-    expect(at(body)).toBe(expected);
+    expect(controlAt(body)).toBe(expected);
   });
 
   test.each([
@@ -39,7 +39,7 @@ describe("attributeControlAt", () => {
     ['<a target="_blank">VAL</a>'],
     ['<input value="VAL" type="text">'],
   ])("%s → none", (body) => {
-    expect(at(body)).toBeUndefined();
+    expect(controlAt(body)).toBeUndefined();
   });
 });
 
@@ -47,14 +47,14 @@ function fixture(
   name: string,
   template: string,
   escape: EscapeSpec,
-  ct = "text/html",
+  contentType = "text/html",
 ): ReplayFixture {
   return {
     name,
     request: { host: `${name}.step14.example.com`, path: "/p", query: "q=refval123" },
     baseline: {
       code: 200,
-      headers: { "Content-Type": ct },
+      headers: { "Content-Type": contentType },
       body: template.replace(/__REFLECT__/g, "refval123"),
     },
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
@@ -83,19 +83,19 @@ describe("attribute gadgets in the body scan", () => {
     ["popovertarget", '<button popovertarget="__REFLECT__">menu</button>', "invoker-control"],
     ["accesskey", '<a href="/" accesskey="__REFLECT__">home</a>', "accesskey-control"],
   ])("an escaped value in %s is a low gadget", async (attr, inner, gadget) => {
-    const [f] = (await runFixture(fixture(`gadget-${attr}`, page(inner), htmlEscape))).body;
-    expect(f?.context).toBe(`Attribute Control (${attr})`);
-    expect(f?.severity).toBe("low");
-    expect(f?.confirmed).toBe(true);
-    expect(f?.aggressive).toBeUndefined();
-    if (!f) {
+    const [finding] = (await runFixture(fixture(`gadget-${attr}`, page(inner), htmlEscape))).body;
+    expect(finding?.context).toBe(`Attribute Control (${attr})`);
+    expect(finding?.severity).toBe("low");
+    expect(finding?.confirmed).toBe(true);
+    expect(finding?.aggressive).toBeUndefined();
+    if (!finding) {
       throw new Error(`no finding for ${attr}`);
     }
-    expect(gadgetFor(f)).toBe(gadget);
+    expect(gadgetFor(finding)).toBe(gadget);
   });
 
   test("the report says what the attribute controls", async () => {
-    const [f] = (
+    const [finding] = (
       await runFixture(
         fixture(
           "report-sandbox",
@@ -104,31 +104,31 @@ describe("attribute gadgets in the body scan", () => {
         ),
       )
     ).body;
-    if (!f) {
+    if (!finding) {
       throw new Error("no finding for the sandbox attribute");
     }
-    expect(generateReport(f)).toContain("sandbox or permissions policy");
-    expect(generateReport(f)).toContain("allow-scripts allow-same-origin");
+    expect(generateReport(finding)).toContain("sandbox or permissions policy");
+    expect(generateReport(finding)).toContain("allow-scripts allow-same-origin");
   });
 
   test("a quote that breaks out keeps the attribute finding", async () => {
-    const [f] = (
+    const [finding] = (
       await runFixture(
         fixture("breakout", page('<a href="/next" target="__REFLECT__">next</a>'), {}),
       )
     ).body;
-    expect(f?.context).not.toMatch(/^Attribute Control/);
-    expect(["high", "critical"]).toContain(f?.severity);
+    expect(finding?.context).not.toMatch(/^Attribute Control/);
+    expect(["high", "critical"]).toContain(finding?.severity);
   });
 
   test("markup inside a script response is not an attribute", async () => {
-    const f = fixture(
+    const replay = fixture(
       "jsresp",
       'var h = \'<a href="/" target="__REFLECT__">x</a>\';',
       { map: { "'": "backslash", "\\": "backslash" } },
       "application/javascript",
     );
-    const [found] = (await runFixture(f)).body;
+    const [found] = (await runFixture(replay)).body;
     expect(found?.context ?? "").not.toMatch(/^Attribute Control/);
   });
 
@@ -137,7 +137,7 @@ describe("attribute gadgets in the body scan", () => {
       '<iframe src="/3ds" sandbox="allow-forms allow-scripts"></iframe>' +
         '<script type="application/json">{"policy":"__REFLECT__"}</script>',
     );
-    const f: ReplayFixture = {
+    const replay: ReplayFixture = {
       name: "static-sandbox",
       request: { host: "static-sandbox.step14.example.com", path: "/p", query: "q=all" },
       baseline: {
@@ -147,18 +147,18 @@ describe("attribute gadgets in the body scan", () => {
       },
       reflection: { source: "URL", param: "q", bodyTemplate: template, escape: htmlEscape },
     };
-    const found = (await runFixture(f)).body;
-    expect(found.map((r) => r.context)).not.toContainEqual(
+    const found = (await runFixture(replay)).body;
+    expect(found.map((param) => param.context)).not.toContainEqual(
       expect.stringMatching(/^Attribute Control/),
     );
   });
 
   test("an attribute outside the table stays as it was", async () => {
-    const [f] = (
+    const [finding] = (
       await runFixture(
         fixture("title", page('<a href="/next" title="__REFLECT__">next</a>'), htmlEscape),
       )
     ).body;
-    expect(f?.context ?? "").not.toMatch(/^Attribute Control/);
+    expect(finding?.context ?? "").not.toMatch(/^Attribute Control/);
   });
 });

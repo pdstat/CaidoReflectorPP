@@ -5,23 +5,25 @@ import { runFixture, type ReplayFixture, type EscapeSpec, required } from "./rep
 // page writes the URL percent-encoded into fetch(..., {body:'...'}), strips parens and
 // backticks, and turns a space into "+". The browser percent-decodes the URL, so "%27" ends
 // the string.
-function labEncode(v: string): string {
-  return v
+function labEncode(value: string): string {
+  return value
     .replace(/[()`]/g, "")
     .replace(/ /g, "+")
-    .replace(/[?&=;<>'#%]/g, (c) => "%" + c.charCodeAt(0).toString(16));
+    .replace(/[?&=;<>'#%]/g, (char) => "%" + char.charCodeAt(0).toString(16));
 }
 const LAB_ENCODE: EscapeSpec = { custom: labEncode };
 const WITH_PARENS: EscapeSpec = {
-  custom: (v) =>
-    v.replace(/ /g, "+").replace(/[?&=;<>'#%"]/g, (c) => "%" + c.charCodeAt(0).toString(16)),
+  custom: (value) =>
+    value
+      .replace(/ /g, "+")
+      .replace(/[?&=;<>'#%"]/g, (char) => "%" + char.charCodeAt(0).toString(16)),
 };
 const NO_ARROW: EscapeSpec = {
-  custom: (v) =>
-    v
+  custom: (value) =>
+    value
       .replace(/[()`>{}]/g, "")
       .replace(/ /g, "+")
-      .replace(/[?&=;<'#%"]/g, (c) => "%" + c.charCodeAt(0).toString(16)),
+      .replace(/[?&=;<'#%"]/g, (char) => "%" + char.charCodeAt(0).toString(16)),
 };
 
 function fixture(name: string, escape: EscapeSpec): ReplayFixture {
@@ -41,34 +43,34 @@ function fixture(name: string, escape: EscapeSpec): ReplayFixture {
   };
 }
 
-async function finding(f: ReplayFixture) {
-  const { body } = await runFixture(f);
-  return body.find((p) => p.name === "q");
+async function finding(replay: ReplayFixture) {
+  const { body } = await runFixture(replay);
+  return body.find((param) => param.name === "q");
 }
 
 describe("trapped javascript: URL values", () => {
   test("parens blocked: the paren-free chars are probed and the trap recorded", async () => {
-    const f = required(await finding(fixture("lab", LAB_ENCODE)));
-    expect(f.confirmed).toBe(true);
-    expect(f.context).toBe("JavaScript URI");
-    expect(f.severity).toBe("critical");
-    expect(f.jsTrap).toBe("'");
-    expect(f.aggressive).toEqual(expect.arrayContaining(["'", "=", ">", "{", "}", ",", "+"]));
-    expect(f.aggressive).not.toContain("(");
+    const found = required(await finding(fixture("lab", LAB_ENCODE)));
+    expect(found.confirmed).toBe(true);
+    expect(found.context).toBe("JavaScript URI");
+    expect(found.severity).toBe("critical");
+    expect(found.jsTrap).toBe("'");
+    expect(found.aggressive).toEqual(expect.arrayContaining(["'", "=", ">", "{", "}", ",", "+"]));
+    expect(found.aggressive).not.toContain("(");
   });
 
   test("parens arrive: no paren-free probe is needed", async () => {
-    const f = required(await finding(fixture("parens", WITH_PARENS)));
-    expect(f.jsTrap).toBe("'");
-    expect(f.aggressive).toEqual(expect.arrayContaining(["'", "("]));
-    expect(f.aggressive).not.toContain(">");
+    const found = required(await finding(fixture("parens", WITH_PARENS)));
+    expect(found.jsTrap).toBe("'");
+    expect(found.aggressive).toEqual(expect.arrayContaining(["'", "("]));
+    expect(found.aggressive).not.toContain(">");
   });
 
   test("parens and arrow chars blocked: the trap is recorded without them", async () => {
-    const f = required(await finding(fixture("noarrow", NO_ARROW)));
-    expect(f.jsTrap).toBe("'");
-    expect(f.aggressive).not.toContain(">");
-    expect(f.aggressive).not.toContain("{");
+    const found = required(await finding(fixture("noarrow", NO_ARROW)));
+    expect(found.jsTrap).toBe("'");
+    expect(found.aggressive).not.toContain(">");
+    expect(found.aggressive).not.toContain("{");
   });
 });
 
@@ -76,17 +78,21 @@ describe("the layer of an encoded form", () => {
   // The server drops a literal ";", decodes %u escapes, then percent-encodes the URL: %u003B
   // comes back as %3b, which the browser decodes in the javascript: URL.
   const DECODES_PERCENT_U: EscapeSpec = {
-    custom: (v) =>
+    custom: (value) =>
       labEncode(
-        v
+        value
           .replace(/;/g, "")
-          .replace(/%u([0-9a-f]{4})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16))),
+          .replace(/%u([0-9a-f]{4})/gi, (_match, hex: string) =>
+            String.fromCharCode(parseInt(hex, 16)),
+          ),
       ),
   };
 
   test("a form the server decoded is not reported as decoded by the browser", async () => {
-    const f = await finding(fixture("percent-u", DECODES_PERCENT_U));
-    const percentU = f?.variants?.[";"]?.find((v: { via: string }) => v.via === "percent-u");
+    const found = await finding(fixture("percent-u", DECODES_PERCENT_U));
+    const percentU = found?.variants?.[";"]?.find(
+      (variant: { via: string }) => variant.via === "percent-u",
+    );
     expect(percentU).toEqual({ form: "%u003B", via: "percent-u", layer: "server" });
   });
 });

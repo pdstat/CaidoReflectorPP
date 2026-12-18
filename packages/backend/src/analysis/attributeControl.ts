@@ -86,28 +86,30 @@ const ROWS: Array<{
 export const ATTRIBUTE_CONTROL_LABEL = /^attribute control \(([a-z-]+)\)$/;
 
 function rowFor(attr: string, tag?: string) {
-  return ROWS.find((r) => r.attrs.includes(attr) && (!tag || !r.tags || r.tags.includes(tag)));
+  return ROWS.find(
+    (row) => row.attrs.includes(attr) && (!tag || !row.tags || row.tags.includes(tag)),
+  );
 }
 
 const TAG =
   /<([a-zA-Z][\w-]*)((?:\s+[^\s"'=<>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/g;
 const ATTR = /(?<!\s)\s+([^\s"'=<>\/]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
 
-const GADGET_ATTRS = new Set(ROWS.flatMap((r) => r.attrs));
+const GADGET_ATTRS = new Set(ROWS.flatMap((row) => row.attrs));
 
 // True when some offset in `sorted` (ascending) is in [from, to).
-function anyIn(sorted: number[], from: number, to: number): boolean {
-  let lo = 0;
-  let hi = sorted.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
+function anyIn(sorted: number[], from: number, end: number): boolean {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
     if ((sorted[mid] as number) < from) {
-      lo = mid + 1;
+      low = mid + 1;
     } else {
-      hi = mid;
+      high = mid;
     }
   }
-  return lo < sorted.length && (sorted[lo] as number) < to;
+  return low < sorted.length && (sorted[low] as number) < end;
 }
 
 function gadgetAttrInTag(
@@ -116,8 +118,8 @@ function gadgetAttrInTag(
   attrsAt: number,
   starts: number[],
 ): string | undefined {
-  for (const a of attrs.matchAll(ATTR)) {
-    const [whole, attrName, value] = a;
+  for (const attrMatch of attrs.matchAll(ATTR)) {
+    const [whole, attrName, value] = attrMatch;
     if (attrName === undefined || value === undefined) {
       continue;
     }
@@ -125,7 +127,7 @@ function gadgetAttrInTag(
     if (!GADGET_ATTRS.has(attr)) {
       continue;
     }
-    const valueEnd = attrsAt + (a.index ?? 0) + whole.length;
+    const valueEnd = attrsAt + (attrMatch.index ?? 0) + whole.length;
     if (!anyIn(starts, valueEnd - value.length, valueEnd)) {
       continue;
     }
@@ -145,10 +147,10 @@ export function attributeControlAt(
   if (matches.length === 0) {
     return undefined;
   }
-  const starts = matches.map(([s]) => s).sort((a, b) => a - b);
-  for (const m of body.matchAll(TAG)) {
-    const tagAt = m.index ?? 0;
-    const [whole, name, attrs] = m;
+  const starts = matches.map(([start]) => start).sort((left, right) => left - right);
+  for (const match of body.matchAll(TAG)) {
+    const tagAt = match.index ?? 0;
+    const [whole, name, attrs] = match;
     if (name === undefined || attrs === undefined || !anyIn(starts, tagAt, tagAt + whole.length)) {
       continue;
     }

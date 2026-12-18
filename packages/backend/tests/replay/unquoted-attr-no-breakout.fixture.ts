@@ -16,7 +16,7 @@ const fixture: ReplayFixture = {
     source: "URL",
     param: "iid",
     bodyTemplate: `<html><body><input type=hidden id=_iid value=__REFLECT__><p>ok</p></body></html>`,
-    escape: { custom: (v) => v.replace(/[\s<>]/g, "") },
+    escape: { custom: (value) => value.replace(/[\s<>]/g, "") },
   },
 };
 

@@ -16,7 +16,7 @@ const fixture: ReplayFixture = {
     source: "URL",
     param: "v",
     bodyTemplate: `(function(){var a=1;})();//# sourceMappingURL=https://cdn.example.com/fp/sym.map?module=core&version=__REFLECT__&variant=d73a\n//4c7bffae0643`,
-    escape: { custom: (v) => v.toLowerCase().replace(/[^a-z0-9/]/g, "") },
+    escape: { custom: (value) => value.toLowerCase().replace(/[^a-z0-9/]/g, "") },
   },
 };
 

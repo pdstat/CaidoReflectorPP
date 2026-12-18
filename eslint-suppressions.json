@@ -2,17 +2,11 @@
   "caido.config.ts": {
     "@typescript-eslint/naming-convention": {
       "count": 1
-    },
-    "id-length": {
-      "count": 1
     }
   },
   "packages/backend/src/analysis/attributeControl.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
-    },
-    "id-length": {
-      "count": 11
     },
     "no-useless-escape": {
       "count": 2
@@ -461,9 +455,6 @@
     },
     "func-style": {
       "count": 2
-    },
-    "id-length": {
-      "count": 9
     }
   },
   "packages/backend/tests/baseTrackedParamStore.test.ts": {
@@ -503,9 +494,6 @@
     },
     "func-style": {
       "count": 4
-    },
-    "id-length": {
-      "count": 27
     }
   },
   "packages/backend/tests/configStore.test.ts": {
@@ -543,9 +531,6 @@
     },
     "func-style": {
       "count": 5
-    },
-    "id-length": {
-      "count": 9
     }
   },
   "packages/backend/tests/delivery.test.ts": {
@@ -569,9 +554,6 @@
   "packages/backend/tests/encodedUrlSchemes.test.ts": {
     "func-style": {
       "count": 6
-    },
-    "id-length": {
-      "count": 10
     }
   },
   "packages/backend/tests/encodingCatalogue.test.ts": {
@@ -583,9 +565,6 @@
     },
     "func-style": {
       "count": 9
-    },
-    "id-length": {
-      "count": 41
     },
     "sonarjs/concise-regex": {
       "count": 1
@@ -619,9 +598,6 @@
     },
     "func-style": {
       "count": 3
-    },
-    "id-length": {
-      "count": 16
     }
   },
   "packages/backend/tests/gadgets.test.ts": {
@@ -729,9 +705,6 @@
     },
     "func-style": {
       "count": 3
-    },
-    "id-length": {
-      "count": 4
     }
   },
   "packages/backend/tests/mergeEncodedSignals.test.ts": {
@@ -865,22 +838,9 @@
       "count": 4
     }
   },
-  "packages/backend/tests/replay/angularSink.test.ts": {
-    "id-length": {
-      "count": 10
-    }
-  },
   "packages/backend/tests/replay/commentByChance.test.ts": {
     "func-style": {
       "count": 2
-    },
-    "id-length": {
-      "count": 3
-    }
-  },
-  "packages/backend/tests/replay/foreign-quote-collision.fixture.ts": {
-    "id-length": {
-      "count": 1
     }
   },
   "packages/backend/tests/replay/frameset.test.ts": {
@@ -892,30 +852,16 @@
     },
     "func-style": {
       "count": 2
-    },
-    "id-length": {
-      "count": 6
-    }
-  },
-  "packages/backend/tests/replay/gapStep1.test.ts": {
-    "id-length": {
-      "count": 12
     }
   },
   "packages/backend/tests/replay/gapStep4a.test.ts": {
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 1
-    },
-    "id-length": {
-      "count": 14
     }
   },
   "packages/backend/tests/replay/gapStep4b.test.ts": {
     "func-style": {
       "count": 1
-    },
-    "id-length": {
-      "count": 19
     }
   },
   "packages/backend/tests/replay/gapStep5.test.ts": {
@@ -924,9 +870,6 @@
     },
     "func-style": {
       "count": 1
-    },
-    "id-length": {
-      "count": 19
     }
   },
   "packages/backend/tests/replay/gapStep6.test.ts": {
@@ -935,9 +878,6 @@
     },
     "func-style": {
       "count": 1
-    },
-    "id-length": {
-      "count": 26
     }
   },
   "packages/backend/tests/replay/gapStep7.test.ts": {
@@ -949,17 +889,11 @@
     },
     "func-style": {
       "count": 4
-    },
-    "id-length": {
-      "count": 34
     }
   },
   "packages/backend/tests/replay/gapStep8.test.ts": {
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 1
-    },
-    "id-length": {
-      "count": 7
     }
   },
   "packages/backend/tests/replay/headerProbeEncoding.test.ts": {
@@ -968,40 +902,16 @@
     },
     "func-style": {
       "count": 2
-    },
-    "id-length": {
-      "count": 4
-    }
-  },
-  "packages/backend/tests/replay/js-response-comment.fixture.ts": {
-    "id-length": {
-      "count": 1
-    }
-  },
-  "packages/backend/tests/replay/js-response-encoded-in-string.fixture.ts": {
-    "id-length": {
-      "count": 2
     }
   },
   "packages/backend/tests/replay/jsTrap.test.ts": {
     "@typescript-eslint/naming-convention": {
       "count": 1
-    },
-    "id-length": {
-      "count": 16
     }
   },
   "packages/backend/tests/replay/prefixRetry.test.ts": {
     "func-style": {
       "count": 6
-    },
-    "id-length": {
-      "count": 10
-    }
-  },
-  "packages/backend/tests/replay/replayHarness.test.ts": {
-    "id-length": {
-      "count": 32
     }
   },
   "packages/backend/tests/replay/replayHarness.ts": {
@@ -1010,30 +920,16 @@
     },
     "func-style": {
       "count": 8
-    },
-    "id-length": {
-      "count": 8
     }
   },
   "packages/backend/tests/replay/requoted-unquoted-attr.fixture.ts": {
     "func-style": {
-      "count": 1
-    },
-    "id-length": {
       "count": 1
     }
   },
   "packages/backend/tests/replay/shortValue.test.ts": {
     "func-style": {
       "count": 2
-    },
-    "id-length": {
-      "count": 3
-    }
-  },
-  "packages/backend/tests/replay/unquoted-attr-no-breakout.fixture.ts": {
-    "id-length": {
-      "count": 1
     }
   },
   "packages/backend/tests/replay/urlHostMid.test.ts": {
@@ -1042,9 +938,6 @@
     },
     "func-style": {
       "count": 1
-    },
-    "id-length": {
-      "count": 13
     }
   },
   "packages/backend/tests/reporting.test.ts": {
@@ -1093,9 +986,6 @@
     },
     "func-style": {
       "count": 5
-    },
-    "id-length": {
-      "count": 24
     }
   },
   "packages/backend/tests/srcdoc.test.ts": {
@@ -1208,9 +1098,6 @@
     },
     "func-style": {
       "count": 3
-    },
-    "id-length": {
-      "count": 4
     },
     "vue/attribute-hyphenation": {
       "count": 1
