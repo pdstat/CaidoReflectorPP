@@ -27,48 +27,51 @@ interface LabelRule {
   contexts: readonly string[];
 }
 
-// The rules run in this order: a label matching several keeps the first.
-const LABEL_RULES: readonly LabelRule[] = [
-  // An XML document or event stream (analysis/xmlSse.ts): before the generic 'attribute' check.
-  {
-    prefix: "xml ",
-    contexts: [
-      "xmlText",
-      "xmlTag",
-      "xmlAttrDQuote",
-      "xmlAttrSQuote",
-      "xmlCdata",
-      "xmlComment",
-      "xmlPi",
-    ],
-  },
-  { labels: ["event stream"], contexts: ["eventStream"] },
-  { words: ["json script block", "json block"], contexts: ["jsonInQuote", "json"] },
-  // Must precede the generic 'script' / 'attribute' checks, whose words these labels contain.
-  { words: ["script data block"], contexts: ["scriptDataBlock"] },
-  { words: ["tag name"], contexts: ["tagName"] },
-  { words: ["attribute name"], contexts: ["attributeName"] },
-  // Must precede the generic 'script' check: "javascript uri" contains "script".
-  { words: ["javascript uri"], contexts: ["jsUri"] },
-  { labels: ["script"], words: ["script string", "script"], contexts: ["jsInQuote", "js"] },
-  { words: ["style attribute"], contexts: ["styleAttrInQuote", "styleAttr"] },
-  { labels: ["style"], words: ["style string", "style"], contexts: ["cssInQuote", "css"] },
-  {
-    words: ["event handler"],
-    contexts: ["eventHandlerAttrInQuote", "eventHandlerAttr", "eventHandler"],
-  },
-  // A quoted URL/srcset/meta-refresh value whose enclosing quote breaks out escapes
-  // into generic tag-attribute space, reported as attributeInQuote -- accept it here.
-  { words: ["url attribute"], contexts: ["urlAttrInQuote", "urlAttr", "attributeInQuote"] },
-  { words: ["css url"], contexts: ["cssUrl"] },
-  { words: ["srcset"], contexts: ["srcsetUrlInQuote", "srcsetUrl", "attributeInQuote"] },
-  { words: ["meta refresh"], contexts: ["metaRefresh", "attributeInQuote"] },
-  { words: ["iframe srcdoc", "srcdoc"], contexts: ["srcdocHtmlInQuote", "srcdocHtml"] },
-  { labels: ["template"], words: ["template html"], contexts: ["templateHtml"] },
-  { words: ["html comment", "comment"], contexts: ["htmlComment"] },
-  { words: ["tag attribute", "attribute"], contexts: ["attributeInQuote", "attribute"] },
-  { labels: ["html"], words: ["body"], contexts: ["html"] },
-];
+// The rules run in this order: a label matching several keeps the first. Built per call, not at
+// import, so mutation testing can kill the mutants in it.
+function labelRules(): readonly LabelRule[] {
+  return [
+    // An XML document or event stream (analysis/xmlSse.ts): before the generic 'attribute' check.
+    {
+      prefix: "xml ",
+      contexts: [
+        "xmlText",
+        "xmlTag",
+        "xmlAttrDQuote",
+        "xmlAttrSQuote",
+        "xmlCdata",
+        "xmlComment",
+        "xmlPi",
+      ],
+    },
+    { labels: ["event stream"], contexts: ["eventStream"] },
+    { words: ["json script block", "json block"], contexts: ["jsonInQuote", "json"] },
+    // Must precede the generic 'script' / 'attribute' checks, whose words these labels contain.
+    { words: ["script data block"], contexts: ["scriptDataBlock"] },
+    { words: ["tag name"], contexts: ["tagName"] },
+    { words: ["attribute name"], contexts: ["attributeName"] },
+    // Must precede the generic 'script' check: "javascript uri" contains "script".
+    { words: ["javascript uri"], contexts: ["jsUri"] },
+    { labels: ["script"], words: ["script string", "script"], contexts: ["jsInQuote", "js"] },
+    { words: ["style attribute"], contexts: ["styleAttrInQuote", "styleAttr"] },
+    { labels: ["style"], words: ["style string", "style"], contexts: ["cssInQuote", "css"] },
+    {
+      words: ["event handler"],
+      contexts: ["eventHandlerAttrInQuote", "eventHandlerAttr", "eventHandler"],
+    },
+    // A quoted URL/srcset/meta-refresh value whose enclosing quote breaks out escapes
+    // into generic tag-attribute space, reported as attributeInQuote -- accept it here.
+    { words: ["url attribute"], contexts: ["urlAttrInQuote", "urlAttr", "attributeInQuote"] },
+    { words: ["css url"], contexts: ["cssUrl"] },
+    { words: ["srcset"], contexts: ["srcsetUrlInQuote", "srcsetUrl", "attributeInQuote"] },
+    { words: ["meta refresh"], contexts: ["metaRefresh", "attributeInQuote"] },
+    { words: ["iframe srcdoc", "srcdoc"], contexts: ["srcdocHtmlInQuote", "srcdocHtml"] },
+    { labels: ["template"], words: ["template html"], contexts: ["templateHtml"] },
+    { words: ["html comment", "comment"], contexts: ["htmlComment"] },
+    { words: ["tag attribute", "attribute"], contexts: ["attributeInQuote", "attribute"] },
+    { labels: ["html"], words: ["body"], contexts: ["html"] },
+  ];
+}
 
 function matchesRule(label: string, rule: LabelRule): boolean {
   if (rule.prefix !== undefined && label.startsWith(rule.prefix)) {
@@ -82,6 +85,6 @@ function matchesRule(label: string, rule: LabelRule): boolean {
 
 export function allowedDetectionContextsFor(bestContext: string): Set<string> {
   const label = (bestContext || "").toLowerCase();
-  const rule = LABEL_RULES.find((candidate) => matchesRule(label, candidate));
+  const rule = labelRules().find((candidate) => matchesRule(label, candidate));
   return new Set<string>(rule?.contexts ?? []);
 }
