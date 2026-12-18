@@ -13,14 +13,17 @@ function run(name: string, template: string, escape: EscapeSpec) {
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
   });
 }
-const body = async (
+async function body(
   name: string,
   template: string,
   escape: EscapeSpec,
-): Promise<AnalyzedReflectedParameter | undefined> =>
-  (await run(name, template, escape)).body.find((param) => param.confirmed);
+): Promise<AnalyzedReflectedParameter | undefined> {
+  return (await run(name, template, escape)).body.find((param) => param.confirmed);
+}
 
-const strip = (pattern: RegExp): EscapeSpec => ({ custom: (value) => value.replace(pattern, "") });
+function strip(pattern: RegExp): EscapeSpec {
+  return { custom: (value) => value.replace(pattern, "") };
+}
 // PHP htmlspecialchars ENT_COMPAT: ' stays raw.
 const ENT_COMPAT: EscapeSpec = {
   custom: (value) =>
@@ -86,8 +89,8 @@ describe("import map", () => {
 });
 
 describe("Location header", () => {
-  const redirect = (name: string, location: string) =>
-    runFixture({
+  function redirect(name: string, location: string) {
+    return runFixture({
       name,
       request: { host: `${name}.sev.example.com`, path: "/login", query: "next=dashboard123" },
       baseline: {
@@ -97,6 +100,7 @@ describe("Location header", () => {
       },
       reflection: { source: "URL", param: "next", headerTemplates: { Location: location } },
     }).then((result) => result.header[0]);
+  }
 
   test("a value right after the leading / -> //evil.com is host control -> high", async () => {
     expect((await redirect("locroot", "/__REFLECT__"))?.severity).toBe("high");
@@ -138,8 +142,8 @@ describe("Location header", () => {
 
   // Audit 2026-12-11 (barker-social /go): the target must start with the site's own origin,
   // else 403. A probe that replaces the value is refused; one appended to it gets through.
-  const allowlisted = (name: string, original: string, allow: (v: string) => boolean) =>
-    runFixture({
+  function allowlisted(name: string, original: string, allow: (v: string) => boolean) {
+    return runFixture({
       name,
       request: {
         host: `${name}.sev.example.com`,
@@ -154,6 +158,7 @@ describe("Location header", () => {
         escape: { custom: (value) => (allow(value) ? value : "") },
       },
     }).then((result) => result.header[0]);
+  }
 
   test("a prefix-checked redirect target is found by appending to the value -> high", async () => {
     const finding = await allowlisted("prefixallow", "https://site.example", (value) =>

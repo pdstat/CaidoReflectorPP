@@ -7,9 +7,10 @@ import { fakeExchange, fakeRequest, fakeResponse, fakeSpec } from "#fakes/caido"
 // A server that URL-decodes the `q` value ("+" as a space), applies `extra` and reflects the
 // result in HTML text. Each test uses its own host: the limiter keeps per-domain state.
 function makeServer(host: string, query: string, extra: (v: string) => string) {
-  const response = (body: string) =>
-    fakeResponse({ body, headers: { "Content-Type": "text/html" } });
-  const reflect = (queryText: string) => {
+  function response(body: string) {
+    return fakeResponse({ body, headers: { "Content-Type": "text/html" } });
+  }
+  function reflect(queryText: string) {
     const raw = /(?:^|&)q=([^&]*)/.exec(queryText)?.[1] ?? "";
     let value = raw.replace(/\+/g, " ");
     try {
@@ -18,13 +19,13 @@ function makeServer(host: string, query: string, extra: (v: string) => string) {
       /* keep the raw text */
     }
     return response(`<html><body><p>Results for ${extra(value)}</p></body></html>`);
-  };
+  }
   const init = { url: `http://${host}/search` };
-  const spec = (): ProbeSpec => {
+  function spec(): ProbeSpec {
     const fresh = fakeSpec(init);
     fresh.setQuery(query);
     return fresh;
-  };
+  }
   const request = fakeRequest(init, { getQuery: () => query, toSpec: spec });
   const sdk = {
     console: { log: vi.fn(), error: vi.fn() },
@@ -50,7 +51,9 @@ function firstDescription(sdk: ReturnType<typeof makeServer>["sdk"]): string | u
   return sdk.findings.create.mock.calls[0]?.[0].description;
 }
 
-const entities = (value: string) => value.replace(/&lt;/g, "<").replace(/&#x3c;/gi, "<");
+function entities(value: string) {
+  return value.replace(/&lt;/g, "<").replace(/&#x3c;/gi, "<");
+}
 
 beforeAll(() => {
   configStore.set("noSniffContentTypes", ["text/html"]);
@@ -90,10 +93,11 @@ describe("a value the server decodes before reflecting (gap plan E6)", () => {
   });
 
   test("a value the server %u-decodes is found and probed", async () => {
-    const percentU = (value: string) =>
-      value.replace(/%u([0-9a-f]{4})/gi, (_match, hex: string) =>
+    function percentU(value: string) {
+      return value.replace(/%u([0-9a-f]{4})/gi, (_match, hex: string) =>
         String.fromCharCode(parseInt(hex, 16)),
       );
+    }
     const { input, sdk } = makeServer("percentu.test", "q=ab%25u003Ccd", percentU);
     await run(input, sdk);
     expect(reported(sdk).find((row) => row["param"] === "q")).toMatchObject({

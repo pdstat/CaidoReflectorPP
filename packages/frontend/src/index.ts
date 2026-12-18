@@ -8,7 +8,7 @@ import type { FrontendSDK } from "#types";
 import Settings from "#views/Settings.vue";
 
 // This is the entry point for the frontend plugin
-export const init = (sdk: FrontendSDK) => {
+export function init(sdk: FrontendSDK) {
   Reflector.init(sdk);
   Reflector.settings.sendAllToBackend().catch((error: unknown) => {
     console.error(
@@ -48,4 +48,4 @@ export const init = (sdk: FrontendSDK) => {
   sdk.sidebar.registerItem("Reflector++", "/reflector-config", {
     icon: "fas fa-biohazard",
   });
-};
+}

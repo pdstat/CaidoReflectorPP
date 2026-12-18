@@ -452,9 +452,6 @@
   "packages/backend/tests/attributeControl.test.ts": {
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 1
-    },
-    "func-style": {
-      "count": 2
     }
   },
   "packages/backend/tests/baseTrackedParamStore.test.ts": {
@@ -491,9 +488,6 @@
   "packages/backend/tests/breakoutSeverity.test.ts": {
     "@typescript-eslint/naming-convention": {
       "count": 1
-    },
-    "func-style": {
-      "count": 4
     }
   },
   "packages/backend/tests/configStore.test.ts": {
@@ -528,9 +522,6 @@
     },
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 1
-    },
-    "func-style": {
-      "count": 5
     }
   },
   "packages/backend/tests/delivery.test.ts": {
@@ -551,20 +542,12 @@
       "count": 2
     }
   },
-  "packages/backend/tests/encodedUrlSchemes.test.ts": {
-    "func-style": {
-      "count": 6
-    }
-  },
   "packages/backend/tests/encodingCatalogue.test.ts": {
     "@typescript-eslint/naming-convention": {
       "count": 1
     },
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 1
-    },
-    "func-style": {
-      "count": 9
     },
     "sonarjs/concise-regex": {
       "count": 1
@@ -595,9 +578,6 @@
   "packages/backend/tests/eventHandlerGate.test.ts": {
     "@typescript-eslint/naming-convention": {
       "count": 1
-    },
-    "func-style": {
-      "count": 3
     }
   },
   "packages/backend/tests/gadgets.test.ts": {
@@ -702,9 +682,6 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
-    },
-    "func-style": {
-      "count": 3
     }
   },
   "packages/backend/tests/mergeEncodedSignals.test.ts": {
@@ -838,20 +815,12 @@
       "count": 4
     }
   },
-  "packages/backend/tests/replay/commentByChance.test.ts": {
-    "func-style": {
-      "count": 2
-    }
-  },
   "packages/backend/tests/replay/frameset.test.ts": {
     "@typescript-eslint/naming-convention": {
       "count": 1
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
-    },
-    "func-style": {
-      "count": 2
     }
   },
   "packages/backend/tests/replay/gapStep4a.test.ts": {
@@ -859,24 +828,13 @@
       "count": 1
     }
   },
-  "packages/backend/tests/replay/gapStep4b.test.ts": {
-    "func-style": {
-      "count": 1
-    }
-  },
   "packages/backend/tests/replay/gapStep5.test.ts": {
     "@typescript-eslint/no-confusing-void-expression": {
-      "count": 1
-    },
-    "func-style": {
       "count": 1
     }
   },
   "packages/backend/tests/replay/gapStep6.test.ts": {
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 1
-    },
-    "func-style": {
       "count": 1
     }
   },
@@ -886,9 +844,6 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
-    },
-    "func-style": {
-      "count": 4
     }
   },
   "packages/backend/tests/replay/gapStep8.test.ts": {
@@ -899,9 +854,6 @@
   "packages/backend/tests/replay/headerProbeEncoding.test.ts": {
     "@typescript-eslint/require-await": {
       "count": 1
-    },
-    "func-style": {
-      "count": 2
     }
   },
   "packages/backend/tests/replay/jsTrap.test.ts": {
@@ -909,35 +861,14 @@
       "count": 1
     }
   },
-  "packages/backend/tests/replay/prefixRetry.test.ts": {
-    "func-style": {
-      "count": 6
-    }
-  },
   "packages/backend/tests/replay/replayHarness.ts": {
     "@typescript-eslint/require-await": {
       "count": 1
-    },
-    "func-style": {
-      "count": 8
-    }
-  },
-  "packages/backend/tests/replay/requoted-unquoted-attr.fixture.ts": {
-    "func-style": {
-      "count": 1
-    }
-  },
-  "packages/backend/tests/replay/shortValue.test.ts": {
-    "func-style": {
-      "count": 2
     }
   },
   "packages/backend/tests/replay/urlHostMid.test.ts": {
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 2
-    },
-    "func-style": {
-      "count": 1
     }
   },
   "packages/backend/tests/reporting.test.ts": {
@@ -983,9 +914,6 @@
   "packages/backend/tests/serverDecodedBaseline.test.ts": {
     "@typescript-eslint/require-await": {
       "count": 2
-    },
-    "func-style": {
-      "count": 5
     }
   },
   "packages/backend/tests/srcdoc.test.ts": {
@@ -1063,9 +991,6 @@
   "packages/frontend/src/index.ts": {
     "@typescript-eslint/explicit-module-boundary-types": {
       "count": 1
-    },
-    "func-style": {
-      "count": 1
     }
   },
   "packages/frontend/src/settings.ts": {
@@ -1095,9 +1020,6 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 5
-    },
-    "func-style": {
-      "count": 3
     },
     "vue/attribute-hyphenation": {
       "count": 1

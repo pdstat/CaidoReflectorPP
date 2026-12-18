@@ -3,28 +3,32 @@ import { runFixture, type ReplayFixture } from "./replayHarness.js";
 // The value reflects in one JSON-escaped script string ('"' and '\' backslash-escaped, "</" as
 // \u003c/), and the page holds it elsewhere by chance, in a comment. Chars that arrive in the
 // script string break out of no comment.
-const page = (reflected: string) => `<html><head><script>
+function page(reflected: string) {
+  return `<html><head><script>
 var config = {"widget":"offer","offerType":"${reflected}","mode":"inline"};
 </script></head><body>
 <!-- complete-purchase-button-component -->
 <div class="purchase-button">Buy</div>
 </body></html>`;
+}
 
-const fixture = (name: string, template: string): ReplayFixture => ({
-  name,
-  request: { query: "offerType=purchase", host: `${name}.example`, path: "/offer/show" },
-  baseline: {
-    code: 200,
-    headers: { "Content-Type": "text/html; charset=utf-8" },
-    body: template.replace("__REFLECT__", "purchase"),
-  },
-  reflection: {
-    source: "URL",
-    param: "offerType",
-    bodyTemplate: template,
-    escape: { map: { '"': "backslash", "\\": "backslash" }, sequences: { "</": "\\u003c/" } },
-  },
-});
+function fixture(name: string, template: string): ReplayFixture {
+  return {
+    name,
+    request: { query: "offerType=purchase", host: `${name}.example`, path: "/offer/show" },
+    baseline: {
+      code: 200,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+      body: template.replace("__REFLECT__", "purchase"),
+    },
+    reflection: {
+      source: "URL",
+      param: "offerType",
+      bodyTemplate: template,
+      escape: { map: { '"': "backslash", "\\": "backslash" }, sequences: { "</": "\\u003c/" } },
+    },
+  };
+}
 
 describe("a value that a comment holds only by chance", () => {
   test("is reported in the script string it reflects in, not as a comment breakout", async () => {

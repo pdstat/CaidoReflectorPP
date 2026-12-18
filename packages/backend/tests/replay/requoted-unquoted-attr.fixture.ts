@@ -4,10 +4,10 @@ import type { ReplayFixture } from "./replayHarness.js";
 // attribute unquoted (`value=orch`), replaces " ' < > with spaces, and re-quotes the value
 // as soon as it contains whitespace. A probed space therefore "survives" but always lands
 // inside a quoted value -- no attribute breakout.
-const requote = (value: string): string => {
+function requote(value: string): string {
   const cleaned = value.replace(/["'<>]/g, " ");
   return /\s/.test(cleaned) ? `"${cleaned}"` : cleaned;
-};
+}
 
 const fixture: ReplayFixture = {
   name: "unquoted-attr-requoted-on-space",

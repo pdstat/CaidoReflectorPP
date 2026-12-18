@@ -23,7 +23,9 @@ function fixture(
   };
 }
 
-const esc = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function esc(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 // Replaces "<open> a*b <close>" with the product, as an engine evaluating that syntax would.
 function evaluate(open: string, close: string): (v: string) => string {
@@ -34,8 +36,9 @@ function evaluate(open: string, close: string): (v: string) => string {
     );
 }
 
-const autoescape = (value: string) =>
-  value.replace(/[<>"'&]/g, (char) => `&#${char.charCodeAt(0)};`);
+function autoescape(value: string) {
+  return value.replace(/[<>"'&]/g, (char) => `&#${char.charCodeAt(0)};`);
+}
 
 async function ssti(replay: ReplayFixture) {
   const { ssti: found } = await runFixture(replay);
@@ -106,8 +109,9 @@ describe("evaluated arithmetic", () => {
 describe("errors split the polyglot", () => {
   test("an engine rejecting <% still evaluates ${} on its own probe", async () => {
     const dollar = evaluate("${", "}");
-    const mako = (value: string) =>
-      value.includes("<%") ? "mako.exceptions.SyntaxException" : dollar(value);
+    function mako(value: string) {
+      return value.includes("<%") ? "mako.exceptions.SyntaxException" : dollar(value);
+    }
     const finding = required(
       await ssti(fixture("mako", { custom: mako }, (value) => (value.includes("<%") ? 500 : 200))),
     );
@@ -116,10 +120,11 @@ describe("errors split the polyglot", () => {
   });
 
   test("an engine error with no product is a low template-error gadget", async () => {
-    const handlebars = (value: string) =>
-      /\{\{\d+\*/.test(value)
+    function handlebars(value: string) {
+      return /\{\{\d+\*/.test(value)
         ? "Parse error on line 1:\n{{12*34}}\n--^\nExpecting 'ID', got 'INVALID'"
         : value;
+    }
     const finding = required(
       await ssti(
         fixture("handlebars", { custom: handlebars }, (value) =>

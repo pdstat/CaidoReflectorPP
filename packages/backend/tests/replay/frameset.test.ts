@@ -10,10 +10,13 @@ const ENTITIES = {
   "&": "htmlentity",
 } as const;
 
-const framePage = (src: (v: string) => string, value: string, escaped: boolean): ReplayFixture => {
-  const page = (input: string) =>
-    `<html><head><title>Portal</title></head>` +
-    `<frameset rows="100%"><frame src="${src(input)}" name="main"></frameset></html>`;
+function framePage(src: (v: string) => string, value: string, escaped: boolean): ReplayFixture {
+  function page(input: string) {
+    return (
+      `<html><head><title>Portal</title></head>` +
+      `<frameset rows="100%"><frame src="${src(input)}" name="main"></frameset></html>`
+    );
+  }
   return {
     name: `frameset-${value}`,
     request: {
@@ -29,7 +32,7 @@ const framePage = (src: (v: string) => string, value: string, escaped: boolean):
       ...(escaped ? { escape: { map: ENTITIES } } : {}),
     },
   };
-};
+}
 
 describe("a value in a frame's src", () => {
   test("the whole src, entity-encoded: a javascript: URL, critical", async () => {

@@ -3,13 +3,16 @@ import { configStore } from "#stores/configStore";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 import { probeLimiter } from "#net/probeLimiter";
 import { generateReport } from "#analysis/reporting";
-const firstVia = (
+function firstVia(
   finding: AnalyzedReflectedParameter | undefined,
   char: string,
-): string | undefined => finding?.variants?.[char]?.[0]?.via;
+): string | undefined {
+  return finding?.variants?.[char]?.[0]?.via;
+}
 
-const page = (inner: string) =>
-  `<html><head><meta charset="utf-8"></head><body>${inner}</body></html>`;
+function page(inner: string) {
+  return `<html><head><meta charset="utf-8"></head><body>${inner}</body></html>`;
+}
 
 function found(
   name: string,
@@ -30,9 +33,12 @@ function found(
   }).then((result) => result.body.find((param) => param.confirmed));
 }
 
-const strip = (pattern: RegExp): EscapeSpec => ({ custom: (value) => value.replace(pattern, "") });
-const decodeEntities = (value: string) =>
-  value.replace(/&#(\d+);/g, (_match, code) => String.fromCharCode(+code));
+function strip(pattern: RegExp): EscapeSpec {
+  return { custom: (value) => value.replace(pattern, "") };
+}
+function decodeEntities(value: string) {
+  return value.replace(/&#(\d+);/g, (_match, code) => String.fromCharCode(+code));
+}
 
 beforeEach(() => configStore.set("extendedProbes", true));
 
@@ -108,8 +114,11 @@ describe("every form that gets through is recorded", () => {
 
 describe("request layout", () => {
   // A strict decoder rejects the whole value when it holds a %u escape or invalid UTF-8.
-  const strict = (value: string) =>
-    /%u[0-9a-f]{4}|\uFFFD/i.test(value) ? "<html><body>Bad Request</body></html>" : undefined;
+  function strict(value: string) {
+    return /%u[0-9a-f]{4}|\uFFFD/i.test(value)
+      ? "<html><body>Bad Request</body></html>"
+      : undefined;
+  }
 
   test("a %u or overlong form does not poison the forms a strict parser takes", async () => {
     const finding = await found(
@@ -183,7 +192,9 @@ describe("request layout", () => {
 
 describe("on a backlogged domain", () => {
   afterEach(() => vi.restoreAllMocks());
-  const backlogged = () => vi.spyOn(probeLimiter, "isBacklogged").mockReturnValue(true);
+  function backlogged() {
+    return vi.spyOn(probeLimiter, "isBacklogged").mockReturnValue(true);
+  }
 
   test("a char that raises the severity is still tried; one that raises nothing is not", async () => {
     backlogged();
@@ -221,11 +232,12 @@ describe("a request refused whole is split until what passes is found", () => {
   // value; the server then decodes every entity spelling.
   const CANONICAL =
     /[<>"']|%(3c|3e|22|27)|%u00|&(lt|gt|quot|apos);|&#(60|62|34|39);|\\x(3c|3e|22|27)|\\u00(3c|3e|22|27)/i;
-  const refuse = (value: string) =>
-    CANONICAL.test(value) ? "<html><body>Forbidden</body></html>" : undefined;
+  function refuse(value: string) {
+    return CANONICAL.test(value) ? "<html><body>Forbidden</body></html>" : undefined;
+  }
   const namedEntities: Record<string, string> = { lt: "<", gt: ">", quot: '"', apos: "'" };
-  const decodeAll = (value: string) =>
-    value
+  function decodeAll(value: string) {
+    return value
       .replace(/&#x([0-9a-f]+);?/gi, (_match: string, hex: string) =>
         String.fromCodePoint(parseInt(hex, 16)),
       )
@@ -233,6 +245,7 @@ describe("a request refused whole is split until what passes is found", () => {
       .replace(/&(lt|gt|quot|apos)(;?)/g, (match: string, entityName: string, semi: string) =>
         entityName === "apos" && !semi ? match : (namedEntities[entityName] ?? match),
       );
+  }
 
   test("an uncommon entity spelling the filter misses gets < through", async () => {
     const finding = await found(
@@ -253,7 +266,7 @@ describe("a request refused whole is split until what passes is found", () => {
   });
 
   test("one refused form among many costs a few requests, not one per form", async () => {
-    const run = async (name: string, refused?: (v: string) => string | undefined) => {
+    async function run(name: string, refused?: (v: string) => string | undefined) {
       const sent: string[] = [];
       const finding = await found(
         name,
@@ -268,7 +281,7 @@ describe("a request refused whole is split until what passes is found", () => {
         refused,
       );
       return { f: finding, sent: sent.length };
-    };
+    }
     const open = await run("waf-none");
     const one = await run("waf-one", (value) =>
       value.includes("&#60;") ? "<html><body>Forbidden</body></html>" : undefined,

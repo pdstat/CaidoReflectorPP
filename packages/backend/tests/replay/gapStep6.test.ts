@@ -33,7 +33,9 @@ const BRACES_ENCODED: EscapeSpec = {
 // Inside a script block only "</" is neutralised.
 const NO_CLOSE: EscapeSpec = { custom: (value) => value.replace(/<\//g, "<\\/") };
 
-const page = (body: string, head = "") => `<html><head>${head}</head><body>${body}</body></html>`;
+function page(body: string, head = "") {
+  return `<html><head>${head}</head><body>${body}</body></html>`;
+}
 
 describe("interpolation", () => {
   test("{{ }} in HTML text inside ng-app is critical AngularJS template injection", async () => {

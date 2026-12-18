@@ -5,9 +5,16 @@ const QUOTED = `<html><body><button onclick="doSomething('__REFLECT__')">x</butt
 const UNQUOTED = `<html><body><button onclick=doSomething('__REFLECT__')>x</button></body></html>`;
 const ARROW = `<html><body><button onclick="items.forEach(i => track('__REFLECT__'))">x</button></body></html>`;
 
-const strip = (pattern: RegExp): EscapeSpec => ({ custom: (value) => value.replace(pattern, "") });
-const entities = (value: string): string =>
-  value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+function strip(pattern: RegExp): EscapeSpec {
+  return { custom: (value) => value.replace(pattern, "") };
+}
+function entities(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 // PHP htmlspecialchars(ENT_QUOTES): the JS engine runs the decoded value, where &#039; is '.
 function htmlspecialchars(value: string): string {
   return entities(value).replace(/'/g, "&#039;");
@@ -31,8 +38,9 @@ function found(
   }).then((result) => result.body);
 }
 
-const charsOf = (out: AnalyzedReflectedParameter[]): string[] | undefined =>
-  out.find((param) => param.confirmed)?.aggressive;
+function charsOf(out: AnalyzedReflectedParameter[]): string[] | undefined {
+  return out.find((param) => param.confirmed)?.aggressive;
+}
 
 describe("event handler nested-string gate", () => {
   test("a value that can close its string is confirmed", async () => {

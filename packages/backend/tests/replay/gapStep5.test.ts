@@ -34,13 +34,14 @@ async function finding(replay: ReplayFixture) {
 
 // A server that JS-escapes a value for a double-quoted string: backslash, quotes, and
 // "<"/">" as \x3c/\x3e. No string breakout, but "<" still arrives at runtime.
-const jsEscape = (value: string) =>
-  value
+function jsEscape(value: string) {
+  return value
     .replace(/\\/g, "\\\\")
     .replace(/"/g, '\\"')
     .replace(/'/g, "\\'")
     .replace(/</g, "\\x3c")
     .replace(/>/g, "\\x3e");
+}
 const JS_ESCAPED: EscapeSpec = { custom: jsEscape };
 // Same, but "<" and ">" become HTML entities: inert in innerHTML.
 const ENTITY_LT: EscapeSpec = {

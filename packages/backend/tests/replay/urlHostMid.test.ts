@@ -7,7 +7,9 @@ import { generateReport } from "#analysis/reporting";
 const ENCODED: EscapeSpec = {
   map: { '"': "htmlentity", "'": "htmlentity", "<": "htmlentity", ">": "htmlentity" },
 };
-const page = (inner: string) => `<html><head></head><body>${inner}</body></html>`;
+function page(inner: string) {
+  return `<html><head></head><body>${inner}</body></html>`;
+}
 
 function fixture(
   name: string,

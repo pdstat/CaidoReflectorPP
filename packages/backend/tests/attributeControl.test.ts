@@ -10,8 +10,9 @@ import {
 } from "./replay/replayHarness.js";
 
 describe("attributeControlAt", () => {
-  const controlAt = (body: string) =>
-    attributeControlAt(body, [[body.indexOf("VAL"), body.indexOf("VAL") + 3]]);
+  function controlAt(body: string) {
+    return attributeControlAt(body, [[body.indexOf("VAL"), body.indexOf("VAL") + 3]]);
+  }
   test.each([
     ['<a href="/x" target="VAL">x</a>', "target"],
     ["<button formtarget=VAL>x</button>", "formtarget"],
@@ -64,7 +65,9 @@ function fixture(
 const htmlEscape: EscapeSpec = {
   map: { "<": "htmlentity", ">": "htmlentity", '"': "htmlentity", "'": "htmlentity" },
 };
-const page = (inner: string) => `<html><body>${inner}</body></html>`;
+function page(inner: string) {
+  return `<html><body>${inner}</body></html>`;
+}
 
 describe("attribute gadgets in the body scan", () => {
   beforeAll(() => configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES));

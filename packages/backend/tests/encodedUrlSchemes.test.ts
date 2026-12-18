@@ -2,13 +2,16 @@ import type { AnalyzedReflectedParameter } from "#core/types";
 import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 
-const sdk = () => ({ console: { log: (): void => undefined, error: (): void => undefined } });
+function sdk() {
+  return { console: { log: (): void => undefined, error: (): void => undefined } };
+}
 
 describe("an encoded char in a data: URL", () => {
-  const liveIn = (html: string): boolean =>
-    new ResponseBodyPayloadGenerator(html)
+  function liveIn(html: string): boolean {
+    return new ResponseBodyPayloadGenerator(html)
       .detect(sdk(), { context: ["dataUri"] }, "AAAAA", "<", "BBBBB")
       .some((detail) => detail.context === "dataUri");
+  }
 
   test.each([
     ["an entity", `<iframe src="data:text/html,AAAAA&lt;BBBBB"></iframe>`],
@@ -36,11 +39,13 @@ describe("an encoded char in a data: URL", () => {
 });
 
 describe("an entity-encoded javascript: scheme in an SVG URL position", () => {
-  const positions = (value: string): string[] => [
-    `<svg><a><animate attributeName="href" values="${value}MARK1234"/><text>l</text></a></svg>`,
-    `<svg><a><set attributeName="href" to="${value}MARK1234"/><text>l</text></a></svg>`,
-    `<svg><a xlink:href="${value}MARK1234"><text>l</text></a></svg>`,
-  ];
+  function positions(value: string): string[] {
+    return [
+      `<svg><a><animate attributeName="href" values="${value}MARK1234"/><text>l</text></a></svg>`,
+      `<svg><a><set attributeName="href" to="${value}MARK1234"/><text>l</text></a></svg>`,
+      `<svg><a xlink:href="${value}MARK1234"><text>l</text></a></svg>`,
+    ];
+  }
 
   test.each(["javascript&colon;", "java&#x09;script:", "&#x6a;avascript:", "java&Tab;script:"])(
     "%s runs as javascript:",
@@ -53,19 +58,21 @@ describe("an entity-encoded javascript: scheme in an SVG URL position", () => {
 });
 
 // PHP htmlspecialchars(ENT_QUOTES).
-const entities = (value: string): string =>
-  value
+function entities(value: string): string {
+  return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
+}
 // A server that percent-encodes every char but letters and digits into the URL it builds.
-const percent = (value: string): string =>
-  value.replace(
+function percent(value: string): string {
+  return value.replace(
     /[^A-Za-z0-9]/g,
     (char) => "%" + char.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"),
   );
+}
 
 const DATA_FRAME = `<html><body><iframe src="data:text/html,__REFLECT__"></iframe></body></html>`;
 
@@ -82,8 +89,9 @@ function found(name: string, escape: EscapeSpec): Promise<AnalyzedReflectedParam
   }).then((result) => result.body);
 }
 
-const charsOf = (out: AnalyzedReflectedParameter[]): string[] | undefined =>
-  out.find((param) => param.confirmed)?.aggressive;
+function charsOf(out: AnalyzedReflectedParameter[]): string[] | undefined {
+  return out.find((param) => param.confirmed)?.aggressive;
+}
 
 describe("a data: URL in an iframe", () => {
   test("an HTML-escaped < is live", async () => {

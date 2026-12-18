@@ -41,13 +41,15 @@ test("a request header reflected in Location shows its URL chars", async () => {
 });
 
 describe("what a header probe sends", () => {
-  const recordingSdk = (seen: string[]): ScanSdk =>
-    fakeScanSdk(async (spec: ProbeSpec) => {
+  function recordingSdk(seen: string[]): ScanSdk {
+    return fakeScanSdk(async (spec: ProbeSpec) => {
       seen.push(spec.getQuery(), spec.getHeader("Referer")?.[0] ?? "");
       return fakeExchange(fakeResponse({ code: 302 }));
     });
-  const request = (headers: Record<string, string>) =>
-    fakeRequest({ url: "https://example.com/?next=%2Fhome%3Fa%3D1%26b%3D2", headers });
+  }
+  function request(headers: Record<string, string>) {
+    return fakeRequest({ url: "https://example.com/?next=%2Fhome%3Fa%3D1%26b%3D2", headers });
+  }
 
   test("a query value is percent-encoded once, prefix included", async () => {
     const seen: string[] = [];

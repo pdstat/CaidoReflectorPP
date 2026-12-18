@@ -16,11 +16,18 @@ const htmlEscape: EscapeSpec = {
   },
 };
 
-const input = (value: string) => `<form><input id="name" name="name" value="${value}"></form>`;
-const withChanceMatches = (value: string) =>
-  "<html><head><script>var test = 1; window.test();" +
-  `</script></head><body><a href="/docs/app-testing/about">docs</a>${input(value)}</body></html>`;
-const plain = (value: string) => `<html><body>${input(value)}</body></html>`;
+function input(value: string) {
+  return `<form><input id="name" name="name" value="${value}"></form>`;
+}
+function withChanceMatches(value: string) {
+  return (
+    "<html><head><script>var test = 1; window.test();" +
+    `</script></head><body><a href="/docs/app-testing/about">docs</a>${input(value)}</body></html>`
+  );
+}
+function plain(value: string) {
+  return `<html><body>${input(value)}</body></html>`;
+}
 
 let host = 0;
 function fixture(page: (v: string) => string, escape: EscapeSpec): ReplayFixture {

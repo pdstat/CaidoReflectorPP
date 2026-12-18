@@ -28,7 +28,9 @@ const ENCODED: EscapeSpec = {
 };
 // Same, and every javascript: variant broken: a form target or link can only be re-hosted.
 const NO_SCRIPT: EscapeSpec = { ...ENCODED, custom: (value) => value.replace(/script/gi, "") };
-const page = (inner: string) => `<html><head></head><body>${inner}</body></html>`;
+function page(inner: string) {
+  return `<html><head></head><body>${inner}</body></html>`;
+}
 
 describe("URL host control", () => {
   test("the full src of a script is critical host control", async () => {

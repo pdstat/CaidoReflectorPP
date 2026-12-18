@@ -16,7 +16,7 @@ const drops = ref<ScanDrops>({ pending: 0, retried: 0, missed: 0, missedRequests
 const error = ref("");
 let timer: ReturnType<typeof setInterval> | undefined;
 
-const refresh = async () => {
+async function refresh() {
   try {
     hosts.value = await Reflector.sdk.backend.getThrottledHosts();
     drops.value = await Reflector.sdk.backend.getScanDrops();
@@ -24,21 +24,21 @@ const refresh = async () => {
   } catch (caught) {
     error.value = `Could not load throttled hosts: ${caught}`;
   }
-};
+}
 
-const reset = async (host: string) => {
+async function reset(host: string) {
   try {
     await Reflector.sdk.backend.resetThrottledHost(host);
   } catch (caught) {
     error.value = `Could not reset ${host}: ${caught}`;
   }
   await refresh();
-};
+}
 
-const remaining = (millis: number) => {
+function remaining(millis: number) {
   const seconds = Math.ceil(millis / 1000);
   return seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
-};
+}
 
 onMounted(async () => {
   const firstRefresh = refresh();
