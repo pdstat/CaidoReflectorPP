@@ -281,8 +281,9 @@ describe("TagPositions", () => {
 });
 
 describe("TagPositions: a < that starts no tag", () => {
-  const namePositionOf = (body: string, mark: string) =>
-    new TagPositions(body).namePositionAt(body.indexOf(mark));
+  function namePositionOf(body: string, mark: string) {
+    return new TagPositions(body).namePositionAt(body.indexOf(mark));
+  }
   test.each([
     ['<input title="<b VAL">', "a quoted attribute value"],
     ["<!-- <b VAL -->", "a comment"],

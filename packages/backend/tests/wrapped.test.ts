@@ -12,15 +12,16 @@ import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk, fakeSpec } from "
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
 // This @types/node predates the "base64url" encoding name: convert through standard base64.
-const toUrl = (base64: string) =>
-  base64
+function toUrl(base64: string) {
+  return base64
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/(?<!=)=+$/, "");
-const b64 = (text: string, url = false) => {
+}
+function b64(text: string, url = false) {
   const std = Buffer.from(text, "utf8").toString("base64");
   return url ? toUrl(std) : std;
-};
+}
 function defined<T>(value: T | undefined): T {
   if (value === undefined) {
     throw new Error("expected a value, got undefined");
@@ -35,8 +36,9 @@ function nameIn(json: string): string {
   return isObject && "name" in parsed ? String(parsed.name) : "undefined";
 }
 
-const fromB64 = (encoded: string) =>
-  Buffer.from(encoded.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
+function fromB64(encoded: string) {
+  return Buffer.from(encoded.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
+}
 
 // A deterministic PRNG, so the round-trip property runs over the same inputs every time.
 function rng(seed: number) {
@@ -81,8 +83,9 @@ describe("base64 and UTF-8 codecs", () => {
   });
 });
 
-const jwtOf = (payload: object, header: object = { alg: "HS256", typ: "JWT" }) =>
-  `${b64(JSON.stringify(header), true)}.${b64(JSON.stringify(payload), true)}.c2lnbmF0dXJl`;
+function jwtOf(payload: object, header: object = { alg: "HS256", typ: "JWT" }) {
+  return `${b64(JSON.stringify(header), true)}.${b64(JSON.stringify(payload), true)}.c2lnbmF0dXJl`;
+}
 
 describe("unwrap", () => {
   test.each([
@@ -140,8 +143,11 @@ describe("enumeration and probing", () => {
     configStore.setCheckPathSegmentReflections(true);
   });
 
-  const wrapped = (probeSpec: ProbeSpec) =>
-    enumerateRequestParameters(probeSpec, undefined, 200, false).filter((param) => param.wrapping);
+  function wrapped(probeSpec: ProbeSpec) {
+    return enumerateRequestParameters(probeSpec, undefined, 200, false).filter(
+      (param) => param.wrapping,
+    );
+  }
 
   test("a base64 JSON query value gives one param per string leaf", () => {
     const value = encodeURIComponent(b64('{"user":{"name":"bobby"},"n":5}'));
@@ -173,15 +179,17 @@ describe("enumeration and probing", () => {
     expect(params.map((param) => param.key)).toEqual(["t[jwt].sub", "t[jwt].name"]);
   });
 
-  const param = (over: Partial<RequestParameter>): RequestParameter => ({
-    key: "k",
-    value: "v",
-    source: "UrlB64",
-    method: "GET",
-    code: 200,
-    parentKey: "d",
-    ...over,
-  });
+  function param(over: Partial<RequestParameter>): RequestParameter {
+    return {
+      key: "k",
+      value: "v",
+      source: "UrlB64",
+      method: "GET",
+      code: 200,
+      parentKey: "d",
+      ...over,
+    };
+  }
   const sdk = { console: { log: () => {} } };
 
   test("a probe of a JSON leaf is placed and wrapped again; other pairs keep their bytes", () => {
@@ -235,11 +243,11 @@ describe("checkBodyReflections on wrapped values", () => {
 
   // The server reads `d` from the query and renders the body from it.
   function scan(host: string, query: string, render: (d: string) => string) {
-    const respond = (query: string): CaidoResponse => {
+    function respond(query: string): CaidoResponse {
       const value = decodeURIComponent(/(?:^|&)d=([^&]*)/.exec(query)?.[1] ?? "");
       const body = `<html><body>${render(value)}</body></html>`;
       return fakeResponse({ headers: { "Content-Type": "text/html" }, body });
-    };
+    }
     const request = fakeRequest({ url: `http://${host}/w?${query}` });
     const sdk = fakeScanSdk(async (probeSpec) =>
       fakeExchange(respond(probeSpec.getQuery()), request),
@@ -247,7 +255,9 @@ describe("checkBodyReflections on wrapped values", () => {
     return checkBodyReflections({ request, response: respond(query) }, sdk, true);
   }
 
-  const claim = (token: string): string => nameIn(fromB64(defined(token.split(".")[1])));
+  function claim(token: string): string {
+    return nameIn(fromB64(defined(token.split(".")[1])));
+  }
 
   test("a base64 JSON leaf decoded into HTML text delivers <", async () => {
     const found = await scan(

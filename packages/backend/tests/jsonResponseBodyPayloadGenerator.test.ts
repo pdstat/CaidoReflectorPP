@@ -1,18 +1,22 @@
 import JsonResponseBodyPayloadGenerator from "#payload/jsonResponseBodyPayloadGenerator";
 
-const sdk = () => ({ console: { log: vi.fn() } });
+function sdk() {
+  return { console: { log: vi.fn() } };
+}
 
-const det = (body: string, ctx: string[], prefix: string, payload: string, suffix: string) =>
-  new JsonResponseBodyPayloadGenerator(body).detect(
+function det(body: string, ctx: string[], prefix: string, payload: string, suffix: string) {
+  return new JsonResponseBodyPayloadGenerator(body).detect(
     sdk(),
     { context: ctx },
     prefix,
     payload,
     suffix,
   );
+}
 
-const gen = (body: string, reflected = "REF") =>
-  new JsonResponseBodyPayloadGenerator(body).generate(sdk(), reflected);
+function gen(body: string, reflected = "REF") {
+  return new JsonResponseBodyPayloadGenerator(body).generate(sdk(), reflected);
+}
 
 describe("JsonResponseBodyPayloadGenerator.generate()", () => {
   test("reports jsonString when the reflected value is quoted", () => {
@@ -71,8 +75,9 @@ describe("JsonResponseBodyPayloadGenerator.detect()", () => {
 });
 
 describe("JsonResponseBodyPayloadGenerator.isOnlyInsideString()", () => {
-  const inside = (body: string, text: string) =>
-    new JsonResponseBodyPayloadGenerator(body).isOnlyInsideString(text);
+  function inside(body: string, text: string) {
+    return new JsonResponseBodyPayloadGenerator(body).isOnlyInsideString(text);
+  }
 
   test("true when every occurrence is inside a string, escaped quotes included", () => {
     expect(inside(`{"error":"bad value [PRE\\"x,y}]"}`, "PRE")).toBe(true);

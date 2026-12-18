@@ -1,12 +1,22 @@
 import JsResponseBodyPayloadGenerator from "#payload/jsResponseBodyPayloadGenerator";
 
-const sdk = () => ({ console: { log: vi.fn() } });
+function sdk() {
+  return { console: { log: vi.fn() } };
+}
 
-const det = (body: string, prefix: string, payload: string, suffix: string) =>
-  new JsResponseBodyPayloadGenerator(body).detect(sdk(), { context: [] }, prefix, payload, suffix);
+function det(body: string, prefix: string, payload: string, suffix: string) {
+  return new JsResponseBodyPayloadGenerator(body).detect(
+    sdk(),
+    { context: [] },
+    prefix,
+    payload,
+    suffix,
+  );
+}
 
-const gen = (body: string, reflected = "REF") =>
-  new JsResponseBodyPayloadGenerator(body).generate(sdk(), reflected);
+function gen(body: string, reflected = "REF") {
+  return new JsResponseBodyPayloadGenerator(body).generate(sdk(), reflected);
+}
 
 describe("JsResponseBodyPayloadGenerator.generate()", () => {
   test("reports js (code) when the reflection is in call position", () => {

@@ -1,13 +1,13 @@
 import { getTags, inQuotes, getReflectionContext } from "#analysis/bodyReflection/context";
 
 // Helper to locate first occurrence of substring and return match tuple
-const locate = (body: string, substr: string): [number, number] => {
+function locate(body: string, substr: string): [number, number] {
   const idx = body.indexOf(substr);
   if (idx === -1) {
     throw new Error(`substring ${substr} not found in test body`);
   }
   return [idx, idx + substr.length];
-};
+}
 
 describe("context utilities", () => {
   describe("getTags", () => {
@@ -101,7 +101,7 @@ describe("context utilities", () => {
 });
 
 describe("getTags matches the split-based tag name reading", () => {
-  const reference = (body: string) => {
+  function reference(body: string) {
     const tags: Array<{ start: number; end: number; name: string }> = [];
     let start = 0;
     for (;;) {
@@ -125,13 +125,13 @@ describe("getTags matches the split-based tag name reading", () => {
       start = end + 1;
     }
     return tags;
-  };
+  }
   const pieces = ["<", ">", " ", "\t", "\n", " ", "DIV", "a", "/", "=", '"x"', " ", "İ"];
   let seed = 11;
-  const next = () => {
+  function next() {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 2 ** 32;
-  };
+  }
   test("on random bodies", () => {
     for (let round = 0; round < 2000; round++) {
       const body = Array.from(

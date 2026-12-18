@@ -4,16 +4,18 @@ import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator"
 // per-instance caches (element lists, attributes, JS quote state, tag spans) must preserve.
 
 const sdk = { console: { log: (_message: string): void => {} } };
-const contexts = (html: string, value: string): string[] =>
-  new ResponseBodyPayloadGenerator(html).generate(sdk, value).context;
-const detected = (
+function contexts(html: string, value: string): string[] {
+  return new ResponseBodyPayloadGenerator(html).generate(sdk, value).context;
+}
+function detected(
   generator: InstanceType<typeof ResponseBodyPayloadGenerator>,
   ctx: string[],
   pre: string,
   char: string,
   suf: string,
-): string[] =>
-  generator.detect(sdk, { context: ctx }, pre, char, suf).map((result) => result.context);
+): string[] {
+  return generator.detect(sdk, { context: ctx }, pre, char, suf).map((result) => result.context);
+}
 
 describe("JS quote state", () => {
   test.each([

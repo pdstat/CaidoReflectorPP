@@ -93,16 +93,19 @@ describe("text utilities", () => {
 describe("matchTags", () => {
   const META = /<meta\b[^>]*>/gi;
   const JSON_SCRIPT = /<script[^>]*type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/gi;
-  const sticky = (pattern: RegExp) => new RegExp(pattern.source, "iy");
-  const shape = (matches: RegExpExecArray[] | RegExpMatchArray[]) =>
-    matches.map((match) => [match.index, ...match]);
+  function sticky(pattern: RegExp) {
+    return new RegExp(pattern.source, "iy");
+  }
+  function shape(matches: RegExpExecArray[] | RegExpMatchArray[]) {
+    return matches.map((match) => [match.index, ...match]);
+  }
 
   // Deterministic PRNG so a failure reproduces.
   let seed = 3;
-  const next = () => {
+  function next() {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 2 ** 32;
-  };
+  }
   const pieces = [
     "<",
     ">",
@@ -122,11 +125,12 @@ describe("matchTags", () => {
     "<meta<meta>",
     "<scriptx>",
   ];
-  const body = () =>
-    Array.from(
+  function body() {
+    return Array.from(
       { length: Math.floor(next() * 16) },
       () => pieces[Math.floor(next() * pieces.length)],
     ).join("");
+  }
 
   const cases: Array<[RegExp, string]> = [
     [META, "meta"],
@@ -144,7 +148,9 @@ describe("matchTags", () => {
 });
 
 describe("findBaselineMatches (server-decoded values, gap plan E6)", () => {
-  const page = (inner: string) => `<html><body><p>${inner}</p></body></html>`;
+  function page(inner: string) {
+    return `<html><body><p>${inner}</p></body></html>`;
+  }
 
   test("a literal reflection keeps the value as the needle, with no decoder", () => {
     const result = findBaselineMatches(page("hello"), "hello", "URL");

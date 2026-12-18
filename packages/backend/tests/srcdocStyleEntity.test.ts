@@ -3,13 +3,17 @@ import { classifySeverity } from "#analysis/scoring";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 import type { AnalyzedReflectedParameter } from "#core/types";
 
-const sdk = () => ({ console: { log: (): void => undefined, error: (): void => undefined } });
-const contextOf = (html: string): string[] =>
-  new ResponseBodyPayloadGenerator(html).generate(sdk(), "VAL").context;
-const detected = (html: string, ctx: string[], char: string): string[] =>
-  new ResponseBodyPayloadGenerator(html)
+function sdk() {
+  return { console: { log: (): void => undefined, error: (): void => undefined } };
+}
+function contextOf(html: string): string[] {
+  return new ResponseBodyPayloadGenerator(html).generate(sdk(), "VAL").context;
+}
+function detected(html: string, ctx: string[], char: string): string[] {
+  return new ResponseBodyPayloadGenerator(html)
     .detect(sdk(), { context: ctx }, "AAAAA", char, "BBBBB")
     .map((detection) => detection.context);
+}
 
 describe("a srcdoc value in a quoted attribute of the frame's document", () => {
   test("flags the inner attribute's quote", () => {
@@ -88,16 +92,18 @@ describe("a srcdoc value in a quoted attribute of the frame's document", () => {
   });
 
   test("a nested attribute breakout scores high", () => {
-    const sev = (context: string, chars: string[]) =>
-      classifySeverity({ confirmed: true, context, allowedChars: chars });
+    function sev(context: string, chars: string[]) {
+      return classifySeverity({ confirmed: true, context, allowedChars: chars });
+    }
     expect(sev("Iframe Srcdoc nested attribute (')", ["'"])).toBe("high");
     expect(sev(`Iframe Srcdoc (")`, ["'"])).not.toBe("high");
   });
 });
 
 describe("an encoded char in a style attribute", () => {
-  const style = (html: string, char: string) =>
-    detected(html, ["styleAttrInQuote", "cssUrl"], char);
+  function style(html: string, char: string) {
+    return detected(html, ["styleAttrInQuote", "cssUrl"], char);
+  }
 
   test("an encoded quote that ends a CSS string is live", () => {
     expect(style(`<div style="background:url('AAAAA&#39;BBBBB')">x</div>`, "'")).toEqual(
@@ -117,13 +123,13 @@ describe("an encoded char in a style attribute", () => {
 
   test("an encoded attribute quote closing a string the probe itself opened ends nothing", () => {
     const html = `<div style="color:PPPPP&#34;x AAAAA&quot;BBBBB">x</div>`;
-    const detect = (probeStart?: string) => {
+    function detect(probeStart?: string) {
       const generator = new ResponseBodyPayloadGenerator(html);
       if (probeStart) {
         generator.probeStart = probeStart;
       }
       return generator.detect(sdk(), { context: ["styleAttrInQuote"] }, "AAAAA", '"', "BBBBB");
-    };
+    }
     expect(detect()).not.toEqual([]);
     expect(detect("PPPPP")).toEqual([]);
   });
@@ -153,9 +159,12 @@ const ESCAPED = {
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;"),
 } satisfies EscapeSpec;
-const strip = (pattern: RegExp): EscapeSpec => ({ custom: (value) => value.replace(pattern, "") });
-const page = (inner: string) =>
-  `<html><head><meta charset="utf-8"></head><body>${inner}</body></html>`;
+function strip(pattern: RegExp): EscapeSpec {
+  return { custom: (value) => value.replace(pattern, "") };
+}
+function page(inner: string) {
+  return `<html><head><meta charset="utf-8"></head><body>${inner}</body></html>`;
+}
 
 function found(
   name: string,

@@ -21,8 +21,9 @@ function found(
 }
 
 const stripQuoteAndAngles: EscapeSpec = { custom: (value) => value.replace(/['<>]/g, "") };
-const charsOf = (out: AnalyzedReflectedParameter[]): string[] | undefined =>
-  out.find((param) => param.confirmed)?.aggressive;
+function charsOf(out: AnalyzedReflectedParameter[]): string[] | undefined {
+  return out.find((param) => param.confirmed)?.aggressive;
+}
 
 describe("start tags with a > in an earlier attribute value", () => {
   test("style attribute", async () => {

@@ -6,13 +6,15 @@ import JsonResponseBodyPayloadGenerator from "#payload/jsonResponseBodyPayloadGe
 // terminators, and many occurrences in one body.
 
 const sdk = { console: { log: (_message: string): void => {} } };
-const jsContexts = (body: string, value: string): string[] =>
-  new JsResponseBodyPayloadGenerator(body).generate(sdk, value).context.toSorted();
-const jsonDetect = (body: string, pre: string, char: string, suf: string): string[] =>
-  new JsonResponseBodyPayloadGenerator(body)
+function jsContexts(body: string, value: string): string[] {
+  return new JsResponseBodyPayloadGenerator(body).generate(sdk, value).context.toSorted();
+}
+function jsonDetect(body: string, pre: string, char: string, suf: string): string[] {
+  return new JsonResponseBodyPayloadGenerator(body)
     .detect(sdk, { context: [] }, pre, char, suf)
     .map((result) => result.context)
     .toSorted();
+}
 
 describe("JS response lexer state", () => {
   test.each([

@@ -2,9 +2,12 @@ import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator"
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 import type { AnalyzedReflectedParameter } from "#core/types";
 
-const sdk = () => ({ console: { log: (): void => undefined, error: (): void => undefined } });
-const generated = (html: string, value = "VAL") =>
-  new ResponseBodyPayloadGenerator(html).generate(sdk(), value);
+function sdk() {
+  return { console: { log: (): void => undefined, error: (): void => undefined } };
+}
+function generated(html: string, value = "VAL") {
+  return new ResponseBodyPayloadGenerator(html).generate(sdk(), value);
+}
 
 describe("where JS run from an attribute traps the value", () => {
   test("a javascript: URL string flags its delimiter and the attribute quote", () => {
@@ -54,10 +57,11 @@ describe("where JS run from an attribute traps the value", () => {
   });
 
   test("an encoded quote is live in a javascript: URL, not in another URL", () => {
-    const jsUriAt = (html: string) =>
-      new ResponseBodyPayloadGenerator(html)
+    function jsUriAt(html: string) {
+      return new ResponseBodyPayloadGenerator(html)
         .detect(sdk(), { context: ["jsUri"] }, "AAAAA", "'", "BBBBB")
         .some((detection) => detection.context === "jsUri");
+    }
     expect(jsUriAt(`<a href="javascript:f('AAAAA%27BBBBB')">x</a>`)).toBe(true);
     expect(jsUriAt(`<a href="/search?q=AAAAA%27BBBBB">x</a>`)).toBe(false);
   });
@@ -86,21 +90,25 @@ describe("where JS run from an attribute traps the value", () => {
   });
 });
 
-const strip = (pattern: RegExp): EscapeSpec => ({ custom: (value) => value.replace(pattern, "") });
+function strip(pattern: RegExp): EscapeSpec {
+  return { custom: (value) => value.replace(pattern, "") };
+}
 // PHP htmlspecialchars(ENT_QUOTES).
-const entities = (value: string): string =>
-  value
+function entities(value: string): string {
+  return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
+}
 // A server that percent-encodes every char but letters and digits into the URL it builds.
-const percent = (value: string): string =>
-  value.replace(
+function percent(value: string): string {
+  return value.replace(
     /[^A-Za-z0-9]/g,
     (char) => "%" + char.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"),
   );
+}
 
 function found(
   name: string,
@@ -119,10 +127,12 @@ function found(
   }).then((result) => result.body);
 }
 
-const charsOf = (out: AnalyzedReflectedParameter[]): string[] | undefined =>
-  out.find((param) => param.confirmed)?.aggressive;
-const confirmed = (out: AnalyzedReflectedParameter[]): boolean =>
-  out.some((param) => param.confirmed);
+function charsOf(out: AnalyzedReflectedParameter[]): string[] | undefined {
+  return out.find((param) => param.confirmed)?.aggressive;
+}
+function confirmed(out: AnalyzedReflectedParameter[]): boolean {
+  return out.some((param) => param.confirmed);
+}
 
 const JSURL_STRING = `<html><body><a href="javascript:show('__REFLECT__')">x</a></body></html>`;
 const JSURL_COMMENT = `<html><body><a href="javascript:show()//__REFLECT__">x</a></body></html>`;

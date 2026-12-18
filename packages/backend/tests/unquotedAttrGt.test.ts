@@ -20,9 +20,12 @@ function found(
   }).then((result) => result.body);
 }
 
-const strip = (pattern: RegExp): EscapeSpec => ({ custom: (value) => value.replace(pattern, "") });
-const confirmed = (out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined =>
-  out.find((param) => param.confirmed);
+function strip(pattern: RegExp): EscapeSpec {
+  return { custom: (value) => value.replace(pattern, "") };
+}
+function confirmed(out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined {
+  return out.find((param) => param.confirmed);
+}
 
 describe("unquoted attributes with spaces stripped", () => {
   test("URL attribute", async () => {

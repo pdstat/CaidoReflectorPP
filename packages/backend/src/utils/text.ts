@@ -10,7 +10,7 @@ import {
 
 // Starts with a letter: a marker that lands in a tag-name position ("<VAL") must still
 // open a tag, and "<" followed by a digit is parsed as text.
-export const randomValue = (length = 8): string => {
+export function randomValue(length = 8): string {
   const letters = "abcdefghijklmnopqrstuvwxyz";
   const chars = letters + "0123456789";
   let out = length > 0 ? letters.charAt(Math.floor(Math.random() * letters.length)) : "";
@@ -18,17 +18,17 @@ export const randomValue = (length = 8): string => {
     out += chars.charAt(Math.floor(Math.random() * chars.length));
   }
   return out;
-};
+}
 
-const containsUrlEncodedValues = (str: unknown): boolean => {
+function containsUrlEncodedValues(str: unknown): boolean {
   if (typeof str !== "string" || str.length === 0) {
     return false;
   }
   // case-insensitive: handles %2a, %2A, etc.
   return /%[0-9A-F]{2}/i.test(str);
-};
+}
 
-const findAll = (text: string, needle: string): Array<[number, number]> => {
+function findAll(text: string, needle: string): Array<[number, number]> {
   const out: Array<[number, number]> = [];
   if (needle.length === 0) {
     return out;
@@ -45,17 +45,17 @@ const findAll = (text: string, needle: string): Array<[number, number]> => {
     startIndex = end; // non-overlapping, same behavior as your original
   }
   return out;
-};
+}
 
 // Whether `name` (lowercase ASCII) follows the "<" at body[ltAt], ASCII case-insensitively.
-const opensTag = (body: string, ltAt: number, name: string): boolean => {
+function opensTag(body: string, ltAt: number, name: string): boolean {
   for (let i = 0; i < name.length; i++) {
     if ((body.charCodeAt(ltAt + 1 + i) | 0x20) !== name.charCodeAt(i)) {
       return false;
     }
   }
   return true;
-};
+}
 
 /**
  * Every match of a /gi regex whose matches all start with "<" + name, the same matches
@@ -86,12 +86,12 @@ export function matchTags(body: string, name: string, sticky: RegExp): RegExpExe
   return out;
 }
 
-export const findMatches = (
+export function findMatches(
   text: string | undefined,
   substring: string,
   fromProbe = false,
   sdk?: LogSdk,
-): Array<[number, number]> => {
+): Array<[number, number]> {
   if (!text) {
     return [];
   }
@@ -119,7 +119,7 @@ export const findMatches = (
   }
 
   return decodedMatches(text, substring);
-};
+}
 
 // Matches of `substring` URL-decoded once, else twice (a double-encoded input).
 function decodedMatches(text: string, substring: string): Array<[number, number]> {

@@ -284,7 +284,9 @@ describe("JsLexer", () => {
   });
 
   // State at the offset of the first `mark`, as JsResponseBodyPayloadGenerator reads it.
-  const stateAt = (src: string, mark: string): number => lexAll(src)[src.indexOf(mark) + 1] ?? -1;
+  function stateAt(src: string, mark: string): number {
+    return lexAll(src)[src.indexOf(mark) + 1] ?? -1;
+  }
 
   test.each([
     ['t = `a${f("VAL")}b`', 1],

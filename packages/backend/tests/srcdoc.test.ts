@@ -19,14 +19,22 @@ function found(
   }).then((result) => result.body);
 }
 
-const strip = (pattern: RegExp): EscapeSpec => ({ custom: (value) => value.replace(pattern, "") });
-const encode = (value: string): string =>
-  value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+function strip(pattern: RegExp): EscapeSpec {
+  return { custom: (value) => value.replace(pattern, "") };
+}
+function encode(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 // PHP htmlspecialchars: ENT_COMPAT leaves ' raw, ENT_QUOTES encodes it too.
 const ENT_COMPAT: EscapeSpec = { custom: encode };
 const ENT_QUOTES: EscapeSpec = { custom: (value) => encode(value).replace(/'/g, "&#039;") };
-const confirmedHigh = (out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined =>
-  out.find((param) => param.confirmed && param.severity === "high");
+function confirmedHigh(out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined {
+  return out.find((param) => param.confirmed && param.severity === "high");
+}
 
 describe("iframe srcdoc", () => {
   test("the enclosing double quote ends the attribute", async () => {

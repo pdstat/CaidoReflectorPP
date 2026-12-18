@@ -30,8 +30,12 @@ const htmlEscaped: EscapeSpec = {
     "&": "htmlentity",
   },
 };
-const svg = (script: string) => `<html><body><svg><script>${script}</script></svg></body></html>`;
-const html = (script: string) => `<html><body><script>${script}</script></body></html>`;
+function svg(script: string) {
+  return `<html><body><svg><script>${script}</script></svg></body></html>`;
+}
+function html(script: string) {
+  return `<html><body><script>${script}</script></body></html>`;
+}
 
 describe("HTML-encoded value in a script string", () => {
   test("inside <svg>: the encoded quote breaks the string (critical)", async () => {

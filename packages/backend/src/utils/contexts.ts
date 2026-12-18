@@ -1,6 +1,6 @@
 // Context classification helpers migrated from legacy utils.ts
 
-export const isLiteralContext = (ctx: string | undefined): boolean => {
+export function isLiteralContext(ctx: string | undefined): boolean {
   if (!ctx) {
     return false;
   }
@@ -12,9 +12,9 @@ export const isLiteralContext = (ctx: string | undefined): boolean => {
     return false;
   }
   return true;
-};
+}
 
-export const allowedDetectionContextsFor = (bestContext: string): Set<string> => {
+export function allowedDetectionContextsFor(bestContext: string): Set<string> {
   const label = (bestContext || "").toLowerCase();
   return (
     dataContexts(label) ??
@@ -24,7 +24,7 @@ export const allowedDetectionContextsFor = (bestContext: string): Set<string> =>
     genericContexts(label) ??
     new Set<string>()
   );
-};
+}
 
 // The checks below run in this order: a label matching several keeps the first.
 function dataContexts(label: string): Set<string> | undefined {
