@@ -515,9 +515,6 @@
     }
   },
   "packages/backend/src/payload/responseBodyPayloadGenerator.ts": {
-    "@typescript-eslint/no-magic-numbers": {
-      "count": 4
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
     },

@@ -118,6 +118,14 @@ const VOID_TAGS = [
   "keygen",
 ];
 
+// The span an on*= value covers when no ">" follows its closing quote.
+const HANDLER_SPAN_FALLBACK = 500;
+// The deepest backslash nesting a marker variant is expanded to.
+const MAX_BACKSLASH_DEPTH = 3;
+// How many occurrences of a variant (or candidate) are checked for a JS string around them.
+const MAX_VARIANT_TRIES = 20;
+const MAX_CANDIDATE_TRIES = 32;
+
 function isQuoteChar(char: string | undefined): char is '"' | "'" {
   return char === '"' || char === "'";
 }
@@ -417,7 +425,11 @@ class ResponseBodyPayloadGenerator {
       const quote = this.body[start];
       const close = quote === '"' || quote === "'" ? this.body.indexOf(quote, start + 1) : start;
       const tagEnd = close === -1 ? -1 : this.body.indexOf(">", close);
-      ResponseBodyPayloadGenerator.pushSpan(spans, start, tagEnd === -1 ? start + 500 : tagEnd);
+      ResponseBodyPayloadGenerator.pushSpan(
+        spans,
+        start,
+        tagEnd === -1 ? start + HANDLER_SPAN_FALLBACK : tagEnd,
+      );
     }
     this.handlerSpanCache = spans;
     return spans;
@@ -1376,7 +1388,7 @@ class ResponseBodyPayloadGenerator {
     const seeds = ResponseBodyPayloadGenerator.withQuoteEscapes(marker);
     seeds.push(marker.replace(/\\/g, "\\\\"));
     for (const seed of seeds) {
-      for (let depth = 0; depth <= 3; depth++) {
+      for (let depth = 0; depth <= MAX_BACKSLASH_DEPTH; depth++) {
         variants.add(ResponseBodyPayloadGenerator.expandBackslashes(seed, depth));
       }
     }
@@ -1413,7 +1425,7 @@ class ResponseBodyPayloadGenerator {
         if (this.isInsideJsQuotedStringAt(src, pos)) {
           return true;
         }
-        if (tries > 20) {
+        if (tries > MAX_VARIANT_TRIES) {
           break;
         }
       }
@@ -1677,7 +1689,7 @@ class ResponseBodyPayloadGenerator {
           if (this.isInsideJsQuotedStringAt(src, pos)) {
             return true;
           }
-          if (++tries > 32) {
+          if (++tries > MAX_CANDIDATE_TRIES) {
             break;
           }
         }
