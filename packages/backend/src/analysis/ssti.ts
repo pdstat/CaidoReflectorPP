@@ -42,8 +42,11 @@ function syntaxAt(index: number): TemplateSyntax {
   return syntax;
 }
 
+const FACTOR_MIN = 1000;
+const FACTOR_SPAN = 9000;
+
 function factor(rand: () => number): number {
-  return 1000 + Math.floor(rand() * 9000);
+  return FACTOR_MIN + Math.floor(rand() * FACTOR_SPAN);
 }
 
 function expression(syntax: TemplateSyntax, left: number, right: number): string {
@@ -75,9 +78,12 @@ export function buildSstiProbe(indices: number[], rand: () => number = Math.rand
   return { value: parts.join("z"), products };
 }
 
+const CHAR_CODE_0 = 48;
+const CHAR_CODE_9 = 57;
+
 function isDigitAt(text: string, i: number): boolean {
   const code = text.charCodeAt(i);
-  return code >= 48 && code <= 57;
+  return code >= CHAR_CODE_0 && code <= CHAR_CODE_9;
 }
 
 // True when `num` is in `text` with no digit on either side.
@@ -203,27 +209,35 @@ function responseText(response: CaidoResponse): string {
   return `${body}\n${values.join("\n")}`;
 }
 
+const EVIDENCE_RADIUS = 40;
+
 function around(text: string, needle: RegExp): string {
   const match = needle.exec(text);
   if (!match) {
     return "";
   }
-  const from = Math.max(0, match.index - 40);
+  const from = Math.max(0, match.index - EVIDENCE_RADIUS);
   return text
-    .slice(from, match.index + match[0].length + 40)
+    .slice(from, match.index + match[0].length + EVIDENCE_RADIUS)
     .replace(/\s+/g, " ")
     .trim();
 }
 
+const HTTP_SERVER_ERROR = 500;
+const HTTP_BAD_GATEWAY = 502;
+const HTTP_SERVICE_UNAVAILABLE = 503;
+const HTTP_GATEWAY_TIMEOUT = 504;
+
 // A gateway or availability status (a rate-limiting proxy's bare 503) says nothing about
 // how the server handled the value.
-const UNAVAILABLE = new Set([502, 503, 504]);
+const UNAVAILABLE = new Set([HTTP_BAD_GATEWAY, HTTP_SERVICE_UNAVAILABLE, HTTP_GATEWAY_TIMEOUT]);
 
 function outcomeOf(probe: SstiProbe, sent: Baseline, base: Baseline): ProbeOutcome {
   const { text, code } = sent;
   const syntax = evaluatedSyntax(probe, text, base.text);
   const engine = templateErrorEngine(text, base.text);
-  const hasCrashed = code >= 500 && !UNAVAILABLE.has(code) && base.code < 500;
+  const hasCrashed =
+    code >= HTTP_SERVER_ERROR && !UNAVAILABLE.has(code) && base.code < HTTP_SERVER_ERROR;
   const hit =
     syntax !== undefined
       ? new RegExp(`(?<!\\d)${probe.products.get(syntax)}(?!\\d)`)

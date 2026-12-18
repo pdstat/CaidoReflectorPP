@@ -17,17 +17,34 @@ import { configStore } from "#stores/configStore";
 // trip a circuit breaker. A scan that hits a block, a deadline or an open breaker is
 // aborted: every further send for it rejects with ScanAbortedError.
 
+const MS_PER_SECOND = 1000;
+const MS_PER_MINUTE = 60_000;
+const QUEUE_WAIT_MINUTES = 5;
+const SCAN_DEADLINE_SECONDS = 90;
+const RETRY_AFTER_CAP_MINUTES = 5;
+const FIRST_BACKOFF_SECONDS = 10;
+const SECOND_BACKOFF_SECONDS = 30;
+const LAST_BACKOFF_SECONDS = 90;
+const BREAKER_THRESHOLD = 3;
+const BREAKER_MINUTES = 15;
+const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_SERVICE_UNAVAILABLE = 503;
+
 export const LIMITS = {
-  queueWaitMs: 5 * 60_000,
-  scanDeadlineMs: 90_000,
-  retryAfterCapMs: 5 * 60_000,
-  backoffMs: [10_000, 30_000, 90_000],
-  breakerWindowMs: 2 * 60_000,
-  breakerThreshold: 3,
-  breakerMs: 15 * 60_000,
+  queueWaitMs: QUEUE_WAIT_MINUTES * MS_PER_MINUTE,
+  scanDeadlineMs: SCAN_DEADLINE_SECONDS * MS_PER_SECOND,
+  retryAfterCapMs: RETRY_AFTER_CAP_MINUTES * MS_PER_MINUTE,
+  backoffMs: [
+    FIRST_BACKOFF_SECONDS * MS_PER_SECOND,
+    SECOND_BACKOFF_SECONDS * MS_PER_SECOND,
+    LAST_BACKOFF_SECONDS * MS_PER_SECOND,
+  ],
+  breakerWindowMs: 2 * MS_PER_MINUTE,
+  breakerThreshold: BREAKER_THRESHOLD,
+  breakerMs: BREAKER_MINUTES * MS_PER_MINUTE,
   // A domain whose oldest queued probe has waited this long is backlogged: scans there skip
   // probes that only add detail.
-  backlogMs: 60_000,
+  backlogMs: MS_PER_MINUTE,
 };
 
 // Per-probe timeouts passed to sdk.requests.send. A timed-out probe rejects like any
@@ -128,7 +145,9 @@ export function parseRetryAfter(value: unknown, now: number): number | undefined
     return undefined;
   }
   const trimmed = raw.trim();
-  const delayMs = /^\d+$/.test(trimmed) ? Number(trimmed) * 1000 : Date.parse(trimmed) - now;
+  const delayMs = /^\d+$/.test(trimmed)
+    ? Number(trimmed) * MS_PER_SECOND
+    : Date.parse(trimmed) - now;
   if (Number.isNaN(delayMs)) {
     return undefined;
   }
@@ -143,10 +162,10 @@ interface BlockSignal {
 function blockSignal(response: CaidoResponse, now: number): BlockSignal | undefined {
   const code = response.getCode();
   const retryAfterMs = parseRetryAfter(response.getHeader("Retry-After"), now);
-  if (code === 429) {
+  if (code === HTTP_TOO_MANY_REQUESTS) {
     return { code, retryAfterMs };
   }
-  if (code === 503 && retryAfterMs !== undefined) {
+  if (code === HTTP_SERVICE_UNAVAILABLE && retryAfterMs !== undefined) {
     return { code, retryAfterMs };
   }
   return undefined;
@@ -363,7 +382,7 @@ export class ProbeLimiter {
       entry.scan.firstDispatchAt = now;
     }
     if (rps > 0) {
-      state.nextDispatchAt = now + 1000 / rps;
+      state.nextDispatchAt = now + MS_PER_SECOND / rps;
     }
     entry.rawSend(entry.spec, { timeouts: SEND_TIMEOUTS }).then(
       (result) => this.onResult(state, entry, result),
@@ -397,8 +416,8 @@ export class ProbeLimiter {
       state.breakerUntil = now + LIMITS.breakerMs;
       log(
         `[Reflector++] Circuit breaker open for ${state.key}: ${state.blockTimes.length} block ` +
-          `signals in ${LIMITS.breakerWindowMs / 1000}s; pausing probes for ` +
-          `${LIMITS.breakerMs / 60_000} min`,
+          `signals in ${LIMITS.breakerWindowMs / MS_PER_SECOND}s; pausing probes for ` +
+          `${LIMITS.breakerMs / MS_PER_MINUTE} min`,
       );
       for (const queued of [...state.queue]) {
         this.abort(state, queued.scan, `circuit breaker open for ${state.key}`);
@@ -411,7 +430,7 @@ export class ProbeLimiter {
     state.cooldownUntil = Math.max(state.cooldownUntil, now + wait);
     log(
       `[Reflector++] ${state.key} answered HTTP ${block.code}; cooling down for ` +
-        `${Math.round(wait / 1000)}s`,
+        `${Math.round(wait / MS_PER_SECOND)}s`,
     );
   }
 

@@ -26,11 +26,13 @@ const RAW_QUERY_CHARS = new Set([
   "`",
 ]);
 
+const HEX_RADIX = 16;
+
 // encodeURIComponent leaves ' ! ( ) * raw: percent-encode whichever of them a browser does.
 function percentEncode(char: string): string {
   return encodeURIComponent(char).replace(
     /[!'()*]/g,
-    (match) => `%${match.charCodeAt(0).toString(16).toUpperCase()}`,
+    (match) => `%${match.charCodeAt(0).toString(HEX_RADIX).toUpperCase()}`,
   );
 }
 

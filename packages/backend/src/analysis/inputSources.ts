@@ -60,6 +60,8 @@ interface Discovery {
   value: string;
 }
 
+const EVIDENCE_RADIUS = 40;
+
 // The added pair and where the discovery response echoed it: the finding was found in that
 // response, not the one it is reported on.
 function evidenceOf(found: Discovery, param: AnalyzedReflectedParameter): string {
@@ -71,7 +73,7 @@ function evidenceOf(found: Discovery, param: AnalyzedReflectedParameter): string
       ? body.indexOf(pair)
       : body.split(pair).join(" ".repeat(pair.length)).indexOf(needle);
   const around = body
-    .slice(Math.max(0, location - 40), location + needle.length + 40)
+    .slice(Math.max(0, location - EVIDENCE_RADIUS), location + needle.length + EVIDENCE_RADIUS)
     .replace(/\s+/g, " ");
   return `added ${pair}: ...${around}...`;
 }

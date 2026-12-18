@@ -22,6 +22,8 @@ export function jsonpSeverity(label: string): SeverityTier {
   return label === JSONP_CSP ? "medium" : "low";
 }
 
+const CALLBACK_PART_LENGTH = 6;
+
 const CALL_AFTER = new Set([";", "{", "}"]);
 const CALL_AFTER_PAIRS = new Set(["*/", "&&", "||"]);
 
@@ -85,8 +87,8 @@ export async function probeCallback(
   request: CaidoRequest,
   param: RequestParameter,
 ): Promise<{ dot: boolean } | undefined> {
-  const first = randomValue(6);
-  const second = randomValue(6);
+  const first = randomValue(CALLBACK_PART_LENGTH);
+  const second = randomValue(CALLBACK_PART_LENGTH);
   const spec = request.toSpec();
   mutateParamValue(spec, param, encodeForSource(param, `${first}.${second}`), sdk);
   try {
