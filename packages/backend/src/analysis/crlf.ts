@@ -70,17 +70,24 @@ function hasHeader(response: any, name: string): boolean {
   return Object.keys(headers).some((k) => k.toLowerCase() === wanted);
 }
 
+function isOutsideRedirectRange(code: number): boolean {
+  return code < 300 || code > 399;
+}
+
 // A browser follows a 3xx with a Location and never renders its body. An empty Location
 // (the value opened the header) is not followed, so its body still renders.
 function isFollowedRedirect(response: any): boolean {
   const code: number = response?.getCode?.() ?? 0;
-  if (code < 300 || code > 399) {
+  if (isOutsideRedirectRange(code)) {
     return false;
   }
   const headers: Record<string, unknown> = response?.getHeaders?.() ?? {};
+  return locationOf(headers) !== "";
+}
+
+function locationOf(headers: Record<string, unknown>): string {
   const key = Object.keys(headers).find((k) => k.toLowerCase() === "location");
-  const location = key === undefined ? "" : [headers[key]].flat().join("").trim();
-  return location !== "";
+  return key === undefined ? "" : [headers[key]].flat().join("").trim();
 }
 
 // Whether a doubled line break after `prefix` puts markup in a body a browser renders.

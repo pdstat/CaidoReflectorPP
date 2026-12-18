@@ -476,9 +476,6 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
     },
-    "complexity": {
-      "count": 1
-    },
     "id-length": {
       "count": 2
     },
@@ -703,17 +700,11 @@
     }
   },
   "packages/backend/src/analysis/redirectAnalysis.ts": {
-    "complexity": {
-      "count": 3
-    },
-    "eqeqeq": {
-      "count": 1
-    },
     "id-length": {
       "count": 1
     },
     "local/no-literal-comparison": {
-      "count": 16
+      "count": 12
     },
     "sonarjs/prefer-regexp-exec": {
       "count": 2
@@ -727,30 +718,24 @@
       "count": 3
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 5
+      "count": 3
     },
     "@typescript-eslint/no-unsafe-call": {
-      "count": 5
+      "count": 3
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 6
-    },
-    "complexity": {
-      "count": 1
+      "count": 4
     },
     "id-length": {
-      "count": 4
+      "count": 3
     }
   },
   "packages/backend/src/analysis/redirectShapes.ts": {
     "@typescript-eslint/naming-convention": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
-    },
-    "complexity": {
-      "count": 1
     },
     "local/no-literal-comparison": {
       "count": 2
@@ -869,9 +854,6 @@
     }
   },
   "packages/backend/src/analysis/urlControl.ts": {
-    "complexity": {
-      "count": 1
-    },
     "id-length": {
       "count": 3
     }

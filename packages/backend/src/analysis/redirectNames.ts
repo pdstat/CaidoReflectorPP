@@ -53,32 +53,57 @@ function redirectTargets(response: any): Array<{ header: string; value: string }
   return targets;
 }
 
+interface QuerySpec {
+  getQuery?: () => string;
+  getMethod?: () => string;
+}
+
+function methodOf(spec: QuerySpec | undefined): string {
+  return spec?.getMethod?.() ?? "GET";
+}
+
+function queryOf(spec: QuerySpec | undefined): string {
+  return spec?.getQuery?.() ?? "";
+}
+
+// Each distinct name in `query` that starts a redirect target, in query order.
+function targetStartingNames(
+  query: string,
+  targets: Array<{ header: string; value: string }>,
+  scheme: PageScheme,
+): string[] {
+  const names: string[] = [];
+  for (const pair of query.split("&")) {
+    const eq = pair.indexOf("=");
+    const name = eq === -1 ? pair : pair.slice(0, eq);
+    if (name.length < MIN_NAME_LEN || names.includes(name)) {
+      continue;
+    }
+    const decoded = safeDecodeURIComponent(name.replace(/\+/g, " "));
+    if (targets.some((t) => startsTarget(t, decoded, scheme))) {
+      names.push(name);
+    }
+  }
+  return names;
+}
+
 export function redirectNameParams(request: any, response: any): RequestParameter[] {
-  const spec = typeof request?.toSpec === "function" ? request.toSpec() : request;
-  const query: string = spec?.getQuery?.() ?? "";
+  const spec: QuerySpec | undefined =
+    typeof request?.toSpec === "function" ? request.toSpec() : request;
+  const query = queryOf(spec);
   const targets = redirectTargets(response);
   if (!query || targets.length === 0) {
     return [];
   }
   const scheme = pageSchemeOf(spec);
-  const base = { method: spec.getMethod?.() ?? "GET", code: response.getCode?.() ?? 0 };
-  const params: RequestParameter[] = [];
-  for (const pair of query.split("&")) {
-    const eq = pair.indexOf("=");
-    const name = eq === -1 ? pair : pair.slice(0, eq);
-    if (name.length < MIN_NAME_LEN || params.some((p) => p.parentKey === name)) {
-      continue;
-    }
-    const decoded = safeDecodeURIComponent(name.replace(/\+/g, " "));
-    if (targets.some((t) => startsTarget(t, decoded, scheme))) {
-      params.push({
-        ...base,
-        key: PARAM_NAME_KEY,
-        value: name,
-        source: "ParamName",
-        parentKey: name,
-      });
-    }
-  }
-  return params;
+  const method = methodOf(spec);
+  const code: number = response.getCode?.() ?? 0;
+  return targetStartingNames(query, targets, scheme).map((name) => ({
+    method,
+    code,
+    key: PARAM_NAME_KEY,
+    value: name,
+    source: "ParamName",
+    parentKey: name,
+  }));
 }

@@ -29,6 +29,23 @@ export interface RedirectSite {
   host: string;
 }
 
+// The redirect targets that name the canary's host, in the order they are tried.
+function targetValues(original: string, host: string, site: RedirectSite): string[] {
+  const isRelative = original.startsWith("/") && !original.startsWith("//");
+  // A scheme and one "/" names a host when the scheme is not the page's own ("http:/host" on
+  // an https page): a filter that looks for "://" or "//" lets it through.
+  const otherScheme = site.https ? "http:" : "https:";
+  return isRelative
+    ? [
+        `//${host}`,
+        `/\\${host}`,
+        `https://${host}`,
+        `${otherScheme}/${host}`,
+        `https://${host}?${site.host}`,
+      ]
+    : [`https://${host}`, `//${host}`, `${otherScheme}/${host}`];
+}
+
 export function redirectShapes(
   param: RequestParameter,
   original: string,
@@ -48,19 +65,7 @@ export function redirectShapes(
     return [];
   }
   const host = `${canary}.invalid/`;
-  const relative = original.startsWith("/") && !original.startsWith("//");
-  // A scheme and one "/" names a host when the scheme is not the page's own ("http:/host" on
-  // an https page): a filter that looks for "://" or "//" lets it through.
-  const otherScheme = https ? "http:" : "https:";
-  const values = relative
-    ? [
-        `//${host}`,
-        `/\\${host}`,
-        `https://${host}`,
-        `${otherScheme}/${host}`,
-        `https://${host}?${site.host}`,
-      ]
-    : [`https://${host}`, `//${host}`, `${otherScheme}/${host}`];
+  const values = targetValues(original, host, site);
   const origin = ORIGIN.exec(original);
   if (origin) {
     const [whole, scheme, own] = origin;
