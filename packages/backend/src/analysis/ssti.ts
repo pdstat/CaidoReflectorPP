@@ -40,7 +40,7 @@ export interface SstiProbe {
 function syntaxAt(index: number): TemplateSyntax {
   const syntax = TEMPLATE_SYNTAXES[index];
   if (!syntax) {
-    throw new Error(`No template syntax at index ${index}`);
+    throw new Error(`No template syntax at index ${String(index)}`);
   }
   return syntax;
 }
@@ -53,7 +53,7 @@ function factor(rand: () => number): number {
 }
 
 function expression(syntax: TemplateSyntax, left: number, right: number): string {
-  const inner = `${left}*${right}`;
+  const inner = `${String(left)}*${String(right)}`;
   return syntax.open === ERB_OPEN ? `<%= ${inner} %>` : `${syntax.open}${inner}${syntax.close}`;
 }
 
@@ -243,7 +243,7 @@ function outcomeOf(probe: SstiProbe, sent: Baseline, base: Baseline): ProbeOutco
     code >= HTTP_SERVER_ERROR && !UNAVAILABLE.has(code) && base.code < HTTP_SERVER_ERROR;
   const hit =
     syntax !== undefined
-      ? new RegExp(`(?<!\\d)${probe.products.get(syntax)}(?!\\d)`)
+      ? new RegExp(`(?<!\\d)${String(probe.products.get(syntax))}(?!\\d)`)
       : ENGINE_ERRORS.find(([pattern, , literals]) => engineErrorIn(text, pattern, literals))?.[0];
   return { syntax, engine, crashed: hasCrashed, evidence: hit ? around(text, hit) : "" };
 }

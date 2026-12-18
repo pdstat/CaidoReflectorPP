@@ -116,11 +116,11 @@ beforeEach(() => {
 });
 
 describe("body: unconfirmed-value cap", () => {
-  test(`a rotating, safely encoded value is probed for ${UNCONFIRMED_VALUE_CAP} values, then capped`, async () => {
+  test(`a rotating, safely encoded value is probed for ${String(UNCONFIRMED_VALUE_CAP)} values, then capped`, async () => {
     const counts: number[] = [];
     let logged = 0;
     for (let i = 0; i < UNCONFIRMED_VALUE_CAP + 2; i++) {
-      const { probes, sdk } = await scan("cap.test", encodedAttr, `tok${i}abcdef`);
+      const { probes, sdk } = await scan("cap.test", encodedAttr, `tok${String(i)}abcdef`);
       counts.push(probes);
       if (capLogged(sdk)) {
         logged++;
@@ -134,7 +134,7 @@ describe("body: unconfirmed-value cap", () => {
   test("after the cap, a quote that lands in a new context (200 error page) is still probed and reported", async () => {
     sqlErrors.on = false;
     for (let i = 0; i < UNCONFIRMED_VALUE_CAP; i++) {
-      await scan("sqli.test", sqlError200, `money${i}x`);
+      await scan("sqli.test", sqlError200, `money${String(i)}x`);
     }
     sqlErrors.on = true;
     expect((await scan("sqli.test", sqlError200, "plainval")).probes).toBe(0);
@@ -150,14 +150,14 @@ describe("body: unconfirmed-value cap", () => {
         : { body: "<html><body><p>nothing</p></body></html>" };
     }
     for (let i = 0; i < UNCONFIRMED_VALUE_CAP + 2; i++) {
-      expect((await scan("silent.test", silentThenEcho, `quiet${i}xyz`)).probes).toBe(0);
+      expect((await scan("silent.test", silentThenEcho, `quiet${String(i)}xyz`)).probes).toBe(0);
     }
     expect((await scan("silent.test", silentThenEcho, "echo1abcdef")).probes).toBeGreaterThan(0);
   });
 
   test("values whose probes failed do not count towards the cap", async () => {
     for (let i = 0; i < UNCONFIRMED_VALUE_CAP + 1; i++) {
-      await scan("fail.test", encodedAttr, `tok${i}abcdef`, true);
+      await scan("fail.test", encodedAttr, `tok${String(i)}abcdef`, true);
     }
     expect((await scan("fail.test", encodedAttr, "tokfresh")).probes).toBeGreaterThan(0);
   });
@@ -180,10 +180,10 @@ describe("header check: dedupe and cap", () => {
     };
   }
 
-  test(`a rotating unconfirmed header value is probed ${UNCONFIRMED_VALUE_CAP} times, then capped`, async () => {
+  test(`a rotating unconfirmed header value is probed ${String(UNCONFIRMED_VALUE_CAP)} times, then capped`, async () => {
     const counts: number[] = [];
     for (let i = 0; i < UNCONFIRMED_VALUE_CAP + 2; i++) {
-      counts.push((await scan("hdrcap.test", alnumHeader, `sess${i}abc`)).probes);
+      counts.push((await scan("hdrcap.test", alnumHeader, `sess${String(i)}abc`)).probes);
     }
     expect(counts).toEqual([1, 1, 1, 0, 0]);
   });

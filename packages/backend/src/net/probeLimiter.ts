@@ -325,7 +325,7 @@ export class ProbeLimiter {
   private abort(state: HostState, scan: Scan, reason: string): ScanAbortedError {
     if (!scan.abortReason) {
       scan.abortReason = reason;
-      scan.log(`[Reflector++] Scan ${scan.id} aborted: ${reason}`);
+      scan.log(`[Reflector++] Scan ${String(scan.id)} aborted: ${reason}`);
     }
     const err = new ScanAbortedError(scan.abortReason);
     const kept: Pending[] = [];
@@ -399,7 +399,9 @@ export class ProbeLimiter {
     const block = blockSignal(result.response, this.clock.now());
     if (block) {
       this.recordBlock(state, block, entry.scan.log);
-      entry.reject(this.abort(state, entry.scan, `${state.key} answered HTTP ${block.code}`));
+      entry.reject(
+        this.abort(state, entry.scan, `${state.key} answered HTTP ${String(block.code)}`),
+      );
     } else {
       state.consecutiveBlocks = 0;
       entry.resolve(result);
@@ -415,9 +417,9 @@ export class ProbeLimiter {
     if (state.blockTimes.length >= LIMITS.breakerThreshold) {
       state.breakerUntil = now + LIMITS.breakerMs;
       log(
-        `[Reflector++] Circuit breaker open for ${state.key}: ${state.blockTimes.length} block ` +
-          `signals in ${LIMITS.breakerWindowMs / MS_PER_SECOND}s; pausing probes for ` +
-          `${LIMITS.breakerMs / MS_PER_MINUTE} min`,
+        `[Reflector++] Circuit breaker open for ${state.key}: ${String(state.blockTimes.length)} block ` +
+          `signals in ${String(LIMITS.breakerWindowMs / MS_PER_SECOND)}s; pausing probes for ` +
+          `${String(LIMITS.breakerMs / MS_PER_MINUTE)} min`,
       );
       for (const queued of [...state.queue]) {
         this.abort(state, queued.scan, `circuit breaker open for ${state.key}`);
@@ -429,8 +431,8 @@ export class ProbeLimiter {
     const wait = block.retryAfterMs ?? (backoff as number);
     state.cooldownUntil = Math.max(state.cooldownUntil, now + wait);
     log(
-      `[Reflector++] ${state.key} answered HTTP ${block.code}; cooling down for ` +
-        `${Math.round(wait / MS_PER_SECOND)}s`,
+      `[Reflector++] ${state.key} answered HTTP ${String(block.code)}; cooling down for ` +
+        `${String(Math.round(wait / MS_PER_SECOND))}s`,
     );
   }
 

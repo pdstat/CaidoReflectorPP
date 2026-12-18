@@ -101,7 +101,7 @@ describe("pairs", () => {
 
   test("rewriting one pair leaves the others byte for byte", () => {
     const spec = specOf({ query: "a=%2F%20x&n=v&b=c+d", body: "", method: "GET" });
-    rewritePair(spec, "n", (value) => `zz=${value}`);
+    rewritePair(spec, "n", (value) => `zz=${String(value)}`);
     expect(spec.getQuery()).toBe("a=%2F%20x&zz=v&b=c+d");
   });
 

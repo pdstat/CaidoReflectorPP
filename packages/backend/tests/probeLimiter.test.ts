@@ -105,7 +105,7 @@ describe("ProbeLimiter concurrency and ordering", () => {
     const { send, calls } = controllableSend();
     const scan = limiter.beginScan(log);
     const results = [1, 2, 3, 4, 5].map((index) =>
-      limiter.send(send, spec("a.example.com", `p${index}`), scan),
+      limiter.send(send, spec("a.example.com", `p${String(index)}`), scan),
     );
     await flush();
     expect(calls).toHaveLength(2);

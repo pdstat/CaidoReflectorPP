@@ -62,14 +62,16 @@ describe("reqParamsStore", () => {
     expect(store.paramTested(endpoint, makeParam({ key: "c", value: "v", ...over }))).toBe(false);
   });
 
-  test(`keeps only the ${TESTED_VALUE_WINDOW} most recent values per param`, () => {
+  test(`keeps only the ${String(TESTED_VALUE_WINDOW)} most recent values per param`, () => {
     const store = reqParamsStore.get();
     for (let i = 0; i <= TESTED_VALUE_WINDOW; i++) {
-      store.addParam(ENDPOINT, makeParam({ value: `v${i}` }));
+      store.addParam(ENDPOINT, makeParam({ value: `v${String(i)}` }));
     }
     expect(store.paramTested(ENDPOINT, makeParam({ value: "v0" }))).toBe(false);
     expect(store.paramTested(ENDPOINT, makeParam({ value: "v1" }))).toBe(true);
-    expect(store.paramTested(ENDPOINT, makeParam({ value: `v${TESTED_VALUE_WINDOW}` }))).toBe(true);
+    expect(
+      store.paramTested(ENDPOINT, makeParam({ value: `v${String(TESTED_VALUE_WINDOW)}` })),
+    ).toBe(true);
   });
 
   test("release: forgets the released values and confirmations only", () => {
@@ -97,13 +99,17 @@ describe("unconfirmed-value cap", () => {
     const tripped: boolean[] = [];
     for (let i = 0; i < count; i++) {
       tripped.push(
-        store.recordUnconfirmed(ENDPOINT, makeParam({ key: "tok", value: `t${i}` }), contexts),
+        store.recordUnconfirmed(
+          ENDPOINT,
+          makeParam({ key: "tok", value: `t${String(i)}` }),
+          contexts,
+        ),
       );
     }
     return tripped;
   }
 
-  test(`caps after ${UNCONFIRMED_VALUE_CAP} distinct unconfirmed values, reporting the trip once`, () => {
+  test(`caps after ${String(UNCONFIRMED_VALUE_CAP)} distinct unconfirmed values, reporting the trip once`, () => {
     const store = reqParamsStore.get();
     const tripped = fill(["html-attr"], UNCONFIRMED_VALUE_CAP - 1);
     expect(tripped.every((isTripped) => !isTripped)).toBe(true);

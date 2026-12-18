@@ -222,7 +222,7 @@ export function originOf(request: CaidoRequest): string {
   const port = request.getPort();
   const host = request.getHost();
   const [scheme, defaultPort] = schemeAndDefaultPort(isTls);
-  const portPart = port && String(port) !== defaultPort ? `:${port}` : "";
+  const portPart = port && String(port) !== defaultPort ? `:${String(port)}` : "";
   return `${scheme}://${host}${portPart}`;
 }
 

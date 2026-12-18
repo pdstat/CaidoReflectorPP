@@ -468,7 +468,7 @@ function addPathParams(ctx: EnumerationContext, spec: ProbeSpec): void {
     if (/^\d+$/.test(seg)) {
       continue;
     }
-    addParam(ctx, { key: `path:${index}:${seg}`, value: seg, source: "Path" }, {});
+    addParam(ctx, { key: `path:${String(index)}:${seg}`, value: seg, source: "Path" }, {});
   }
 }
 

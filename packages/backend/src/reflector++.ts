@@ -53,7 +53,7 @@ function dropAbortedScan(scan: Scan, sdk: PluginSdk, input: Exchange, attempt: n
   }
   const outcome = scanRetries.dropped(input, attempt);
   sdk.console.log(
-    `[Reflector++] Scan ${scan.id} dropped (${scan.abortReason}); ` +
+    `[Reflector++] Scan ${String(scan.id)} dropped (${String(scan.abortReason)}); ` +
       (outcome === "pending"
         ? "it runs again when the domain is idle"
         : "missed, not retried again"),
@@ -426,7 +426,9 @@ async function createFinding(
     sdk.console.log("[Reflector++] No reflected parameters found");
     return;
   }
-  sdk.console.log(`[Reflector++] Found ${reflectedParameters.length} reflected parameter(s)`);
+  sdk.console.log(
+    `[Reflector++] Found ${String(reflectedParameters.length)} reflected parameter(s)`,
+  );
 
   const target = { method: request.getMethod() || "GET", endpoint: buildEndpoint(request) };
   const description = findingDescription(response, target, reflectedParameters, encodedSignals);
