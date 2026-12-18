@@ -64,10 +64,8 @@ function makeServer(host: string, query: string, errorPage: (v: string) => strin
 
 function reported(sdk: ReturnType<typeof makeServer>["sdk"]): Array<Record<string, unknown>> {
   return sdk.findings.create.mock.calls.flatMap(([f]) => {
-    const m = /<!-- REFLECTOR_DATA\s*([\s\S]*?)-->/.exec(
-      (f as { description: string }).description,
-    );
-    return m ? JSON.parse(m[1]!) : [];
+    const m = /<!-- REFLECTOR_DATA([\s\S]*?)-->/.exec((f as { description: string }).description);
+    return m ? JSON.parse(m[1]!.trimStart()) : [];
   });
 }
 

@@ -36,13 +36,16 @@ function problemsIn(fileName: string): string[] {
       problems.push(`missing "${section}"`);
     }
   }
+  problems.push(...statusProblems(lines));
+  return problems;
+}
+
+function statusProblems(lines: string[]): string[] {
   const status = statusOf(lines);
   if (lines.includes("## Status") && !VALID_STATUS.test(status ?? "")) {
-    problems.push(
-      `status "${status}" is not Proposed, Accepted, Deprecated or Superseded by ADR-NNNN`,
-    );
+    return [`status "${status}" is not Proposed, Accepted, Deprecated or Superseded by ADR-NNNN`];
   }
-  return problems;
+  return [];
 }
 
 const adrFiles = readdirSync(ADR_DIRECTORY).filter((name) => !NON_ADR_FILES.has(name));

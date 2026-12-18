@@ -130,10 +130,23 @@ interface BlockSignal {
   retryAfterMs: number | undefined;
 }
 
+interface ProbeResponse {
+  getCode?: () => number;
+  getHeader?: (name: string) => unknown;
+}
+
+function statusCodeOf(response: ProbeResponse | undefined): number {
+  return response?.getCode?.() ?? 0;
+}
+
+function retryAfterMsOf(response: ProbeResponse | undefined, now: number): number | undefined {
+  return parseRetryAfter(response?.getHeader?.("Retry-After"), now);
+}
+
 function blockSignal(result: any, now: number): BlockSignal | undefined {
-  const code = result?.response?.getCode?.() ?? 0;
-  const retryAfter = result?.response?.getHeader?.("Retry-After");
-  const retryAfterMs = parseRetryAfter(retryAfter, now);
+  const response: ProbeResponse | undefined = result?.response;
+  const code = statusCodeOf(response);
+  const retryAfterMs = retryAfterMsOf(response, now);
   if (code === 429) {
     return { code, retryAfterMs };
   }

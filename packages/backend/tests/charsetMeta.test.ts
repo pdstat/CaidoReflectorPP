@@ -72,6 +72,7 @@ function fixture(
 const htmlEscape: EscapeSpec = {
   map: { "<": "htmlentity", ">": "htmlentity", '"': "htmlentity", "'": "htmlentity" },
 };
+// eslint-disable-next-line no-control-regex -- strips exactly the C0 controls U+0000-U+001F
 const stripControls = (v: string) => v.replace(/[\u0000-\u001f]/g, "");
 
 async function body(f: ReplayFixture) {

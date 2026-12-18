@@ -1,34 +1,44 @@
 import { JsLexer, buildQuoteOpenTable, regexAllowedAt, regexEnd } from "#payload/jsQuoteTable";
 
+function isQuoteChar(char: string | undefined): char is '"' | "'" | "`" {
+  return char === '"' || char === "'" || char === "`";
+}
+
+function isCrlfAt(src: string, index: number): boolean {
+  return src[index] === "\r" && src[index + 1] === "\n";
+}
+
+function closesString(src: string, open: number, char: string | undefined): boolean {
+  return char === src[open] || (src[open] !== "`" && (char === "\n" || char === "\r"));
+}
+
+// The quote open after the unescaped char at `index`, or -1 when none is.
+function nextOpen(src: string, index: number, open: number): number {
+  const char = src[index];
+  if (open === -1) {
+    return isQuoteChar(char) ? index : -1;
+  }
+  return char !== "\\" && closesString(src, open, char) ? -1 : open;
+}
+
 // The character loop buildQuoteOpenTable replaced. A "..." or '...' string also ends at a
 // line break, unless a backslash continues it (one before "\r\n" escapes both).
 function reference(src: string): Int32Array {
   const table = new Int32Array(src.length + 1);
   let open = -1;
-  let escaped = false;
+  let isEscaped = false;
   for (let i = 0; i < src.length; i++) {
     table[i] = open;
-    const ch = src[i];
-    if (escaped) {
-      escaped = false;
-      if (ch === "\r" && src[i + 1] === "\n") {
+    const char = src[i];
+    if (isEscaped) {
+      isEscaped = false;
+      if (isCrlfAt(src, i)) {
         table[++i] = open;
       }
       continue;
     }
-    if (open !== -1) {
-      if (ch === "\\") {
-        escaped = true;
-        continue;
-      }
-      if (ch === src[open]) {
-        open = -1;
-      } else if (src[open] !== "`" && (ch === "\n" || ch === "\r")) {
-        open = -1;
-      }
-    } else if (ch === '"' || ch === "'" || ch === "`") {
-      open = i;
-    }
+    isEscaped = open !== -1 && char === "\\";
+    open = nextOpen(src, i, open);
   }
   table[src.length] = open;
   return table;
@@ -45,7 +55,7 @@ function rng(seed: number): () => number {
 describe("buildQuoteOpenTable", () => {
   test.each([
     ["", "an empty script"],
-    ['a = "x\\"y"; b', "an escaped quote inside a string"],
+    ['a = "x\\"y"; b', "an isEscaped quote inside a string"],
     ["s = 'ends with \\", "a backslash at the end"],
     ['t = `a${b}c` + "d', "a template literal then an unterminated string"],
     ["x\\'y", "a backslash in code position"],
@@ -69,81 +79,172 @@ describe("buildQuoteOpenTable", () => {
   });
 });
 
-// JsLexer as a character loop: the spec its native-search version must match.
-function referenceLexStates(body: string): Uint8Array {
-  const STATES = ["", '"', "'", "`", "//", "/*"];
-  const n = body.length;
-  const table = new Uint8Array(n + 1);
-  const braces: number[] = [];
-  let state = 0;
-  let backslashes = 0;
-  let i = 0;
-  while (i < n) {
-    table[i] = state;
-    const ch = body[i];
-    const next = body[i + 1];
-    const escaped = backslashes % 2 === 1;
-    let pair = false;
-    if (state === 4) {
-      if (ch === "\n" || ch === "\r" || ch === "\u2028" || ch === "\u2029") {
-        state = 0;
-      }
-    } else if (state === 5) {
-      if (ch === "*" && next === "/") {
-        state = 0;
-        pair = true;
-      }
-    } else if (state === 3 && ch === "$" && next === "{" && !escaped) {
-      table[i + 1] = 3;
-      braces.push(0);
-      state = 0;
-      backslashes = 0;
-      i += 2;
-      continue;
-    } else if (state !== 0) {
-      if (escaped && ch === "\r" && next === "\n") {
-        pair = true;
-      } else if (ch === STATES[state] && !escaped) {
-        state = 0;
-      }
-      // A "..." or '...' string cannot hold a raw line break: it ends there.
-      else if (state < 3 && (ch === "\n" || ch === "\r") && !escaped) {
-        state = 0;
-      }
-    } else if (escaped) {
-      // An escaped char in code opens nothing.
-    } else if (ch === '"' || ch === "'" || ch === "`") {
-      state = STATES.indexOf(ch);
-    } else if (ch === "/" && (next === "/" || next === "*")) {
-      state = next === "/" ? 4 : 5;
-      pair = true;
-    } else if (ch === "/" && regexAllowedAt(body, i) && regexEnd(body, i) !== -1) {
-      const end = regexEnd(body, i);
-      table.fill(6, i + 1, end + 1);
-      backslashes = 0;
-      i = end + 1;
-      continue;
-    } else if (ch === "{" && braces.length) {
-      braces[braces.length - 1]! += 1;
-    } else if (ch === "}" && braces.length) {
-      if (braces[braces.length - 1]! > 0) {
-        braces[braces.length - 1]! -= 1;
-      } else {
-        braces.pop();
-        state = 3;
-      }
-    }
-    if (pair) {
-      table[i + 1] = state;
-      backslashes = 0;
-      i += 2;
+const LEX_STATES = ["", '"', "'", "`", "//", "/*"];
+
+interface LexScan {
+  body: string;
+  table: Uint8Array;
+  braces: number[];
+  state: number;
+  backslashes: number;
+  i: number;
+}
+
+// How a step moves on: one char, a pair of chars, or "done" when the step moved itself.
+type Advance = "one" | "pair" | "done";
+
+function advanceScan(scan: LexScan, advance: Advance, char: string | undefined): void {
+  if (advance === "pair") {
+    scan.table[scan.i + 1] = scan.state;
+    scan.backslashes = 0;
+    scan.i += 2;
+  } else if (advance === "one") {
+    scan.backslashes = char === "\\" ? scan.backslashes + 1 : 0;
+    scan.i += 1;
+  }
+}
+
+function isLineTerminator(char: string | undefined): boolean {
+  return char === "\n" || char === "\r" || char === "\u2028" || char === "\u2029";
+}
+
+function stepLineComment(scan: LexScan, char: string | undefined): Advance {
+  if (isLineTerminator(char)) {
+    scan.state = 0;
+  }
+  return "one";
+}
+
+function stepBlockComment(
+  scan: LexScan,
+  char: string | undefined,
+  next: string | undefined,
+): Advance {
+  if (char === "*" && next === "/") {
+    scan.state = 0;
+    return "pair";
+  }
+  return "one";
+}
+
+function opensTemplateExpression(char: string | undefined, next: string | undefined): boolean {
+  return char === "$" && next === "{";
+}
+
+function openTemplateExpression(scan: LexScan): Advance {
+  scan.table[scan.i + 1] = 3;
+  scan.braces.push(0);
+  scan.state = 0;
+  scan.backslashes = 0;
+  scan.i += 2;
+  return "done";
+}
+
+// A "..." or '...' string cannot hold a raw line break: it ends there.
+function endsString(state: number, char: string | undefined, isEscaped: boolean): boolean {
+  return (
+    !isEscaped && (char === LEX_STATES[state] || (state < 3 && (char === "\n" || char === "\r")))
+  );
+}
+
+function stepString(
+  scan: LexScan,
+  char: string | undefined,
+  next: string | undefined,
+  isEscaped: boolean,
+): Advance {
+  if (scan.state === 3 && !isEscaped && opensTemplateExpression(char, next)) {
+    return openTemplateExpression(scan);
+  }
+  if (isEscaped && char === "\r" && next === "\n") {
+    return "pair";
+  }
+  if (endsString(scan.state, char, isEscaped)) {
+    scan.state = 0;
+  }
+  return "one";
+}
+
+function stepSlash(scan: LexScan, next: string | undefined): Advance {
+  if (next === "/" || next === "*") {
+    scan.state = next === "/" ? 4 : 5;
+    return "pair";
+  }
+  if (regexAllowedAt(scan.body, scan.i) && regexEnd(scan.body, scan.i) !== -1) {
+    const end = regexEnd(scan.body, scan.i);
+    scan.table.fill(6, scan.i + 1, end + 1);
+    scan.backslashes = 0;
+    scan.i = end + 1;
+    return "done";
+  }
+  return "one";
+}
+
+function stepBrace(scan: LexScan, char: string | undefined): void {
+  const { braces } = scan;
+  if (!braces.length) {
+    return;
+  }
+  if (char === "{") {
+    braces[braces.length - 1]! += 1;
+  } else if (char === "}") {
+    if (braces[braces.length - 1]! > 0) {
+      braces[braces.length - 1]! -= 1;
     } else {
-      backslashes = ch === "\\" ? backslashes + 1 : 0;
-      i += 1;
+      braces.pop();
+      scan.state = 3;
     }
   }
-  table[n] = state;
-  return table;
+}
+
+function stepCode(scan: LexScan, char: string | undefined, next: string | undefined): Advance {
+  if (isQuoteChar(char)) {
+    scan.state = LEX_STATES.indexOf(char);
+    return "one";
+  }
+  if (char === "/") {
+    return stepSlash(scan, next);
+  }
+  stepBrace(scan, char);
+  return "one";
+}
+
+function lexStep(scan: LexScan, char: string | undefined): Advance {
+  const next = scan.body[scan.i + 1];
+  const isEscaped = scan.backslashes % 2 === 1;
+  if (scan.state === 4) {
+    return stepLineComment(scan, char);
+  }
+  if (scan.state === 5) {
+    return stepBlockComment(scan, char, next);
+  }
+  if (scan.state !== 0) {
+    return stepString(scan, char, next, isEscaped);
+  }
+  // An isEscaped char in code opens nothing.
+  if (isEscaped) {
+    return "one";
+  }
+  return stepCode(scan, char, next);
+}
+
+// JsLexer as a character loop: the spec its native-search version must match.
+function referenceLexStates(body: string): Uint8Array {
+  const scan: LexScan = {
+    body,
+    table: new Uint8Array(body.length + 1),
+    braces: [],
+    state: 0,
+    backslashes: 0,
+    i: 0,
+  };
+  while (scan.i < body.length) {
+    scan.table[scan.i] = scan.state;
+    const char = body[scan.i];
+    advanceScan(scan, lexStep(scan, char), char);
+  }
+  scan.table[body.length] = scan.state;
+  return scan.table;
 }
 
 function lexAll(src: string): Uint8Array {
@@ -160,21 +261,21 @@ function randomScript(next: () => number, alphabet: string[]): string {
 describe("JsLexer", () => {
   test.each([
     ["", "an empty script"],
-    ['a = "x\\"y"; b', "an escaped quote inside a string"],
+    ['a = "x\\"y"; b', "an isEscaped quote inside a string"],
     ["x = 1; // note 'q'\ny = '2'", "a line comment holding a quote"],
     ['/* a "b */ c = `d`', "a block comment holding a quote"],
     ["/*/ still comment */ x", "a block comment opened by /*/"],
-    ["a \\// b", "an escaped comment start"],
+    ["a \\// b", "an isEscaped comment start"],
     ["// unterminated", "a line comment to the end"],
     ["/* unterminated", "a block comment to the end"],
     ["s = '\\\\' + 'x'", "an even run of backslashes before a quote"],
     ["c = 1 // x\u2028y = '1'", "a U+2028 line terminator"],
     ["t = `a${f(\"b\")}c` + 'd'", "a string inside a template expression"],
     ["t = `a${ {k: `in${x}`}.k }b`; y", "nested braces and a nested template"],
-    ["t = `a\\${b}c`", "an escaped ${ stays template text"],
+    ["t = `a\\${b}c`", "an isEscaped ${ stays template text"],
     ["r = /[/']+/g.test(s); u = 'x'", "a regex literal holding a quote and a / in a class"],
     ["a = b / c / d; e = 'f'", "division, not a regex"],
-    ["return /x\\/y/.source", "a regex after a keyword with an escaped /"],
+    ["return /x\\/y/.source", "a regex after a keyword with an isEscaped /"],
     ["i++ / 2 / 3", "division after ++"],
   ])("matches the character loop on %j (%s)", (src) => {
     expect(Array.from(lexAll(src))).toEqual(Array.from(referenceLexStates(src)));

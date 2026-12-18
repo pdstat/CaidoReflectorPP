@@ -10,7 +10,11 @@ import type { RequestParameter } from "#core/types";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
 // This @types/node predates the "base64url" encoding name: convert through standard base64.
-const toUrl = (b: string) => b.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const toUrl = (b: string) =>
+  b
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/(?<!=)=+$/, "");
 const b64 = (s: string, url = false) => {
   const std = Buffer.from(s, "utf8").toString("base64");
   return url ? toUrl(std) : std;

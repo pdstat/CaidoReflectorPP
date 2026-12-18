@@ -48,27 +48,44 @@ const makeRequest = (
   };
 };
 
+interface ProbeSpec {
+  getQuery?: () => string;
+  getBody?: () => { toText?: () => string } | undefined;
+}
+
+function probeQuery(spec: ProbeSpec): string {
+  return spec.getQuery?.() || "";
+}
+
+function probeBody(spec: ProbeSpec): string {
+  return spec.getBody?.()?.toText?.() || "";
+}
+
+// When `text` carries the CANARY, echoes it back in each of the configured headers.
+function echoCanary(
+  headers: Record<string, string>,
+  text: string,
+  headerNames: string[] | undefined,
+  prefix: string,
+): void {
+  if (/(hdrcanary)/.test(text)) {
+    for (const h of headerNames || []) {
+      headers[h] = `${prefix}${text}`;
+    }
+  }
+}
+
 // SDK mock with probe responder that reflects CANARY when present in query/body
 const makeSdk = (options?: { reflectQuery?: string[]; reflectBody?: string[] }) => {
   return {
     console: { log: vi.fn() },
     requests: {
-      send: async (spec: any) => {
-        const query = spec.getQuery?.() || "";
-        const body = spec.getBody?.()?.toText?.() || "";
+      send: async (spec: ProbeSpec) => {
+        const query = probeQuery(spec);
+        const body = probeBody(spec);
         const headers: Record<string, string> = {};
-        // If CANARY in query, echo it back in the configured headers
-        if (/(hdrcanary)/.test(query)) {
-          for (const h of options?.reflectQuery || []) {
-            headers[h] = `ref:${query}`;
-          }
-        }
-        // If CANARY in body, echo similarly
-        if (/(hdrcanary)/.test(body)) {
-          for (const h of options?.reflectBody || []) {
-            headers[h] = `bref:${body}`;
-          }
-        }
+        echoCanary(headers, query, options?.reflectQuery, "ref:");
+        echoCanary(headers, body, options?.reflectBody, "bref:");
         return {
           response: {
             getCode: () => 200,
