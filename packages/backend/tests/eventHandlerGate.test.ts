@@ -129,8 +129,8 @@ describe("event handler string delimited by an entity", () => {
   });
 
   test("an encoded attribute quote in code position stays inert", async () => {
-    const CODE = `<html><body><button onclick="run(__REFLECT__)">x</button></body></html>`;
-    const out = await found("codeattrquote", CODE, {
+    const codePage = `<html><body><button onclick="run(__REFLECT__)">x</button></body></html>`;
+    const out = await found("codeattrquote", codePage, {
       custom: (value) => entities(value.replace(/['();\\\s]/g, "")),
     });
     expect(charsOf(out) ?? []).not.toContain('"');

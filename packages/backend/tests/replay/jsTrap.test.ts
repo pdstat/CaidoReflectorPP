@@ -77,7 +77,7 @@ describe("trapped javascript: URL values", () => {
 describe("the layer of an encoded form", () => {
   // The server drops a literal ";", decodes %u escapes, then percent-encodes the URL: %u003B
   // comes back as %3b, which the browser decodes in the javascript: URL.
-  const DECODES_PERCENT_U: EscapeSpec = {
+  const decodesPercentU: EscapeSpec = {
     custom: (value) =>
       labEncode(
         value
@@ -89,7 +89,7 @@ describe("the layer of an encoded form", () => {
   };
 
   test("a form the server decoded is not reported as decoded by the browser", async () => {
-    const found = await finding(fixture("percent-u", DECODES_PERCENT_U));
+    const found = await finding(fixture("percent-u", decodesPercentU));
     const percentU = found?.variants?.[";"]?.find(
       (variant: { via: string }) => variant.via === "percent-u",
     );

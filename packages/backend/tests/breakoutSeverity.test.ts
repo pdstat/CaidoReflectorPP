@@ -72,15 +72,15 @@ describe("RCDATA element breakout", () => {
 });
 
 describe("import map", () => {
-  const MAP = `<script type="importmap">{"imports":{"a":"/m/__REFLECT__.js"}}</script>`;
+  const importMapPage = `<script type="importmap">{"imports":{"a":"/m/__REFLECT__.js"}}</script>`;
   test("</script> ends the map even with the string sealed -> critical", async () => {
-    const param = await body("importmap", MAP, JSON_ESCAPED);
+    const param = await body("importmap", importMapPage, JSON_ESCAPED);
     expect(param?.aggressive).toEqual(expect.arrayContaining(["<", "/"]));
     expect(param?.severity).toBe("critical");
   });
 
   test("an escaped </ (<\\/) leaves a lone < inert -> not critical", async () => {
-    const param = await body("importmapesc", MAP, {
+    const param = await body("importmapesc", importMapPage, {
       custom: (value) =>
         (JSON_ESCAPED.custom as (s: string) => string)(value).replace(/<\//g, "<\\/"),
     });

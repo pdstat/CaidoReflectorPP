@@ -6,7 +6,7 @@ import { runFixture, type EscapeSpec, type ReflectionSpec } from "./replay/repla
 function page(inner: string) {
   return `<html><head><meta charset="utf-8"></head><body>${inner}</body></html>`;
 }
-const template = page(`<p>__REFLECT__</p>`);
+const TEMPLATE = page(`<p>__REFLECT__</p>`);
 function decodeEntities(value: string) {
   return value
     .replace(/&#(\d+);/g, (_match, code) => String.fromCharCode(+code))
@@ -45,9 +45,9 @@ function found(name: string, source: Source, baselineValue: string, escape: Esca
     baseline: {
       code: 200,
       headers: { "Content-Type": "text/html; charset=utf-8" },
-      body: template.replace("__REFLECT__", baselineValue),
+      body: TEMPLATE.replace("__REFLECT__", baselineValue),
     },
-    reflection: { ...source.reflection, bodyTemplate: template, escape },
+    reflection: { ...source.reflection, bodyTemplate: TEMPLATE, escape },
   }).then((result) => result.body.find((param) => param.source === source.reflection.source));
 }
 

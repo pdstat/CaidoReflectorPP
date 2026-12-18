@@ -230,10 +230,10 @@ describe("on a backlogged domain", () => {
 describe("a request refused whole is split until what passes is found", () => {
   // vuln-reflector's waf-canonical filter: the raw chars and their common encodings refuse the
   // value; the server then decodes every entity spelling.
-  const CANONICAL =
+  const canonical =
     /[<>"']|%(3c|3e|22|27)|%u00|&(lt|gt|quot|apos);|&#(60|62|34|39);|\\x(3c|3e|22|27)|\\u00(3c|3e|22|27)/i;
   function refuse(value: string) {
-    return CANONICAL.test(value) ? "<html><body>Forbidden</body></html>" : undefined;
+    return canonical.test(value) ? "<html><body>Forbidden</body></html>" : undefined;
   }
   const namedEntities: Record<string, string> = { lt: "<", gt: ">", quot: '"', apos: "'" };
   function decodeAll(value: string) {
