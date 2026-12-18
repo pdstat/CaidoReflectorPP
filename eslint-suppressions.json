@@ -524,9 +524,6 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
     },
-    "func-style": {
-      "count": 1
-    },
     "local/no-literal-comparison": {
       "count": 140
     },
@@ -1505,9 +1502,6 @@
   "packages/backend/tests/responseBodyPayloadGenerator.test.ts": {
     "@typescript-eslint/naming-convention": {
       "count": 1
-    },
-    "func-style": {
-      "count": 9
     },
     "no-useless-escape": {
       "count": 3

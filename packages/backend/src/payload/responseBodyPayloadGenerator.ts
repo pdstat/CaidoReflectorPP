@@ -204,12 +204,12 @@ const ResponseBodyPayloadGenerator = class {
       return this._nodeList;
     }
     const out: Node[] = [];
-    const walk = (node: Node): void => {
+    function walk(node: Node): void {
       out.push(node);
       for (const child of node.childNodes) {
         walk(child);
       }
-    };
+    }
     walk(this.root);
     this._nodeList = out;
     return out;

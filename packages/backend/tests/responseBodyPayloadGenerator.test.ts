@@ -1,7 +1,9 @@
 // __tests__/payloadGenerator.spec.ts
 import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
 
-const sdk = () => ({ console: { log: vi.fn() } });
+function sdk() {
+  return { console: { log: vi.fn() } };
+}
 
 const html = `
 <script type="text/javascript">
@@ -1295,9 +1297,12 @@ describe("isInScriptOutsideString", () => {
 describe("entity-encoded HTML text is not a literal reflection", () => {
   // Raw marker survives only inside a script JSON string; the HTML text copy is
   // entity-encoded. The parser's decoded `.text` must not count as a raw "<".
-  const page = (pre: string, char: string, enc: string, suf: string) =>
-    `<p>Results for <span>${pre}${enc}${suf}</span></p>` +
-    `<script>var q={"k":"${pre}${char}${suf}"};</script>`;
+  function page(pre: string, char: string, enc: string, suf: string) {
+    return (
+      `<p>Results for <span>${pre}${enc}${suf}</span></p>` +
+      `<script>var q={"k":"${pre}${char}${suf}"};</script>`
+    );
+  }
 
   test("&lt; in flow text does not yield an html context for <", () => {
     const detected = det(
@@ -1394,7 +1399,9 @@ describe("unquoted attribute: the reflection must stay unquoted", () => {
 
 describe("raw < inside an attribute value is not HTML text", () => {
   const ctx = ["html", "attributeInQuote", "attribute"];
-  const ctxs = (body: string) => det(body, ctx, "AAAAA", "<", "BBBBB").map((x) => x.context);
+  function ctxs(body: string) {
+    return det(body, ctx, "AAAAA", "<", "BBBBB").map((x) => x.context);
+  }
 
   test("double-quoted attribute value", () => {
     expect(ctxs(`<p>x</p><input type=hidden value="AAAAA<BBBBB"><p>y</p>`)).not.toContain("html");
@@ -1433,8 +1440,14 @@ describe("quote inside an attribute value keeps counting", () => {
 });
 
 describe("isQuoteInertInScript", () => {
-  const inert = (body: string, start: string, char: string) =>
-    new ResponseBodyPayloadGenerator(body).isQuoteInertInScript(start, "AAAAA", char, "BBBBB");
+  function inert(body: string, start: string, char: string) {
+    return new ResponseBodyPayloadGenerator(body).isQuoteInertInScript(
+      start,
+      "AAAAA",
+      char,
+      "BBBBB",
+    );
+  }
 
   test("' inside a pre-existing double-quoted string is inert", () => {
     expect(
@@ -1474,8 +1487,9 @@ describe("isQuoteInertInScript", () => {
 });
 
 describe("event handler nested-string flag", () => {
-  const ctxOf = (html: string, value = "VAL"): string[] =>
-    new ResponseBodyPayloadGenerator(html).generate(sdk(), value).context;
+  function ctxOf(html: string, value = "VAL"): string[] {
+    return new ResponseBodyPayloadGenerator(html).generate(sdk(), value).context;
+  }
 
   test("a value inside a nested single-quoted string flags the delimiter", () => {
     const char = ctxOf(`<button onclick="doSomething('VAL')">x</button>`);
@@ -1506,8 +1520,9 @@ describe("event handler nested-string flag", () => {
 });
 
 describe("a raw < in contexts the parser keeps as text", () => {
-  const contextsOf = (markup: string, ctx: string) =>
-    det(markup, [ctx], "PRE", "<", "SUF").map((entry) => entry.context);
+  function contextsOf(markup: string, ctx: string) {
+    return det(markup, [ctx], "PRE", "<", "SUF").map((entry) => entry.context);
+  }
 
   test("unquoted srcdoc", () => {
     expect(contextsOf(`<iframe srcdoc=PRE<SUF></iframe>`, "srcdocHtml")).toContain("srcdocHtml");
@@ -1580,8 +1595,9 @@ describe("a reflection no element holds", () => {
 
 describe("javascript: links and URL sinks", () => {
   const probeMarker = "MRK123";
-  const contexts = (markup: string) =>
-    new ResponseBodyPayloadGenerator(markup).generate(sdk(), probeMarker).context;
+  function contexts(markup: string) {
+    return new ResponseBodyPayloadGenerator(markup).generate(sdk(), probeMarker).context;
+  }
 
   test("a link with an element inside is clickable", () => {
     expect(contexts(`<a href="${probeMarker}"><img src=x></a>`)).toContain("schemeTarget:click");
@@ -1590,8 +1606,9 @@ describe("javascript: links and URL sinks", () => {
     expect(contexts(`<a href="${probeMarker}"></a>`)).toContain("schemeTarget:clickHidden");
   });
   test("the srcset candidate and ping entry holding the marker", () => {
-    const sinks = (markup: string) =>
-      new ResponseBodyPayloadGenerator(markup).urlSinksWith(probeMarker);
+    function sinks(markup: string) {
+      return new ResponseBodyPayloadGenerator(markup).urlSinksWith(probeMarker);
+    }
     expect(sinks(`<img srcset="a.png 1x, //${probeMarker}/b.png 2x">`)).toEqual([
       { url: `//${probeMarker}/b.png`, sink: "media" },
     ]);
@@ -1600,8 +1617,9 @@ describe("javascript: links and URL sinks", () => {
     ]);
   });
   test("a link rel the browser fetches is a media sink; other rels are not sinks", () => {
-    const sinks = (markup: string) =>
-      new ResponseBodyPayloadGenerator(markup).urlSinksWith(probeMarker);
+    function sinks(markup: string) {
+      return new ResponseBodyPayloadGenerator(markup).urlSinksWith(probeMarker);
+    }
     expect(sinks(`<link rel="icon" href="//${probeMarker}/f.ico">`)).toEqual([
       { url: `//${probeMarker}/f.ico`, sink: "media" },
     ]);
