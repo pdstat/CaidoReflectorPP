@@ -158,8 +158,9 @@ describe("runProbes()", () => {
 
     const baselineBody = "abc";
 
-    const responseBodyNeedle = (char: string) =>
-      "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    function responseBodyNeedle(char: string) {
+      return "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    }
     const sdk = buildSdk(async () => ({
       response: buildResponse(baselineBody + responseBodyNeedle("<")),
     }));
@@ -186,8 +187,9 @@ describe("runProbes()", () => {
         : [],
     );
     const baselineBody = "abc";
-    const responseBodyNeedle = (char: string) =>
-      "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    function responseBodyNeedle(char: string) {
+      return "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    }
     const sdk = buildSdk(async () => ({
       response: buildResponse(baselineBody + responseBodyNeedle("/")),
     }));
@@ -215,7 +217,9 @@ describe("runProbes()", () => {
     const firstBatch = ["a", "b", "c", "d", "e", "f", "g", "h"]; // 8 chars
     const secondBatch = ["i"];
     const allPayload = [...firstBatch, ...secondBatch];
-    const needleFor = (char: string) => "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    function needleFor(char: string) {
+      return "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    }
     let call = 0;
     const sdk = buildSdk(async () => {
       call++;
@@ -277,7 +281,9 @@ describe("runProbes()", () => {
     });
     const baselineBody = "abc";
     const chars = ["<", ";", "("];
-    const needle = (char: string) => "R".repeat(12) + char + "R".repeat(5);
+    function needle(char: string) {
+      return "R".repeat(12) + char + "R".repeat(5);
+    }
     const bodyContent = baselineBody + chars.map(needle).join("");
     const sdk = buildSdk(async () => ({ response: buildResponse(bodyContent) }));
 
@@ -310,7 +316,9 @@ describe("runProbes()", () => {
     });
     const baselineBody = "abc";
     const chars = ["<", "`"];
-    const needle = (char: string) => "R".repeat(12) + char + "R".repeat(5);
+    function needle(char: string) {
+      return "R".repeat(12) + char + "R".repeat(5);
+    }
     const bodyContent = baselineBody + chars.map(needle).join("");
     const sdk = buildSdk(async () => ({ response: buildResponse(bodyContent) }));
 
@@ -341,7 +349,9 @@ describe("runProbes()", () => {
     });
     const baselineBody = "abc";
     const chars = ["<", "a"];
-    const needle = (char: string) => "R".repeat(12) + char + "R".repeat(5);
+    function needle(char: string) {
+      return "R".repeat(12) + char + "R".repeat(5);
+    }
     const bodyContent = baselineBody + chars.map(needle).join("");
     const sdk = buildSdk(async () => ({ response: buildResponse(bodyContent) }));
 
@@ -358,8 +368,9 @@ describe("runProbes()", () => {
 
   test('JSON string sealed: structural chars removed when " and \\ escaped', async () => {
     // Simulate JSON.stringify: " and \ are NOT reflected, but , } ] : are
-    const responseBodyNeedle = (char: string) =>
-      "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    function responseBodyNeedle(char: string) {
+      return "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    }
     jsonDetectImpl.mockImplementation((pre, probeChar, suf, body) => {
       if (probeChar === '"' || probeChar === "\\") {
         return [];
@@ -398,8 +409,9 @@ describe("runProbes()", () => {
   });
 
   test('JSON string NOT sealed: structural chars kept when " reflects', async () => {
-    const responseBodyNeedle = (char: string) =>
-      "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    function responseBodyNeedle(char: string) {
+      return "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    }
     jsonDetectImpl.mockImplementation((pre, probeChar, suf, body) => {
       if (body.includes(pre + encodeURIComponent(probeChar) + suf)) {
         return [{ context: "jsonString", char: probeChar }];
@@ -427,8 +439,9 @@ describe("runProbes()", () => {
   });
 
   test("JSON structure context: structural chars always kept", async () => {
-    const responseBodyNeedle = (char: string) =>
-      "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    function responseBodyNeedle(char: string) {
+      return "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    }
     jsonDetectImpl.mockImplementation((pre, probeChar, suf, body) => {
       if (probeChar === '"' || probeChar === "\\") {
         return [];
@@ -460,8 +473,9 @@ describe("runProbes()", () => {
 
   test("jsonInQuote sealed: structural chars removed, < also absent", async () => {
     // Simulates /json-script-escaped: JSON.stringify + \u003c
-    const responseBodyNeedle = (char: string) =>
-      "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    function responseBodyNeedle(char: string) {
+      return "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    }
     mockDetectImpl.mockImplementation((pre, probeChar, suf, body) => {
       if (probeChar === '"' || probeChar === "\\" || probeChar === "<") {
         return [];
@@ -492,8 +506,9 @@ describe("runProbes()", () => {
   });
 
   test("JSON responses use JsonResponseBodyPayloadGenerator", async () => {
-    const responseBodyNeedle = (char: string) =>
-      "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    function responseBodyNeedle(char: string) {
+      return "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    }
     mockDetectImpl.mockImplementation(() => []);
     jsonDetectImpl.mockImplementation((pre, probeChar, suf, body) =>
       body.includes(pre + encodeURIComponent(probeChar) + suf)
@@ -566,7 +581,9 @@ describe("runProbes()", () => {
         : [],
     );
     const baselineBody = "abc";
-    const needle = (char: string) => "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    function needle(char: string) {
+      return "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    }
     const sdk = buildSdk(async () => ({ response: buildResponse(baselineBody + needle('"')) }));
     const result = await runProbes(
       sdk,
@@ -637,8 +654,12 @@ describe("runProbes()", () => {
     // A lone "\" reaches the per-char check either raw (the flawed server below) or, for
     // a properly escaping nested serializer, as a doubled copy the detector also accepts.
     // Model the per-char probe seeing "\" by leaving a lone "\" raw unless it precedes '"'.
-    const escapesQuoteOnly = (value: string) => value.replace(/"/g, '\\"');
-    const escapesBoth = (value: string) => value.replace(/\\(?=")/g, "\\\\").replace(/"/g, '\\"');
+    function escapesQuoteOnly(value: string) {
+      return value.replace(/"/g, '\\"');
+    }
+    function escapesBoth(value: string) {
+      return value.replace(/\\(?=")/g, "\\\\").replace(/"/g, '\\"');
+    }
 
     test('adds the quote when \\" defeats quote-only escaping', async () => {
       const result = await probeBackslash(scriptSdk(escapesQuoteOnly));
@@ -941,13 +962,18 @@ describe("runCountProbe()", () => {
     expect(result?.matches).toHaveLength(1);
   });
   describe("event-handler nested-string gate", () => {
-    const needle = (char: string) => "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
-    const bodyFor = (chars: string[]) => chars.map(needle).join("");
-    const detectSurviving =
-      (survive: Set<string>) => (pre: string, probeChar: string, suf: string, body: string) =>
+    function needle(char: string) {
+      return "R".repeat(12) + encodeURIComponent(char) + "R".repeat(5);
+    }
+    function bodyFor(chars: string[]) {
+      return chars.map(needle).join("");
+    }
+    function detectSurviving(survive: Set<string>) {
+      return (pre: string, probeChar: string, suf: string, body: string) =>
         survive.has(probeChar) && body.includes(pre + encodeURIComponent(probeChar) + suf)
           ? [{ context: "eventHandlerAttrInQuote", char: probeChar }]
           : [];
+    }
 
     test("trapped chars with no quote breakout -> unconfirmed", async () => {
       // onclick="f('VAL')" with the single quote stripped (WAF): ; ( ) \\ reflect inside

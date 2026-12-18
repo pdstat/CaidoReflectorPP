@@ -145,7 +145,9 @@ export async function checkBodyReflections(
   return [...shared, ...apart.flat()];
 }
 
-const paramId = (param: RequestParameter): string => `${param.source}:${param.key}`;
+function paramId(param: RequestParameter): string {
+  return `${param.source}:${param.key}`;
+}
 
 // A param probed against the response its random value got, with probes sent from `request`:
 // the finding says which response, since its matches index that one, not the one reported.

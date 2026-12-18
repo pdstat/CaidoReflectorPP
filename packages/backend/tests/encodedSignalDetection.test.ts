@@ -11,14 +11,17 @@ function jsonEscapedCount(value: string, body: string): number {
   return signal?.count ?? 0;
 }
 
-const jsonBlock = (json: string): string => `<script type="application/json">${json}</script>`;
-const uEscape = (text: string, upper = false): string =>
-  [...text]
+function jsonBlock(json: string): string {
+  return `<script type="application/json">${json}</script>`;
+}
+function uEscape(text: string, upper = false): string {
+  return [...text]
     .map((char) => {
       const hex = char.charCodeAt(0).toString(16).padStart(4, "0");
       return "\\u" + (upper ? hex.toUpperCase() : hex);
     })
     .join("");
+}
 
 describe("detectEncodedOnly: JSON \\uXXXX echoes", () => {
   test("a fully \\u-escaped value is one echo", () => {

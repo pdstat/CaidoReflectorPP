@@ -34,16 +34,8 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 7
     },
-    "func-style": {
-      "count": 1
-    },
     "local/no-literal-comparison": {
       "count": 4
-    }
-  },
-  "packages/backend/src/analysis/bodyReflection/caseFold.ts": {
-    "func-style": {
-      "count": 1
     }
   },
   "packages/backend/src/analysis/bodyReflection/context.ts": {
@@ -55,9 +47,6 @@
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
-    },
-    "func-style": {
-      "count": 4
     },
     "local/no-literal-comparison": {
       "count": 1
@@ -75,9 +64,6 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 12
-    },
-    "func-style": {
-      "count": 4
     },
     "local/no-literal-comparison": {
       "count": 22
@@ -98,9 +84,6 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
-    },
-    "func-style": {
-      "count": 3
     }
   },
   "packages/backend/src/analysis/cache.ts": {
@@ -320,9 +303,6 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 12
-    },
-    "func-style": {
-      "count": 2
     },
     "local/no-literal-comparison": {
       "count": 91
@@ -719,9 +699,6 @@
     "@typescript-eslint/require-await": {
       "count": 2
     },
-    "func-style": {
-      "count": 1
-    },
     "no-useless-escape": {
       "count": 2
     },
@@ -867,9 +844,6 @@
     },
     "@typescript-eslint/no-misused-spread": {
       "count": 1
-    },
-    "func-style": {
-      "count": 2
     }
   },
   "packages/backend/tests/encodedSignalsStore.test.ts": {
@@ -1054,11 +1028,6 @@
       "count": 21
     }
   },
-  "packages/backend/tests/ladderEscalation.test.ts": {
-    "func-style": {
-      "count": 1
-    }
-  },
   "packages/backend/tests/markerContext.test.ts": {
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 2
@@ -1169,9 +1138,6 @@
     },
     "@typescript-eslint/require-await": {
       "count": 31
-    },
-    "func-style": {
-      "count": 17
     }
   },
   "packages/backend/tests/probes.test.ts": {
@@ -1419,9 +1385,6 @@
   "packages/backend/tests/reporting.test.ts": {
     "@typescript-eslint/naming-convention": {
       "count": 1
-    },
-    "func-style": {
-      "count": 13
     }
   },
   "packages/backend/tests/responseHeaderPayloadGenerator.test.ts": {
@@ -1477,11 +1440,6 @@
     },
     "id-length": {
       "count": 1
-    }
-  },
-  "packages/backend/tests/scriptCloseCase.test.ts": {
-    "func-style": {
-      "count": 3
     }
   },
   "packages/backend/tests/serverDecodedBaseline.test.ts": {

@@ -1,10 +1,12 @@
 import type { AnalyzedReflectedParameter } from "#core/types";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 import { generateReport } from "#analysis/reporting";
-const firstVia = (
+function firstVia(
   finding: AnalyzedReflectedParameter | undefined,
   char: string,
-): string | undefined => finding?.variants?.[char]?.[0]?.via;
+): string | undefined {
+  return finding?.variants?.[char]?.[0]?.via;
+}
 
 // The HTML parser ends a script on "</SCRIPT>" as well as "</script>": an escaper that only
 // matches the lowercase sequence still lets the value out of the script.
@@ -22,9 +24,12 @@ function found(name: string, escape: EscapeSpec): Promise<AnalyzedReflectedParam
   }).then((response) => response.body);
 }
 
-const json = (value: string): string => JSON.stringify(value).slice(1, -1);
-const confirmed = (out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined =>
-  out.find((finding) => finding.confirmed);
+function json(value: string): string {
+  return JSON.stringify(value).slice(1, -1);
+}
+function confirmed(out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined {
+  return out.find((finding) => finding.confirmed);
+}
 
 function confirmedOrFail(out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter {
   const finding = confirmed(out);

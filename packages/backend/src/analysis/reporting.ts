@@ -573,10 +573,13 @@ function inAlternateForms(payload: string, variants: Variants | undefined): stri
   return [...payload].map((char) => payloadForm(variants?.[char]) ?? char).join("");
 }
 
-const inCode = (char: string): string => `\`${JSON.stringify(char).slice(1, -1)}\``;
+function inCode(char: string): string {
+  return `\`${JSON.stringify(char).slice(1, -1)}\``;
+}
 
-const jsUnicodeEscape = (char: string): string =>
-  `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`;
+function jsUnicodeEscape(char: string): string {
+  return `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`;
+}
 const CONTROL_NAMES: Record<string, string> = { "\t": "\\t", "\n": "\\n", "\r": "\\r" };
 
 // Code in a table cell: a control char written as its JS escape (a backslash in the form is

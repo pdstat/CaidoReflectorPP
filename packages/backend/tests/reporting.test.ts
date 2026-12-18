@@ -227,8 +227,8 @@ describe("buildRequestContextLine", () => {
 });
 
 describe("generateReport CORS exposure", () => {
-  const cors = (corsExposure?: CorsExposure) =>
-    generateReport({
+  function cors(corsExposure?: CorsExposure) {
+    return generateReport({
       name: "header:Origin",
       source: "Header",
       context: "Response Header",
@@ -238,6 +238,7 @@ describe("generateReport CORS exposure", () => {
       headers: ["Access-Control-Allow-Origin"],
       ...(corsExposure ? { corsExposure } : {}),
     });
+  }
 
   test("says why each exposure matters", () => {
     expect(cors("credentialed")).toContain("reads this response as the victim");
@@ -251,8 +252,8 @@ describe("generateReport CORS exposure", () => {
 });
 
 describe("generateReport redirect test", () => {
-  const redirect = (source: ParamSource, redirectTest?: string) =>
-    generateReport({
+  function redirect(source: ParamSource, redirectTest?: string) {
+    return generateReport({
       name: source === "Path" ? "path:0:about" : "next",
       source,
       context: "Response Header",
@@ -263,6 +264,7 @@ describe("generateReport redirect test", () => {
       redirectPosition: "host",
       ...(redirectTest ? { redirectTest } : {}),
     });
+  }
 
   test("the target a probe proved is the test", () => {
     expect(redirect("URL", "/\\evil.com/")).toContain("Test: `/\\evil.com/`");
@@ -281,8 +283,8 @@ describe("generateReport redirect test", () => {
 });
 
 describe("generateReport probes kept after the value", () => {
-  const report = (probedAfterValue?: string) =>
-    generateReport({
+  function report(probedAfterValue?: string) {
+    return generateReport({
       name: "email",
       source: "URL",
       context: 'Tag Attribute (") Value',
@@ -293,6 +295,7 @@ describe("generateReport probes kept after the value", () => {
       value: "a%40b.com",
       ...(probedAfterValue !== undefined ? { probedAfterValue } : {}),
     });
+  }
 
   test("the test starts with the value's text, and the report says why", () => {
     const out = report("a@b.com");
@@ -308,8 +311,8 @@ describe("generateReport probes kept after the value", () => {
 });
 
 describe("generateReport for a value the server upper-cases", () => {
-  const report = (context: string, aggressive: string[]) =>
-    generateReport({
+  function report(context: string, aggressive: string[]) {
+    return generateReport({
       name: "q",
       source: "URL",
       context,
@@ -320,6 +323,7 @@ describe("generateReport for a value the server upper-cases", () => {
       value: "x",
       serverDecodes: "upper",
     });
+  }
 
   test("a javascript: URL test writes alert as character references", () => {
     const out = report("JavaScript URI", ["javascript:"]);
@@ -339,8 +343,8 @@ describe("generateReport for a value the server upper-cases", () => {
 });
 
 describe("generateReport for a redirect value in the user name", () => {
-  const report = (aggressive: string[], severity: SeverityTier) =>
-    generateReport({
+  function report(aggressive: string[], severity: SeverityTier) {
+    return generateReport({
       name: "next",
       source: "URL",
       context: "Response Header",
@@ -351,6 +355,7 @@ describe("generateReport for a redirect value in the user name", () => {
       redirectPosition: "userinfo",
       aggressive,
     });
+  }
 
   test("with a char that ends the authority it is an open redirect", () => {
     const out = report(["/"], "high");
@@ -521,8 +526,8 @@ describe("generateReport scheme control", () => {
 });
 
 describe("generateReport URL control", () => {
-  const report = (context: string, severity: SeverityTier) =>
-    generateReport(
+  function report(context: string, severity: SeverityTier) {
+    return generateReport(
       {
         name: "u",
         matches: [[0, 1]],
@@ -534,6 +539,7 @@ describe("generateReport URL control", () => {
       },
       "",
     );
+  }
 
   test("host control of a script source suggests an attacker script", () => {
     const out = report("URL Host Control (script source)", "critical");
@@ -557,8 +563,8 @@ describe("generateReport URL control", () => {
 });
 
 describe("generateReport script string sinks", () => {
-  const report = (context: string, aggressive: string[]) =>
-    generateReport(
+  function report(context: string, aggressive: string[]) {
+    return generateReport(
       {
         name: "q",
         matches: [[0, 1]],
@@ -570,6 +576,7 @@ describe("generateReport script string sinks", () => {
       },
       "",
     );
+  }
 
   test("an HTML sink names how < arrives and suggests a tag", () => {
     const out = report("Script String into HTML Sink (innerHTML)", ["\\x3c"]);
@@ -642,8 +649,8 @@ describe("generateReport script string sinks", () => {
 });
 
 describe("generateReport client-side templates", () => {
-  const report = (context: string, severity: SeverityTier = "critical") =>
-    generateReport(
+  function report(context: string, severity: SeverityTier = "critical") {
+    return generateReport(
       {
         name: "q",
         matches: [[0, 1]],
@@ -655,6 +662,7 @@ describe("generateReport client-side templates", () => {
       },
       "",
     );
+  }
 
   test("template injection suggests a constructor payload", () => {
     const out = report("Client-Side Template Injection (AngularJS)");
@@ -1150,17 +1158,19 @@ describe("generateReport — new contexts", () => {
 });
 
 describe("generateReport - standalone JS response PoC", () => {
-  const makeParam = (over: Partial<AnalyzedReflectedParameter>): AnalyzedReflectedParameter => ({
-    name: "cbName",
-    matches: [[10, 14]],
-    context: "jsInQuote",
-    aggressive: ['"', "<"],
-    source: "URL",
-    value: "x",
-    severity: "critical",
-    confirmed: true,
-    ...over,
-  });
+  function makeParam(over: Partial<AnalyzedReflectedParameter>): AnalyzedReflectedParameter {
+    return {
+      name: "cbName",
+      matches: [[10, 14]],
+      context: "jsInQuote",
+      aggressive: ['"', "<"],
+      source: "URL",
+      value: "x",
+      severity: "critical",
+      confirmed: true,
+      ...over,
+    };
+  }
 
   test("JS-string reflection in a JS response suggests a JS-only breakout, not </script>", () => {
     const out = generateReport(makeParam({ isJsResponse: true }));
@@ -1201,8 +1211,8 @@ describe("generateReport - standalone JS response PoC", () => {
 });
 
 describe("generateReport server-side templates", () => {
-  const report = (context: string, evidence?: string, severity: SeverityTier = "critical") =>
-    generateReport(
+  function report(context: string, evidence?: string, severity: SeverityTier = "critical") {
+    return generateReport(
       {
         name: "q",
         matches: [[0, 0]],
@@ -1215,6 +1225,7 @@ describe("generateReport server-side templates", () => {
       },
       "<html><body>baseline body text</body></html>",
     );
+  }
 
   test("evaluated arithmetic names the syntax and suggests a fingerprint", () => {
     const out = report(
@@ -1260,8 +1271,8 @@ describe("generateReport quote of a quoted context", () => {
 });
 
 describe("generateReport subdomain redirects and snippet escaping", () => {
-  const redirect = (aggressive: string[]) =>
-    generateReport({
+  function redirect(aggressive: string[]) {
+    return generateReport({
       name: "r",
       matches: [[0, 0]],
       context: "Response Header",
@@ -1272,6 +1283,7 @@ describe("generateReport subdomain redirects and snippet escaping", () => {
       headers: ["Location"],
       redirectPosition: "subdomain",
     });
+  }
 
   test("names the chars that break out of the subdomain", () => {
     expect(redirect(["?", "\\", "<"])).toContain(
@@ -1318,8 +1330,8 @@ describe("generateReport subdomain redirects and snippet escaping", () => {
 });
 
 describe("generateReport encodings that got through", () => {
-  const report = (variants: Record<string, EncodingVariant[]> | undefined, refusedForms?: number) =>
-    generateReport(
+  function report(variants: Record<string, EncodingVariant[]> | undefined, refusedForms?: number) {
+    return generateReport(
       {
         name: "q",
         matches: [[0, 1]],
@@ -1333,6 +1345,7 @@ describe("generateReport encodings that got through", () => {
       },
       "",
     );
+  }
 
   test("the test payload uses a browser-layer form before an earlier server-layer one", () => {
     const out = report({
@@ -1403,8 +1416,8 @@ describe("generateReport encodings that got through", () => {
 });
 
 describe("trapped handler and javascript: URL values", () => {
-  const report = (context: string, aggressive: string[], jsTrap?: JsTrap) =>
-    generateReport(
+  function report(context: string, aggressive: string[], jsTrap?: JsTrap) {
+    return generateReport(
       {
         name: "(param name)",
         matches: [[0, 1]],
@@ -1417,6 +1430,7 @@ describe("trapped handler and javascript: URL values", () => {
       },
       "",
     );
+  }
   const PAREN_FREE = ["'", "=", ">", "{", "}", ",", "+", "/", "*"];
 
   test("a quoted string whose quote and parens arrive breaks out with a call", () => {

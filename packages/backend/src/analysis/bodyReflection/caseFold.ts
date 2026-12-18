@@ -39,7 +39,8 @@ function lowerCasedProbe(probe: Exchange): Exchange {
  *   sdk: the scan's SDK; probes still go out through its `requests.send`.
  */
 export function withLowerCasedProbes(sdk: ScanSdk): ScanSdk {
-  const send = (spec: ProbeSpec): Promise<Exchange> =>
-    sdk.requests.send(spec).then(lowerCasedProbe);
+  function send(spec: ProbeSpec): Promise<Exchange> {
+    return sdk.requests.send(spec).then(lowerCasedProbe);
+  }
   return withMember(sdk, "requests", withMember(sdk.requests, "send", send));
 }

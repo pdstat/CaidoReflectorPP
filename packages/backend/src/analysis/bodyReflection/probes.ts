@@ -21,11 +21,11 @@ export class ProbeSendError extends Error {
   }
 }
 
-export const sendProbe = async (
+export async function sendProbe(
   sdk: SDKLike,
   requestSpec: ProbeSpec,
   params: RequestParameter[],
-): Promise<Exchange> => {
+): Promise<Exchange> {
   try {
     for (const param of params) {
       mutateParamValue(requestSpec, param, param.value ?? "", sdk);
@@ -38,7 +38,7 @@ export const sendProbe = async (
     }
     throw new ProbeSendError(error);
   }
-};
+}
 
 // A param whose random value got a response unlike the baseline but echoing it, e.g. the
 // verbose error page a non-numeric page number gets: that response is the param's baseline.
@@ -47,13 +47,13 @@ export interface OwnBaseline {
   response: CaidoResponse;
 }
 
-const echoes = (response: CaidoResponse, value: string): boolean => {
+function echoes(response: CaidoResponse, value: string): boolean {
   const type = response.getHeader("Content-Type");
   if (!bodyScannable(type, response.getHeader("X-Content-Type-Options"))) {
     return false;
   }
   return (response.getBody()?.toText() || "").includes(value);
-};
+}
 
 interface Baseline {
   code: number;
@@ -176,11 +176,11 @@ async function stabiliseAmbiguous(run: AmbiguousRun): Promise<void> {
   }
 }
 
-export const modifyAmbiguousParameters = async (
+export async function modifyAmbiguousParameters(
   sdk: SDKLike,
   input: Exchange,
   params: RequestParameter[],
-): Promise<[Exchange, RequestParameter[], OwnBaseline[]]> => {
+): Promise<[Exchange, RequestParameter[], OwnBaseline[]]> {
   const own: OwnBaseline[] = [];
   const ambIdx: number[] = [];
   params.forEach((param, i) => {
@@ -200,4 +200,4 @@ export const modifyAmbiguousParameters = async (
   const run: AmbiguousRun = { sdk, input, params, ambIdx, baseline, own };
   await stabiliseAmbiguous(run);
   return [run.input, params, own];
-};
+}

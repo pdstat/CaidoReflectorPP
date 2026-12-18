@@ -39,8 +39,9 @@ function entCompatText(value: string): string {
     .replace(/"/g, "&quot;");
 }
 const entCompat: EscapeSpec = { custom: entCompatText };
-const confirmed = (out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined =>
-  out.find((finding) => finding.confirmed);
+function confirmed(out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined {
+  return out.find((finding) => finding.confirmed);
+}
 
 describe("sealed script string beside a live attribute", () => {
   test("single-quoted attribute with a raw ' is a high attribute breakout", async () => {

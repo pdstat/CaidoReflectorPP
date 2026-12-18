@@ -152,7 +152,7 @@ describe("checkBodyReflections (expanded)", () => {
   });
 
   test("an encoded-only echo in HTML is recorded, in JSON or a script it is not", async () => {
-    const record = async (contentType: string) => {
+    async function record(contentType: string) {
       const input: Exchange = {
         request: baseRequest("p=https://a.example/x", { path: "/" + contentType }),
         response: makeResponse('{"next":"https%3A%2F%2Fa.example%2Fx"}', {
@@ -161,7 +161,7 @@ describe("checkBodyReflections (expanded)", () => {
       };
       await checkBodyReflections(input, makeSdk());
       return (getEncodedSignals(input) ?? []).map((signal) => signal.name);
-    };
+    }
     expect(await record("text/html")).toEqual(["p"]);
     expect(await record("application/json")).toEqual([]);
     expect(await record("text/javascript")).toEqual([]);

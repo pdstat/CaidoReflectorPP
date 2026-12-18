@@ -284,8 +284,9 @@ async function scriptCloseOutcome(
   try {
     const probe = await sdk.requests.send(probeSpec);
     const body: string = probe.response.getBody()?.toText() || "";
-    const survived = (i: number) =>
-      body.includes(`${markers[i] ?? ""}${forms[i] ?? ""}${markers[i + 1] ?? ""}`);
+    function survived(i: number) {
+      return body.includes(`${markers[i] ?? ""}${forms[i] ?? ""}${markers[i + 1] ?? ""}`);
+    }
     if (survived(0)) {
       return "live";
     }
@@ -544,8 +545,9 @@ async function applyUrlControl(
   const probed = configStore.get("extendedProbes")
     ? await runUrlControlProbe(sdk, request, param)
     : undefined;
-  const rankOf = (label: string) =>
-    SEVERITY_RANK[urlControlSeverity(label)] * 2 + (label.startsWith("URL Host") ? 1 : 0);
+  function rankOf(label: string) {
+    return SEVERITY_RANK[urlControlSeverity(label)] * 2 + (label.startsWith("URL Host") ? 1 : 0);
+  }
   const label = [probed, state.urlHost]
     .filter((label): label is string => !!label)
     .sort((left, right) => rankOf(right) - rankOf(left))[0];
@@ -1622,21 +1624,21 @@ function takeCharsetEscapes(state: ProbeState, payload: string[]): boolean | und
   return CHARSET_ESCAPES.some((escape) => state.literalChars.has(escape));
 }
 
-const markersIn = (probe: Exchange, markers: Marker[]): boolean => {
+function markersIn(probe: Exchange, markers: Marker[]): boolean {
   const body = probe.response.getBody()?.toText() || "";
   return markers.some((marker) => body.includes(marker.pre));
-};
+}
 
 const BISECT_SINGLES = 3;
 
 // A group of a refused request re-sent: halves, or one form at a time once three or fewer.
-const bisected = (group: Marker[]): Marker[][] => {
+function bisected(group: Marker[]): Marker[][] {
   if (group.length <= BISECT_SINGLES) {
     return group.map((marker) => [marker]);
   }
   const half = Math.ceil(group.length / 2);
   return [group.slice(0, half), group.slice(half)];
-};
+}
 
 // A request none of whose markers came back, while a plain marker does: one of its chars or
 // forms makes the server refuse the value (a filter's error page), hiding the rest. It is split
