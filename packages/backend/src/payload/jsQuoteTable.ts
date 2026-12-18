@@ -113,6 +113,14 @@ const STAR = 42;
 const OPEN_BRACE = 123;
 const CLOSE_BRACE = 125;
 
+// The table state a string opened by this quote starts: 1 after ", 2 after ', 3 after `.
+function stringStateOf(quote: number): number {
+  if (quote === DQ) {
+    return 1;
+  }
+  return quote === SQ ? 2 : 3;
+}
+
 // The longest regex literal looked for: a "/" read as a regex start that does not close
 // within it is division, so a misread never scans a whole minified line.
 const REGEX_MAX = 2_000;
@@ -276,7 +284,7 @@ export class JsLexer {
     } else if (ch === CLOSE_BRACE) {
       this.closeBrace();
     } else {
-      this.state = ch === DQ ? 1 : ch === SQ ? 2 : 3;
+      this.state = stringStateOf(ch);
     }
   }
 

@@ -28,9 +28,9 @@ export interface RequestContext {
   method: string;
   url: string;
   statusCode: number;
-  contentType?: string;
-  csp?: string;
-  xcto?: string;
+  contentType?: string | undefined;
+  csp?: string | undefined;
+  xcto?: string | undefined;
 }
 
 function tierLabel(tier: SeverityTier): string {
@@ -1111,6 +1111,7 @@ export function generateReport(param: AnalyzedReflectedParameter, responseBody?:
     ) + pathRedirectNote(param);
   // An escaper that matches only "</script>" lets another close tag through: the payload uses it.
   const closeTag = param.variants?.["<"]?.find((v) => SCRIPT_CLOSE_VIAS.has(v.via))?.form;
+  const scriptClose = closeTag?.startsWith("</") ? closeTag : "</script>";
   const payload = trapped
     ? trapped.payload
     : (param.redirectTest ??
@@ -1120,7 +1121,7 @@ export function generateReport(param: AnalyzedReflectedParameter, responseBody?:
         param.headers,
         param.redirectPosition,
         param.isJsResponse,
-      )?.replace("</script>", closeTag?.startsWith("</") ? closeTag : "</script>"));
+      )?.replace("</script>", scriptClose));
   const shownPayload =
     payload &&
     caseSafe(inAlternateForms(payload, param.variants), param.serverDecodes, param.context);
@@ -1343,6 +1344,11 @@ export function buildFindingTitle(
   const gadget = display.slice(0, 2).find((p) => p.gadget)?.gadget;
 
   const prefix = hasLiteral ? "Reflected" : "Encoded reflections";
-  const suffix = vuln ? ` — ${vuln}` : gadget ? ` — Gadget (${gadget})` : "";
+  let suffix = "";
+  if (vuln) {
+    suffix = ` — ${vuln}`;
+  } else if (gadget) {
+    suffix = ` — Gadget (${gadget})`;
+  }
   return `${prefix}: (${tierLabel(topTier)}) ${names.join(", ")} in ${contexts.join(", ")}${suffix}`;
 }

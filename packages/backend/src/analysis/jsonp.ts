@@ -193,7 +193,8 @@ export function originOf(request: any): string {
   const port = request.getPort?.();
   const host = request.getHost?.() ?? "";
   const scheme = tls ? "https" : "http";
-  const portPart = port && String(port) !== (tls ? "443" : "80") ? `:${port}` : "";
+  const defaultPort = tls ? "443" : "80";
+  const portPart = port && String(port) !== defaultPort ? `:${port}` : "";
   return `${scheme}://${host}${portPart}`;
 }
 
@@ -218,7 +219,7 @@ export function observeCsp(
   origin: string,
   header: string | string[] | undefined,
 ): Array<{ entry: JsonpEntry; origins: string[] }> {
-  const csp = (Array.isArray(header) ? header : header ? [header] : []).join(";");
+  const csp = (Array.isArray(header) ? header : [header ?? ""]).join(";");
   if (!csp) {
     return [];
   }
@@ -287,9 +288,8 @@ export function jsonpAssessment(label: string): string | undefined {
 }
 
 export function jsonpPayload(label: string): string | undefined {
-  return label === JSONP_CSP
-    ? "alert"
-    : label === JSONP
-      ? "opener.document.body.firstElementChild.click"
-      : undefined;
+  if (label === JSONP_CSP) {
+    return "alert";
+  }
+  return label === JSONP ? "opener.document.body.firstElementChild.click" : undefined;
 }

@@ -18,7 +18,7 @@ import {
   SseResponseBodyPayloadGenerator,
   XmlResponseBodyPayloadGenerator,
 } from "#payload/xmlResponseBodyPayloadGenerator";
-import { isJsContentType } from "#utils/http";
+import { isJsContentType, nonBlankHeaderValue } from "#utils/http";
 import { SCHEME_VARIANT_NAMES, SCHEME_VARIANTS, urlSchemeIsJavascript } from "#utils/scheme";
 import {
   hostPositionIn,
@@ -859,11 +859,7 @@ function detectorFor(probe: any): any {
 function newDetector(probe: any): any {
   const ctHeader = probe.response.getHeader("Content-Type");
   const probeBody = probe.response.getBody()?.toText() || "";
-  const normalizedContentType = Array.isArray(ctHeader)
-    ? ctHeader.find((value) => value && value.trim() !== "")
-    : typeof ctHeader === "string" && ctHeader.trim() !== ""
-      ? ctHeader
-      : "";
+  const normalizedContentType = nonBlankHeaderValue(ctHeader) ?? "";
   const contentType = normalizedContentType.toLowerCase();
   if (contentType.startsWith("application/json")) {
     return new JsonResponseBodyPayloadGenerator(probeBody);
@@ -1125,13 +1121,12 @@ function jsTrapLeavesExploitable(ctxArr: string[], successfulChars: Set<string>)
 // The trap the generator flagged for the chosen context's kind (handler or javascript: URL).
 function jsTrapOf(ctxArr: string[], bestContext: string): JsTrap | undefined {
   const canonical = toCanonical(bestContext);
-  const kind =
-    canonical === CONTEXT.JS_URI
-      ? "jsUri"
-      : canonical === CONTEXT.EVENT_HANDLER
-        ? "eventHandler"
-        : undefined;
-  if (!kind) {
+  let kind: "jsUri" | "eventHandler";
+  if (canonical === CONTEXT.JS_URI) {
+    kind = "jsUri";
+  } else if (canonical === CONTEXT.EVENT_HANDLER) {
+    kind = "eventHandler";
+  } else {
     return undefined;
   }
   for (const c of ctxArr) {

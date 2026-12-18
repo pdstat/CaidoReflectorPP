@@ -50,6 +50,11 @@ const analyticsEndpointsSet = COMMON_ANALYTICS_ENDPOINTS_SET;
  * @returns {MaybePromise<Data | undefined>}
  */
 // An aborted scan's partial results are discarded; it runs once more when its domain is idle.
+function firstHeaderValue(raw: unknown): string | undefined {
+  const first: unknown = Array.isArray(raw) ? raw[0] : raw;
+  return typeof first === "string" ? first : undefined;
+}
+
 function dropAbortedScan(scan: Scan, sdk: SDK, input: HttpInput, attempt: number): void {
   for (const release of scan.onAbort) {
     release();
@@ -300,21 +305,9 @@ async function createFinding(
     const ctHeader = response.getHeader("Content-Type");
     const cspHeader = response.getHeader("Content-Security-Policy");
     const xctoHeader = response.getHeader("X-Content-Type-Options");
-    const contentType = Array.isArray(ctHeader)
-      ? ctHeader[0]
-      : typeof ctHeader === "string"
-        ? ctHeader
-        : undefined;
-    const csp = Array.isArray(cspHeader)
-      ? cspHeader[0]
-      : typeof cspHeader === "string"
-        ? cspHeader
-        : undefined;
-    const xcto = Array.isArray(xctoHeader)
-      ? xctoHeader[0]
-      : typeof xctoHeader === "string"
-        ? xctoHeader
-        : undefined;
+    const contentType = firstHeaderValue(ctHeader);
+    const csp = firstHeaderValue(cspHeader);
+    const xcto = firstHeaderValue(xctoHeader);
 
     let description = buildRequestContextLine({
       method,

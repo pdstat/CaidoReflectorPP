@@ -52,6 +52,17 @@ const VOID_TAGS = [
   "keygen",
 ];
 
+// A script element's source as written: its raw text, else its text.
+function sourceOf(element: unknown): string {
+  if (typeof element !== "object" || element === null) {
+    return "";
+  }
+  if ("rawText" in element && typeof element.rawText === "string") {
+    return element.rawText;
+  }
+  return "text" in element && typeof element.text === "string" ? element.text : "";
+}
+
 // Moved from src/payloadGenerator.ts (original location) for modularization.
 // NOTE: Keep default export name stable for existing imports via shim.
 const ResponseBodyPayloadGenerator = class {
@@ -980,8 +991,7 @@ const ResponseBodyPayloadGenerator = class {
 
   isInScriptOutsideString(needle: string): boolean {
     for (const el of this._execScripts()) {
-      const src: string =
-        typeof el.rawText === "string" ? el.rawText : typeof el.text === "string" ? el.text : "";
+      const src = sourceOf(el);
       if (!src) {
         continue;
       }
@@ -1160,8 +1170,7 @@ const ResponseBodyPayloadGenerator = class {
       }
     }
     for (const el of nodes) {
-      const src: string =
-        typeof el.rawText === "string" ? el.rawText : typeof el.text === "string" ? el.text : "";
+      const src = sourceOf(el);
       if (!src) {
         continue;
       }
@@ -1399,10 +1408,7 @@ const ResponseBodyPayloadGenerator = class {
     };
     const scriptSrcs = execScripts
       .map((el) => ({
-        src:
-          typeof el.rawText === "string"
-            ? el.rawText
-            : (typeof el.text === "string" ? el.text : "") || "",
+        src: sourceOf(el),
       }))
       .filter(({ src }) => src.length > 0);
     literalMatch = searchCandidates(literalCandidates, scriptSrcs);
@@ -2428,8 +2434,7 @@ const ResponseBodyPayloadGenerator = class {
       if (type !== "importmap") {
         continue;
       }
-      const src: string =
-        typeof el.rawText === "string" ? el.rawText : typeof el.text === "string" ? el.text : "";
+      const src = sourceOf(el);
       if (!src) {
         continue;
       }
@@ -2455,8 +2460,7 @@ const ResponseBodyPayloadGenerator = class {
       if (!/(?:application|text)\/(?:json|ld\+json)/.test(type)) {
         continue;
       }
-      const src: string =
-        typeof el.rawText === "string" ? el.rawText : typeof el.text === "string" ? el.text : "";
+      const src = sourceOf(el);
       if (!src) {
         continue;
       }

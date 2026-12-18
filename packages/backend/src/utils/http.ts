@@ -32,14 +32,16 @@ const JS_CONTENT_TYPES = new Set<string>([
   "text/ecmascript",
 ]);
 
-export const isJsContentType = (rawContentType: string | string[] | undefined): boolean => {
-  let ct: string | undefined;
-  if (Array.isArray(rawContentType)) {
-    ct = rawContentType.find((v) => v && v.trim() !== "");
-  } else if (typeof rawContentType === "string" && rawContentType.trim() !== "") {
-    ct = rawContentType;
+/** The first header value that is not blank. */
+export function nonBlankHeaderValue(raw: string | string[] | undefined): string | undefined {
+  if (Array.isArray(raw)) {
+    return raw.find((value) => value && value.trim() !== "");
   }
-  const base = ct?.split(";")[0]?.trim().toLowerCase();
+  return typeof raw === "string" && raw.trim() !== "" ? raw : undefined;
+}
+
+export const isJsContentType = (rawContentType: string | string[] | undefined): boolean => {
+  const base = nonBlankHeaderValue(rawContentType)?.split(";")[0]?.trim().toLowerCase();
   return !!base && JS_CONTENT_TYPES.has(base);
 };
 
@@ -80,12 +82,7 @@ export const passesContentTypeGating = (
   rawContentType: string | string[] | undefined,
   rawNoSniff: string | string[] | undefined,
 ): boolean => {
-  let normalizedCT: string | undefined;
-  if (Array.isArray(rawContentType)) {
-    normalizedCT = rawContentType.find((v) => v && v.trim() !== "");
-  } else if (typeof rawContentType === "string" && rawContentType.trim() !== "") {
-    normalizedCT = rawContentType;
-  }
+  const normalizedCT = nonBlankHeaderValue(rawContentType);
   const noSniffContentTypes = configStore.get("noSniffContentTypes");
   const ctValue = normalizedCT?.split(";")[0]?.toLowerCase();
   const htmlLike = !!ctValue && noSniffContentTypes.includes(ctValue);
