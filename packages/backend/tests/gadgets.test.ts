@@ -1,17 +1,19 @@
 import { gadgetFor, selectReportable } from "#analysis/gadgets";
 import type { AnalyzedReflectedParameter, SeverityTier } from "#core/types";
 
-const param = (
+function param(
   context: string,
   severity: SeverityTier,
   confirmed = true,
-): AnalyzedReflectedParameter => ({
-  name: "q",
-  matches: [[0, 1]],
-  context,
-  severity,
-  confirmed,
-});
+): AnalyzedReflectedParameter {
+  return {
+    name: "q",
+    matches: [[0, 1]],
+    context,
+    severity,
+    confirmed,
+  };
+}
 
 describe("gadgetFor", () => {
   test.each(["Tag Name", "Attribute Name", "Attribute Name (partial)"])(

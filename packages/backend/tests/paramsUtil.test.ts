@@ -25,7 +25,7 @@ function headersOf(opts: Partial<SpecOptions>): FakeHeaders {
   return Object.assign(headers, opts.headers);
 }
 
-const makeSpec = (opts: Partial<SpecOptions> = {}): ProbeSpec => {
+function makeSpec(opts: Partial<SpecOptions> = {}): ProbeSpec {
   const headers = headersOf(opts);
   const spec = fakeSpec({
     url: `${opts.https ? "https" : "http"}://example.com${opts.path ?? "/a"}`,
@@ -37,18 +37,20 @@ const makeSpec = (opts: Partial<SpecOptions> = {}): ProbeSpec => {
     spec.setBody(opts.body);
   }
   return spec;
-};
+}
 
 // Minimal SDK mock capturing console logs
-const makeSdk = () => ({ console: { log: vi.fn() } });
+function makeSdk() {
+  return { console: { log: vi.fn() } };
+}
 
 // Utility: create new endpoint variation to avoid store collision when desired
 let endpointCounter = 0;
-const uniqueSpec = (base: Partial<SpecOptions> = {}, path?: string): ProbeSpec => {
+function uniqueSpec(base: Partial<SpecOptions> = {}, path?: string): ProbeSpec {
   endpointCounter++;
   const unique = "/a" + endpointCounter;
   return { ...makeSpec(base), getPath: () => path ?? unique };
-};
+}
 
 describe("enumerateRequestParameters", () => {
   test("enumerates query parameters", () => {

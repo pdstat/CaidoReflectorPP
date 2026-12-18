@@ -30,16 +30,19 @@ describe("callback position", () => {
   });
 
   // The regex form inCallbackPosition replaced, kept as the reference its answers must match.
-  const reference = (body: string, start: number, end: number): boolean =>
-    /(?:^|[;{}]|\*\/|&&|\|\|)\s*$/.test(body.slice(0, start)) && /^\s*\(/.test(body.slice(end));
+  function reference(body: string, start: number, end: number): boolean {
+    return (
+      /(?:^|[;{}]|\*\/|&&|\|\|)\s*$/.test(body.slice(0, start)) && /^\s*\(/.test(body.slice(end))
+    );
+  }
 
   test("matches the regex form on random bodies at every offset", () => {
     const alphabet = [";", "{", "}", "*", "/", "&", "|", "(", " ", "\n", "\t", " ", " ", "x", "="];
     let seed = 7;
-    const next = () => {
+    function next() {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 2 ** 32;
-    };
+    }
     for (let round = 0; round < 300; round++) {
       let body = "";
       const length = Math.floor(next() * 14);
@@ -98,16 +101,19 @@ describe("scriptHosts", () => {
   );
 });
 
-const req = (host: string, path: string, tls = true) =>
-  fakeRequest({ url: `${tls ? "https" : "http"}://${host}${path}` });
-const gadget = (name = "callback"): AnalyzedReflectedParameter => ({
-  name,
-  context: "JSONP Callback",
-  source: "URL",
-  matches: [[0, 0]],
-  severity: "low",
-  confirmed: true,
-});
+function req(host: string, path: string, tls = true) {
+  return fakeRequest({ url: `${tls ? "https" : "http"}://${host}${path}` });
+}
+function gadget(name = "callback"): AnalyzedReflectedParameter {
+  return {
+    name,
+    context: "JSONP Callback",
+    source: "URL",
+    matches: [[0, 0]],
+    severity: "low",
+    confirmed: true,
+  };
+}
 
 describe("CSP correlation", () => {
   test("a CSP seen first makes a later callback a medium bypass", () => {
@@ -226,7 +232,9 @@ function fixture(
   };
 }
 
-const identifier = (value: string) => value.replace(/[^\w.]/g, "");
+function identifier(value: string) {
+  return value.replace(/[^\w.]/g, "");
+}
 
 describe("JSONP callbacks in the body scan", () => {
   beforeAll(() => configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES));
@@ -290,24 +298,28 @@ describe("run() reports a callback when a CSP allowing it turns up", () => {
     configStore.set("probeRatePerSecond", 0);
   });
 
-  const response = (body: string, headers: Record<string, string>) =>
-    fakeResponse({ body, headers });
-  const request = (host: string, path: string, query: string) =>
-    fakeRequest({ url: `https://${host}${path}?${query}` });
-  const sdk = () => ({
-    console: { log: vi.fn(), error: vi.fn() },
-    requests: {
-      send: vi.fn(async (spec: ProbeSpec): Promise<Exchange> => {
-        const callbackName = identifier(
-          decodeURIComponent(/callback=([^&]*)/.exec(spec.getQuery())?.[1] ?? ""),
-        );
-        return fakeExchange(
-          response(`${callbackName}({"a":1})`, { "Content-Type": "application/javascript" }),
-        );
-      }),
-    },
-    findings: { create: vi.fn(async (_spec: FindingSpec): Promise<undefined> => undefined) },
-  });
+  function response(body: string, headers: Record<string, string>) {
+    return fakeResponse({ body, headers });
+  }
+  function request(host: string, path: string, query: string) {
+    return fakeRequest({ url: `https://${host}${path}?${query}` });
+  }
+  function sdk() {
+    return {
+      console: { log: vi.fn(), error: vi.fn() },
+      requests: {
+        send: vi.fn(async (spec: ProbeSpec): Promise<Exchange> => {
+          const callbackName = identifier(
+            decodeURIComponent(/callback=([^&]*)/.exec(spec.getQuery())?.[1] ?? ""),
+          );
+          return fakeExchange(
+            response(`${callbackName}({"a":1})`, { "Content-Type": "application/javascript" }),
+          );
+        }),
+      },
+      findings: { create: vi.fn(async (_spec: FindingSpec): Promise<undefined> => undefined) },
+    };
+  }
 
   test("the JSONP finding first, then a second one when another origin's CSP allows it", async () => {
     const sdkStub = sdk();

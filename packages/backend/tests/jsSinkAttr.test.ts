@@ -24,11 +24,15 @@ function found(
 const entities: EscapeSpec = {
   map: { "<": "htmlentity", ">": "htmlentity", '"': "htmlentity", "&": "htmlentity" },
 };
-const page = (attr: string): string =>
-  `<div id=d></div><script>document.getElementById('d').innerHTML = ` +
-  `"<a href=${attr}/u/__REFLECT__${attr}>x</a>";</script>`;
-const confirmed = (out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined =>
-  out.find((param) => param.confirmed);
+function page(attr: string): string {
+  return (
+    `<div id=d></div><script>document.getElementById('d').innerHTML = ` +
+    `"<a href=${attr}/u/__REFLECT__${attr}>x</a>";</script>`
+  );
+}
+function confirmed(out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined {
+  return out.find((param) => param.confirmed);
+}
 
 describe("script string into innerHTML, inside an attribute", () => {
   beforeAll(() => configStore.set("extendedProbes", true));

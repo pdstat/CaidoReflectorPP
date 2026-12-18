@@ -3,7 +3,9 @@ import type { RequestParameter } from "#core/types";
 import type { ProbeSpec } from "#core/caido";
 import { fakeSpec, type FakeHeaders } from "#fakes/caido";
 
-const sdk = () => ({ console: { log: vi.fn() } });
+function sdk() {
+  return { console: { log: vi.fn() } };
+}
 
 interface SpecState {
   query?: string;

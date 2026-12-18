@@ -50,16 +50,19 @@ class FakeClock implements Clock {
   }
 }
 
-const flush = async () => {
+async function flush() {
   for (let i = 0; i < 10; i++) {
     await Promise.resolve();
   }
-};
+}
 
-const spec = (host: string, label = ""): ProbeSpec => fakeSpec({ url: `https://${host}/${label}` });
+function spec(host: string, label = ""): ProbeSpec {
+  return fakeSpec({ url: `https://${host}/${label}` });
+}
 
-const response = (code: number, headers: Record<string, string> = {}): Exchange =>
-  fakeExchange(fakeResponse({ code, headers }));
+function response(code: number, headers: Record<string, string> = {}): Exchange {
+  return fakeExchange(fakeResponse({ code, headers }));
+}
 
 interface SendCall {
   spec: ProbeSpec;

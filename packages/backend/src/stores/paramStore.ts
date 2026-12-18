@@ -120,15 +120,17 @@ class TestedParamStore {
 
 type StoreHolder = { _store: TestedParamStore | undefined; get(): TestedParamStore };
 
-const holder = (): StoreHolder => ({
-  _store: undefined,
-  get() {
-    if (!this._store) {
-      this._store = new TestedParamStore();
-    }
-    return this._store;
-  },
-});
+function holder(): StoreHolder {
+  return {
+    _store: undefined,
+    get() {
+      if (!this._store) {
+        this._store = new TestedParamStore();
+      }
+      return this._store;
+    },
+  };
+}
 
 /** Params probed by the body reflection check. */
 export const reqParamsStore = holder();

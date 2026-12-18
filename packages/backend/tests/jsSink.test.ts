@@ -9,7 +9,9 @@ import {
 import { toCanonical, prettyPrintContext } from "#analysis/contextMap";
 
 const MARKER = "MRK";
-const sinkAt = (script: string) => jsSinkAt(script, script.indexOf(MARKER));
+function sinkAt(script: string) {
+  return jsSinkAt(script, script.indexOf(MARKER));
+}
 
 describe("jsSinkAt: direct sinks", () => {
   test.each([

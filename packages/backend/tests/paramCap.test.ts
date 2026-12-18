@@ -15,29 +15,31 @@ import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
 // End-to-end through run(): a fake target renders each request's `q` value; we count the
 // probes Reflector++ sends per request.
 
-type Target = (value: string) => {
+type TargetResponse = {
   body: string;
   headers?: Record<string, string>;
   code?: number;
   delayMs?: number;
 };
+type Target = (value: string) => TargetResponse;
 
-const decodeQ = (query: string): string => {
+function decodeQ(query: string): string {
   const raw = query.match(/(?:^|&)q=([^&]*)/)?.[1] ?? "";
   try {
     return decodeURIComponent(raw);
   } catch {
     return raw;
   }
-};
+}
 
-const makeResponse = (target: Target, value: string): CaidoResponse => {
+function makeResponse(target: Target, value: string): CaidoResponse {
   const { body, headers = {}, code = 200 } = target(value);
   return fakeResponse({ code, body, headers: { "Content-Type": "text/html", ...headers } });
-};
+}
 
-const makeRequest = (host: string, query: string): CaidoRequest =>
-  fakeRequest({ url: `http://${host}/page?${query}` });
+function makeRequest(host: string, query: string): CaidoRequest {
+  return fakeRequest({ url: `http://${host}/page?${query}` });
+}
 
 function makeSdk(target: Target, failSends = false) {
   const send = vi.fn(async (spec: ProbeSpec, _options?: SendOptions): Promise<Exchange> => {
@@ -66,30 +68,35 @@ async function scan(host: string, target: Target, value: string, failSends = fal
   return { probes: sdk.requests.send.mock.calls.length, sdk };
 }
 
-const htmlEscape = (value: string): string =>
-  value
+function htmlEscape(value: string): string {
+  return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
 
 // Reflects safely inside a quoted attribute: reflected, never confirmed.
-const encodedAttr: Target = (value) => ({
-  body: `<html><body><input name="t" value="${htmlEscape(value)}"></body></html>`,
-});
+function encodedAttr(value: string): TargetResponse {
+  return {
+    body: `<html><body><input name="t" value="${htmlEscape(value)}"></body></html>`,
+  };
+}
 
 // Like encodedAttr, but once `sqlErrors.on`, a value with a quote yields a 200 "SQL error"
 // page echoing it raw. Off while the cap fills, or the first scan's quote-carrying probes
 // would already confirm the param.
 const sqlErrors = { on: false };
-const sqlError200: Target = (value) =>
-  sqlErrors.on && value.includes("'")
+function sqlError200(value: string): TargetResponse {
+  return sqlErrors.on && value.includes("'")
     ? { body: `<html><body><p>SQL syntax error near '${value}'</p></body></html>` }
     : encodedAttr(value);
+}
 
-const capLogged = (sdk: ReturnType<typeof makeSdk>): boolean =>
-  sdk.console.log.mock.calls.some(([message]) => /capped after/.test(String(message)));
+function capLogged(sdk: ReturnType<typeof makeSdk>): boolean {
+  return sdk.console.log.mock.calls.some(([message]) => /capped after/.test(String(message)));
+}
 
 // Character probing only: the CRLF ladder, the template probe and the parameter-name
 // discovery request would add requests to the counts.
@@ -137,10 +144,11 @@ describe("body: unconfirmed-value cap", () => {
   });
 
   test("values that do not reflect never count towards the cap", async () => {
-    const silentThenEcho: Target = (value) =>
-      value.startsWith("echo")
+    function silentThenEcho(value: string): TargetResponse {
+      return value.startsWith("echo")
         ? encodedAttr(value)
         : { body: "<html><body><p>nothing</p></body></html>" };
+    }
     for (let i = 0; i < UNCONFIRMED_VALUE_CAP + 2; i++) {
       expect((await scan("silent.test", silentThenEcho, `quiet${i}xyz`)).probes).toBe(0);
     }
@@ -158,15 +166,19 @@ describe("body: unconfirmed-value cap", () => {
 describe("header check: dedupe and cap", () => {
   // Echoes q into X-Session only when it looks like a session value, never the probe's
   // canary, so the reflection never confirms.
-  const alnumHeader: Target = (value) => ({
-    body: "<html><body><p>ok</p></body></html>",
-    headers: /^(?:sess|same)\d+abc$/.test(value) ? { "X-Session": `s=${value}` } : {},
-  });
+  function alnumHeader(value: string): TargetResponse {
+    return {
+      body: "<html><body><p>ok</p></body></html>",
+      headers: /^(?:sess|same)\d+abc$/.test(value) ? { "X-Session": `s=${value}` } : {},
+    };
+  }
   // Echoes anything into X-Echo: confirms on the first probe.
-  const echoHeader: Target = (value) => ({
-    body: "<html><body><p>ok</p></body></html>",
-    headers: { "X-Echo": value },
-  });
+  function echoHeader(value: string): TargetResponse {
+    return {
+      body: "<html><body><p>ok</p></body></html>",
+      headers: { "X-Echo": value },
+    };
+  }
 
   test(`a rotating unconfirmed header value is probed ${UNCONFIRMED_VALUE_CAP} times, then capped`, async () => {
     const counts: number[] = [];
@@ -194,7 +206,7 @@ describe("header check: dedupe and cap", () => {
   test("a header confirmed in a scan that is then dropped is retested next time", async () => {
     // The header probe confirms (200); the body probes get a later 429, so the scan is
     // dropped after the header check has already recorded its confirmation.
-    const throttledBody: Target = (value) => {
+    function throttledBody(value: string): TargetResponse {
       if (value.startsWith("first")) {
         return { body: `<html><body><p>${value}</p></body></html>`, headers: { "X-Echo": value } };
       }
@@ -202,7 +214,7 @@ describe("header check: dedupe and cap", () => {
         return { body: "ok", headers: { "X-Echo": value } };
       }
       return { body: "busy", headers: { "Retry-After": "0" }, code: 429, delayMs: 20 };
-    };
+    }
     const dropped = await scan("hdrdrop.test", throttledBody, "first1");
     expect(dropped.sdk.findings.create).not.toHaveBeenCalled();
     expect(dropped.sdk.console.log).toHaveBeenCalledWith(

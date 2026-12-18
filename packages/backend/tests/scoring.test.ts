@@ -1181,8 +1181,9 @@ describe("classifySeverity: JSONP callbacks", () => {
 });
 
 describe("iframe srcdoc", () => {
-  const sev = (context: string, chars: string[]) =>
-    classifySeverity({ confirmed: true, context, allowedChars: chars });
+  function sev(context: string, chars: string[]) {
+    return classifySeverity({ confirmed: true, context, allowedChars: chars });
+  }
   test("the enclosing quote ends the attribute -> high", () => {
     expect(sev('Iframe Srcdoc (")', ['"'])).toBe("high");
     expect(sev("Iframe Srcdoc (')", ["'"])).toBe("high");

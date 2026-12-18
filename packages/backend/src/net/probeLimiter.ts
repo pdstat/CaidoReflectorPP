@@ -108,10 +108,12 @@ const realClock: Clock = {
   clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
-const configLimits = (): LimitSettings => ({
-  concurrency: configStore.get("probeConcurrency"),
-  rps: configStore.get("probeRatePerSecond"),
-});
+function configLimits(): LimitSettings {
+  return {
+    concurrency: configStore.get("probeConcurrency"),
+    rps: configStore.get("probeRatePerSecond"),
+  };
+}
 
 /**
  * Parses a Retry-After header value (delta-seconds or an HTTP date).
@@ -444,7 +446,9 @@ export interface ScanSdk {
  * `limiter`, so no analysis code can send a probe that bypasses the per-domain limits.
  */
 export function scanSdk(sdk: PluginSdk, scan: Scan, limiter: ProbeLimiter = probeLimiter): ScanSdk {
-  const rawSend: RawSend = (spec, options) => sendSpec(sdk, spec, options);
+  function rawSend(spec: ProbeSpec, options: SendOptions): Promise<Exchange> {
+    return sendSpec(sdk, spec, options);
+  }
   return {
     console: sdk.console,
     requests: { send: (spec) => limiter.send(rawSend, spec, scan) },

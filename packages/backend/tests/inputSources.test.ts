@@ -10,18 +10,19 @@ import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk, fakeSpec } from "
 
 type Render = (query: string, body: string) => string;
 
-const decode = (text: string) => {
+function decode(text: string) {
   try {
     return decodeURIComponent(text.replace(/\+/g, " "));
   } catch {
     return text;
   }
-};
-const names = (raw: string) =>
-  raw
+}
+function names(raw: string) {
+  return raw
     .split("&")
     .filter(Boolean)
     .map((param) => decode(param.split("=")[0] ?? ""));
+}
 
 type RequestState = { query: string; body: string; method: string; ct?: string | undefined };
 
@@ -47,16 +48,18 @@ function stateOf(spec: ProbeSpec): RequestState {
 
 function server(render: Render, path: string) {
   let sent = 0;
-  const response = (query: string, body: string) =>
-    fakeResponse({
+  function response(query: string, body: string) {
+    return fakeResponse({
       body: `<html><body>${render(query, body)}</body></html>`,
       headers: { "Content-Type": ["text/html"] },
     });
-  const requestOf = (state: RequestState): CaidoRequest =>
-    fakeRequest(
+  }
+  function requestOf(state: RequestState): CaidoRequest {
+    return fakeRequest(
       { url: `http://inputsources.test${path}`, method: state.method },
       { toSpec: () => specOf(state, path), getQuery: () => state.query },
     );
+  }
   const sdk = fakeScanSdk(async (spec: ProbeSpec): Promise<Exchange> => {
     sent++;
     const state = stateOf(spec);
@@ -109,14 +112,16 @@ describe("pairs", () => {
     expect(spec.getQuery()).toBe("a=1");
   });
 
-  const param = (source: "ParamName" | "RawUrl"): RequestParameter => ({
-    key: "k",
-    value: "v",
-    source,
-    method: "GET",
-    code: 200,
-    parentKey: "n",
-  });
+  function param(source: "ParamName" | "RawUrl"): RequestParameter {
+    return {
+      key: "k",
+      value: "v",
+      source,
+      method: "GET",
+      code: 200,
+      parentKey: "n",
+    };
+  }
 
   test("a parameter-name probe renames the pair, a raw-query probe sets its value", () => {
     const sdk = { console: { log: () => {} } };

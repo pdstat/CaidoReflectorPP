@@ -17,7 +17,9 @@ import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/cai
 const ALL = TEMPLATE_SYNTAXES.map((_syntax, i) => i);
 
 // A fixed sequence, so every factor is the same and products would collide without the bump.
-const fixed = () => 0.5;
+function fixed() {
+  return 0.5;
+}
 
 describe("buildSstiProbe", () => {
   test("one expression per syntax, Razor first, separated by a letter", () => {
@@ -42,7 +44,9 @@ describe("buildSstiProbe", () => {
 
 describe("evaluatedSyntax", () => {
   const probe = buildSstiProbe(ALL, fixed);
-  const product = (i: number) => probe.products.get(i) as string;
+  function product(i: number) {
+    return probe.products.get(i) as string;
+  }
 
   test("finds the product of the syntax the server evaluated", () => {
     expect(evaluatedSyntax(probe, `Hello ${product(3)}!`, "Hello x")).toBe(3);

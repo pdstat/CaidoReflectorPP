@@ -7,14 +7,16 @@ import type { CaidoResponse, Exchange, FindingSpec, ProbeSpec, SendOptions } fro
 import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
 
 // Each test uses its own host: the limiter singleton keeps per-domain state across tests.
-const request = (host: string, query: string) =>
-  fakeRequest({ url: `http://${host}/page?${query}` });
+function request(host: string, query: string) {
+  return fakeRequest({ url: `http://${host}/page?${query}` });
+}
 
-const htmlResponse = (body: string, code = 200, headers: Record<string, string> = {}) =>
-  fakeResponse(
+function htmlResponse(body: string, code = 200, headers: Record<string, string> = {}) {
+  return fakeResponse(
     { code, body, headers: { "Content-Type": "text/html", ...headers } },
     { getHeaders: () => ({}) },
   );
+}
 
 // Echoes the decoded `q` value into HTML; `status` picks the probe response code.
 function makeSdk(status: () => number = () => 200, headers: Record<string, string> = {}) {
@@ -149,11 +151,12 @@ describe("dropped scans run once more when their domain is idle", () => {
 
 describe("run() low-severity findings toggle", () => {
   // A generic response header with CR/LF stripped: confirmed, but scored low.
-  const headerEcho = (value: string): CaidoResponse =>
-    fakeResponse({
+  function headerEcho(value: string): CaidoResponse {
+    return fakeResponse({
       body: "<p>ok</p>",
       headers: { "Content-Type": ["text/html"], "X-Echo": [value.replace(/[\r\n]/g, "")] },
     });
+  }
 
   function headerEchoSdk() {
     const sdk = makeSdk();
@@ -193,10 +196,11 @@ describe("run() low-severity findings toggle", () => {
 describe("run() gadget findings toggle", () => {
   // Letters-only tag-name control: the server strips every non-alphanumeric char, so the
   // reflection is confirmed but cannot break out -- a low-severity name-control gadget.
-  const tagNamePage = (value: string) =>
-    htmlResponse(
+  function tagNamePage(value: string) {
+    return htmlResponse(
       `<x-${value.replace(/[^a-z0-9]/gi, "")} class="a">hi</x-${value.replace(/[^a-z0-9]/gi, "")}>`,
     );
+  }
 
   function tagNameSdk() {
     const sdk = makeSdk();
@@ -246,11 +250,19 @@ describe("run() gadget findings toggle", () => {
 
 describe("run() finding dedupe key", () => {
   // Takes a relative path, or an absolute URL starting with its own origin; anything else is reset.
-  const allowed = (value: string) =>
-    (value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\")) ||
-    (value.startsWith("https://shop.example") && !/[\s<>"'\\]/.test(value));
-  const redirectTo = (value: string): CaidoResponse =>
-    fakeResponse({ code: 302, body: "", headers: { Location: [allowed(value) ? value : "/"] } });
+  function allowed(value: string) {
+    return (
+      (value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\")) ||
+      (value.startsWith("https://shop.example") && !/[\s<>"'\\]/.test(value))
+    );
+  }
+  function redirectTo(value: string): CaidoResponse {
+    return fakeResponse({
+      code: 302,
+      body: "",
+      headers: { Location: [allowed(value) ? value : "/"] },
+    });
+  }
 
   function redirectSdk() {
     const sdk = makeSdk();

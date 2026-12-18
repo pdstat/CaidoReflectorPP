@@ -99,8 +99,9 @@ export function tokenizeJs(src: string): Tok[] {
   return toks;
 }
 
-const isPunct = (tok: Tok | undefined, text: string): boolean =>
-  tok?.kind === "punct" && tok.text === text;
+function isPunct(tok: Tok | undefined, text: string): boolean {
+  return tok?.kind === "punct" && tok.text === text;
+}
 
 // Index of the "(" that opens the group closing at `close`, or -1.
 function groupStart(toks: Tok[], close: number): number {
@@ -499,8 +500,9 @@ export function jsSinkLabel(sink: JsSink, opts: { host?: boolean } = {}): string
 const LABEL_RE = /^script string into (html|code|url) sink(, host)? \((.+)\)$/i;
 
 // A char as it arrives at runtime: a literal "<" or a JS escape of it ("\\x3c").
-export const arrivesAs = (chars: string[], char: string): boolean =>
-  chars.some((sent) => decodeJsString(sent) === char);
+export function arrivesAs(chars: string[], char: string): boolean {
+  return chars.some((sent) => decodeJsString(sent) === char);
+}
 
 // A sink that navigates the page: location, location.href, location.assign/replace.
 const NAVIGATION_SINK = /(^|\.)location(\.(href|assign|replace))?$/i;

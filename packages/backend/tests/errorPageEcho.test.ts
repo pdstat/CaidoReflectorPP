@@ -9,9 +9,10 @@ import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
 // `errorPage` builds from the value. Each test uses its own host: the limiter keeps per-domain
 // state.
 function makeServer(host: string, query: string, errorPage: (v: string) => string) {
-  const response = (code: number, type: string, body: string) =>
-    fakeResponse({ code, body, headers: { "Content-Type": [type] } });
-  const reflect = (query: string) => {
+  function response(code: number, type: string, body: string) {
+    return fakeResponse({ code, body, headers: { "Content-Type": [type] } });
+  }
+  function reflect(query: string) {
     const raw = /(?:^|&)pageNo=([^&]*)/.exec(query)?.[1] ?? "";
     let value = raw.replace(/\+/g, " ");
     try {
@@ -27,7 +28,7 @@ function makeServer(host: string, query: string, errorPage: (v: string) => strin
       );
     }
     return response(500, "text/html; charset=utf-8", errorPage(value));
-  };
+  }
   const request = fakeRequest({ url: `http://${host}/api/list?${query}` });
   const sdk = {
     console: { log: vi.fn(), error: vi.fn() },
@@ -50,7 +51,9 @@ function reported(sdk: ReturnType<typeof makeServer>["sdk"]): Array<Record<strin
   });
 }
 
-const page = (inner: string) => `<html><body><h1>Server Error</h1>${inner}</body></html>`;
+function page(inner: string) {
+  return `<html><body><h1>Server Error</h1>${inner}</body></html>`;
+}
 
 beforeAll(() => {
   configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES);
@@ -82,12 +85,13 @@ describe("a short value that reflects only in the error page another value gets"
   });
 
   test("an error page that escapes the value gives no finding", async () => {
-    const escape = (value: string) =>
-      value
+    function escape(value: string) {
+      return value
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;");
+    }
     const { input, sdk } = makeServer("errpage-escaped.test", "pageNo=1", (value) =>
       page(`<p>Invalid page number: ${escape(value)}</p>`),
     );

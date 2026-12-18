@@ -17,13 +17,15 @@ class TestStore extends BaseTrackedParamStore {
   }
 }
 
-const makeParam = (over: Partial<TrackedParam> = {}): TrackedParam => ({
-  key: over.key ?? "p",
-  value: over.value,
-  source: over.source ?? "URL",
-  method: over.method ?? "GET",
-  code: over.code ?? 200,
-});
+function makeParam(over: Partial<TrackedParam> = {}): TrackedParam {
+  return {
+    key: over.key ?? "p",
+    value: over.value,
+    source: over.source ?? "URL",
+    method: over.method ?? "GET",
+    code: over.code ?? 200,
+  };
+}
 
 describe("BaseTrackedParamStore", () => {
   test("adds first param and prevents duplicate with same identity fields", () => {

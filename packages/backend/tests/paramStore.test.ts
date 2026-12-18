@@ -2,13 +2,15 @@ import { reqParamsStore, headerParamsStore } from "#stores/paramStore";
 import type { TrackedParam } from "#stores/trackedParam";
 import { TESTED_VALUE_WINDOW, UNCONFIRMED_VALUE_CAP } from "#core/constants";
 
-const makeParam = (over: Partial<TrackedParam> = {}): TrackedParam => ({
-  key: over.key ?? "k",
-  value: over.value,
-  source: over.source ?? "URL",
-  method: over.method ?? "GET",
-  code: over.code ?? 200,
-});
+function makeParam(over: Partial<TrackedParam> = {}): TrackedParam {
+  return {
+    key: over.key ?? "k",
+    value: over.value,
+    source: over.source ?? "URL",
+    method: over.method ?? "GET",
+    code: over.code ?? 200,
+  };
+}
 
 const ENDPOINT = "http://ex/page";
 
@@ -90,7 +92,7 @@ describe("unconfirmed-value cap", () => {
     reqParamsStore._store = undefined;
   });
 
-  const fill = (contexts: string[], count = UNCONFIRMED_VALUE_CAP): boolean[] => {
+  function fill(contexts: string[], count = UNCONFIRMED_VALUE_CAP): boolean[] {
     const store = reqParamsStore.get();
     const tripped: boolean[] = [];
     for (let i = 0; i < count; i++) {
@@ -99,7 +101,7 @@ describe("unconfirmed-value cap", () => {
       );
     }
     return tripped;
-  };
+  }
 
   test(`caps after ${UNCONFIRMED_VALUE_CAP} distinct unconfirmed values, reporting the trip once`, () => {
     const store = reqParamsStore.get();

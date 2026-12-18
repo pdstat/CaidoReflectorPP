@@ -1,8 +1,14 @@
 import { ScanRetryStore } from "#stores/scanRetryStore";
 
-const input = (host: string, path = "/p", method = "GET") => ({
-  request: { getHost: () => host, getMethod: () => method, getUrl: () => `https://${host}${path}` },
-});
+function input(host: string, path = "/p", method = "GET") {
+  return {
+    request: {
+      getHost: () => host,
+      getMethod: () => method,
+      getUrl: () => `https://${host}${path}`,
+    },
+  };
+}
 
 describe("ScanRetryStore", () => {
   test("a first drop waits to retry; a dropped retry is missed and listed", () => {

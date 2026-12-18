@@ -1,13 +1,15 @@
 import { errorParamsStore } from "#stores/errorStore";
 import type { TrackedParam } from "#stores/trackedParam";
 
-const makeParam = (over: Partial<TrackedParam> = {}): TrackedParam => ({
-  key: over.key ?? "k",
-  value: over.value,
-  source: over.source ?? "URL",
-  method: over.method ?? "GET",
-  code: over.code ?? 200,
-});
+function makeParam(over: Partial<TrackedParam> = {}): TrackedParam {
+  return {
+    key: over.key ?? "k",
+    value: over.value,
+    source: over.source ?? "URL",
+    method: over.method ?? "GET",
+    code: over.code ?? 200,
+  };
+}
 
 // The params the store holds for `endpoint`, read from its protected map.
 function trackedAt(store: object, endpoint: string): TrackedParam[] {
