@@ -4,14 +4,14 @@ import type { AnalyzedReflectedParameter, SeverityTier } from "#core/types";
 function param(
   context: string,
   severity: SeverityTier,
-  confirmed = true,
+  isConfirmed = true,
 ): AnalyzedReflectedParameter {
   return {
     name: "q",
     matches: [[0, 1]],
     context,
     severity,
-    confirmed,
+    confirmed: isConfirmed,
   };
 }
 

@@ -24,9 +24,9 @@ describe("callback position", () => {
     ['var s = "cb1"; s({})', false],
     ["window.cb1({})", false],
     ["cb1 = {}", false],
-  ])("%s → %s", (body, expected) => {
+  ])("%s → %s", (body, isExpected) => {
     const index = body.lastIndexOf("cb1");
-    expect(inCallbackPosition(body, [[index, index + 3]])).toBe(expected);
+    expect(inCallbackPosition(body, [[index, index + 3]])).toBe(isExpected);
   });
 
   // The regex form inCallbackPosition replaced, kept as the reference its answers must match.
@@ -101,8 +101,8 @@ describe("scriptHosts", () => {
   );
 });
 
-function req(host: string, path: string, tls = true) {
-  return fakeRequest({ url: `${tls ? "https" : "http"}://${host}${path}` });
+function req(host: string, path: string, isTls = true) {
+  return fakeRequest({ url: `${isTls ? "https" : "http"}://${host}${path}` });
 }
 function gadget(name = "callback"): AnalyzedReflectedParameter {
   return {
@@ -179,10 +179,10 @@ describe("CSP correlation", () => {
       path: "/j",
       tls: false,
     },
-  ])("no bypass from $why", ({ host, origin, csp, path, tls }) => {
+  ])("no bypass from $why", ({ host, origin, csp, path, tls: isTls }) => {
     observeCsp(origin, csp);
     expect(
-      registerJsonp(req(host, path, tls), fakeResponse(), gadget()).cspBypassFor,
+      registerJsonp(req(host, path, isTls), fakeResponse(), gadget()).cspBypassFor,
     ).toBeUndefined();
   });
 

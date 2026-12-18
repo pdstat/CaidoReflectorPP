@@ -118,9 +118,9 @@ const NAME_SEPARATORS = [" ", "/", "\t", "\n"];
 // A tag/attribute name position: "=" after a separator injects a handler attribute
 // ("x onfocus=alert(1) autofocus"); a value that already starts an attribute name needs
 // only "=" ("onfocus=alert(1)"). A raw ">" plus "<" ends the tag and opens a new one.
-function nameBreakout(chars: string[], needsSeparator: boolean): boolean {
-  const separator = NAME_SEPARATORS.some((char) => chars.includes(char));
-  if (chars.includes("=") && (separator || !needsSeparator)) {
+function nameBreakout(chars: string[], isSeparatorNeeded: boolean): boolean {
+  const hasSeparator = NAME_SEPARATORS.some((char) => chars.includes(char));
+  if (chars.includes("=") && (hasSeparator || !isSeparatorNeeded)) {
     return true;
   }
   return chars.includes(">") && chars.includes("<");

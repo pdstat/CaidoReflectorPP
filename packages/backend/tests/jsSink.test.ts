@@ -37,8 +37,8 @@ describe("jsSinkAt: direct sinks", () => {
     [`$scope.$watch("${MARKER}", function () {});`, "code", "$scope.$watch", true],
     [`$interpolate("Hi ${MARKER}")($scope);`, "code", "$interpolate", false],
     [`$compile("<p>${MARKER}</p>")($scope);`, "html", "$compile", false],
-  ])("%s", (script, kind, name, atStart) => {
-    expect(sinkAt(script)).toEqual({ kind, name, atStart });
+  ])("%s", (script, kind, name, isAtStart) => {
+    expect(sinkAt(script)).toEqual({ kind, name, atStart: isAtStart });
   });
 
   test("a value inside a quoted string of eval'd code carries that quote", () => {

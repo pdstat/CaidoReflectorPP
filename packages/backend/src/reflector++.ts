@@ -65,12 +65,12 @@ function dropAbortedScan(scan: Scan, sdk: PluginSdk, input: Exchange, attempt: n
  * none is ready. Called from the response handler: Caido only runs plugin work while an
  * event handler is pending, so a timer could not drive these.
  */
-let retrying = false;
+let isRetrying = false;
 export async function retryDroppedScans(sdk: PluginSdk): Promise<void> {
-  if (retrying) {
+  if (isRetrying) {
     return;
   }
-  retrying = true;
+  isRetrying = true;
   try {
     for (;;) {
       const ready = scanRetries.takeReady((host) => probeLimiter.isIdle(host));
@@ -87,7 +87,7 @@ export async function retryDroppedScans(sdk: PluginSdk): Promise<void> {
       );
     }
   } finally {
-    retrying = false;
+    isRetrying = false;
   }
 }
 

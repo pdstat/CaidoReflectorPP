@@ -62,35 +62,35 @@ function withPair(pairs: string, pair: string): string {
   return pairs ? `${pairs}&${pair}` : pair;
 }
 
-// `rewrite` gets undefined for a pair with no "=" (`?https://site.example/`). `every` rewrites
-// each pair of that name, not just the first.
+// `rewrite` gets undefined for a pair with no "=" (`?https://site.example/`). With
+// `isEveryPair` it rewrites each pair of that name, not just the first.
 function rewriteIn(
   raw: string,
   name: string,
   rewrite: (value: string | undefined) => string,
-  every = false,
+  isEveryPair = false,
 ): string | undefined {
-  let done = false;
+  let isDone = false;
   const pairs = raw.split("&").map((pair) => {
     const eqIndex = pair.indexOf("=");
-    if ((done && !every) || (eqIndex === -1 ? pair : pair.slice(0, eqIndex)) !== name) {
+    if ((isDone && !isEveryPair) || (eqIndex === -1 ? pair : pair.slice(0, eqIndex)) !== name) {
       return pair;
     }
-    done = true;
+    isDone = true;
     return rewrite(eqIndex === -1 ? undefined : pair.slice(eqIndex + 1));
   });
-  return done ? pairs.join("&") : undefined;
+  return isDone ? pairs.join("&") : undefined;
 }
 
 // Rewrites the first pair named `name` (raw, not decoded) in the query, else the body,
-// leaving every other pair byte for byte. `bodyOnly` skips the query.
+// leaving every other pair byte for byte. `isBodyOnly` skips the query.
 export function rewritePair(
   spec: ProbeSpec,
   name: string,
   rewrite: (value: string | undefined) => string,
-  bodyOnly = false,
+  isBodyOnly = false,
 ): void {
-  const query = bodyOnly ? undefined : rewriteIn(spec.getQuery(), name, rewrite);
+  const query = isBodyOnly ? undefined : rewriteIn(spec.getQuery(), name, rewrite);
   if (query !== undefined) {
     spec.setQuery(query);
     return;

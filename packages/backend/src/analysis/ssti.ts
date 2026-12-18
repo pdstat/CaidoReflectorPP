@@ -223,12 +223,12 @@ function outcomeOf(probe: SstiProbe, sent: Baseline, base: Baseline): ProbeOutco
   const { text, code } = sent;
   const syntax = evaluatedSyntax(probe, text, base.text);
   const engine = templateErrorEngine(text, base.text);
-  const crashed = code >= 500 && !UNAVAILABLE.has(code) && base.code < 500;
+  const hasCrashed = code >= 500 && !UNAVAILABLE.has(code) && base.code < 500;
   const hit =
     syntax !== undefined
       ? new RegExp(`(?<!\\d)${probe.products.get(syntax)}(?!\\d)`)
       : ENGINE_ERRORS.find(([pattern, , literals]) => engineErrorIn(text, pattern, literals))?.[0];
-  return { syntax, engine, crashed, evidence: hit ? around(text, hit) : "" };
+  return { syntax, engine, crashed: hasCrashed, evidence: hit ? around(text, hit) : "" };
 }
 
 async function sendSstiProbe(

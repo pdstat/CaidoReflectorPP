@@ -105,7 +105,7 @@ async function discover(request: CaidoRequest, sdk: ScanSdk): Promise<Discovery 
 export async function checkInputSources(
   request: CaidoRequest,
   sdk: ScanSdk,
-  logUnconfirmed: boolean,
+  shouldLogUnconfirmed: boolean,
 ): Promise<AnalyzedReflectedParameter[]> {
   if (!configStore.get("extendedProbes")) {
     return [];
@@ -123,6 +123,6 @@ export async function checkInputSources(
   sdk.console.log(
     `[Reflector++] ${endpoint} reflects ${found.params.map((param) => param.key).join(", ")}`,
   );
-  const results = await checkBodyParams(found.input, sdk, found.params, logUnconfirmed);
+  const results = await checkBodyParams(found.input, sdk, found.params, shouldLogUnconfirmed);
   return results.map((param) => ({ ...param, evidence: evidenceOf(found, param) }));
 }

@@ -86,12 +86,12 @@ export function passesContentTypeGating(
   const normalizedCT = nonBlankHeaderValue(rawContentType);
   const noSniffContentTypes = configStore.get("noSniffContentTypes");
   const ctValue = normalizedCT?.split(";")[0]?.toLowerCase();
-  const htmlLike = !!ctValue && noSniffContentTypes.includes(ctValue);
+  const isHtmlLike = !!ctValue && noSniffContentTypes.includes(ctValue);
 
   const nosniffLower = lowerNoSniff(rawNoSniff);
   const hasNoSniff = !!nosniffLower && nosniffLower.includes("nosniff");
-  const missingCtAndNoNoSniff = !normalizedCT && !hasNoSniff;
-  return htmlLike || missingCtAndNoNoSniff;
+  const isMissingCtAndNoNoSniff = !normalizedCT && !hasNoSniff;
+  return isHtmlLike || isMissingCtAndNoNoSniff;
 }
 
 function lowerNoSniff(rawNoSniff: string | string[] | undefined): string | undefined {

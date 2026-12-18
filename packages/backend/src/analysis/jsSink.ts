@@ -237,8 +237,8 @@ function writeOrJqueryTarget(callee: string[], last: string, name: string): Targ
   if ((last === "write" || last === "writeln") && callee.includes("document")) {
     return { sink: { kind: "html", name } };
   }
-  const jquery = isJqueryReceiver(callee[0]);
-  if (JQUERY_HTML_CALLS.has(last) && callee.length > 1 && jquery) {
+  const isJquery = isJqueryReceiver(callee[0]);
+  if (JQUERY_HTML_CALLS.has(last) && callee.length > 1 && isJquery) {
     return { sink: { kind: "html", name } };
   }
   return undefined;
@@ -262,8 +262,8 @@ function codeCallTarget(last: string, name: string): Target {
 }
 
 function urlCallTarget(callee: string[], last: string, name: string): Target {
-  const navigation = (last === "assign" || last === "replace") && callee.includes("location");
-  if (navigation || (last === "open" && (callee.length === 1 || callee[0] === "window"))) {
+  const isNavigation = (last === "assign" || last === "replace") && callee.includes("location");
+  if (isNavigation || (last === "open" && (callee.length === 1 || callee[0] === "window"))) {
     return { sink: { kind: "url", name } };
   }
   return undefined;
@@ -418,8 +418,8 @@ export function literalAround(
   if (!lit) {
     return undefined;
   }
-  const closed = lit.end - lit.start >= 2 && script[lit.end - 1] === script[lit.start];
-  const whole = script.slice(lit.start + 1, closed ? lit.end - 1 : lit.end);
+  const isClosed = lit.end - lit.start >= 2 && script[lit.end - 1] === script[lit.start];
+  const whole = script.slice(lit.start + 1, isClosed ? lit.end - 1 : lit.end);
   return { before: script.slice(lit.start + 1, index), whole };
 }
 
@@ -437,7 +437,7 @@ export function jsSinkAt(script: string, index: number): JsSink | undefined {
   if (!target) {
     return undefined;
   }
-  const atStartHere = prefix === "" && start === litIndex;
+  const isAtStartHere = prefix === "" && start === litIndex;
   const sink =
     "sink" in target ? { ...target.sink, first: true } : sinkOfHop(toks, target.hop, litIndex + 1);
   if (!sink) {
@@ -447,7 +447,7 @@ export function jsSinkAt(script: string, index: number): JsSink | undefined {
   return {
     kind: sink.kind,
     name: sink.name,
-    atStart: atStartHere && sink.first,
+    atStart: isAtStartHere && sink.first,
     ...(quote ? { quote } : {}),
   };
 }
@@ -521,16 +521,16 @@ function arrivesBoth(chars: string[], open: string, close: string): boolean {
 // An AngularJS expression sink: high when a call and a property access arrive, medium when
 // one of them does. $interpolate also needs the braces of {{ }}.
 function angularSeverity(name: string, chars: string[]): SeverityTier {
-  const call = arrivesBoth(chars, "(", ")");
-  const access = arrivesAs(chars, ".") || arrivesBoth(chars, "[", "]");
-  const braces = arrivesBoth(chars, "{", "}");
-  if (name.endsWith("$interpolate") && !braces) {
+  const canCall = arrivesBoth(chars, "(", ")");
+  const canAccess = arrivesAs(chars, ".") || arrivesBoth(chars, "[", "]");
+  const hasBraces = arrivesBoth(chars, "{", "}");
+  if (name.endsWith("$interpolate") && !hasBraces) {
     return "low";
   }
-  if (call && access) {
+  if (canCall && canAccess) {
     return "high";
   }
-  return call || access ? "medium" : "low";
+  return canCall || canAccess ? "medium" : "low";
 }
 
 // HTML sink: critical when "<" reaches it at runtime, high when the value sits in a quoted
@@ -542,12 +542,12 @@ function angularSeverity(name: string, chars: string[]): SeverityTier {
 // Anything else is a low sink-fed-string gadget.
 export function jsSinkSeverity(label: string, chars: string[]): SeverityTier {
   const sink = parseSinkLabel(label);
-  const quoteArrives = arrivesAs(chars, "'") || arrivesAs(chars, '"');
+  const hasQuote = arrivesAs(chars, "'") || arrivesAs(chars, '"');
   if (sink.kind === "html") {
-    return htmlSinkSeverity(chars, sink.isQuoted && quoteArrives);
+    return htmlSinkSeverity(chars, sink.isQuoted && hasQuote);
   }
   if (sink.kind === "code") {
-    return codeSinkSeverity(sink.name, chars, !sink.isQuoted || quoteArrives);
+    return codeSinkSeverity(sink.name, chars, !sink.isQuoted || hasQuote);
   }
   if (sink.kind === "url") {
     return urlSinkSeverity(sink.name, chars, sink.isHost);

@@ -491,10 +491,10 @@ export function enumerateRequestParameters(
   requestOrSpec: CaidoRequest | ProbeSpec,
   sdk: LogSdk | undefined,
   responseCode?: number,
-  track: boolean = true,
+  shouldTrack: boolean = true,
 ): RequestParameter[] {
   const spec = "toSpec" in requestOrSpec ? requestOrSpec.toSpec() : requestOrSpec;
-  const ctx = createContext(spec, responseCode, track);
+  const ctx = createContext(spec, responseCode, shouldTrack);
   addQueryParams(ctx, spec);
   addCookieParams(ctx, spec);
   addBodyParams(ctx, spec);

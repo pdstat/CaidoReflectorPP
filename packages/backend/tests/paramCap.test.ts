@@ -41,9 +41,9 @@ function makeRequest(host: string, query: string): CaidoRequest {
   return fakeRequest({ url: `http://${host}/page?${query}` });
 }
 
-function makeSdk(target: Target, failSends = false) {
+function makeSdk(target: Target, shouldFailSends = false) {
   const send = vi.fn(async (spec: ProbeSpec, _options?: SendOptions): Promise<Exchange> => {
-    if (failSends) {
+    if (shouldFailSends) {
       throw new Error("connection reset");
     }
     const value = decodeQ(spec.getQuery());
@@ -61,8 +61,8 @@ function makeSdk(target: Target, failSends = false) {
 }
 
 // Scans one request carrying q=value; returns the probes sent and the sdk used.
-async function scan(host: string, target: Target, value: string, failSends = false) {
-  const sdk = makeSdk(target, failSends);
+async function scan(host: string, target: Target, value: string, shouldFailSends = false) {
+  const sdk = makeSdk(target, shouldFailSends);
   const query = `q=${encodeURIComponent(value)}`;
   await run({ request: makeRequest(host, query), response: makeResponse(target, value) }, sdk);
   return { probes: sdk.requests.send.mock.calls.length, sdk };

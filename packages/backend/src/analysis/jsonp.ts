@@ -105,7 +105,7 @@ export async function probeCallback(
 export function jsonpFinding(
   param: RequestParameter,
   matches: Array<[number, number]>,
-  dot: boolean,
+  hasDot: boolean,
 ): AnalyzedReflectedParameter {
   return {
     name: param.key,
@@ -115,7 +115,7 @@ export function jsonpFinding(
     value: param.value ?? "",
     confirmed: true,
     severity: "low",
-    ...(dot ? { aggressive: ["."] } : {}),
+    ...(hasDot ? { aggressive: ["."] } : {}),
   };
 }
 

@@ -12,7 +12,7 @@ export class BaseTrackedParamStore {
   // value for the same (key, source, method, code) is a distinct entry. The
   // error store uses false so a param that already errored is not retried on
   // every new value.
-  protected has(endpoint: string, candidate: TrackedParam, valueSensitive: boolean): boolean {
+  protected has(endpoint: string, candidate: TrackedParam, isValueSensitive: boolean): boolean {
     const params = this.reqParams.get(endpoint);
     if (!params) {
       return false;
@@ -23,13 +23,13 @@ export class BaseTrackedParamStore {
         param.source === candidate.source &&
         param.method === candidate.method &&
         param.code === candidate.code &&
-        (!valueSensitive || param.value === candidate.value),
+        (!isValueSensitive || param.value === candidate.value),
     );
   }
 
-  protected add(endpoint: string, reqParam: TrackedParam, valueSensitive: boolean): void {
+  protected add(endpoint: string, reqParam: TrackedParam, isValueSensitive: boolean): void {
     const params = this.reqParams.get(endpoint) || [];
-    if (!this.has(endpoint, reqParam, valueSensitive)) {
+    if (!this.has(endpoint, reqParam, isValueSensitive)) {
       params.push(reqParam);
       this.reqParams.set(endpoint, params);
     }

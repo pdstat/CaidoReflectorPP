@@ -201,14 +201,14 @@ export class ProbeLimiter {
     const now = this.clock.now();
     const out: ThrottledHost[] = [];
     for (const state of this.hosts.values()) {
-      const open = state.breakerUntil > now;
-      if (!open && state.cooldownUntil <= now) {
+      const isOpen = state.breakerUntil > now;
+      if (!isOpen && state.cooldownUntil <= now) {
         continue;
       }
       out.push({
         host: state.key,
-        state: open ? "circuit-open" : "cooldown",
-        remainingMs: (open ? state.breakerUntil : state.cooldownUntil) - now,
+        state: isOpen ? "circuit-open" : "cooldown",
+        remainingMs: (isOpen ? state.breakerUntil : state.cooldownUntil) - now,
         queued: state.queue.length,
         inFlight: state.inFlight,
         recentBlocks: state.blockTimes.filter((time) => now - time < LIMITS.breakerWindowMs).length,
@@ -419,14 +419,14 @@ export class ProbeLimiter {
   // map does not grow with every host ever probed.
   private pruneIfIdle(state: HostState): void {
     const now = this.clock.now();
-    const idle =
+    const isIdle =
       state.queue.length === 0 &&
       state.inFlight === 0 &&
       state.cooldownUntil <= now &&
       state.breakerUntil <= now &&
       state.nextDispatchAt <= now &&
       state.blockTimes.every((time) => now - time >= LIMITS.breakerWindowMs);
-    if (idle) {
+    if (isIdle) {
       this.hosts.delete(state.key);
     }
   }
