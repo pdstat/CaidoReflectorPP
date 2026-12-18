@@ -6,51 +6,31 @@ import {
 import type { RequestParameter } from "#core/types";
 import { ScanAbortedError, isScanAborted } from "#net/probeLimiter";
 import { errorParamsStore } from "#stores/errorStore";
+import type { Exchange, ProbeSpec } from "#core/caido";
+import type { ScanSdk } from "#net/probeLimiter";
+import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk, fakeSpec } from "#fakes/caido";
 
-interface QuerySpec {
-  getQuery(): string;
-  setQuery(query: string): void;
-  getHost(): string;
-  getPath(): string;
-  getTls(): boolean;
+function listUrl(host: string): string {
+  return `http://${host}/list?page=1`;
 }
 
-function makeSpec(host: string): QuerySpec {
-  let query = "page=1";
-  return {
-    getQuery: (): string => query,
-    setQuery: (next: string): void => {
-      query = next;
-    },
-    getHost: (): string => host,
-    getPath: (): string => "/list",
-    getTls: (): boolean => false,
-  };
+function makeSpec(host: string): ProbeSpec {
+  return fakeSpec({ url: listUrl(host) });
 }
 
-function failingSdk(failure: Error) {
-  return {
-    console: { log: (): void => undefined },
-    requests: {
-      send: (): Promise<never> => Promise.reject(failure),
-    },
-  };
+function failingSdk(failure: Error): ScanSdk {
+  return fakeScanSdk(() => Promise.reject(failure));
 }
 
 function pageParam(): RequestParameter {
   return { key: "page", value: "1", source: "URL", method: "GET", code: 200 };
 }
 
-function ambiguousInput(host: string) {
-  return {
-    request: { toSpec: (): QuerySpec => makeSpec(host) },
-    response: {
-      getBody: () => ({ toText: (): string => "<p>list</p>" }),
-      getCode: (): number => 200,
-      getHeader: (name: string): string | undefined =>
-        name === "Content-Type" ? "text/html" : undefined,
-    },
-  };
+function ambiguousInput(host: string): Exchange {
+  return fakeExchange(
+    fakeResponse({ body: "<p>list</p>", headers: { "Content-Type": "text/html" } }),
+    fakeRequest({ url: listUrl(host) }),
+  );
 }
 
 describe("sendProbe failures", () => {

@@ -31,7 +31,10 @@ describe("context utilities", () => {
       const body = '<div data-x="HELLO"></div>';
       const tags = getTags(body);
       const match = locate(body, "HELLO");
-      const tag = tags.find((t) => t.name === "div")!;
+      const tag = tags.find((t) => t.name === "div");
+      if (!tag) {
+        throw new Error(`getTags found no div in ${body}`);
+      }
       expect(inQuotes(body, match[0], match[1], tag, '"')).toBe(true);
     });
 
@@ -113,10 +116,11 @@ describe("getTags matches the split-based tag name reading", () => {
       tags.push({
         start,
         end: end + 1,
-        name: body
-          .slice(start + 1, end)
-          .split(/\s+/)[0]!
-          .toLowerCase(),
+        name:
+          body
+            .slice(start + 1, end)
+            .split(/\s+/)[0]
+            ?.toLowerCase() ?? "",
       });
       start = end + 1;
     }

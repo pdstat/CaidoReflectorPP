@@ -1,6 +1,6 @@
 // Context classification helpers migrated from legacy utils.ts
 
-export const isLiteralContext = (ctx: string): boolean => {
+export const isLiteralContext = (ctx: string | undefined): boolean => {
   if (!ctx) {
     return false;
   }

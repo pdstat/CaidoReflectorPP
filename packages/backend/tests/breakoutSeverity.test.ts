@@ -1,3 +1,4 @@
+import type { AnalyzedReflectedParameter } from "#core/types";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 
 function run(name: string, template: string, escape: EscapeSpec) {
@@ -12,8 +13,12 @@ function run(name: string, template: string, escape: EscapeSpec) {
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
   });
 }
-const body = async (name: string, template: string, escape: EscapeSpec): Promise<any> =>
-  (await run(name, template, escape)).body.find((p: any) => p.confirmed);
+const body = async (
+  name: string,
+  template: string,
+  escape: EscapeSpec,
+): Promise<AnalyzedReflectedParameter | undefined> =>
+  (await run(name, template, escape)).body.find((p) => p.confirmed);
 
 const strip = (re: RegExp): EscapeSpec => ({ custom: (v) => v.replace(re, "") });
 // PHP htmlspecialchars ENT_COMPAT: ' stays raw.

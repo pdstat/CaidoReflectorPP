@@ -111,22 +111,22 @@ function anyIn(sorted: number[], from: number, to: number): boolean {
 }
 
 function gadgetAttrInTag(
-  tagMatch: RegExpExecArray,
-  tagAt: number,
+  tag: string,
+  attrs: string,
+  attrsAt: number,
   starts: number[],
 ): string | undefined {
-  const tag = tagMatch[1]!.toLowerCase();
-  const attrsAt = tagAt + 1 + tagMatch[1]!.length;
-  for (const a of tagMatch[2]!.matchAll(ATTR)) {
-    if (a[2] === undefined) {
+  for (const a of attrs.matchAll(ATTR)) {
+    const [whole, attrName, value] = a;
+    if (attrName === undefined || value === undefined) {
       continue;
     }
-    const attr = a[1]!.toLowerCase();
+    const attr = attrName.toLowerCase();
     if (!GADGET_ATTRS.has(attr)) {
       continue;
     }
-    const valueEnd = attrsAt + (a.index ?? 0) + a[0].length;
-    if (!anyIn(starts, valueEnd - a[2].length, valueEnd)) {
+    const valueEnd = attrsAt + (a.index ?? 0) + whole.length;
+    if (!anyIn(starts, valueEnd - value.length, valueEnd)) {
       continue;
     }
     if (rowFor(attr, tag)) {
@@ -148,10 +148,11 @@ export function attributeControlAt(
   const starts = matches.map(([s]) => s).sort((a, b) => a - b);
   for (const m of body.matchAll(TAG)) {
     const tagAt = m.index ?? 0;
-    if (!anyIn(starts, tagAt, tagAt + m[0].length)) {
+    const [whole, name, attrs] = m;
+    if (name === undefined || attrs === undefined || !anyIn(starts, tagAt, tagAt + whole.length)) {
       continue;
     }
-    const attr = gadgetAttrInTag(m, tagAt, starts);
+    const attr = gadgetAttrInTag(name.toLowerCase(), attrs, tagAt + 1 + name.length, starts);
     if (attr) {
       return attr;
     }

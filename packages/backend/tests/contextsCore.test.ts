@@ -26,7 +26,7 @@ describe("isLiteralContext", () => {
   });
 
   test("undefined => false", () => {
-    expect(isLiteralContext(undefined as any)).toBe(false);
+    expect(isLiteralContext(undefined)).toBe(false);
   });
 });
 

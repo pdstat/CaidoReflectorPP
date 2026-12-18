@@ -1,5 +1,14 @@
 import { mergeEncodedSignals } from "#analysis/mergeEncodedSignals";
 
+// The merged signal named `name`; a missing one fails the test.
+function signalNamed(merged: ReturnType<typeof mergeEncodedSignals>, name: string) {
+  const signal = merged.get(name);
+  if (!signal) {
+    throw new Error(`no merged signal named "${name}"`);
+  }
+  return signal;
+}
+
 describe("mergeEncodedSignals", () => {
   test("merges duplicates by name, unions contexts & evidence, sums counts", () => {
     const input = [
@@ -21,18 +30,18 @@ describe("mergeEncodedSignals", () => {
     ];
     const merged = mergeEncodedSignals(input);
     expect(merged.size).toBe(2);
-    const param = merged.get("param");
+    const param = signalNamed(merged, "param");
     expect(param).toBeDefined();
-    expect(Array.from(param!.contexts).sort()).toEqual(
+    expect(Array.from(param.contexts).sort()).toEqual(
       ["attributeEscaped", "eventHandlerEscaped", "html"].sort(),
     );
-    expect(Array.from(param!.evidence).sort()).toEqual(["%22", "%3C"].sort());
-    expect(param!.count).toBe(3); // 2 + 1
-    const other = merged.get("other");
+    expect(Array.from(param.evidence).sort()).toEqual(["%22", "%3C"].sort());
+    expect(param.count).toBe(3); // 2 + 1
+    const other = signalNamed(merged, "other");
     expect(other).toBeDefined();
-    expect(Array.from(other!.contexts)).toEqual(["jsonEscaped"]);
-    expect(Array.from(other!.evidence)).toEqual(["\\u003c"]);
-    expect(other!.count).toBe(5);
+    expect(Array.from(other.contexts)).toEqual(["jsonEscaped"]);
+    expect(Array.from(other.evidence)).toEqual(["\\u003c"]);
+    expect(other.count).toBe(5);
   });
 
   test("empty or undefined input returns empty map", () => {
@@ -45,11 +54,11 @@ describe("mergeEncodedSignals", () => {
       { name: "x", source: "Cookie", contexts: ["attributeEscaped"], evidence: ["%3D"], count: 7 },
     ];
     const merged = mergeEncodedSignals(single);
-    const x = merged.get("x");
+    const x = signalNamed(merged, "x");
     expect(x).toBeDefined();
-    expect(x!.count).toBe(7);
-    expect(Array.from(x!.contexts)).toEqual(["attributeEscaped"]);
-    expect(Array.from(x!.evidence)).toEqual(["%3D"]);
+    expect(x.count).toBe(7);
+    expect(Array.from(x.contexts)).toEqual(["attributeEscaped"]);
+    expect(Array.from(x.evidence)).toEqual(["%3D"]);
   });
 
   test("does not mutate original input arrays", () => {

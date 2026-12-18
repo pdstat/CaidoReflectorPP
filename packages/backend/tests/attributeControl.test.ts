@@ -88,6 +88,9 @@ describe("attribute gadgets in the body scan", () => {
     expect(f?.severity).toBe("low");
     expect(f?.confirmed).toBe(true);
     expect(f?.aggressive).toBeUndefined();
+    if (!f) {
+      throw new Error(`no finding for ${attr}`);
+    }
     expect(gadgetFor(f)).toBe(gadget);
   });
 
@@ -101,6 +104,9 @@ describe("attribute gadgets in the body scan", () => {
         ),
       )
     ).body;
+    if (!f) {
+      throw new Error("no finding for the sandbox attribute");
+    }
     expect(generateReport(f)).toContain("sandbox or permissions policy");
     expect(generateReport(f)).toContain("allow-scripts allow-same-origin");
   });

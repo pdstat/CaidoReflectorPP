@@ -1,16 +1,14 @@
 import { run } from "#reflector++";
 import { configStore } from "#stores/configStore";
 import { reqParamsStore } from "#stores/paramStore";
+import type { FindingSpec, ProbeSpec } from "#core/caido";
+import { fakeExchange, fakeRequest, fakeResponse, fakeSpec } from "#fakes/caido";
 
 // A server that URL-decodes the `q` value ("+" as a space), applies `extra` and reflects the
 // result in HTML text. Each test uses its own host: the limiter keeps per-domain state.
 function makeServer(host: string, query: string, extra: (v: string) => string) {
-  const response = (body: string) => ({
-    getCode: () => 200,
-    getBody: () => ({ toText: () => body }),
-    getHeader: (n: string) => (n === "Content-Type" ? ["text/html"] : undefined),
-    getHeaders: () => ({ "Content-Type": ["text/html"] }),
-  });
+  const response = (body: string) =>
+    fakeResponse({ body, headers: { "Content-Type": "text/html" } });
   const reflect = (q: string) => {
     const raw = /(?:^|&)q=([^&]*)/.exec(q)?.[1] ?? "";
     let value = raw.replace(/\+/g, " ");
@@ -21,43 +19,35 @@ function makeServer(host: string, query: string, extra: (v: string) => string) {
     }
     return response(`<html><body><p>Results for ${extra(value)}</p></body></html>`);
   };
-  const spec = () => {
-    let q = query;
-    return {
-      getQuery: () => q,
-      setQuery: (v: string) => {
-        q = v;
-      },
-      getMethod: () => "GET",
-      getHeader: (): undefined => undefined,
-      getHeaders: () => ({}),
-      getBody: (): undefined => undefined,
-      getTls: () => false,
-      getHost: () => host,
-      getPath: () => "/search",
-    };
+  const init = { url: `http://${host}/search` };
+  const spec = (): ProbeSpec => {
+    const fresh = fakeSpec(init);
+    fresh.setQuery(query);
+    return fresh;
   };
-  const request = {
-    toSpec: spec,
-    getMethod: () => "GET",
-    getHost: () => host,
-    getPath: () => "/search",
-    getQuery: () => query,
-    getTls: () => false,
-  };
+  const request = fakeRequest(init, { getQuery: () => query, toSpec: spec });
   const sdk = {
     console: { log: vi.fn(), error: vi.fn() },
-    requests: { send: vi.fn(async (s: any) => ({ response: reflect(String(s.getQuery())) })) },
-    findings: { create: vi.fn(async (_f: unknown): Promise<undefined> => undefined) },
+    requests: { send: vi.fn(async (s: ProbeSpec) => fakeExchange(reflect(s.getQuery()))) },
+    findings: { create: vi.fn(async (_f: FindingSpec): Promise<undefined> => undefined) },
   };
-  return { input: { request, response: reflect(query) }, sdk };
+  return { input: fakeExchange(reflect(query), request), sdk };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
 }
 
 function reported(sdk: ReturnType<typeof makeServer>["sdk"]): Array<Record<string, unknown>> {
   return sdk.findings.create.mock.calls.flatMap(([f]) => {
-    const m = /<!-- REFLECTOR_DATA([\s\S]*?)-->/.exec((f as { description: string }).description);
-    return m ? JSON.parse(m[1]!.trimStart()) : [];
+    const json = /<!-- REFLECTOR_DATA([\s\S]*?)-->/.exec(f.description ?? "")?.[1];
+    const parsed: unknown = json === undefined ? [] : JSON.parse(json.trimStart());
+    return Array.isArray(parsed) ? parsed.filter(isRecord) : [];
   });
+}
+
+function firstDescription(sdk: ReturnType<typeof makeServer>["sdk"]): string | undefined {
+  return sdk.findings.create.mock.calls[0]?.[0].description;
 }
 
 const entities = (v: string) => v.replace(/&lt;/g, "<").replace(/&#x3c;/gi, "<");
@@ -70,7 +60,7 @@ beforeAll(() => {
   configStore.set("probeRatePerSecond", 0);
 });
 beforeEach(() => {
-  (reqParamsStore as any)._store = undefined;
+  reqParamsStore._store = undefined;
 });
 
 describe("a value the server decodes before reflecting (gap plan E6)", () => {
@@ -85,9 +75,7 @@ describe("a value the server decodes before reflecting (gap plan E6)", () => {
       serverDecodes: "plus",
     });
     expect(entry?.["chars"]).toContain("<");
-    const description = (sdk.findings.create.mock.calls[0]![0] as { description: string })
-      .description;
-    expect(description).toContain(
+    expect(firstDescription(sdk)).toContain(
       '**Server decoding:** reflects only after the server decodes "+" as a space',
     );
   });
@@ -110,9 +98,7 @@ describe("a value the server decodes before reflecting (gap plan E6)", () => {
       severity: "high",
       serverDecodes: "percentU",
     });
-    const description = (sdk.findings.create.mock.calls[0]![0] as { description: string })
-      .description;
-    expect(description).toContain("decodes %u escapes in the value");
+    expect(firstDescription(sdk)).toContain("decodes %u escapes in the value");
   });
 
   test("a plain value reports no server decoding", async () => {
@@ -131,9 +117,6 @@ describe("a value the server decodes before reflecting (gap plan E6)", () => {
 });
 
 describe("a value the server reflects in another case", () => {
-  const description = (sdk: ReturnType<typeof makeServer>["sdk"]) =>
-    (sdk.findings.create.mock.calls[0]![0] as { description: string }).description;
-
   test("an upper-cased value is probed and its payload written without lowercase", async () => {
     const { input, sdk } = makeServer("upper.test", "q=hello", (v) => v.toUpperCase());
     await run(input, sdk);
@@ -145,8 +128,8 @@ describe("a value the server reflects in another case", () => {
       serverDecodes: "upper",
     });
     expect(entry?.["chars"]).toEqual(expect.arrayContaining(["<", ">"]));
-    expect(description(sdk)).toContain("**Server case:** the value reflects upper-cased");
-    expect(description(sdk)).toContain("onerror=&#97;&#108;&#101;&#114;&#116;(1)");
+    expect(firstDescription(sdk)).toContain("**Server case:** the value reflects upper-cased");
+    expect(firstDescription(sdk)).toContain("onerror=&#97;&#108;&#101;&#114;&#116;(1)");
   });
 
   test("a lower-cased value is probed", async () => {
@@ -157,8 +140,8 @@ describe("a value the server reflects in another case", () => {
       confirmed: true,
       serverDecodes: "lower",
     });
-    expect(description(sdk)).toContain("**Server case:** the value reflects lower-cased");
-    expect(description(sdk)).toContain("onerror=alert(1)");
+    expect(firstDescription(sdk)).toContain("**Server case:** the value reflects lower-cased");
+    expect(firstDescription(sdk)).toContain("onerror=alert(1)");
   });
 
   test("a value that shows in another case only by chance is not confirmed", async () => {

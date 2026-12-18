@@ -1,3 +1,4 @@
+import type { CaidoResponse, Exchange, ProbeSpec } from "#core/caido";
 import type { RequestParameter } from "#core/types";
 import { randomValue, computeKeywordCounts } from "#utils/text";
 import { buildEndpoint, bodyScannable } from "#utils/http";
@@ -6,10 +7,10 @@ import { mutateParamValue } from "#utils/query";
 import { KEY_WORDS } from "#core/constants";
 import { isScanAborted } from "#net/probeLimiter";
 
-// Lightweight SDK-ish type hints (avoid direct import to skirt type module issues)
+// The members of a scan's SDK that probing uses.
 interface SDKLike {
   console: { log: (msg: string) => void };
-  requests: { send(spec: unknown): Promise<any> };
+  requests: { send(spec: ProbeSpec): Promise<Exchange> };
 }
 
 /** The failure of a probe send that was not a scan abort; `cause` holds what was thrown. */
@@ -20,7 +21,11 @@ export class ProbeSendError extends Error {
   }
 }
 
-export const sendProbe = async (sdk: SDKLike, requestSpec: any, params: RequestParameter[]) => {
+export const sendProbe = async (
+  sdk: SDKLike,
+  requestSpec: ProbeSpec,
+  params: RequestParameter[],
+): Promise<Exchange> => {
   try {
     for (const param of params) {
       mutateParamValue(requestSpec, param, param.value ?? "", sdk);
@@ -39,10 +44,10 @@ export const sendProbe = async (sdk: SDKLike, requestSpec: any, params: RequestP
 // verbose error page a non-numeric page number gets: that response is the param's baseline.
 export interface OwnBaseline {
   param: RequestParameter;
-  response: any;
+  response: CaidoResponse;
 }
 
-const echoes = (response: any, value: string): boolean => {
+const echoes = (response: CaidoResponse, value: string): boolean => {
   const type = response.getHeader("Content-Type");
   if (!bodyScannable(type, response.getHeader("X-Content-Type-Options"))) {
     return false;
@@ -64,13 +69,13 @@ function sameKeywordCounts(signature: number[], baseline: number[]): boolean {
   return true;
 }
 
-function isStableLikeBaseline(probe: any, baseline: Baseline): boolean {
+function isStableLikeBaseline(probe: Exchange, baseline: Baseline): boolean {
   const ctHeader = probe.response.getHeader("Content-Type");
   const nosniffHeader = probe.response.getHeader("X-Content-Type-Options");
   if (!bodyScannable(ctHeader, nosniffHeader)) {
     return false;
   }
-  const codeEqual = (probe.response.getCode?.() ?? 0) === baseline.code;
+  const codeEqual = probe.response.getCode() === baseline.code;
   if (!codeEqual) {
     return false;
   }
@@ -80,7 +85,7 @@ function isStableLikeBaseline(probe: any, baseline: Baseline): boolean {
 
 interface AmbiguousRun {
   sdk: SDKLike;
-  input: any;
+  input: Exchange;
   params: RequestParameter[];
   ambIdx: number[];
   baseline: Baseline;
@@ -90,18 +95,26 @@ interface AmbiguousRun {
 // When the bulk probe is stable, adopts its values and response and returns true.
 async function tryBulkStabilise(run: AmbiguousRun): Promise<boolean> {
   const { sdk, params, ambIdx } = run;
-  const bulkParams: RequestParameter[] = params.map((p, idx) =>
-    ambIdx.includes(idx) ? { ...p, value: randomValue() } : p,
-  );
+  const randomised = new Map<number, string>();
+  for (const idx of ambIdx) {
+    randomised.set(idx, randomValue());
+  }
+  const bulkParams: RequestParameter[] = params.map((p, idx) => {
+    const value = randomised.get(idx);
+    return value === undefined ? p : { ...p, value };
+  });
   try {
     sdk.console.log(
       `[Reflector++] Ambiguous params detected (${ambIdx.length}). Sending bulk stabilisation probe...`,
     );
     const bulkProbe = await sendProbe(sdk, run.input.request.toSpec(), bulkParams);
     if (isStableLikeBaseline(bulkProbe, run.baseline)) {
-      for (const i of ambIdx) {
-        params[i]!.value = bulkParams[i]!.value!;
-      }
+      params.forEach((param, idx) => {
+        const value = randomised.get(idx);
+        if (value !== undefined) {
+          param.value = value;
+        }
+      });
       sdk.console.log(
         "[Reflector++] Bulk stabilisation successful; adopted randomised values for all ambiguous params.",
       );
@@ -127,22 +140,22 @@ async function refineEachAmbiguous(run: AmbiguousRun): Promise<void> {
   const errStore = errorParamsStore.get();
   const endpoint = buildEndpoint(run.input.request);
 
-  for (const i of run.ambIdx) {
-    const param = params[i]!;
-    if (errStore.paramErrored(endpoint, param)) {
+  for (const [i, param] of params.entries()) {
+    if (!run.ambIdx.includes(i) || errStore.paramErrored(endpoint, param)) {
       continue;
     }
-    const mutated = params.map((p, idx) => (idx === i ? { ...p, value: randomValue() } : p));
+    const value = randomValue();
+    const mutated = params.map((p, idx) => (idx === i ? { ...p, value } : p));
     try {
       const probe = await sendProbe(sdk, run.input.request.toSpec(), mutated);
       if (isStableLikeBaseline(probe, run.baseline)) {
-        param.value = mutated[i]!.value!;
+        param.value = value;
         run.input = probe;
         sdk.console.log(
           `[Reflector++] Stabilised ambiguous param "${param.key}" with randomised value.`,
         );
-      } else if (echoes(probe.response, mutated[i]!.value!)) {
-        own.push({ param: { ...param, value: mutated[i]!.value! }, response: probe.response });
+      } else if (echoes(probe.response, value)) {
+        own.push({ param: { ...param, value }, response: probe.response });
         sdk.console.log(`[Reflector++] "${param.key}" echoes a random value in another response`);
       } else {
         errStore.addParam(endpoint, param);
@@ -165,9 +178,9 @@ async function stabiliseAmbiguous(run: AmbiguousRun): Promise<void> {
 
 export const modifyAmbiguousParameters = async (
   sdk: SDKLike,
-  input: any,
+  input: Exchange,
   params: RequestParameter[],
-): Promise<[any, RequestParameter[], OwnBaseline[]]> => {
+): Promise<[Exchange, RequestParameter[], OwnBaseline[]]> => {
   const own: OwnBaseline[] = [];
   const ambIdx: number[] = [];
   params.forEach((p, i) => {
@@ -181,7 +194,7 @@ export const modifyAmbiguousParameters = async (
 
   const baselineBody = input.response.getBody()?.toText() || "";
   const baseline: Baseline = {
-    code: input.response.getCode?.() ?? input.response.getCode?.() ?? 0,
+    code: input.response.getCode(),
     signature: computeKeywordCounts(baselineBody, KEY_WORDS),
   };
   const run: AmbiguousRun = { sdk, input, params, ambIdx, baseline, own };

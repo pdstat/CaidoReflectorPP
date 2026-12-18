@@ -1,7 +1,6 @@
-// Avoid direct typed import (Caido SDK d.ts is not a module under NodeNext); use loose any typing.
-type SDK = any;
-type HttpInput = any;
-import type { AnalyzedReflectedParameter, RequestParameter, UrlSink } from "#core/types";
+import type { CaidoRequest, Exchange } from "#core/caido";
+import type { AnalyzedReflectedParameter, LogSdk, RequestParameter, UrlSink } from "#core/types";
+import type { ScanSdk } from "#net/probeLimiter";
 import { findBaselineMatches, type BaselineMatch } from "#utils/text";
 import {
   buildEndpoint,
@@ -67,14 +66,23 @@ const NEEDS_BREAKOUT = new Set<string>([
   CONTEXT.XML,
 ]);
 
+// What a payload generator finds where a value reflects: the chars to probe and the contexts.
+interface GeneratedPayload {
+  payload: string[];
+  context: string[];
+}
+
+// A generated payload, with the URL attributes that hold the value (Q4).
+type ContextInfo = GeneratedPayload & { hostSinks?: Array<{ url: string; sink: UrlSink }> };
+
 interface BodyScan {
-  sdk: SDK;
-  input: HttpInput;
-  request: any;
+  sdk: ScanSdk;
+  input: Exchange;
+  request: CaidoRequest;
   bodyText: string;
   tags: ReturnType<typeof getTags>;
   payloadGenerator: {
-    generate: (sdk: any, value: string) => any;
+    generate: (sdk: LogSdk, value: string) => GeneratedPayload;
     // URL attributes holding a value, on an HTML page (Q4).
     urlSinksWith?: (value: string) => Array<{ url: string; sink: UrlSink }>;
     // Builds a script's lexer table over several turns, before generate (large bundles).
@@ -102,17 +110,12 @@ interface BodyScan {
 // `reflectedOut` collects every param whose value the body echoes literally, confirmed or
 // not, for the server-side template probe (analysis/ssti.ts).
 export async function checkBodyReflections(
-  input: HttpInput,
-  sdk: SDK,
+  input: Exchange,
+  sdk: ScanSdk,
   logUnconfirmed = false,
   reflectedOut: RequestParameter[] = [],
 ): Promise<ReflectedParameter[]> {
   const { request, response } = input;
-  if (!request || !response) {
-    sdk.console.log("[Reflector++] Skipping scan - request or response is missing");
-    return [];
-  }
-
   sdk.console.log("[Reflector++] Checking parameters for reflection (payload-based)...");
   const endpoint = buildEndpoint(input.request);
 
@@ -121,7 +124,7 @@ export async function checkBodyReflections(
   // tested: release them so the next request carrying them is probed again. Snapshot
   // first -- modifyAmbiguousParameters rewrites short values in place.
   const enumerated = requestParameters.map((p) => ({ ...p }));
-  sdk.scan?.onAbort.push(() => reqParamsStore.get().release(endpoint, enumerated));
+  sdk.scan.onAbort.push(() => reqParamsStore.get().release(endpoint, enumerated));
   let own: OwnBaseline[];
   [input, requestParameters, own] = await modifyAmbiguousParameters(sdk, input, requestParameters);
   const ownKeys = new Set(own.map(({ param }) => paramId(param)));
@@ -147,9 +150,9 @@ const paramId = (p: RequestParameter): string => `${p.source}:${p.key}`;
 // A param probed against the response its random value got, with probes sent from `request`:
 // the finding says which response, since its matches index that one, not the one reported.
 async function checkOwnBaseline(
-  input: HttpInput,
-  sdk: SDK,
-  own: OwnBaseline & { request: any },
+  input: Exchange,
+  sdk: ScanSdk,
+  own: OwnBaseline & { request: CaidoRequest },
   logUnconfirmed: boolean,
   reflectedOut: RequestParameter[],
 ): Promise<ReflectedParameter[]> {
@@ -174,14 +177,14 @@ function contentTypeBaseOf(rawContentType: string | string[] | undefined): strin
 /** Where checkBodyParams collects echoed params, and the exchange it probes against. */
 export interface BodyParamsOptions {
   reflectedOut?: RequestParameter[];
-  baseline?: { request: any; response: any };
+  baseline?: Exchange;
 }
 
 // Probes `params` against the body of `baseline.response`, which carries their values, sending
 // probes from `baseline.request`. `input` is where encoded-only signals are recorded.
 export async function checkBodyParams(
-  input: HttpInput,
-  sdk: SDK,
+  input: Exchange,
+  sdk: ScanSdk,
   params: RequestParameter[],
   logUnconfirmed: boolean,
   options: BodyParamsOptions = {},
@@ -189,7 +192,7 @@ export async function checkBodyParams(
   const reflectedOut = options.reflectedOut ?? [];
   const { request, response } = options.baseline ?? input;
   const bodyText = response.getBody()?.toText() || "";
-  const rawContentType = response.getHeader?.("Content-Type");
+  const rawContentType = response.getHeader("Content-Type");
   const contentTypeBase = contentTypeBaseOf(rawContentType);
   const isJsonResponse = contentTypeBase === "application/json";
   // Standalone JS response: the whole body is script. Classify by JS string state and
@@ -246,7 +249,10 @@ function withMetaBody(r: ReflectedParameter, reflectedOut: RequestParameter[]): 
   };
 }
 
-async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedParameter | undefined> {
+async function checkParameter(
+  scan: BodyScan,
+  param: RequestParameter,
+): Promise<ReflectedParameter | undefined> {
   const { sdk, bodyText, endpoint } = scan;
   if (!param.value) {
     return undefined;
@@ -269,7 +275,7 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
     // An encoded echo matters where the browser decodes it (HTML); in a script or JSON
     // response it is only the value passed along, usually in another URL.
     if (!scan.scriptLike) {
-      detectEncodedOnly(sdk, scan.input, param, bodyText);
+      detectEncodedOnly(sdk, scan.input, { ...param, value: param.value }, bodyText);
     }
     return undefined; // strict: no literal echo
   }
@@ -332,7 +338,7 @@ type CountProbe = Awaited<ReturnType<typeof runCountProbe>>;
 // What the baseline body says about a reflecting value, before any probe is sent.
 interface BaselineAnalysis {
   metaAt: ReturnType<typeof metaTagAt>;
-  contextInfo: ReturnType<typeof withExtraPayload>;
+  contextInfo: ContextInfo;
   bestContext: string;
   reflectedIn: string[];
 }
@@ -360,7 +366,7 @@ interface Graded {
 // reflects: the value itself, or the value as the server decoded it.
 async function probeReflection(
   scan: BodyScan,
-  param: any,
+  param: RequestParameter,
   baseline: BaselineMatch,
 ): Promise<ReflectedParameter | undefined> {
   scan.sdk.console.log(
@@ -433,22 +439,13 @@ function extraProbeChars(
 }
 
 // URL attributes that hold the value, for passive host control in the probe runner.
-function withHostSinks(
-  scan: BodyScan,
-  contextInfo: ReturnType<typeof withExtraPayload>,
-  needle: string,
-): ReturnType<typeof withExtraPayload> {
+function withHostSinks(scan: BodyScan, contextInfo: GeneratedPayload, needle: string): ContextInfo {
   const hostSinks = scan.payloadGenerator.urlSinksWith?.(needle) ?? [];
-  return hostSinks.length && contextInfo ? { ...contextInfo, hostSinks } : contextInfo;
+  return hostSinks.length ? { ...contextInfo, hostSinks } : contextInfo;
 }
 
-function reflectedInOf(
-  contextInfo: ReturnType<typeof withExtraPayload>,
-  bestContext: string,
-): string[] {
-  const reflectedIn: string[] =
-    contextInfo?.context?.length > 0 ? contextInfo.context : [bestContext];
-  return reflectedIn;
+function reflectedInOf(contextInfo: ContextInfo, bestContext: string): string[] {
+  return contextInfo.context.length > 0 ? contextInfo.context : [bestContext];
 }
 
 // A Path segment's copies are counted with a unique marker: none, or a different status (an
@@ -521,7 +518,7 @@ async function overridingFindingOf(
   graded: Graded,
 ): Promise<ReflectedParameter | undefined> {
   const { scan } = outcome;
-  if (!outcome.isEchoed || scan.sdk.scan?.abortReason) {
+  if (!outcome.isEchoed || scan.sdk.scan.abortReason) {
     return undefined;
   }
   const { metaAt } = outcome.analysis;
@@ -585,7 +582,7 @@ async function confirmedFinding(
   const reflectionCount =
     markerCount !== undefined && markerCount !== baseline.matches.length ? markerCount : undefined;
   // An aborted scan creates no finding, so it must not dedupe the param either.
-  if (scan.sdk.scan?.abortReason) {
+  if (scan.sdk.scan.abortReason) {
     return undefined;
   }
   // Reflection confirmed here: dedupe this param by name from now on, so
@@ -648,7 +645,7 @@ function unverifiedJwtFinding(
 ): ReflectedParameter | undefined {
   const { scan, baseline } = outcome;
   const isJwt = outcome.param.wrapping === "jwt";
-  if (!outcome.run.probes.reflected || !isJwt || scan.sdk.scan?.abortReason) {
+  if (!outcome.run.probes.reflected || !isJwt || scan.sdk.scan.abortReason) {
     return undefined;
   }
   reqParamsStore.get().markConfirmed(scan.endpoint, outcome.param);
@@ -671,11 +668,11 @@ async function callbackFinding(outcome: ProbeOutcome): Promise<ReflectedParamete
   if (!scan.scriptLike || !inCallbackPosition(scan.bodyText, baseline.matches)) {
     return undefined;
   }
-  if (sdk.scan?.abortReason) {
+  if (sdk.scan.abortReason) {
     return undefined;
   }
   const callback = await probeCallback(sdk, scan.request, outcome.param);
-  if (!callback || sdk.scan?.abortReason) {
+  if (!callback || sdk.scan.abortReason) {
     return undefined;
   }
   reqParamsStore.get().markConfirmed(scan.endpoint, outcome.param);
@@ -719,8 +716,8 @@ const PREFIXABLE = new Set([
 
 // The value as text: a query, form, cookie or path value is held as sent, percent-encoded, and
 // a probe's prefix is encoded again as its source needs.
-function valueText(param: any): string {
-  const value = String(param.value ?? "");
+function valueText(param: RequestParameter): string {
+  const value = param.value ?? "";
   if (param.source === "URL" || param.source === "Body") {
     return safeDecodeURIComponent(value.replace(/\+/g, " "));
   }
@@ -734,18 +731,18 @@ function valueText(param: any): string {
 // once more with its value in front of every probe, and the stronger round is kept.
 async function probeOrRetry(
   scan: BodyScan,
-  param: any,
-  contextInfo: any,
+  param: RequestParameter,
+  contextInfo: ContextInfo,
   bestContext: string,
   baselineCount: number,
-): Promise<{ probes: ProbeResult; param: any; after?: string }> {
+): Promise<{ probes: ProbeResult; param: RequestParameter; after?: string }> {
   const { sdk, request } = scan;
   const probes = await runProbes(sdk, request, param, contextInfo, bestContext);
   const retry =
     roundWantsRetry(scan, probes, baselineCount) &&
     PREFIXABLE.has(param.source) &&
     !param.valuePrefix &&
-    !sdk.scan?.abortReason;
+    !sdk.scan.abortReason;
   if (!retry) {
     return { probes, param };
   }
@@ -795,8 +792,8 @@ function metaChars(
     : allowed;
 }
 
-function withExtraPayload(generated: any, extra: string[]): any {
-  if (!generated?.payload || extra.length === 0) {
+function withExtraPayload(generated: GeneratedPayload, extra: string[]): GeneratedPayload {
+  if (extra.length === 0) {
     return generated;
   }
   const add = extra.filter((c) => !generated.payload.includes(c));
@@ -807,7 +804,7 @@ function withExtraPayload(generated: any, extra: string[]): any {
 // per page as a gadget.
 function noteCharset(
   scan: BodyScan,
-  param: any,
+  param: RequestParameter,
   matches: Array<[number, number]>,
   escapes: boolean,
   resolvedCtx: string,
@@ -836,7 +833,7 @@ function noteCharset(
 // counts only when a marker sent in the param lands in that same attribute.
 async function probedAttributeControl(
   scan: BodyScan,
-  param: any,
+  param: RequestParameter,
   baselineMatches: Array<[number, number]>,
 ): Promise<string | undefined> {
   const attr = attributeControlAt(scan.bodyText, baselineMatches);
@@ -855,7 +852,7 @@ async function probedAttributeControl(
 }
 
 function overridingFinding(
-  param: any,
+  param: RequestParameter,
   context: string,
   matches: Array<[number, number]>,
   allowedChars: string[],
@@ -885,11 +882,11 @@ function unverifiedJwt(param: RequestParameter): { gadget?: "unverified-jwt" } {
 // param's cap. Incomplete results (a failed batch, an aborted scan) do not count.
 function noteUnconfirmed(
   scan: BodyScan,
-  param: any,
+  param: RequestParameter,
   reflectedIn: string[],
   batchFailed: boolean,
 ): undefined {
-  if (batchFailed || scan.sdk.scan?.abortReason) {
+  if (batchFailed || scan.sdk.scan.abortReason) {
     return undefined;
   }
   if (reqParamsStore.get().recordUnconfirmed(scan.endpoint, param, reflectedIn)) {
@@ -959,17 +956,15 @@ function lacksBreakout(
 }
 
 function otherContextsOf(
-  contextInfo: any,
+  contextInfo: ContextInfo,
   resolvedCtx: string,
 ): Record<string, number> | undefined {
   const otherContexts: Record<string, number> = {};
-  if (contextInfo?.context) {
-    const primaryCanonical = toCanonical(resolvedCtx);
-    for (const c of contextInfo.context) {
-      const cc = toCanonical(c);
-      if (cc && cc !== primaryCanonical) {
-        otherContexts[cc] = (otherContexts[cc] ?? 0) + 1;
-      }
+  const primaryCanonical = toCanonical(resolvedCtx);
+  for (const c of contextInfo.context) {
+    const cc = toCanonical(c);
+    if (cc && cc !== primaryCanonical) {
+      otherContexts[cc] = (otherContexts[cc] ?? 0) + 1;
     }
   }
   return Object.keys(otherContexts).length > 0 ? otherContexts : undefined;

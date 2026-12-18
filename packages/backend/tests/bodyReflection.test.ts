@@ -1,6 +1,17 @@
 import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
 import { reqParamsStore } from "#stores/paramStore";
 import { getEncodedSignals } from "#analysis/encodedSignalsStore";
+import type { CaidoRequest, CaidoResponse, Exchange, ProbeSpec } from "#core/caido";
+import type { ScanSdk } from "#net/probeLimiter";
+import {
+  fakeExchange,
+  fakeRequest,
+  fakeResponse,
+  fakeScanSdk,
+  fakeSpec,
+  type FakeHeaders,
+  type FakeRequestInit,
+} from "#fakes/caido";
 
 interface ProbeReply {
   code?: number;
@@ -16,80 +27,93 @@ function replyHeader(reply: ProbeReply | undefined, name: string): string[] | un
   return Array.isArray(header) ? header : [header];
 }
 
-function echoedPage(spec: any): string {
-  const injectedQuery = spec.getQuery?.() || "";
-  const injectedBody = spec.getBody?.()?.toText?.() || "";
+function echoedPage(spec: ProbeSpec): string {
+  const injectedQuery = spec.getQuery();
+  const injectedBody = spec.getBody()?.toText() ?? "";
   return injectedBody || `<html>${injectedQuery}</html>`;
 }
 
 // Helper to build a minimal SDK with controllable probe responses
-const makeSdk = (probeResponder?: (spec: any) => ProbeReply) => {
+function makeSdk(probeResponder?: (spec: ProbeSpec) => ProbeReply): ScanSdk {
+  return fakeScanSdk(async (spec) => {
+    const r = probeResponder ? probeResponder(spec) : undefined;
+    const bodyText = r?.body ?? echoedPage(spec);
+    return fakeExchange(
+      fakeResponse(
+        { code: r?.code ?? 200, body: bodyText },
+        { getHeader: (name) => replyHeader(r, name) },
+      ),
+    );
+  }, vi.fn());
+}
+
+interface RequestOptions {
+  method: string;
+  body: string;
+  cookies: string;
+  https: boolean;
+  path: string;
+}
+
+function requestHeaders(opts: Partial<RequestOptions>): FakeHeaders {
+  const headers: FakeHeaders = {};
+  if (opts.cookies) {
+    headers["Cookie"] = opts.cookies;
+  }
+  if (opts.body) {
+    headers["Content-Type"] = "application/x-www-form-urlencoded";
+  }
+  return headers;
+}
+
+function requestInit(opts: Partial<RequestOptions>): FakeRequestInit {
   return {
-    console: { log: vi.fn() },
-    requests: {
-      send: async (spec: any) => {
-        const r = probeResponder ? probeResponder(spec) : undefined;
-        const bodyText = r?.body ?? echoedPage(spec);
-        return {
-          response: {
-            getCode: () => r?.code ?? 200,
-            getBody: () => ({ toText: () => bodyText }),
-            getHeader: (name: string) => replyHeader(r, name),
-          },
-        };
-      },
+    url: `${opts.https ? "https" : "http"}://example.com${opts.path ?? "/path"}`,
+    method: opts.method ?? "GET",
+    headers: requestHeaders(opts),
+    ...(opts.body === undefined ? {} : { body: opts.body }),
+  };
+}
+
+// A request carrying `query` as it is, unencoded.
+function baseRequest(query: string, opts: Partial<RequestOptions> = {}): CaidoRequest {
+  const init = requestInit(opts);
+  return fakeRequest(init, {
+    getQuery: () => query,
+    toSpec: () => {
+      const spec = fakeSpec(init);
+      spec.setQuery(query);
+      return spec;
     },
-  } as any;
-};
+  });
+}
 
-const baseRequest = (
-  query: string,
-  opts?: Partial<{ method: string; body: string; cookies: string; https: boolean; path: string }>,
-) => ({
-  toSpec: () => {
-    let currentQuery = query;
-    let currentPath = opts?.path ?? "/path";
-    return {
-      getQuery: () => currentQuery,
-      setQuery: (q: string) => {
-        currentQuery = q;
-      },
-      getMethod: () => opts?.method ?? "GET",
-      getHeader: (name: string) => {
-        if (name === "Cookie" && opts?.cookies) {
-          return [opts.cookies];
-        }
-        if (name === "Content-Type" && opts?.body) {
-          return ["application/x-www-form-urlencoded"];
-        }
-        return undefined;
-      },
-      getBody: () => (opts?.body ? { toText: () => opts.body } : undefined),
-      setBody: (_: string) => {},
-      getTls: () => !!opts?.https,
-      getHost: () => "example.com",
-      getPath: () => currentPath,
-      setPath: (p: string) => {
-        currentPath = p;
-      },
-    };
-  },
-});
-
-const makeResponse = (
+function makeResponse(
   html: string,
   extra?: Partial<{ code: number; headers: Record<string, string | string[]> }>,
-) => ({
-  getCode: () => extra?.code ?? 200,
-  getBody: () => ({ toText: () => html }),
-  getHeader: (name: string) => {
-    const h = extra?.headers?.[name];
-    if (!h) {
-      return undefined;
-    }
-    return Array.isArray(h) ? h : [h];
-  },
-});
+): CaidoResponse {
+  return fakeResponse({ code: extra?.code ?? 200, body: html, headers: extra?.headers ?? {} });
+}
+
+// An SDK whose probes come back with what `bodyOf` makes of the decoded qs value, raw.
+function qsEchoSdk(
+  bodyOf: (decoded: string) => string,
+  codeOf: (decoded: string) => number,
+): ScanSdk {
+  return fakeScanSdk(async (spec) => {
+    const decoded = decodedQs(spec.getQuery());
+    return fakeExchange(fakeResponse({ code: codeOf(decoded), body: bodyOf(decoded) }));
+  });
+}
+
+function decodedQs(query: string): string {
+  const m = query.match(/qs=([^&]*)/);
+  try {
+    return decodeURIComponent(m?.[1] ?? "");
+  } catch {
+    return m?.[1] ?? "";
+  }
+}
 
 describe("checkBodyReflections (expanded)", () => {
   test("literal reflection in JS quoted string (no crash, may or may not confirm)", async () => {
@@ -118,18 +142,18 @@ describe("checkBodyReflections (expanded)", () => {
     const encoded = encodeURIComponent(raw); // ab%20
     const html = `<div>${encoded}</div>`;
     const sdk = makeSdk();
-    const input: any = { request: baseRequest(`p=${raw}`), response: makeResponse(html) };
+    const input: Exchange = { request: baseRequest(`p=${raw}`), response: makeResponse(html) };
     const out = await checkBodyReflections(input, sdk);
     expect(out.length).toBe(0);
-    const signals = input.__encodedSignals;
+    const signals = getEncodedSignals(input);
     if (signals) {
-      expect(signals.some((s: any) => s.name === "p")).toBe(true);
+      expect(signals.some((s) => s.name === "p")).toBe(true);
     }
   });
 
   test("an encoded-only echo in HTML is recorded, in JSON or a script it is not", async () => {
     const record = async (contentType: string) => {
-      const input: any = {
+      const input: Exchange = {
         request: baseRequest("p=https://a.example/x", { path: "/" + contentType }),
         response: makeResponse('{"next":"https%3A%2F%2Fa.example%2Fx"}', {
           headers: { "Content-Type": contentType },
@@ -181,7 +205,7 @@ describe("checkBodyReflections (expanded)", () => {
     ].join("\n");
 
     const sdk = makeSdk((spec) => {
-      const path = spec.getPath?.() || "";
+      const path = spec.getPath();
       const markerMatch = path.match(/\/cgi\/([a-zA-Z0-9]+)\//);
       const marker = markerMatch?.[1] || "";
       if (marker && marker !== pathSeg) {
@@ -229,7 +253,7 @@ describe("checkBodyReflections (expanded)", () => {
     ].join("\n");
 
     const sdk = makeSdk((spec) => {
-      const path = spec.getPath?.() || "";
+      const path = spec.getPath();
       const hasOrigSeg = path.includes(`/${pathSeg}/`);
       if (!hasOrigSeg) {
         return {
@@ -267,7 +291,7 @@ describe("checkBodyReflections (expanded)", () => {
     ].join("\n");
 
     const sdk = makeSdk((spec) => {
-      const path = spec.getPath?.() || "";
+      const path = spec.getPath();
       const segments = path.split("/").filter(Boolean);
       const lastSeg = segments[segments.length - 1] || "";
       if (lastSeg !== pathSeg) {
@@ -297,7 +321,7 @@ describe("checkBodyReflections (expanded)", () => {
     const html = `<html><head><title>Srcset</title></head><body><img srcset="test.jpg 1x" src="default.jpg"></body></html>`;
 
     const sdk = makeSdk((spec) => {
-      const path = spec.getPath?.() || "";
+      const path = spec.getPath();
       if (!path.startsWith(`/${pathSeg}`)) {
         return {
           code: 404,
@@ -325,7 +349,7 @@ describe("checkBodyReflections (expanded)", () => {
     const html = `<p>${value}</p>`;
 
     const sdk = makeSdk((spec) => {
-      const query = spec.getQuery?.() || "";
+      const query = spec.getQuery();
       return { body: `<p>${query}</p>` };
     });
 
@@ -350,7 +374,7 @@ describe("checkBodyReflections (expanded)", () => {
       return {
         default: class {
           constructor(_body: string) {}
-          generate(sdk: any, value: string) {
+          generate(sdk: unknown, value: string) {
             return generateMock(sdk, value);
           }
         },
@@ -378,36 +402,18 @@ describe("checkBodyReflections (expanded)", () => {
 
 describe("value-sensitive dedup for URL params (error-gated reflections)", () => {
   beforeEach(() => {
-    (reqParamsStore as any)._store = undefined;
+    reqParamsStore._store = undefined;
   });
 
   // Probe server that echoes the DECODED qs value raw into HTML (so a probed
   // breakout char reflects literally and confirms), with no Content-Type so
   // probe gating passes via the missing-headers path.
-  const rawEchoSdk = () =>
-    ({
-      console: { log: () => {} },
-      requests: {
-        send: async (spec: any) => {
-          const q: string = spec.getQuery?.() || "";
-          const m = q.match(/qs=([^&]*)/);
-          let decoded = "";
-          try {
-            decoded = decodeURIComponent(m?.[1] ?? "");
-          } catch {
-            decoded = m?.[1] ?? "";
-          }
-          const body = `<html><body>${decoded}</body></html>`;
-          return {
-            response: {
-              getCode: () => 200,
-              getBody: () => ({ toText: () => body }),
-              getHeader: (): undefined => undefined,
-            },
-          };
-        },
-      },
-    }) as any;
+  function rawEchoSdk(): ScanSdk {
+    return qsEchoSdk(
+      (decoded) => `<html><body>${decoded}</body></html>`,
+      () => 200,
+    );
+  }
 
   test("a non-reflecting value does not block a later reflecting value", async () => {
     const sdk = rawEchoSdk();
@@ -456,44 +462,27 @@ describe("value-sensitive dedup for URL params (error-gated reflections)", () =>
 
 describe("reflection count from the first probe batch", () => {
   beforeEach(() => {
-    (reqParamsStore as any)._store = undefined;
+    reqParamsStore._store = undefined;
   });
-
-  function decodedQs(query: string): string {
-    const m = query.match(/qs=([^&]*)/);
-    try {
-      return decodeURIComponent(m?.[1] ?? "");
-    } catch {
-      return m?.[1] ?? "";
-    }
-  }
 
   // Echoes the decoded qs value raw. A count probe is the only probe whose value is a
   // bare 12-char alphanumeric marker, so those sends are recorded separately.
-  const echoSdk = (statusFor: (value: string) => number) => {
+  function echoSdk(statusFor: (value: string) => number): {
+    sdk: ScanSdk;
+    countProbeValues: string[];
+  } {
     const countProbeValues: string[] = [];
-    const sdk = {
-      console: { log: () => {} },
-      requests: {
-        send: async (spec: any) => {
-          const query: string = spec.getQuery?.() || "";
-          const decoded = decodedQs(query);
-          if (/^[a-z0-9]{12}$/.test(decoded)) {
-            countProbeValues.push(decoded);
-          }
-          const body = `<html><body>${decoded} | ${decoded}</body></html>`;
-          return {
-            response: {
-              getCode: () => statusFor(decoded),
-              getBody: () => ({ toText: () => body }),
-              getHeader: (): undefined => undefined,
-            },
-          };
-        },
+    const sdk = qsEchoSdk(
+      (decoded) => `<html><body>${decoded} | ${decoded}</body></html>`,
+      (decoded) => {
+        if (/^[a-z0-9]{12}$/.test(decoded)) {
+          countProbeValues.push(decoded);
+        }
+        return statusFor(decoded);
       },
-    } as any;
+    );
     return { sdk, countProbeValues };
-  };
+  }
 
   test("a confirmed param sends no separate count probe", async () => {
     const { sdk, countProbeValues } = echoSdk(() => 200);
@@ -527,28 +516,10 @@ describe("reflection count from the first probe batch", () => {
   });
 
   test("a value that also occurs where the param never reaches counts the marker once", async () => {
-    const sdk = {
-      console: { log: () => {} },
-      requests: {
-        send: async (spec: any) => {
-          const m = (spec.getQuery?.() || "").match(/qs=([^&]*)/);
-          let decoded = "";
-          try {
-            decoded = decodeURIComponent(m?.[1] ?? "");
-          } catch {
-            decoded = m?.[1] ?? "";
-          }
-          const body = `<html><body>${decoded} | reflectE reflectE</body></html>`;
-          return {
-            response: {
-              getCode: () => 200,
-              getBody: () => ({ toText: () => body }),
-              getHeader: (): undefined => undefined,
-            },
-          };
-        },
-      },
-    } as any;
+    const sdk = qsEchoSdk(
+      (decoded) => `<html><body>${decoded} | reflectE reflectE</body></html>`,
+      () => 200,
+    );
     const baseline = "<html><body>reflectE | reflectE reflectE</body></html>";
     const out = await checkBodyReflections(
       { request: baseRequest("qs=reflectE"), response: makeResponse(baseline) },
@@ -569,6 +540,6 @@ describe("no declared charset, escapes stripped", () => {
       { request: baseRequest(`a=alpha1&b=bravo2`), response },
       makeSdk(),
     );
-    expect(out.filter((p: any) => p.context === "No Charset Declared")).toHaveLength(1);
+    expect(out.filter((p) => p.context === "No Charset Declared")).toHaveLength(1);
   });
 });

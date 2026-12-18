@@ -1,3 +1,4 @@
+import type { AnalyzedReflectedParameter } from "#core/types";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 
 const QUOTED = `<html><body><button onclick="doSomething('__REFLECT__')">x</button></body></html>`;
@@ -8,9 +9,16 @@ const strip = (re: RegExp): EscapeSpec => ({ custom: (v) => v.replace(re, "") })
 const entities = (v: string): string =>
   v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 // PHP htmlspecialchars(ENT_QUOTES): the JS engine runs the decoded value, where &#039; is '.
-const HTMLSPECIALCHARS: EscapeSpec = { custom: (v) => entities(v).replace(/'/g, "&#039;") };
+function htmlspecialchars(v: string): string {
+  return entities(v).replace(/'/g, "&#039;");
+}
+const HTMLSPECIALCHARS: EscapeSpec = { custom: htmlspecialchars };
 
-function found(name: string, template: string, escape: EscapeSpec): Promise<any[]> {
+function found(
+  name: string,
+  template: string,
+  escape: EscapeSpec,
+): Promise<AnalyzedReflectedParameter[]> {
   return runFixture({
     name,
     request: { host: `${name}.nested.example.com`, path: "/p", query: "q=refval123" },
@@ -23,17 +31,18 @@ function found(name: string, template: string, escape: EscapeSpec): Promise<any[
   }).then((r) => r.body);
 }
 
-const charsOf = (out: any[]): string[] | undefined => out.find((p: any) => p.confirmed)?.aggressive;
+const charsOf = (out: AnalyzedReflectedParameter[]): string[] | undefined =>
+  out.find((p) => p.confirmed)?.aggressive;
 
 describe("event handler nested-string gate", () => {
   test("a value that can close its string is confirmed", async () => {
     const out = await found("open", QUOTED, {});
-    expect(out.some((p: any) => p.confirmed)).toBe(true);
+    expect(out.some((p) => p.confirmed)).toBe(true);
   });
 
   test("with the quotes and & stripped, the chars that survive are trapped in the string", async () => {
     const out = await found("stripped", QUOTED, strip(/['"<>&]/g));
-    expect(out.some((p: any) => p.confirmed)).toBe(false);
+    expect(out.some((p) => p.confirmed)).toBe(false);
   });
 
   test("the attribute's own quote closes the attribute even inside the string", async () => {
@@ -53,12 +62,12 @@ describe("event handler nested-string gate", () => {
 
   test("with the quotes, space, & and > stripped, an unquoted handler's string is sealed", async () => {
     const out = await found("unquotedsealed", UNQUOTED, strip(/['"<> &]/g));
-    expect(out.some((p: any) => p.confirmed)).toBe(false);
+    expect(out.some((p) => p.confirmed)).toBe(false);
   });
 
   test("a lone < does not end an unquoted handler attribute", async () => {
     const out = await found("unquotedlt", UNQUOTED, strip(/['"> &]/g));
-    expect(out.some((p: any) => p.confirmed)).toBe(false);
+    expect(out.some((p) => p.confirmed)).toBe(false);
   });
 
   test("a raw & survives the gate: &#39 decodes to the string's quote", async () => {
@@ -75,7 +84,7 @@ describe("event handler nested-string gate", () => {
     const out = await found("encodedattrquote", QUOTED, {
       custom: (v) => entities(v.replace(/'/g, "")).replace(/&amp;/g, ""),
     });
-    expect(out.some((p: any) => p.confirmed)).toBe(false);
+    expect(out.some((p) => p.confirmed)).toBe(false);
   });
 
   test("a > in the handler's own JS does not end the handler early", async () => {
@@ -85,7 +94,7 @@ describe("event handler nested-string gate", () => {
 
   test("a raw > in a quoted handler's string is not a breakout", async () => {
     const out = await found("quotedgt", QUOTED, strip(/['"&]/g));
-    expect(out.some((p: any) => p.confirmed)).toBe(false);
+    expect(out.some((p) => p.confirmed)).toBe(false);
   });
 });
 
@@ -101,9 +110,9 @@ describe("event handler string delimited by an entity", () => {
 
   test("with \" stripped, a ' cannot end a &quot;-delimited string: not confirmed", async () => {
     const out = await found("quotdelimsealed", QUOT_DELIMITED, {
-      custom: (v) => HTMLSPECIALCHARS.custom!(v.replace(/"/g, "")),
+      custom: (v) => htmlspecialchars(v.replace(/"/g, "")),
     });
-    expect(out.some((p: any) => p.confirmed)).toBe(false);
+    expect(out.some((p) => p.confirmed)).toBe(false);
   });
 
   test("an encoded ' closes a &#39;-delimited string in a '-quoted attribute", async () => {

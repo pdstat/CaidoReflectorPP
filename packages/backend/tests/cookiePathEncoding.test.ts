@@ -1,3 +1,4 @@
+import type { AnalyzedReflectedParameter } from "#core/types";
 import { configStore } from "#stores/configStore";
 import { runFixture, type EscapeSpec, type ReflectionSpec } from "./replay/replayHarness.js";
 
@@ -11,7 +12,8 @@ const decodeEntities = (v: string) =>
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">");
 const stripThenDecode: EscapeSpec = { map: { "<": "drop", ">": "drop" }, custom: decodeEntities };
-const firstVia = (f: any, ch: string): string | undefined => f?.variants?.[ch]?.[0]?.via;
+const firstVia = (f: AnalyzedReflectedParameter | undefined, ch: string): string | undefined =>
+  f?.variants?.[ch]?.[0]?.via;
 
 type Source = {
   request: { cookies?: string; path: string };
@@ -36,7 +38,7 @@ function found(name: string, source: Source, baselineValue: string, escape: Esca
       body: template.replace("__REFLECT__", baselineValue),
     },
     reflection: { ...source.reflection, bodyTemplate: template, escape },
-  }).then((r) => r.body.find((p: any) => p.source === source.reflection.source));
+  }).then((r) => r.body.find((p) => p.source === source.reflection.source));
 }
 
 beforeEach(() => configStore.set("extendedProbes", true));
@@ -48,7 +50,7 @@ describe.each([
   test("with < stripped and entities decoded is high via an entity", async () => {
     const f = await found(`sweep${_name}`, source("refval123"), "refval123", stripThenDecode);
     expect(f).toMatchObject({ confirmed: true, severity: "high" });
-    expect(f.aggressive).toContain("<");
+    expect(f?.aggressive).toContain("<");
     expect(firstVia(f, "<")).toBe("html-entity");
   });
 
