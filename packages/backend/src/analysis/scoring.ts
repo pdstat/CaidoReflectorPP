@@ -142,58 +142,44 @@ function scoreLow(): SeverityTier {
 }
 
 // Contexts whose tier is decided by the context alone, with the sink or detail it names.
-const DEDICATED_SCORERS = new Map<string, Scorer>([
-  // A line break that reaches the body is a full response split; one that only adds
-  // headers (Set-Cookie, a second Location, ...) is header injection (Q12).
-  [CONTEXT.RESPONSE_SPLITTING, scoreResponseSplitting],
-  // A javascript: URL in a link with no content needs a click on something the user can
-  // hardly see: still XSS, one tier lower (docs/reflection-gap-plan.md, Q3).
-  [CONTEXT.JS_URI, scoreJsUri],
-  // Host, subdomain or path control of a body URL: the sink sets the tier (Q4).
-  [CONTEXT.URL_CONTROL, urlControlSeverity],
-  // A script string that reaches an HTML, code or navigation sink (Q17).
-  [CONTEXT.JS_SINK, jsSinkSeverity],
-  // Client-side template injection, directives and library data attributes (Q6/Q21).
-  [CONTEXT.CSTI, cstiSeverity],
-  // Template arithmetic evaluated by the server, or a template engine error (Q7).
-  [CONTEXT.SSTI, sstiSeverity],
-  // Control of the response MIME type, charset or Content-Type parameters (Q10).
-  [CONTEXT.CONTENT_TYPE, contentTypeSeverity],
-  // Content-Disposition type or filename control, by what the body carries (Q11).
-  [CONTEXT.CONTENT_DISPOSITION, dispositionSeverity],
-  // ISO-2022-JP escapes on a page with no charset (Q13); a value in a <meta> tag (Q22).
-  [CONTEXT.CHARSET_SNIFFING, charsetSeverity],
-  [CONTEXT.META_TAG, metaSeverity],
-  // An XML document or an event stream (Q16).
-  [CONTEXT.XML, xmlSeverity],
-  [CONTEXT.EVENT_STREAM, scoreLow],
-  // A JSONP callback name, medium where another origin's CSP allows the endpoint (Q20).
-  [CONTEXT.JSONP_CALLBACK, jsonpSeverity],
-  // A value in target, rel, nonce, sandbox, ... cannot run script by itself (Q21).
-  [CONTEXT.ATTRIBUTE_CONTROL, scoreLow],
-]);
+// Built per call, as are the rule lists: Stryker cannot switch a mutant in a module constant.
+function dedicatedScorer(canonical: string): Scorer | undefined {
+  const scorers = new Map<string, Scorer>([
+    // A line break that reaches the body is a full response split; one that only adds
+    // headers (Set-Cookie, a second Location, ...) is header injection (Q12).
+    [CONTEXT.RESPONSE_SPLITTING, scoreResponseSplitting],
+    // A javascript: URL in a link with no content needs a click on something the user can
+    // hardly see: still XSS, one tier lower (docs/reflection-gap-plan.md, Q3).
+    [CONTEXT.JS_URI, scoreJsUri],
+    // Host, subdomain or path control of a body URL: the sink sets the tier (Q4).
+    [CONTEXT.URL_CONTROL, urlControlSeverity],
+    // A script string that reaches an HTML, code or navigation sink (Q17).
+    [CONTEXT.JS_SINK, jsSinkSeverity],
+    // Client-side template injection, directives and library data attributes (Q6/Q21).
+    [CONTEXT.CSTI, cstiSeverity],
+    // Template arithmetic evaluated by the server, or a template engine error (Q7).
+    [CONTEXT.SSTI, sstiSeverity],
+    // Control of the response MIME type, charset or Content-Type parameters (Q10).
+    [CONTEXT.CONTENT_TYPE, contentTypeSeverity],
+    // Content-Disposition type or filename control, by what the body carries (Q11).
+    [CONTEXT.CONTENT_DISPOSITION, dispositionSeverity],
+    // ISO-2022-JP escapes on a page with no charset (Q13); a value in a <meta> tag (Q22).
+    [CONTEXT.CHARSET_SNIFFING, charsetSeverity],
+    [CONTEXT.META_TAG, metaSeverity],
+    // An XML document or an event stream (Q16).
+    [CONTEXT.XML, xmlSeverity],
+    [CONTEXT.EVENT_STREAM, scoreLow],
+    // A JSONP callback name, medium where another origin's CSP allows the endpoint (Q20).
+    [CONTEXT.JSONP_CALLBACK, jsonpSeverity],
+    // A value in target, rel, nonce, sandbox, ... cannot run script by itself (Q21).
+    [CONTEXT.ATTRIBUTE_CONTROL, scoreLow],
+  ]);
+  return scorers.get(canonical);
+}
 
-const SCRIPT_BLOCK_DATA_CONTEXTS = new Set<string>([
-  CONTEXT.JSON_STRING,
-  CONTEXT.JSON_STRUCTURE,
-  CONTEXT.IMPORT_MAP,
-  CONTEXT.IMPORT_MAP_STRING,
-]);
-
-const JSON_CONTEXTS = new Set<string>([CONTEXT.JSON_STRING, CONTEXT.JSON_STRUCTURE]);
-
-const IMPORT_MAP_CONTEXTS = new Set<string>([CONTEXT.IMPORT_MAP, CONTEXT.IMPORT_MAP_STRING]);
-
-const MARKUP_CONTEXTS = new Set<string>([CONTEXT.HTML, CONTEXT.SVG_CONTEXT, CONTEXT.MATH_CONTEXT]);
-
-const MEDIUM_CONTEXTS = new Set<string>([
-  CONTEXT.HTML_BASE_INJECTION,
-  CONTEXT.CSS,
-  CONTEXT.CSS_IN_QUOTE,
-  CONTEXT.JSON_STRUCTURE,
-  CONTEXT.DATA_URI,
-  CONTEXT.DOM_CLOBBER,
-]);
+function isOneOf(canonical: string, contexts: string[]): boolean {
+  return contexts.includes(canonical);
+}
 
 // "</script>" ends an inline script; a standalone JavaScript response has no HTML to end.
 function tagEscapeCritical(inp: SeverityInputs): boolean {
@@ -222,17 +208,19 @@ function eventHandlerInjection(inp: SeverityInputs, canonical: string): boolean 
 
 // The HTML parser ends every <script>, whatever its type, at "</script".
 function scriptBlockEscape(inp: SeverityInputs, canonical: string): boolean {
-  const isScriptBlock =
-    canonical === CONTEXT.SCRIPT_DATA_BLOCK || SCRIPT_BLOCK_DATA_CONTEXTS.has(canonical);
+  const isScriptBlock = isOneOf(canonical, [
+    CONTEXT.SCRIPT_DATA_BLOCK,
+    CONTEXT.JSON_STRING,
+    CONTEXT.JSON_STRUCTURE,
+    CONTEXT.IMPORT_MAP,
+    CONTEXT.IMPORT_MAP_STRING,
+  ]);
   return isScriptBlock && hasScriptTagEscape(inp.allowedChars);
 }
 
-const CRITICAL_RULES: Rule[] = [
-  templateLiteralBreakout,
-  scriptBreakout,
-  eventHandlerInjection,
-  scriptBlockEscape,
-];
+function criticalRules(): Rule[] {
+  return [templateLiteralBreakout, scriptBreakout, eventHandlerInjection, scriptBlockEscape];
+}
 
 // Script contexts that did not break out: an escape that survives is still high.
 function scriptSeverity(inp: SeverityInputs, canonical: string): SeverityTier | undefined {
@@ -256,7 +244,7 @@ function quotedAttributeBreakout(inp: SeverityInputs, canonical: string): boolea
 }
 
 function importMapReflection(_inp: SeverityInputs, canonical: string): boolean {
-  return IMPORT_MAP_CONTEXTS.has(canonical);
+  return isOneOf(canonical, [CONTEXT.IMPORT_MAP, CONTEXT.IMPORT_MAP_STRING]);
 }
 
 function tagNameBreakout(inp: SeverityInputs, canonical: string): boolean {
@@ -281,7 +269,10 @@ function templateBlockMarkup(inp: SeverityInputs, canonical: string): boolean {
 }
 
 function jsonTagEscape(inp: SeverityInputs, canonical: string): boolean {
-  return JSON_CONTEXTS.has(canonical) && hasTagEscape(inp.allowedChars);
+  return (
+    isOneOf(canonical, [CONTEXT.JSON_STRING, CONTEXT.JSON_STRUCTURE]) &&
+    hasTagEscape(inp.allowedChars)
+  );
 }
 
 function baseTagEscape(inp: SeverityInputs, canonical: string): boolean {
@@ -304,7 +295,8 @@ function rawtextBreakout(inp: SeverityInputs, canonical: string): boolean {
 // Where "<" opens a tag it is XSS on its own: with its own ">", a ">" already on the
 // page, or as dangling markup. Rawtext, attribute and CSS contexts are scored elsewhere.
 function markupTagOpen(inp: SeverityInputs, canonical: string): boolean {
-  return MARKUP_CONTEXTS.has(canonical) && hasTagEscape(inp.allowedChars);
+  const contexts = [CONTEXT.HTML, CONTEXT.SVG_CONTEXT, CONTEXT.MATH_CONTEXT];
+  return isOneOf(canonical, contexts) && hasTagEscape(inp.allowedChars);
 }
 
 // Inside an HTML comment "<" is inert until the comment is closed, so a working XSS
@@ -328,22 +320,24 @@ function unquotedAttributeBreakout(inp: SeverityInputs, canonical: string): bool
   return canonical === CONTEXT.ATTRIBUTE && (chars.includes(" ") || chars.includes(">"));
 }
 
-const HIGH_RULES: Rule[] = [
-  quotedAttributeBreakout,
-  importMapReflection,
-  tagNameBreakout,
-  attributeNameBreakout,
-  dataUriInjection,
-  templateBlockMarkup,
-  jsonTagEscape,
-  baseTagEscape,
-  attributeValueEnd,
-  rawtextBreakout,
-  markupTagOpen,
-  commentBreakout,
-  styleBreakout,
-  unquotedAttributeBreakout,
-];
+function highRules(): Rule[] {
+  return [
+    quotedAttributeBreakout,
+    importMapReflection,
+    tagNameBreakout,
+    attributeNameBreakout,
+    dataUriInjection,
+    templateBlockMarkup,
+    jsonTagEscape,
+    baseTagEscape,
+    attributeValueEnd,
+    rawtextBreakout,
+    markupTagOpen,
+    commentBreakout,
+    styleBreakout,
+    unquotedAttributeBreakout,
+  ];
+}
 
 // An echoed origin reads the response through a victim's browser: critical for data behind
 // their credentials, medium for credentials allowed but unseen or a private-network host,
@@ -409,7 +403,15 @@ function anyRule(rules: Rule[], inp: SeverityInputs, canonical: string): boolean
 // An unquoted attribute with no space or ">" is sealed, and a generic response header
 // (Timing-Allow-Origin, vendor X-* headers, ...) injects nothing by itself: both are low.
 function remainingSeverity(canonical: string): SeverityTier {
-  return MEDIUM_CONTEXTS.has(canonical) ? "medium" : "low";
+  const medium = [
+    CONTEXT.HTML_BASE_INJECTION,
+    CONTEXT.CSS,
+    CONTEXT.CSS_IN_QUOTE,
+    CONTEXT.JSON_STRUCTURE,
+    CONTEXT.DATA_URI,
+    CONTEXT.DOM_CLOBBER,
+  ];
+  return isOneOf(canonical, medium) ? "medium" : "low";
 }
 
 export function classifySeverity(inp: SeverityInputs): SeverityTier {
@@ -417,18 +419,18 @@ export function classifySeverity(inp: SeverityInputs): SeverityTier {
     return "info";
   }
   const canonical = toCanonical(inp.context) ?? inp.context;
-  const dedicated = DEDICATED_SCORERS.get(canonical);
+  const dedicated = dedicatedScorer(canonical);
   if (dedicated) {
     return dedicated(inp.context, inp.allowedChars);
   }
-  if (anyRule(CRITICAL_RULES, inp, canonical)) {
+  if (anyRule(criticalRules(), inp, canonical)) {
     return "critical";
   }
   const script = scriptSeverity(inp, canonical);
   if (script) {
     return script;
   }
-  if (anyRule(HIGH_RULES, inp, canonical)) {
+  if (anyRule(highRules(), inp, canonical)) {
     return "high";
   }
   return headerSeverity(inp) ?? remainingSeverity(canonical);
