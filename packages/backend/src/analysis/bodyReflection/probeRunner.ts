@@ -971,6 +971,38 @@ function hitLayer(body: string, m: Marker, foundDecoded: boolean): EncodingVaria
   return form !== undefined && body.includes(m.pre + form) ? "browser" : "server";
 }
 
+type Detector = ReturnType<typeof detectorFor>;
+type Detections = ReturnType<typeof liveEncodedDetections>;
+
+// What one probe response is read with, shared by the per-marker steps.
+interface MarkerScan {
+  sdk: SDK;
+  param: any;
+  contextInfo: any;
+  state: ProbeState;
+  detectPg: Detector;
+  probeBody: string;
+  probeStart: string;
+  isSealedInString: boolean;
+}
+
+// How a marker came back: the detections of its encoded forms when only those arrived.
+interface MarkerReading {
+  encodedDetections: Detections | undefined;
+  wasFoundDecoded: boolean;
+}
+
+// A JSON-structure value whose batch landed inside a JSON string (an error message that
+// quotes it): its chars are string content there, not structure. Checked at the batch
+// start, since a raw '"' earlier in the batch puts later markers inside a string.
+function landedInJsonString(state: ProbeState, detectPg: Detector, probeStart: string): boolean {
+  return (
+    /^json structure$/i.test(state.bestContext) &&
+    typeof detectPg.isOnlyInsideString === "function" &&
+    Boolean(detectPg.isOnlyInsideString(probeStart))
+  );
+}
+
 function analyseProbe(
   sdk: SDK,
   param: any,
@@ -985,103 +1017,159 @@ function analyseProbe(
     sdk.console.log("[Reflector++] Probe response content-type gating failed, skipping batch");
     return [];
   }
-  const probeBody = probe.response.getBody()?.toText() || "";
+  const probeBody: string = probe.response.getBody()?.toText() || "";
   const detectPg = detectorFor(probe);
-  detectPg.probeStart = markers[0]!.pre;
-  // A JSON-structure value whose batch landed inside a JSON string (an error message that
-  // quotes it): its chars are string content there, not structure. Checked at the batch
-  // start, since a raw '"' earlier in the batch puts later markers inside a string.
-  const sealedInString =
-    /^json structure$/i.test(state.bestContext) &&
-    typeof detectPg.isOnlyInsideString === "function" &&
-    detectPg.isOnlyInsideString(markers[0]!.pre);
-  if (sealedInString) {
+  const probeStart = markers[0]!.pre;
+  detectPg.probeStart = probeStart;
+  const isSealedInString = landedInJsonString(state, detectPg, probeStart);
+  if (isSealedInString) {
     sdk.console.log(`[Reflector++] ${param.key} probe landed inside a JSON string`);
   }
+  const scan: MarkerScan = {
+    sdk,
+    param,
+    contextInfo,
+    state,
+    detectPg,
+    probeBody,
+    probeStart,
+    isSealedInString,
+  };
   const hits: Hit[] = [];
-  for (const m of markers) {
-    // Both needles start with the marker's random prefix: when it is absent, one scan
-    // of the body settles both (a scan of a large script is tens of ms in QuickJS).
-    if (!probeBody.includes(m.pre)) {
-      continue;
-    }
-    const encodedNeedle = m.pre + encodeURIComponent(m.ch) + m.suf;
-    const decodedNeedle = m.pre + m.ch + m.suf;
-    const foundEncoded = probeBody.includes(encodedNeedle);
-    const foundDecoded = probeBody.includes(decodedNeedle);
-    let encodedDetections: any[] | undefined;
-    if (!foundDecoded) {
-      encodedDetections = liveEncodedDetections(sdk, detectPg, contextInfo, m, probeBody);
-      if (encodedDetections.length === 0) {
-        if (!foundEncoded) {
-          continue;
-        }
-        encodedDetections = undefined;
-      }
-    }
-    state.reflected = true;
-    if (foundDecoded) {
-      state.literalChars.add(m.ch);
-    }
-    // Only whether an escape arrives matters (Q13); it confirms nothing by itself.
-    if (CHARSET_ESCAPES.includes(m.ch) || sealedInString) {
-      continue;
-    }
-    let detections =
-      encodedDetections ??
-      detectPg.detect(
-        { console: sdk.console },
-        { context: contextInfo.context },
-        m.pre,
-        m.ch,
-        m.suf,
-      );
-    if (
-      QUOTE_CHARS.has(m.ch) &&
-      typeof detectPg.isQuoteInertInScript === "function" &&
-      detectPg.isQuoteInertInScript(markers[0]!.pre, m.pre, m.ch, m.suf)
-    ) {
-      sdk.console.log(
-        `[Reflector++] "${m.ch}" for ${param.key} sits in a foreign-quote JS string; inert`,
-      );
-      detections = detections.filter((d: any) => !JS_STRING_DETECTIONS.has(d.context));
-    }
-    if (detections.length === 0) {
-      continue;
-    }
-    state.confirmed = true;
-    const acceptedCtx = allowedDetectionContextsFor(state.bestContext);
-    noteLanding(state, detections, acceptedCtx, m.ch);
-    const literalInContext = detections.some(
-      (d: any) =>
-        isLiteralContext(d.context) && (acceptedCtx.size === 0 || acceptedCtx.has(d.context)),
-    );
-    let hit = literalInContext;
-    if (literalInContext) {
-      state.successfulChars.add(m.ch);
-    }
-    for (const d of detections) {
-      if (isLiteralContext(d.context) && HTML_FAMILY_CONTEXTS.has(d.context)) {
-        addLive(state, prettyPrintContext(d.context) ?? d.context, m.ch);
-        hit = true;
-      }
-    }
-    const attrLabel = attributeQuoteBreakout(detectPg, detections, acceptedCtx, m);
-    if (attrLabel) {
-      addLive(state, attrLabel, m.ch);
-      hit = true;
-    }
+  for (const marker of markers) {
+    const hit = analyseMarker(scan, marker);
     if (hit) {
-      hits.push({ marker: m, layer: hitLayer(probeBody, m, foundDecoded) });
-    }
-    if (/^html$/i.test(state.bestContext) || /^body$/i.test(state.bestContext)) {
-      const preferred = detections.find((d: any) => isLiteralContext(d.context));
-      if (preferred) {
-        state.bestContext = preferred.context;
-      }
+      hits.push(hit);
     }
   }
   return hits;
+}
+
+function analyseMarker(scan: MarkerScan, marker: Marker): Hit | undefined {
+  const reading = readMarker(scan, marker);
+  if (!reading) {
+    return undefined;
+  }
+  const detections = markerDetections(scan, marker, reading.encodedDetections);
+  if (detections.length === 0) {
+    return undefined;
+  }
+  return recordHit(scan, marker, detections, reading.wasFoundDecoded);
+}
+
+// Notes whether the marker came back at all, and raw. Undefined when it did not, or when its
+// char is one that confirms nothing by itself.
+function readMarker(scan: MarkerScan, marker: Marker): MarkerReading | undefined {
+  const { state, probeBody } = scan;
+  // Both needles start with the marker's random prefix: when it is absent, one scan
+  // of the body settles both (a scan of a large script is tens of ms in QuickJS).
+  if (!probeBody.includes(marker.pre)) {
+    return undefined;
+  }
+  const encodedNeedle = marker.pre + encodeURIComponent(marker.ch) + marker.suf;
+  const decodedNeedle = marker.pre + marker.ch + marker.suf;
+  const isFoundEncoded = probeBody.includes(encodedNeedle);
+  const isFoundDecoded = probeBody.includes(decodedNeedle);
+  let encodedDetections: Detections | undefined;
+  if (!isFoundDecoded) {
+    encodedDetections = liveEncodedDetections(
+      scan.sdk,
+      scan.detectPg,
+      scan.contextInfo,
+      marker,
+      probeBody,
+    );
+    if (encodedDetections.length === 0) {
+      if (!isFoundEncoded) {
+        return undefined;
+      }
+      encodedDetections = undefined;
+    }
+  }
+  state.reflected = true;
+  if (isFoundDecoded) {
+    state.literalChars.add(marker.ch);
+  }
+  // Only whether an escape arrives matters (Q13); it confirms nothing by itself.
+  if (CHARSET_ESCAPES.includes(marker.ch) || scan.isSealedInString) {
+    return undefined;
+  }
+  return { encodedDetections, wasFoundDecoded: isFoundDecoded };
+}
+
+function markerDetections(
+  scan: MarkerScan,
+  marker: Marker,
+  encodedDetections: Detections | undefined,
+): Detections {
+  let detections: Detections =
+    encodedDetections ??
+    scan.detectPg.detect(
+      { console: scan.sdk.console },
+      { context: scan.contextInfo.context },
+      marker.pre,
+      marker.ch,
+      marker.suf,
+    );
+  if (
+    QUOTE_CHARS.has(marker.ch) &&
+    typeof scan.detectPg.isQuoteInertInScript === "function" &&
+    scan.detectPg.isQuoteInertInScript(scan.probeStart, marker.pre, marker.ch, marker.suf)
+  ) {
+    scan.sdk.console.log(
+      `[Reflector++] "${marker.ch}" for ${scan.param.key} sits in a foreign-quote JS string; inert`,
+    );
+    detections = detections.filter((detection) => !JS_STRING_DETECTIONS.has(detection.context));
+  }
+  return detections;
+}
+
+// Records the marker's detections in the state. A hit when its char arrived literal in an
+// accepted or HTML-family context, or ends an attribute value.
+function recordHit(
+  scan: MarkerScan,
+  marker: Marker,
+  detections: Detections,
+  wasFoundDecoded: boolean,
+): Hit | undefined {
+  const { state } = scan;
+  state.confirmed = true;
+  const acceptedCtx = allowedDetectionContextsFor(state.bestContext);
+  noteLanding(state, detections, acceptedCtx, marker.ch);
+  const isLiteralInContext = detections.some(
+    (detection) =>
+      isLiteralContext(detection.context) &&
+      (acceptedCtx.size === 0 || acceptedCtx.has(detection.context)),
+  );
+  let isHit = isLiteralInContext;
+  if (isLiteralInContext) {
+    state.successfulChars.add(marker.ch);
+  }
+  for (const detection of detections) {
+    if (isLiteralContext(detection.context) && HTML_FAMILY_CONTEXTS.has(detection.context)) {
+      addLive(state, prettyPrintContext(detection.context) ?? detection.context, marker.ch);
+      isHit = true;
+    }
+  }
+  const attrLabel = attributeQuoteBreakout(scan.detectPg, detections, acceptedCtx, marker);
+  if (attrLabel) {
+    addLive(state, attrLabel, marker.ch);
+    isHit = true;
+  }
+  const hit = isHit
+    ? { marker, layer: hitLayer(scan.probeBody, marker, wasFoundDecoded) }
+    : undefined;
+  preferLiteralContext(state, detections);
+  return hit;
+}
+
+function preferLiteralContext(state: ProbeState, detections: Detections): void {
+  if (/^html$/i.test(state.bestContext) || /^body$/i.test(state.bestContext)) {
+    const preferred = detections.find((detection) => isLiteralContext(detection.context));
+    if (preferred) {
+      state.bestContext = preferred.context;
+    }
+  }
 }
 
 // JS run from an attribute (an on* handler, a javascript: URL) where the value is trapped,
@@ -1586,6 +1674,203 @@ function escalateToLive(
   return best && { label: best.label, chars: best.chars };
 }
 
+// The request a param is probed on, as sent for every follow-up probe.
+interface ProbeTarget {
+  sdk: SDK;
+  request: any;
+  param: any;
+}
+
+// What reading the batches in order found besides the state.
+interface BatchReadout {
+  firstBatchCount: CountProbeResult | undefined;
+  firstProbe: unknown;
+  hasBatchFailed: boolean;
+  blocked: Marker[][];
+}
+
+// The finding as the follow-up probes narrow it.
+interface Verdict {
+  confirmed: boolean;
+  bestContext: string;
+  chars: Set<string>;
+}
+
+// All batches are sent at once (the probe limiter caps how many are in flight), then
+// their responses are analysed in batch order so the result does not depend on which
+// response arrives first.
+async function readBatches(
+  target: ProbeTarget,
+  contextInfo: any,
+  state: ProbeState,
+  batches: SentBatch[],
+): Promise<BatchReadout> {
+  const readout: BatchReadout = {
+    firstBatchCount: undefined,
+    firstProbe: undefined,
+    hasBatchFailed: false,
+    blocked: [],
+  };
+  for (const { i, markers, outcome } of batches) {
+    try {
+      const settled = await outcome;
+      if ("error" in settled) {
+        throw settled.error;
+      }
+      await readyToAnalyse(settled.probe, markers);
+      if (i === 0) {
+        readout.firstBatchCount = countMarker(settled.probe, markers[0]!.pre, target.sdk);
+        readout.firstProbe = settled.probe;
+      }
+      analyseProbe(target.sdk, target.param, contextInfo, state, markers, settled.probe);
+      if (markers.length > 1 && !markersIn(settled.probe, markers)) {
+        readout.blocked.push(markers);
+      }
+    } catch (e) {
+      readout.hasBatchFailed = true;
+      target.sdk.console.log(`[Reflector++] Probe error for ${target.param.key}: ${e}`);
+    }
+  }
+  return readout;
+}
+
+// A "\" only matters in a quoted JS string if it defeats the quote escaping. Test
+// that directly; when the markers reflect but stay sealed, the "\" seen by the
+// per-char probe was an escaped (e.g. nested-serialized) copy, not a live one.
+async function checkBackslashCombo(target: ProbeTarget, verdict: Verdict): Promise<void> {
+  const successfulChars = verdict.chars;
+  const enclosingQuote = verdict.bestContext.match(/\((['"])\)$/)?.[1];
+  if (
+    verdict.confirmed &&
+    enclosingQuote &&
+    successfulChars.has("\\") &&
+    !successfulChars.has(enclosingQuote)
+  ) {
+    const outcome = await backslashQuoteCombo(
+      target.sdk,
+      target.request,
+      target.param,
+      enclosingQuote,
+    );
+    if (outcome === "breakout") {
+      successfulChars.add(enclosingQuote);
+    }
+    if (outcome === "sealed") {
+      successfulChars.delete("\\");
+    }
+    target.sdk.console.log(
+      `[Reflector++] Combo \\${enclosingQuote} for ${target.param.key}: ${outcome}`,
+    );
+  }
+}
+
+async function checkScriptClose(
+  target: ProbeTarget,
+  verdict: Verdict,
+  variants: Record<string, EncodingVariant[]>,
+): Promise<void> {
+  const { bestContext, chars: successfulChars } = verdict;
+  const scriptClose =
+    verdict.confirmed && needsScriptCloseProbe(bestContext, successfulChars)
+      ? await scriptCloseOutcome(target.sdk, target.request, target.param)
+      : undefined;
+  if (scriptClose === "escaped") {
+    // A templating script type renders its body as HTML, where a lone "<" still injects
+    // markup: there the escaped "</" only rules out the "</script>" breakout.
+    const isTemplate = /\(template\)/i.test(bestContext);
+    const dropped = isTemplate ? "/" : "<";
+    target.sdk.console.log(
+      `[Reflector++] "</script>" escaped for ${target.param.key}; dropping "${dropped}"`,
+    );
+    successfulChars.delete(dropped);
+  }
+  if (typeof scriptClose === "object") {
+    target.sdk.console.log(
+      `[Reflector++] Only "${scriptClose.form}" breaks out for ${target.param.key}`,
+    );
+    const close: EncodingVariant = {
+      form: scriptClose.form,
+      via: scriptClose.via,
+      layer: "server",
+    };
+    variants["<"] = [...(variants["<"] ?? []), close];
+  }
+}
+
+// In JSON string contexts where quote breakout is impossible (" and \ both escaped),
+// structural chars (, } ] :) are trapped and not exploitable.
+function jsonStringSealed(ctxArr: string[], successfulChars: Set<string>): boolean {
+  const jsonStrCtxs = new Set(["jsonString", "jsonInQuote"]);
+  const jsonStructCtxs = new Set(["jsonStructure", "json"]);
+  const hasJsonStr = ctxArr.some((c: string) => jsonStrCtxs.has(c));
+  const hasJsonStruct = ctxArr.some((c: string) => jsonStructCtxs.has(c));
+  if (!hasJsonStr || hasJsonStruct) {
+    return false;
+  }
+  const isQuoteBreakable = successfulChars.has('"') || successfulChars.has("\\");
+  const isScriptBreakable = ctxArr.includes("jsonInQuote") && successfulChars.has("<");
+  return !isQuoteBreakable && !isScriptBreakable;
+}
+
+function dropSealedJsonChars(ctxArr: string[], verdict: Verdict): void {
+  const successfulChars = verdict.chars;
+  if (!jsonStringSealed(ctxArr, successfulChars)) {
+    return;
+  }
+  for (const sc of [",", "}", "]", ":", "/"]) {
+    successfulChars.delete(sc);
+  }
+  const hasExploitable = [...successfulChars].some((c) => c !== "");
+  if (!hasExploitable) {
+    verdict.confirmed = false;
+  }
+}
+
+function narrowJsContext(ctxArr: string[], verdict: Verdict): void {
+  if (verdict.confirmed && !jsTrapLeavesExploitable(ctxArr, verdict.chars)) {
+    verdict.confirmed = false;
+  }
+  if (verdict.confirmed) {
+    verdict.bestContext = srcdocNestedLabel(ctxArr, verdict.bestContext, verdict.chars);
+  }
+}
+
+// A Referer carries only what a browser leaves raw in a URL: drop the rest before any
+// context is chosen, so a quote that never arrives cannot outrank what does (host control).
+function dropRefererChars(
+  param: Parameters<typeof isRefererParam>[0],
+  verdict: Verdict,
+  liveElsewhere: Map<string, Set<string>>,
+): void {
+  if (!isRefererParam(param)) {
+    return;
+  }
+  for (const set of [verdict.chars, ...liveElsewhere.values()]) {
+    for (const c of [...set]) {
+      if (refererDrops(c)) {
+        set.delete(c);
+      }
+    }
+  }
+  if (verdict.chars.size === 0) {
+    verdict.confirmed = false;
+  }
+}
+
+function escalateVerdict(verdict: Verdict, liveElsewhere: Map<string, Set<string>>): void {
+  if (!verdict.confirmed) {
+    return;
+  }
+  const escalated = escalateToLive(verdict.bestContext, verdict.chars, liveElsewhere);
+  if (escalated) {
+    verdict.bestContext = escalated.label;
+    verdict.chars.clear();
+    for (const c of escalated.chars) {
+      verdict.chars.add(c);
+    }
+  }
+}
+
 export async function runProbes(
   sdk: SDK,
   request: any,
@@ -1594,10 +1879,6 @@ export async function runProbes(
   initialBestContext: string,
 ): Promise<ProbeResult> {
   const state = freshState(initialBestContext);
-  let firstBatchCount: CountProbeResult | undefined;
-  let firstProbe: any;
-  let batchFailed = false;
-  const blocked: Marker[][] = [];
   if (!contextInfo || !Array.isArray(contextInfo.payload) || contextInfo.payload.length === 0) {
     return {
       confirmed: false,
@@ -1607,161 +1888,60 @@ export async function runProbes(
       batchFailed: false,
     };
   }
+  const target = { sdk, request, param };
   const orderedPayload = orderPayloadBreakoutFirst(contextInfo.payload);
-  // All batches are sent at once (the probe limiter caps how many are in flight), then
-  // their responses are analysed in batch order so the result does not depend on which
-  // response arrives first.
   const batches = buildBatches(sdk, request, param, orderedPayload);
-  for (const { i, markers, outcome } of batches) {
-    try {
-      const settled = await outcome;
-      if ("error" in settled) {
-        throw settled.error;
-      }
-      await readyToAnalyse(settled.probe, markers);
-      if (i === 0) {
-        firstBatchCount = countMarker(settled.probe, markers[0]!.pre, sdk);
-        firstProbe = settled.probe;
-      }
-      analyseProbe(sdk, param, contextInfo, state, markers, settled.probe);
-      if (markers.length > 1 && !markersIn(settled.probe, markers)) {
-        blocked.push(markers);
-      }
-    } catch (e) {
-      batchFailed = true;
-      sdk.console.log(`[Reflector++] Probe error for ${param.key}: ${e}`);
-    }
-  }
+  const readout = await readBatches(target, contextInfo, state, batches);
   contextInfo = await relocate(sdk, request, param, contextInfo, { state, batches });
   const { successfulChars, liveElsewhere } = state;
-  if (blocked.length) {
-    await bisectBlocked(sdk, request, param, contextInfo, state, blocked);
+  if (readout.blocked.length) {
+    await bisectBlocked(sdk, request, param, contextInfo, state, readout.blocked);
   }
   const charsetEscapes = takeCharsetEscapes(state, orderedPayload);
   const breakoutPayload = orderedPayload.filter((c) => !CHARSET_ESCAPES.includes(c));
-  const alternates = batchFailed
+  const alternates = readout.hasBatchFailed
     ? undefined
     : await runAlternates(sdk, request, param, contextInfo, state, breakoutPayload);
   const variants: Record<string, EncodingVariant[]> = { ...alternates?.variants };
-  let { confirmed, bestContext } = state;
+  const verdict: Verdict = {
+    confirmed: state.confirmed,
+    bestContext: state.bestContext,
+    chars: successfulChars,
+  };
   const { reflected } = state;
-  // A "\" only matters in a quoted JS string if it defeats the quote escaping. Test
-  // that directly; when the markers reflect but stay sealed, the "\" seen by the
-  // per-char probe was an escaped (e.g. nested-serialized) copy, not a live one.
-  const enclosingQuote = bestContext.match(/\((['"])\)$/)?.[1];
-  if (
-    confirmed &&
-    enclosingQuote &&
-    successfulChars.has("\\") &&
-    !successfulChars.has(enclosingQuote)
-  ) {
-    const outcome = await backslashQuoteCombo(sdk, request, param, enclosingQuote);
-    if (outcome === "breakout") {
-      successfulChars.add(enclosingQuote);
-    }
-    if (outcome === "sealed") {
-      successfulChars.delete("\\");
-    }
-    sdk.console.log(`[Reflector++] Combo \\${enclosingQuote} for ${param.key}: ${outcome}`);
-  }
-  const scriptClose =
-    confirmed && needsScriptCloseProbe(bestContext, successfulChars)
-      ? await scriptCloseOutcome(sdk, request, param)
-      : undefined;
-  if (scriptClose === "escaped") {
-    // A templating script type renders its body as HTML, where a lone "<" still injects
-    // markup: there the escaped "</" only rules out the "</script>" breakout.
-    const template = /\(template\)/i.test(bestContext);
-    const dropped = template ? "/" : "<";
-    sdk.console.log(`[Reflector++] "</script>" escaped for ${param.key}; dropping "${dropped}"`);
-    successfulChars.delete(dropped);
-  }
-  if (typeof scriptClose === "object") {
-    sdk.console.log(`[Reflector++] Only "${scriptClose.form}" breaks out for ${param.key}`);
-    const close: EncodingVariant = {
-      form: scriptClose.form,
-      via: scriptClose.via,
-      layer: "server",
-    };
-    variants["<"] = [...(variants["<"] ?? []), close];
-  }
-  // Post-processing: In JSON string contexts where quote breakout
-  // is impossible (" and \ both escaped), structural chars (, } ] :)
-  // are trapped and not exploitable. Remove them.
+  await checkBackslashCombo(target, verdict);
+  await checkScriptClose(target, verdict, variants);
   const ctxArr: string[] = contextInfo?.context ?? [];
-  const jsonStrCtxs = new Set(["jsonString", "jsonInQuote"]);
-  const jsonStructCtxs = new Set(["jsonStructure", "json"]);
-  const hasJsonStr = ctxArr.some((c: string) => jsonStrCtxs.has(c));
-  const hasJsonStruct = ctxArr.some((c: string) => jsonStructCtxs.has(c));
-  if (hasJsonStr && !hasJsonStruct) {
-    const quoteBreakable = successfulChars.has('"') || successfulChars.has("\\");
-    const scriptBreakable = ctxArr.includes("jsonInQuote") && successfulChars.has("<");
-    if (!quoteBreakable && !scriptBreakable) {
-      for (const sc of [",", "}", "]", ":", "/"]) {
-        successfulChars.delete(sc);
-      }
-      const hasExploitable = [...successfulChars].some((c) => c !== "");
-      if (!hasExploitable) {
-        confirmed = false;
-      }
-    }
-  }
-  if (confirmed && !jsTrapLeavesExploitable(ctxArr, successfulChars)) {
-    confirmed = false;
-  }
-  if (confirmed) {
-    bestContext = srcdocNestedLabel(ctxArr, bestContext, successfulChars);
-  }
-  // A Referer carries only what a browser leaves raw in a URL: drop the rest before any
-  // context is chosen, so a quote that never arrives cannot outrank what does (host control).
-  if (isRefererParam(param)) {
-    for (const set of [successfulChars, ...liveElsewhere.values()]) {
-      for (const c of [...set]) {
-        if (refererDrops(c)) {
-          set.delete(c);
-        }
-      }
-    }
-    if (successfulChars.size === 0) {
-      confirmed = false;
-    }
-  }
-  if (confirmed) {
-    const escalated = escalateToLive(bestContext, successfulChars, liveElsewhere);
-    if (escalated) {
-      bestContext = escalated.label;
-      successfulChars.clear();
-      for (const c of escalated.chars) {
-        successfulChars.add(c);
-      }
-    }
-  }
-  const urlHost = passiveUrlHost(param, contextInfo, firstProbe, batches[0]?.markers[0]?.pre);
-  const scheme: {
-    confirmed: boolean;
-    bestContext: string;
-    chars: Set<string>;
-    urlHost: typeof urlHost;
-    schemeForms?: EncodingVariant[];
-  } = { confirmed, bestContext, chars: successfulChars, urlHost };
+  dropSealedJsonChars(ctxArr, verdict);
+  narrowJsContext(ctxArr, verdict);
+  dropRefererChars(param, verdict, liveElsewhere);
+  escalateVerdict(verdict, liveElsewhere);
+  const urlHost = passiveUrlHost(
+    param,
+    contextInfo,
+    readout.firstProbe,
+    batches[0]?.markers[0]?.pre,
+  );
+  const scheme: Verdict & { urlHost: typeof urlHost; schemeForms?: EncodingVariant[] } = {
+    ...verdict,
+    urlHost,
+  };
   await applySchemeLadder(sdk, request, param, ctxArr, scheme);
   await applyUrlControl(sdk, request, param, ctxArr, scheme);
   await applyJsSink(sdk, request, param, ctxArr, scheme);
   await applyCsti(sdk, request, param, ctxArr, scheme);
   const jsTrap = await applyJsTrap(sdk, request, param, ctxArr, scheme);
-  confirmed = scheme.confirmed;
-  bestContext = scheme.bestContext;
   const kept = Object.entries(variants).filter(([c]) => successfulChars.has(c));
   if (scheme.schemeForms) {
     kept.push([SCHEME_VARIANTS[0]!, scheme.schemeForms]);
   }
   return {
-    confirmed,
+    confirmed: scheme.confirmed,
     reflected,
     successfulChars,
-    bestContext,
-    firstBatchCount,
-    batchFailed,
+    bestContext: scheme.bestContext,
+    firstBatchCount: readout.firstBatchCount,
+    batchFailed: readout.hasBatchFailed,
     literalChars: state.literalChars,
     ...(kept.length ? { variants: Object.fromEntries(kept) } : {}),
     ...(alternates?.refused ? { refusedForms: alternates.refused } : {}),

@@ -186,7 +186,7 @@
       "count": 5
     },
     "@typescript-eslint/naming-convention": {
-      "count": 15
+      "count": 10
     },
     "@typescript-eslint/no-explicit-any": {
       "count": 97
@@ -195,19 +195,19 @@
       "count": 28
     },
     "@typescript-eslint/no-non-null-assertion": {
-      "count": 25
+      "count": 23
     },
     "@typescript-eslint/no-unsafe-argument": {
-      "count": 75
+      "count": 70
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 68
     },
     "@typescript-eslint/no-unsafe-call": {
-      "count": 111
+      "count": 105
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 183
+      "count": 176
     },
     "@typescript-eslint/no-unsafe-return": {
       "count": 1
@@ -219,25 +219,22 @@
       "count": 45
     },
     "complexity": {
-      "count": 14
+      "count": 13
     },
     "func-style": {
       "count": 4
     },
     "id-length": {
-      "count": 94
+      "count": 89
     },
     "local/no-literal-comparison": {
       "count": 23
-    },
-    "max-lines-per-function": {
-      "count": 2
     },
     "max-params": {
       "count": 4
     },
     "sonarjs/cognitive-complexity": {
-      "count": 3
+      "count": 1
     },
     "sonarjs/no-duplicate-string": {
       "count": 1
