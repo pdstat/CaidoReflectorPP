@@ -763,35 +763,12 @@
       "count": 2
     }
   },
-  "packages/backend/src/index.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "@typescript-eslint/require-await": {
-      "count": 3
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 1
-    },
-    "@typescript-eslint/use-unknown-in-catch-callback-variable": {
-      "count": 1
-    },
-    "id-length": {
-      "count": 1
-    }
-  },
   "packages/backend/src/net/probeLimiter.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 2
-    },
     "@typescript-eslint/naming-convention": {
       "count": 2
     },
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 4
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 11
     },
     "@typescript-eslint/no-magic-numbers": {
       "count": 17
@@ -800,15 +777,6 @@
       "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unsafe-return": {
       "count": 1
     },
     "@typescript-eslint/restrict-template-expressions": {
@@ -2120,27 +2088,6 @@
     }
   },
   "packages/backend/tests/probeLimiter.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 5
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 19
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 2
-    },
-    "@typescript-eslint/require-await": {
-      "count": 1
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
     },

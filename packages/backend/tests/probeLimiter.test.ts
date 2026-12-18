@@ -8,6 +8,8 @@ import {
   type Clock,
   type LimitSettings,
 } from "#net/probeLimiter";
+import type { Exchange, PluginSdk, ProbeSpec, SendOptions } from "#core/caido";
+import { fakeExchange, fakeResponse, fakeSpec } from "#fakes/caido";
 
 // Manual clock: timers fire only when the test advances time.
 class FakeClock implements Clock {
@@ -54,26 +56,32 @@ const flush = async () => {
   }
 };
 
-const spec = (host: string, label = "") => ({ getHost: () => host, label });
+const spec = (host: string, label = ""): ProbeSpec => fakeSpec({ url: `https://${host}/${label}` });
 
-const response = (code: number, headers: Record<string, string> = {}) => ({
-  response: {
-    getCode: () => code,
-    getHeader: (name: string) => (headers[name] !== undefined ? [headers[name]] : undefined),
-  },
-});
+const response = (code: number, headers: Record<string, string> = {}): Exchange =>
+  fakeExchange(fakeResponse({ code, headers }));
+
+interface SendCall {
+  spec: ProbeSpec;
+  options: SendOptions;
+  settle: (result: Exchange) => void;
+  fail: (error: unknown) => void;
+}
+
+function nth(calls: SendCall[], index: number): SendCall {
+  const call = calls[index];
+  if (call === undefined) {
+    throw new Error(`no send call ${String(index)}`);
+  }
+  return call;
+}
 
 // Raw send whose requests stay in flight until the test settles them.
 function controllableSend() {
-  const calls: Array<{
-    spec: any;
-    options: any;
-    settle: (r: any) => void;
-    fail: (e: unknown) => void;
-  }> = [];
+  const calls: SendCall[] = [];
   const send = vi.fn(
-    (s: any, options: any) =>
-      new Promise((resolve, reject) => {
+    (s: ProbeSpec, options: SendOptions) =>
+      new Promise<Exchange>((resolve, reject) => {
         calls.push({ spec: s, options, settle: resolve, fail: reject });
       }),
   );
@@ -98,7 +106,7 @@ describe("ProbeLimiter concurrency and ordering", () => {
     );
     await flush();
     expect(calls).toHaveLength(2);
-    calls[0]!.settle(response(200));
+    nth(calls, 0).settle(response(200));
     await flush();
     expect(calls).toHaveLength(3);
     for (const c of calls.slice(1)) {
@@ -133,10 +141,10 @@ describe("ProbeLimiter concurrency and ordering", () => {
     void limiter.send(send, spec("x.com", "first-2"), first);
     await flush();
     for (let i = 0; i < 3; i++) {
-      calls[i]!.settle(response(200));
+      nth(calls, i).settle(response(200));
       await flush();
     }
-    expect(calls.map((c) => c.spec.label)).toEqual(["first-1", "first-2", "second-1"]);
+    expect(calls.map((c) => c.spec.getPath())).toEqual(["/first-1", "/first-2", "/second-1"]);
   });
 
   test("spaces dispatches by the requests-per-second cap", async () => {
@@ -172,7 +180,7 @@ describe("ProbeLimiter concurrency and ordering", () => {
     const { send, calls } = controllableSend();
     void limiter.send(send, spec("x.com"), limiter.beginScan(log));
     await flush();
-    expect(calls[0]!.options).toEqual({ timeouts: SEND_TIMEOUTS });
+    expect(nth(calls, 0).options).toEqual({ timeouts: SEND_TIMEOUTS });
   });
 
   test("a failed send rejects that probe only and frees its slot", async () => {
@@ -182,10 +190,10 @@ describe("ProbeLimiter concurrency and ordering", () => {
     const a = limiter.send(send, spec("x.com"), scan);
     const b = limiter.send(send, spec("x.com"), scan);
     await flush();
-    calls[0]!.fail(new Error("Timeout"));
+    nth(calls, 0).fail(new Error("Timeout"));
     await expect(a).rejects.toThrow("Timeout");
     await flush();
-    calls[1]!.settle(response(200));
+    nth(calls, 1).settle(response(200));
     await expect(b).resolves.toBeDefined();
     expect(scan.abortReason).toBeUndefined();
   });
@@ -200,14 +208,14 @@ describe("ProbeLimiter block handling", () => {
     const hit = limiter.send(send, spec("x.com"), blocked);
     const waiting = limiter.send(send, spec("x.com"), other);
     await flush();
-    calls[0]!.settle(response(429, { "Retry-After": "5" }));
+    nth(calls, 0).settle(response(429, { "Retry-After": "5" }));
     await expect(hit).rejects.toBeInstanceOf(ScanAbortedError);
     expect(blocked.abortReason).toMatch(/HTTP 429/);
     await clock.advance(4_999);
     expect(calls).toHaveLength(1);
     await clock.advance(1);
     expect(calls).toHaveLength(2);
-    calls[1]!.settle(response(200));
+    nth(calls, 1).settle(response(200));
     await expect(waiting).resolves.toBeDefined();
   });
 
@@ -218,12 +226,12 @@ describe("ProbeLimiter block handling", () => {
     void limiter.send(send, spec("x.com"), limiter.beginScan(log)).catch(() => {});
     void limiter.send(send, spec("x.com"), limiter.beginScan(log)).catch(() => {});
     await flush();
-    calls[0]!.settle(response(429));
+    nth(calls, 0).settle(response(429));
     await clock.advance(9_999);
     expect(calls).toHaveLength(1);
     await clock.advance(1);
     expect(calls).toHaveLength(2);
-    calls[1]!.settle(response(429));
+    nth(calls, 1).settle(response(429));
     await clock.advance(29_999);
     expect(calls).toHaveLength(2);
     await clock.advance(1);
@@ -236,14 +244,14 @@ describe("ProbeLimiter block handling", () => {
     const plain = limiter.beginScan(log);
     const p = limiter.send(send, spec("x.com"), plain);
     await flush();
-    calls[0]!.settle(response(503));
+    nth(calls, 0).settle(response(503));
     await expect(p).resolves.toBeDefined();
     expect(plain.abortReason).toBeUndefined();
 
     const retry = limiter.beginScan(log);
     const q = limiter.send(send, spec("x.com"), retry);
     await flush();
-    calls[1]!.settle(response(503, { "Retry-After": "2" }));
+    nth(calls, 1).settle(response(503, { "Retry-After": "2" }));
     await expect(q).rejects.toBeInstanceOf(ScanAbortedError);
   });
 
@@ -253,7 +261,7 @@ describe("ProbeLimiter block handling", () => {
     const scan = limiter.beginScan(log);
     const p = limiter.send(send, spec("x.com"), scan);
     await flush();
-    calls[0]!.settle(response(403));
+    nth(calls, 0).settle(response(403));
     await expect(p).resolves.toBeDefined();
     expect(limiter.throttledHosts()).toEqual([]);
   });
@@ -288,7 +296,7 @@ describe("ProbeLimiter block handling", () => {
     const after = limiter.send(send, spec("x.com"), limiter.beginScan(log));
     await flush();
     expect(calls).toHaveLength(4);
-    calls[3]!.settle(response(200));
+    nth(calls, 3).settle(response(200));
     await expect(after).resolves.toBeDefined();
   });
 
@@ -298,7 +306,7 @@ describe("ProbeLimiter block handling", () => {
     void limiter.send(send, spec("api.x.com"), limiter.beginScan(log)).catch(() => {});
     const waiting = limiter.send(send, spec("api.x.com"), limiter.beginScan(log));
     await flush();
-    calls[0]!.settle(response(429, { "Retry-After": "300" }));
+    nth(calls, 0).settle(response(429, { "Retry-After": "300" }));
     await flush();
     expect(limiter.throttledHosts()[0]).toMatchObject({
       host: "x.com",
@@ -308,7 +316,7 @@ describe("ProbeLimiter block handling", () => {
     expect(limiter.resetHost("x.com")).toBe(true);
     await flush();
     expect(calls).toHaveLength(2);
-    calls[1]!.settle(response(200));
+    nth(calls, 1).settle(response(200));
     await expect(waiting).resolves.toBeDefined();
     expect(limiter.resetHost("never-seen.com")).toBe(false);
   });
@@ -333,7 +341,7 @@ describe("ProbeLimiter deadlines", () => {
     const scan = limiter.beginScan(log);
     void limiter.send(send, spec("x.com"), scan);
     await flush();
-    calls[0]!.settle(response(200));
+    nth(calls, 0).settle(response(200));
     await clock.advance(LIMITS.scanDeadlineMs);
     await expect(limiter.send(send, spec("x.com"), scan)).rejects.toBeInstanceOf(ScanAbortedError);
     expect(calls).toHaveLength(1);
@@ -380,10 +388,10 @@ describe("ProbeLimiter backlog and idleness", () => {
     const second = limiter.send(send, spec("x.com"), limiter.beginScan(log));
     await flush();
     expect(limiter.isIdle("x.com")).toBe(false);
-    calls[0]!.settle(response(200));
+    nth(calls, 0).settle(response(200));
     await first;
     expect(limiter.isIdle("x.com")).toBe(false);
-    calls[1]!.settle(response(429, { "Retry-After": "5" }));
+    nth(calls, 1).settle(response(429, { "Retry-After": "5" }));
     await expect(second).rejects.toBeInstanceOf(ScanAbortedError);
     expect(limiter.isIdle("x.com")).toBe(false);
     await clock.advance(5_000);
@@ -397,7 +405,7 @@ describe("ProbeLimiter backlog and idleness", () => {
     for (let i = 0; i < LIMITS.breakerThreshold; i++) {
       const p = limiter.send(send, spec("x.com"), limiter.beginScan(log)).catch(() => {});
       await clock.advance(0);
-      calls[i]!.settle(response(429, { "Retry-After": "0" }));
+      nth(calls, i).settle(response(429, { "Retry-After": "0" }));
       await p;
     }
     expect(limiter.throttledHosts()[0]?.state).toBe("circuit-open");
@@ -427,12 +435,17 @@ describe("parseRetryAfter", () => {
 
 describe("scanSdk", () => {
   test("routes requests.send through the limiter with timeouts; keeps console", async () => {
-    const raw = { console: { log: vi.fn() }, requests: { send: vi.fn(async () => response(200)) } };
+    const send = vi.fn(() => Promise.resolve(response(200)));
+    const raw: PluginSdk = {
+      console: { log: vi.fn(), error: vi.fn() },
+      requests: { send },
+      findings: { create: vi.fn() },
+    };
     const { limiter, log } = setup();
     const scan = limiter.beginScan(log);
     const sdk = scanSdk(raw, scan, limiter);
     await sdk.requests.send(spec("x.com"));
-    expect(raw.requests.send).toHaveBeenCalledWith(expect.anything(), { timeouts: SEND_TIMEOUTS });
+    expect(send).toHaveBeenCalledWith(expect.anything(), { timeouts: SEND_TIMEOUTS });
     expect(sdk.console).toBe(raw.console);
     expect(sdk.scan).toBe(scan);
   });

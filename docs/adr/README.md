@@ -25,3 +25,4 @@ The format and rules are in [ADR-0001](0001-record-architecture-decisions.md).
 | [0018](0018-vitest-as-the-test-runner.md)        | Vitest as the test runner                      |
 | [0019](0019-function-declarations.md)            | Function declarations for named functions      |
 | [0020](0020-coverage-and-frontend-tests.md)      | Coverage ratchet and frontend test scope       |
+| [0021](0021-narrow-caido-interfaces.md)          | Narrow interfaces for Caido's SDK objects      |

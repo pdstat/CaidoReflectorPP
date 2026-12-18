@@ -10,6 +10,7 @@
     "#payload/*": "./src/payload/*.ts",
     "#stores/*": "./src/stores/*.ts",
     "#utils/*": "./src/utils/*.ts",
+    "#fakes/*": "./tests/fakes/*.ts",
     "#reflector++": "./src/reflector++.ts"
   },
   "scripts": {
