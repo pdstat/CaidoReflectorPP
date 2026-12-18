@@ -32,12 +32,12 @@ function base64Wrapping(value: string): Wrapping | undefined {
 }
 
 function jwtPayload(value: string): string | undefined {
-  const [header, payload] = value.split(".");
-  const head = base64Text(header!);
+  const [header = "", payload = ""] = value.split(".");
+  const head = base64Text(header);
   if (!head || !/"alg"\s*:/.test(head)) {
     return undefined;
   }
-  return base64Text(payload!);
+  return base64Text(payload);
 }
 
 export function unwrap(value: string): { wrapping: Wrapping; text: string } | undefined {

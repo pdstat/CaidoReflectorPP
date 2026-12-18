@@ -151,8 +151,8 @@ describe("templateProbeHits scopes", () => {
   // v-pre turns interpolation off; otherwise each scope root is listed, nearest first.
   function referenceScopes(attrsByDepth: string[]): string[] {
     const scopes: string[] = [];
-    for (let d = attrsByDepth.length - 1; d >= 0; d--) {
-      const names = attrsByDepth[d]!.split(" ").filter(Boolean);
+    for (const attrs of [...attrsByDepth].reverse()) {
+      const names = attrs.split(" ").filter(Boolean);
       if (names.includes("ng-non-bindable") || names.includes("v-pre")) {
         return [];
       }
@@ -179,17 +179,14 @@ describe("templateProbeHits scopes", () => {
 
   test("match the ancestor walk on random nesting, with shared ancestors", () => {
     const next = rng(7);
+    function pick(): string {
+      return ATTRS[Math.floor(next() * ATTRS.length)] ?? "";
+    }
     for (let n = 0; n < 200; n++) {
       // Several leaves under one shared chain, so later hits reuse cached ancestors.
-      const shared = Array.from(
-        { length: Math.floor(next() * 4) },
-        () => ATTRS[Math.floor(next() * ATTRS.length)]!,
-      );
+      const shared = Array.from({ length: Math.floor(next() * 4) }, pick);
       const leaves = Array.from({ length: 1 + Math.floor(next() * 3) }, () =>
-        Array.from(
-          { length: Math.floor(next() * 3) },
-          () => ATTRS[Math.floor(next() * ATTRS.length)]!,
-        ),
+        Array.from({ length: Math.floor(next() * 3) }, pick),
       );
       const open = (attrs: string[]) => attrs.map((a) => `<div ${a}>`).join("");
       const close = (attrs: string[]) => "</div>".repeat(attrs.length);

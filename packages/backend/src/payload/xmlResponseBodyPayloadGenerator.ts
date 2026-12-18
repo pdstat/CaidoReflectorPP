@@ -118,10 +118,11 @@ export const XmlResponseBodyPayloadGenerator = class {
     const lex: XmlLex = { state: TEXT, closer: "" };
     let i = 0;
     while (i < body.length) {
-      table[i] = lex.state;
-      const step = lex.state === TEXT && body[i] !== "<" ? 1 : xmlStep(lex, body, i);
+      const state = lex.state;
+      table[i] = state;
+      const step = state === TEXT && body[i] !== "<" ? 1 : xmlStep(lex, body, i);
       for (let k = 1; k < step && i + k < body.length; k++) {
-        table[i + k] = table[i]!;
+        table[i + k] = state;
       }
       i += step;
     }
@@ -132,7 +133,7 @@ export const XmlResponseBodyPayloadGenerator = class {
 
   // A doctype or other declaration is not a reflection context.
   public contextAt(index: number): XmlContext | undefined {
-    const state = this._states()[Math.max(0, Math.min(index, this.body.length))]!;
+    const state = this._states()[Math.max(0, Math.min(index, this.body.length))] ?? DECL;
     return state === DECL ? undefined : STATES[state];
   }
 

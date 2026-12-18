@@ -7,6 +7,9 @@ import { gadgetFor, selectReportable } from "#analysis/gadgets";
 import { generateReport } from "#analysis/reporting";
 import { configStore } from "#stores/configStore";
 import type { RequestParameter } from "#core/types";
+import type { CaidoResponse } from "#core/caido";
+import type { ScanSdk } from "#net/probeLimiter";
+import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
 // This @types/node predates the "base64url" encoding name: convert through standard base64.
@@ -19,6 +22,20 @@ const b64 = (s: string, url = false) => {
   const std = Buffer.from(s, "utf8").toString("base64");
   return url ? toUrl(std) : std;
 };
+function defined<T>(value: T | undefined): T {
+  if (value === undefined) {
+    throw new Error("expected a value, got undefined");
+  }
+  return value;
+}
+
+// The `name` field of a JSON object, as a template literal renders it.
+function nameIn(json: string): string {
+  const parsed: unknown = JSON.parse(json);
+  const isObject = typeof parsed === "object" && parsed !== null;
+  return isObject && "name" in parsed ? String(parsed.name) : "undefined";
+}
+
 const fromB64 = (s: string) =>
   Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
 
@@ -45,8 +62,8 @@ describe("base64 and UTF-8 codecs", () => {
       expect(decodeUtf8(bytes)).toBe(s);
       expect(encodeBase64(bytes, false)).toBe(b64(s));
       expect(encodeBase64(bytes, true)).toBe(b64(s, true));
-      expect(decodeUtf8(decodeBase64(b64(s))!)).toBe(s);
-      expect(decodeUtf8(decodeBase64(b64(s, true))!)).toBe(s);
+      expect(decodeUtf8(defined(decodeBase64(b64(s))))).toBe(s);
+      expect(decodeUtf8(defined(decodeBase64(b64(s, true))))).toBe(s);
     }
   });
 
@@ -97,7 +114,7 @@ describe("unwrap", () => {
     const [h, p, s] = out.split(".");
     expect(h).toBe(token.split(".")[0]);
     expect(s).toBe("c2lnbmF0dXJl");
-    expect(fromB64(p!)).toBe('{"sub":"eve"}');
+    expect(fromB64(defined(p))).toBe('{"sub":"eve"}');
   });
 });
 
@@ -183,7 +200,7 @@ describe("enumeration and probing", () => {
     mutateParamValue(s, param({ jsonPath: ["user", "name"], wrapping: "base64" }), "<x'\"", sdk);
     const [a, d] = s.state.query.split("&");
     expect(a).toBe("a=%2Fx");
-    expect(fromB64(decodeURIComponent(d!.slice(2)))).toBe('{"user":{"name":"<x\'\\""}}');
+    expect(fromB64(decodeURIComponent(defined(d).slice(2)))).toBe('{"user":{"name":"<x\'\\""}}');
   });
 
   test("a probe of a whole base64url value replaces it", () => {
@@ -222,43 +239,32 @@ describe("checkBodyReflections on wrapped values", () => {
 
   // The server reads `d` from the query and renders the body from it.
   function scan(host: string, query: string, render: (d: string) => string) {
-    const respond = (q: string) => {
+    const respond = (q: string): CaidoResponse => {
       const d = decodeURIComponent(/(?:^|&)d=([^&]*)/.exec(q)?.[1] ?? "");
-      const html = `<html><body>${render(d)}</body></html>`;
-      return {
-        getCode: () => 200,
-        getHeaders: () => ({ "Content-Type": ["text/html"] }),
-        getHeader: (n: string) => (n.toLowerCase() === "content-type" ? ["text/html"] : undefined),
-        getBody: () => ({ toText: () => html }),
-      };
+      const body = `<html><body>${render(d)}</body></html>`;
+      return fakeResponse({ headers: { "Content-Type": "text/html" }, body });
     };
-    const request = {
-      toSpec: () => ({ ...spec(query), getHost: () => host }),
-      getMethod: () => "GET",
-      getHost: () => host,
-      getPath: () => "/w",
-      getTls: () => false,
-      getPort: () => 80,
-    };
-    const sdk = {
+    const request = fakeRequest({ url: `http://${host}/w?${query}` });
+    const sdk: ScanSdk = {
       console: { log: () => {} },
-      requests: { send: async (s: any) => ({ request, response: respond(s.getQuery()) }) },
+      requests: { send: async (s) => fakeExchange(respond(s.getQuery()), request) },
+      scan: { id: 0, startedAt: 0, log: () => {}, onAbort: [] },
     };
     return checkBodyReflections({ request, response: respond(query) }, sdk, true);
   }
 
-  const claim = (token: string) => JSON.parse(fromB64(token.split(".")[1]!)).name;
+  const claim = (token: string): string => nameIn(fromB64(defined(token.split(".")[1])));
 
   test("a base64 JSON leaf decoded into HTML text delivers <", async () => {
     const found = await scan(
       "b64.test",
       `d=${encodeURIComponent(b64('{"name":"bobby"}'))}`,
-      (d) => `<p>${JSON.parse(fromB64(d)).name}</p>`,
+      (d) => `<p>${nameIn(fromB64(d))}</p>`,
     );
     const f = found.find((p) => p.source === "UrlB64");
     expect(f?.confirmed).toBe(true);
-    expect(f!.aggressive).toContain("<");
-    expect(f!.severity).toBe("high");
+    expect(f?.aggressive).toContain("<");
+    expect(f?.severity).toBe("high");
   });
 
   test("a JWT claim reflected after a change is an unverified-jwt gadget, even with no char", async () => {
@@ -266,9 +272,9 @@ describe("checkBodyReflections on wrapped values", () => {
     const found = await scan(
       "jwt1.test",
       `d=${token}`,
-      (d) => `<p>${String(claim(d)).replace(/[^\w ]/g, "")}</p>`,
+      (d) => `<p>${claim(d).replace(/[^\w ]/g, "")}</p>`,
     );
-    const f = found.find((p) => p.source === "UrlB64")!;
+    const f = defined(found.find((p) => p.source === "UrlB64"));
     expect(f.confirmed).toBe(true);
     expect(f.severity).toBe("low");
     expect(gadgetFor(f)).toBe("unverified-jwt");
@@ -282,7 +288,7 @@ describe("checkBodyReflections on wrapped values", () => {
       `d=${jwtOf({ name: "Alice A" })}`,
       (d) => `<p>${claim(d)}</p>`,
     );
-    const f = found.find((p) => p.source === "UrlB64")!;
+    const f = defined(found.find((p) => p.source === "UrlB64"));
     expect(f.severity).toBe("high");
     expect(gadgetFor(f)).toBe("unverified-jwt");
   });

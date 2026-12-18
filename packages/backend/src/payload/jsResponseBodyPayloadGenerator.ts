@@ -67,8 +67,8 @@ const JsResponseBodyPayloadGenerator = class {
 
   // Lexical state at `index`: the enclosing quote char, "//", "/*", "regex", or "" in code.
   private _lexStateAt(index: number): string {
-    const code = this._lexStates()[Math.max(0, Math.min(index, this.body.length))]!;
-    return JsResponseBodyPayloadGenerator._STATES[code]!;
+    const code = this._lexStates()[Math.max(0, Math.min(index, this.body.length))] ?? 0;
+    return JsResponseBodyPayloadGenerator._STATES[code] ?? "";
   }
 
   // A comment or regex literal yields no context of its own: see _TERMINATORS.

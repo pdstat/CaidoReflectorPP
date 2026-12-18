@@ -6,9 +6,11 @@ import {
 } from "#analysis/transforms";
 import { generateReport, buildStructuredDataBlock } from "#analysis/reporting";
 import { configStore } from "#stores/configStore";
+import type { AnalyzedReflectedParameter, ReflectedParameter } from "#core/types";
 import { runFixture, type ReplayFixture } from "./replay/replayHarness.js";
 import { unescape as lenientUnescape } from "node:querystring";
-const firstVia = (f: any, ch: string): string | undefined => f?.variants?.[ch]?.[0]?.via;
+const firstVia = (f: ReflectedParameter | undefined, ch: string): string | undefined =>
+  f?.variants?.[ch]?.[0]?.via;
 
 describe("alternatesFor", () => {
   test("< in every form, in catalogue order, as the application sees it", () => {
@@ -173,13 +175,21 @@ function fixture(
   };
 }
 
-async function finding(f: ReplayFixture) {
+async function finding(f: ReplayFixture): Promise<AnalyzedReflectedParameter | undefined> {
   const { body } = await runFixture(f);
   return body[0];
 }
 
+async function definiteFinding(replay: ReplayFixture): Promise<AnalyzedReflectedParameter> {
+  const found = await finding(replay);
+  if (found === undefined) {
+    throw new Error(`fixture ${replay.name} produced no body finding`);
+  }
+  return found;
+}
+
 const decodeEntities = (v: string) =>
-  v.replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(+n)).replace(/&lt;/g, "<");
+  v.replace(/&#(\d+);/g, (_m, n: string) => String.fromCharCode(+n)).replace(/&lt;/g, "<");
 
 describe("second pass through the body scan", () => {
   afterEach(() => configStore.set("extendedProbes", true));
@@ -191,15 +201,15 @@ describe("second pass through the body scan", () => {
     [
       "jshex",
       (v: string) =>
-        v.replace(/\\x([0-9a-f]{2})/g, (_m, h) => String.fromCharCode(parseInt(h, 16))),
+        v.replace(/\\x([0-9a-f]{2})/g, (_m, h: string) => String.fromCharCode(parseInt(h, 16))),
       "js-hex",
     ],
     ["overlong", (v: string) => v.replace(/��/g, "<"), "overlong-utf8"],
   ])("a server that turns %s back into < is high, via that form", async (name, transform, via) => {
     const f = await finding(fixture(name, transform));
     expect(f?.confirmed).toBe(true);
-    expect(f!.aggressive).toContain("<");
-    expect(f!.severity).toBe("high");
+    expect(f?.aggressive).toContain("<");
+    expect(f?.severity).toBe("high");
     expect(firstVia(f, "<")).toBe(via);
   });
 
@@ -273,8 +283,8 @@ describe("second pass through the body scan", () => {
       },
     });
     expect(f?.confirmed).toBe(true);
-    expect(f!.aggressive).toContain("<");
-    expect(f!.severity).toBe("high");
+    expect(f?.aggressive).toContain("<");
+    expect(f?.severity).toBe("high");
     expect(firstVia(f, "<")).toMatch(/^html-entity/);
   });
 
@@ -299,8 +309,8 @@ describe("second pass through the body scan", () => {
       },
     });
     expect(f?.confirmed).toBe(true);
-    expect(f!.aggressive).toEqual(expect.arrayContaining(["<", "'", '"']));
-    expect(f!.severity).toBe("high");
+    expect(f?.aggressive).toEqual(expect.arrayContaining(["<", "'", '"']));
+    expect(f?.severity).toBe("high");
     expect(firstVia(f, "<")).toMatch(/^html-entity/);
   });
 
@@ -326,12 +336,12 @@ describe("second pass through the body scan", () => {
   });
 
   test("the report's test payload writes < in the form that got through", async () => {
-    const f = (await finding(fixture("payload", decodeEntities)))!;
+    const f = await definiteFinding(fixture("payload", decodeEntities));
     expect(generateReport(f)).toContain("Test: `&#60;img src=x onerror=alert(1)&#62;`");
   });
 
   test("the report and REFLECTOR_DATA say which form got through", async () => {
-    const f = (await finding(fixture("report", (v) => v.normalize("NFKC"))))!;
+    const f = await definiteFinding(fixture("report", (v) => v.normalize("NFKC")));
     const report = generateReport(f);
     expect(report).toContain("**Encodings that got through:**");
     expect(report).toContain("| `<` | `\uFF1C` | fullwidth-nfkc | server |");

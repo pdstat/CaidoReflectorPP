@@ -1,7 +1,12 @@
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
+import type { AnalyzedReflectedParameter } from "#core/types";
 
 // An iframe srcdoc value is both an attribute of the iframe and the frame's own HTML.
-function found(name: string, template: string, escape: EscapeSpec): Promise<any[]> {
+function found(
+  name: string,
+  template: string,
+  escape: EscapeSpec,
+): Promise<AnalyzedReflectedParameter[]> {
   return runFixture({
     name,
     request: { host: `${name}.srcdoc.example.com`, path: "/p", query: "q=refval123" },
@@ -20,8 +25,8 @@ const encode = (v: string): string =>
 // PHP htmlspecialchars: ENT_COMPAT leaves ' raw, ENT_QUOTES encodes it too.
 const ENT_COMPAT: EscapeSpec = { custom: encode };
 const ENT_QUOTES: EscapeSpec = { custom: (v) => encode(v).replace(/'/g, "&#039;") };
-const confirmedHigh = (out: any[]): any =>
-  out.find((p: any) => p.confirmed && p.severity === "high");
+const confirmedHigh = (out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined =>
+  out.find((p) => p.confirmed && p.severity === "high");
 
 describe("iframe srcdoc", () => {
   test("the enclosing double quote ends the attribute", async () => {

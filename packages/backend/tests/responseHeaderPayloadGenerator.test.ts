@@ -45,8 +45,11 @@ describe("ResponseHeaderPayloadGenerator.detect", () => {
     const colon = plan.markers.find((m) => m.ch === ":");
     const slash = plan.markers.find((m) => m.ch === "/");
     expect(colon && slash).toBeTruthy();
+    if (!colon || !slash) {
+      throw new Error("the plan has no : or / marker");
+    }
     // Server reflected decoded characters, so construct literal needles using pre + ch + suf
-    const headerValue = [colon!, slash!].map((m) => m.pre + m.ch + m.suf).join("");
+    const headerValue = [colon, slash].map((m) => m.pre + m.ch + m.suf).join("");
     const headers = { location: headerValue } as Record<string, string>;
     const result = ResponseHeaderPayloadGenerator.detect(headers, plan.markers);
     expect(new Set(result.allowedChars)).toEqual(new Set([":", "/"]));
@@ -62,8 +65,11 @@ describe("ResponseHeaderPayloadGenerator.detect", () => {
     // Choose one alphabetic marker, e.g., 't'
     const markerT = plan.markers.find((m) => m.ch === "t");
     expect(markerT).toBeTruthy();
+    if (!markerT) {
+      throw new Error("the plan has no t marker");
+    }
     // Simulate server reflecting uppercase 'T' instead of lowercase
-    const headerValue = markerT!.pre + "T" + markerT!.suf;
+    const headerValue = markerT.pre + "T" + markerT.suf;
     const headers = { "access-control-allow-credentials": headerValue } as Record<string, string>;
     const result = ResponseHeaderPayloadGenerator.detect(headers, plan.markers);
     expect(result.allowedChars).toContain("t");
