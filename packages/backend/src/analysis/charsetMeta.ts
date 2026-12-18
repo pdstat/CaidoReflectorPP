@@ -69,10 +69,10 @@ function isFormBodyType(contentType: string): boolean {
   return !base || FORM_BODY_TYPES.has(base);
 }
 
-// `escapes`: whether either escape came back raw. A quoted attribute or JS string is where a
+// `hasRawEscape`: whether either escape came back raw. A quoted attribute or JS string is where a
 // swallowed quote or a dead backslash breaks out.
-export function charsetLabel(escapes: boolean, context: string): string {
-  if (!escapes) {
+export function charsetLabel(hasRawEscape: boolean, context: string): string {
+  if (!hasRawEscape) {
     return CHARSET.none;
   }
   return /\((["'])\)/.test(context) ? CHARSET.quoted : CHARSET.other;
@@ -169,8 +169,8 @@ export function metaLabel(found: { kind: MetaKind; reportUri: boolean }, chars: 
 }
 
 // A meta charset is high once something else in the body can be re-read in the new charset.
-export function metaWithBody(label: string, otherReflection: boolean): string {
-  return label === META.charset && otherReflection ? META.charsetBody : label;
+export function metaWithBody(label: string, hasOtherReflection: boolean): string {
+  return label === META.charset && hasOtherReflection ? META.charsetBody : label;
 }
 
 export function metaSeverity(label: string): SeverityTier {

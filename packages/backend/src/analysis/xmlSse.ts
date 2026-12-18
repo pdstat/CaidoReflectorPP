@@ -47,8 +47,8 @@ export function xmlSeverity(label: string, chars: string[]): SeverityTier {
     return "low";
   }
   const needed = ["<", ">", "=", ...XML_CLOSERS[ctx]];
-  const quote = chars.includes('"') || chars.includes("'");
-  return quote && needed.every((char) => chars.includes(char)) ? "high" : "low";
+  const hasQuote = chars.includes('"') || chars.includes("'");
+  return hasQuote && needed.every((char) => chars.includes(char)) ? "high" : "low";
 }
 
 function hrefLoadsFrom(
@@ -61,8 +61,8 @@ function hrefLoadsFrom(
     return false;
   }
   const position = detectRedirectPosition(href, value, "location", page.scheme);
-  const host = position === "host" || position === "host-suffix";
-  return host || (position === "full-url" && page.chars.includes("/"));
+  const isHostControl = position === "host" || position === "host-suffix";
+  return isHostControl || (position === "full-url" && page.chars.includes("/"));
 }
 
 // A value that sets where an <?xml-stylesheet?> loads from: its host, or the whole URL with

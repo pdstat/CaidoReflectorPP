@@ -47,8 +47,8 @@ describe("isCacheable", () => {
     [{ Date: "Sun, 06 Dec 2026 10:00:00 GMT", Expires: "Sun, 06 Dec 2026 09:00:00 GMT" }, false],
     [{ "Cache-Control": "public, max-age=60", Vary: "*" }, false],
     [{}, false],
-  ])("%j → %s", (headers, expected) => {
-    expect(isCacheable(responseOf(headers))).toBe(expected);
+  ])("%j → %s", (headers, isExpectedCacheable) => {
+    expect(isCacheable(responseOf(headers))).toBe(isExpectedCacheable);
   });
 });
 

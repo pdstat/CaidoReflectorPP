@@ -302,8 +302,8 @@ describe("checkHeaderReflections", () => {
     ["example.com", false],
     ["localhost.example.com", false],
     ["internal.example.com", false],
-  ])("isPrivateHost(%s) is %s", (host, expected) => {
-    expect(isPrivateHost(host)).toBe(expected);
+  ])("isPrivateHost(%s) is %s", (host, isPrivate) => {
+    expect(isPrivateHost(host)).toBe(isPrivate);
   });
 
   test("a reflected Origin without Allow-Credentials is low", async () => {

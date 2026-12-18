@@ -140,7 +140,7 @@ describe("pageLibraries", () => {
 
 describe("templateProbeHits scopes", () => {
   const marks = { p: "pmark", a: "amark", b: "bmark", c: "cmark", s: "smark" };
-  const ATTRS = [
+  const attrNames = [
     "",
     "ng-app",
     "data-ng-app",
@@ -184,7 +184,7 @@ describe("templateProbeHits scopes", () => {
   test("match the ancestor walk on random nesting, with shared ancestors", () => {
     const next = rng(7);
     function pick(): string {
-      return ATTRS[Math.floor(next() * ATTRS.length)] ?? "";
+      return attrNames[Math.floor(next() * attrNames.length)] ?? "";
     }
     for (let run = 0; run < 200; run++) {
       // Several leaves under one shared chain, so later hits reuse cached ancestors.

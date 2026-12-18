@@ -11,24 +11,24 @@ import { toCanonical, prettyPrintContext } from "#analysis/contextMap";
 import type { UrlSink } from "#core/types";
 
 const MARK = "mk7ab9cd";
-const probe = `//${MARK}.invalid/?`;
+const PROBE = `//${MARK}.invalid/?`;
 
 describe("urlControlPosition", () => {
   test.each([
-    ["value starts the URL", probe, "host"],
-    ["host position", `https://${probe}/app.js`, "host"],
-    ["subdomain position, / survives", `https://${probe}.cdn.example.com/x`, "host"],
-    ["leading space and tab are ignored like a browser", ` \t${probe}`, "host"],
+    ["value starts the URL", PROBE, "host"],
+    ["host position", `https://${PROBE}/app.js`, "host"],
+    ["subdomain position, / survives", `https://${PROBE}.cdn.example.com/x`, "host"],
+    ["leading space and tab are ignored like a browser", ` \t${PROBE}`, "host"],
     [
       "subdomain position, / encoded",
       `https://%2F%2F${MARK}.invalid%2F%3F.cdn.example.com/x`,
       "subdomain",
     ],
-    ["path on a fixed host", `https://cdn.example.com/js/${probe}`, "path"],
-    ["same-origin path", `/static/${probe}`, "path"],
+    ["path on a fixed host", `https://cdn.example.com/js/${PROBE}`, "path"],
+    ["same-origin path", `/static/${PROBE}`, "path"],
     ["slashes stripped: a relative path", `${MARK}.invalid/?`, "path"],
-    ["query", `/app.js?v=${probe}`, undefined],
-    ["fragment", `/page#${probe}`, undefined],
+    ["query", `/app.js?v=${PROBE}`, undefined],
+    ["fragment", `/page#${PROBE}`, undefined],
   ])("%s", (_name, url, expected) => {
     expect(urlControlPosition(url, MARK)).toBe(expected);
   });

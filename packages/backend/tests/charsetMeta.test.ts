@@ -17,8 +17,8 @@ describe("lacksCharset", () => {
     ["text/html", '<meta http-equiv="Content-Type" content="text/html; charset=shift_jis">', false],
     ["text/html", "﻿<p>x</p>", false],
     ["application/json", "{}", false],
-  ])("%s %j → %s", (contentType, body, expected) => {
-    expect(lacksCharset(response(contentType), body)).toBe(expected);
+  ])("%s %j → %s", (contentType, body, isMissing) => {
+    expect(lacksCharset(response(contentType), body)).toBe(isMissing);
   });
 });
 
@@ -265,7 +265,7 @@ describe("loadableAsPage", () => {
     ["POST", "application/json; charset=utf-8", false],
     ["PUT", "application/x-www-form-urlencoded", false],
     ["DELETE", undefined, false],
-  ])("%s with %s: %s", (method, contentType, loadable) => {
-    expect(loadableAsPage(request(method, contentType))).toBe(loadable);
+  ])("%s with %s: %s", (method, contentType, isLoadable) => {
+    expect(loadableAsPage(request(method, contentType))).toBe(isLoadable);
   });
 });

@@ -52,14 +52,14 @@ export function redirectShapes(
   canary: string,
   site: RedirectSite,
 ): RedirectShape[] {
-  const { https } = site;
+  const { https: isHttps } = site;
   // A redirect that copies the path along (an added trailing "/") leaves the site when the
   // path starts "//". The canary has no dot: a server that skips paths with an extension
   // ("/style.css") still redirects it, so the test's dot is percent-encoded: the browser
   // decodes it in the host. Caido sends such a path over HTTPS only (502 on plain HTTP), so
   // it is not tried there.
   if (param.source === "Path") {
-    return https ? [{ value: `/${canary}`, end: canary, test: "/evil%2ecom", raw: true }] : [];
+    return isHttps ? [{ value: `/${canary}`, end: canary, test: "/evil%2ecom", raw: true }] : [];
   }
   if (original.length < MIN_TARGET_LEN && !/[/:]/.test(original)) {
     return [];

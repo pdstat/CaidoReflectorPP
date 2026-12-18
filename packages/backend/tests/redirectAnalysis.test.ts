@@ -30,8 +30,8 @@ describe("detectRedirectPosition", () => {
       ["http", "http:/C.invalid/", "path-root"],
       ["http", "http:C.invalid/", "path-root"],
     ] as const)("on an %s page %s is %s", (scheme, location, position) => {
-      const leaves = new URL(location, `${scheme}://target.com/x`).host === "c.invalid";
-      expect(position === "host").toBe(leaves);
+      const isLeaving = new URL(location, `${scheme}://target.com/x`).host === "c.invalid";
+      expect(position === "host").toBe(isLeaving);
       expect(detectRedirectPosition(location, "C.invalid", "Location", scheme)).toBe(position);
     });
   });
@@ -59,8 +59,8 @@ describe("detectRedirectPosition", () => {
       ["https://C.invalid:x@target.com/", "userinfo"],
       ["https://user:C.invalid@target.com/", "userinfo"],
     ])("%s is %s", (location, position) => {
-      const leaves = new URL(location, "https://target.com/x").host === "c.invalid";
-      expect(position === "host").toBe(leaves);
+      const isLeaving = new URL(location, "https://target.com/x").host === "c.invalid";
+      expect(position === "host").toBe(isLeaving);
       expect(detectRedirectPosition(location, "C.invalid", "Location", "https")).toBe(position);
     });
   });

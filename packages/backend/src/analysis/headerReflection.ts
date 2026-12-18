@@ -240,40 +240,48 @@ export async function confirmHeaderReflection(
   sdk: ScanSdk,
   prefix = "",
 ): Promise<HeaderProbe> {
-  const CANARY = `hdrcanary${randomValue(8)}`;
+  const canary = `hdrcanary${randomValue(8)}`;
   try {
     const requestSpec = originalRequest.toSpec();
     // Build header probing plan (context-aware chars)
     const plan = ResponseHeaderPayloadGenerator.buildPlan(headerNames);
-    const combinedValue = encodeForSource(param, prefix + CANARY + plan.injectedValue);
-    const valueEnd = plan.markers[plan.markers.length - 1]?.suf ?? CANARY;
+    const combinedValue = encodeForSource(param, prefix + canary + plan.injectedValue);
+    const valueEnd = plan.markers[plan.markers.length - 1]?.suf ?? canary;
     const probeParams: RequestParameter[] = [{ ...param, value: combinedValue }];
     sdk.console.log(
-      `[Reflector++] Sending header confirmation request for parameter "${param.key}" with canary ${CANARY} and ${plan.markers.length} header probes`,
+      `[Reflector++] Sending header confirmation request for parameter "${param.key}" with canary ${canary} and ${plan.markers.length} header probes`,
     );
     const result: Exchange = await sendProbe(sdk, requestSpec, probeParams);
     let confirmed: string[] = [];
     let allowedChars: string[] = [];
     let probeHeaders: Record<string, string | string[]> = {};
-    let failed = false;
+    let hasFailed = false;
     try {
       const newHeaders = result.response.getHeaders();
       probeHeaders = newHeaders;
-      confirmed = headersCarrying(newHeaders, headerNames, CANARY);
+      confirmed = headersCarrying(newHeaders, headerNames, canary);
       allowedChars = confirmedChars(newHeaders, plan.markers, confirmed);
     } catch (error) {
-      failed = true;
+      hasFailed = true;
       sdk.console.log(`[Reflector++] Error reading headers for confirmation: ${error}`);
     }
     const probeServed = servedOf(result.response);
-    return { confirmed, allowedChars, canary: CANARY, valueEnd, probeHeaders, failed, probeServed };
+    return {
+      confirmed,
+      allowedChars,
+      canary,
+      valueEnd,
+      probeHeaders,
+      failed: hasFailed,
+      probeServed,
+    };
   } catch (error) {
     sdk.console.log(`[Reflector++] Error confirming header reflection: ${error}`);
     return {
       confirmed: [],
       allowedChars: [],
-      canary: CANARY,
-      valueEnd: CANARY,
+      canary,
+      valueEnd: canary,
       probeHeaders: {},
       failed: true,
     };

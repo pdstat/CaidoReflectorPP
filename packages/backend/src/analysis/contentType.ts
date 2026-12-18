@@ -217,11 +217,11 @@ export async function applyBodyContext(
   echoed: { header: RequestParameter[]; body: RequestParameter[] },
   bodyFound: AnalyzedReflectedParameter[],
 ): Promise<AnalyzedReflectedParameter[]> {
-  const markup = bodyFound.some((found) => found.confirmed && found.aggressive?.includes("<"));
+  const hasMarkup = bodyFound.some((found) => found.confirmed && found.aggressive?.includes("<"));
   const out: AnalyzedReflectedParameter[] = [];
   for (const reflection of header) {
     if (DISPOSITION_LABEL.test(reflection.context.toLowerCase())) {
-      out.push(dispositionGraded(reflection, markup, echoed.body.length > 0));
+      out.push(dispositionGraded(reflection, hasMarkup, echoed.body.length > 0));
       continue;
     }
     const context = await contentTypeGradedContext(reflection, echoed, (ctParam, others) =>

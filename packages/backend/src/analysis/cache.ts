@@ -100,9 +100,9 @@ export function isCacheable(response: CaidoResponse): boolean {
   if (/hit|miss|stale|expired|revalidated|updating/.test(status)) {
     return true;
   }
-  const fresh = freshFor(cacheControl);
-  if (fresh !== undefined) {
-    return fresh;
+  const isFresh = freshFor(cacheControl);
+  if (isFresh !== undefined) {
+    return isFresh;
   }
   return isUnexpired(headerText(response, "expires"), headerText(response, "date"));
 }
@@ -277,13 +277,15 @@ function bodyEvidence(found: Discovery, marker: string): string {
 async function probeFound(
   found: Discovery,
   sdk: ScanSdk,
-  logUnconfirmed: boolean,
+  shouldLogUnconfirmed: boolean,
   scan: { body: boolean; headers: boolean },
 ): Promise<AnalyzedReflectedParameter[]> {
   const inBody = found.hits.filter((hit) => hit.inBody).map((hit) => hit.param);
   const inHeaders = found.hits.filter((hit) => hit.inHeaders).map((hit) => hit.param);
   const [body, headers] = await Promise.all([
-    scan.body && inBody.length ? checkBodyParams(found.input, sdk, inBody, logUnconfirmed) : [],
+    scan.body && inBody.length
+      ? checkBodyParams(found.input, sdk, inBody, shouldLogUnconfirmed)
+      : [],
     scan.headers && inHeaders.length
       ? checkHeaderReflections(found.input.request, found.input.response, sdk, [], inHeaders)
       : [],
@@ -307,7 +309,7 @@ function isProbeable(method: string, scan: { body: boolean; headers: boolean }):
 export async function checkCacheHeaders(
   request: CaidoRequest,
   sdk: ScanSdk,
-  logUnconfirmed: boolean,
+  shouldLogUnconfirmed: boolean,
   scan: { body: boolean; headers: boolean },
 ): Promise<AnalyzedReflectedParameter[]> {
   if (!isCacheProbingOn()) {
@@ -331,7 +333,7 @@ export async function checkCacheHeaders(
     sdk.console.log(
       `[Reflector++] ${endpoint} reflects ${found.hits.map((hit) => hit.param.key).join(", ")}`,
     );
-    out.push(...(await probeFound(found, sdk, logUnconfirmed, scan)));
+    out.push(...(await probeFound(found, sdk, shouldLogUnconfirmed, scan)));
   }
   return out;
 }

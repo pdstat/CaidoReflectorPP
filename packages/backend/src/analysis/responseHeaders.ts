@@ -51,13 +51,13 @@ export function dispositionSeverity(label: string): SeverityTier {
 // filename picks the saved file's extension: medium when the body echoes a value.
 export function dispositionWithBody(
   label: string,
-  bodyMarkup: boolean,
-  bodyEchoes: boolean,
+  hasBodyMarkup: boolean,
+  isBodyEchoed: boolean,
 ): string {
-  if (label === LABEL.type && bodyMarkup) {
+  if (label === LABEL.type && hasBodyMarkup) {
     return LABEL.typeMarkup;
   }
-  if (label === LABEL.filename && bodyEchoes) {
+  if (label === LABEL.filename && isBodyEchoed) {
     return LABEL.filenameBody;
   }
   return label;

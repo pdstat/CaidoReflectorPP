@@ -78,9 +78,6 @@
     }
   },
   "packages/backend/src/analysis/cache.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 3
-    },
     "@typescript-eslint/no-magic-numbers": {
       "count": 3
     },
@@ -92,9 +89,6 @@
     }
   },
   "packages/backend/src/analysis/charsetMeta.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 2
-    },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     },
@@ -103,9 +97,6 @@
     }
   },
   "packages/backend/src/analysis/contentType.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 1
-    },
     "@typescript-eslint/no-magic-numbers": {
       "count": 2
     },
@@ -159,9 +150,6 @@
     }
   },
   "packages/backend/src/analysis/headerReflection.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 2
-    },
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 1
     },
@@ -240,9 +228,6 @@
     }
   },
   "packages/backend/src/analysis/redirectShapes.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 1
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
     },
@@ -274,9 +259,6 @@
     }
   },
   "packages/backend/src/analysis/responseHeaders.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 2
-    },
     "local/no-literal-comparison": {
       "count": 1
     }
@@ -318,9 +300,6 @@
     }
   },
   "packages/backend/src/analysis/xmlSse.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 2
-    },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     },
@@ -630,16 +609,8 @@
     }
   },
   "packages/backend/tests/cache.test.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 1
-    },
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 3
-    }
-  },
-  "packages/backend/tests/charsetMeta.test.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 2
     }
   },
   "packages/backend/tests/configStore.test.ts": {
@@ -699,9 +670,6 @@
     }
   },
   "packages/backend/tests/csti.test.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 1
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
     }
@@ -791,11 +759,6 @@
     },
     "id-length": {
       "count": 2
-    }
-  },
-  "packages/backend/tests/headerReflection.test.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 1
     }
   },
   "packages/backend/tests/inputSources.test.ts": {
@@ -1006,16 +969,6 @@
     },
     "func-style": {
       "count": 1
-    }
-  },
-  "packages/backend/tests/redirectAnalysis.test.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 2
-    }
-  },
-  "packages/backend/tests/redirectProbes.test.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 3
     }
   },
   "packages/backend/tests/reflectorRun.test.ts": {
@@ -1344,9 +1297,6 @@
   },
   "packages/backend/tests/urlControl.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
-    "@typescript-eslint/naming-convention": {
       "count": 1
     }
   },

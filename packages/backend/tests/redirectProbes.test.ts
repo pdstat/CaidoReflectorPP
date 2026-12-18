@@ -10,8 +10,8 @@ import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/cai
 
 type Server = (value: string) => Record<string, string>;
 
-function request(query: string, path = "/go", tls = true) {
-  return fakeRequest({ url: `${tls ? "https" : "http"}://shop.example${path}?${query}` });
+function request(query: string, path = "/go", isTls = true) {
+  return fakeRequest({ url: `${isTls ? "https" : "http"}://shop.example${path}?${query}` });
 }
 
 function response(headers: Record<string, string>) {
@@ -33,10 +33,10 @@ function serving(server: Server, sent: string[] = []) {
   });
 }
 
-async function scan(original: string, server: Server, sent: string[] = [], tls = true) {
+async function scan(original: string, server: Server, sent: string[] = [], isTls = true) {
   const query = `next=${encodeURIComponent(original)}`;
   const out = await checkHeaderReflections(
-    request(query, "/go", tls),
+    request(query, "/go", isTls),
     response(server(original)),
     serving(server, sent),
   );
@@ -251,8 +251,8 @@ describe("a redirect that copies the path and adds a trailing /", () => {
       return Promise.resolve(fakeExchange(response(trailingSlash(spec.getPath()))));
     });
   }
-  function onScheme(https: boolean) {
-    return request("", "/about", https);
+  function onScheme(isHttps: boolean) {
+    return request("", "/about", isHttps);
   }
 
   test("over HTTPS a path starting // leaves the site: host, high", async () => {
