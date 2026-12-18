@@ -56,6 +56,21 @@ import { resolveBestContext } from "#analysis/bodyReflection/contextResolution";
 import { yieldToHost } from "#utils/schedule";
 import { isScanAborted, probeLimiter, type ScanSdk } from "#net/probeLimiter";
 
+const LESS_THAN = "<";
+const DOUBLE_QUOTE = '"';
+const SINGLE_QUOTE = "'";
+const BACKTICK = "`";
+const BACKSLASH = "\\";
+const OPEN_PAREN = "(";
+const URL_HOST_LABEL = "URL Host";
+const HOST_CONTROL = "host";
+const JSON_MIME = "application/json";
+const NESTED_STRING_TRAP = "NestedString";
+const LINE_COMMENT_TRAP = "LineComment";
+const SRCDOC_NESTED_ATTR_FLAG = "srcdocNestedAttr:";
+const ESCAPED_OUTCOME = "escaped";
+const JSON_IN_QUOTE = "jsonInQuote";
+
 // The SDK surface the probe runner uses: logging, and probes sent through the limiter.
 type ProbeSdk = Pick<ScanSdk, "console" | "requests">;
 
@@ -214,7 +229,7 @@ const SCRIPT_TAG_ESCAPE_CONTEXTS = new Set<string>([
 ]);
 
 function needsScriptCloseProbe(bestContext: string, chars: Set<string>): boolean {
-  if (!chars.has("<")) {
+  if (!chars.has(LESS_THAN)) {
     return false;
   }
   const canonical = toCanonical(bestContext) ?? bestContext;
@@ -552,7 +567,9 @@ async function applyUrlControl(
     ? await runUrlControlProbe(sdk, request, param)
     : undefined;
   function rankOf(label: string) {
-    return SEVERITY_RANK[urlControlSeverity(label)] * 2 + (label.startsWith("URL Host") ? 1 : 0);
+    return (
+      SEVERITY_RANK[urlControlSeverity(label)] * 2 + (label.startsWith(URL_HOST_LABEL) ? 1 : 0)
+    );
   }
   const label = [probed, state.urlHost]
     .filter((label): label is string => !!label)
@@ -566,7 +583,7 @@ async function applyUrlControl(
   sdk.console.log(`[Reflector++] ${param.key}: ${label}`);
   state.confirmed = true;
   state.bestContext = label;
-  if (label === probed && label.startsWith("URL Host")) {
+  if (label === probed && label.startsWith(URL_HOST_LABEL)) {
     state.chars.clear();
     state.chars.add("//");
   }
@@ -636,7 +653,7 @@ async function runSinkProbe(
     const returned = [between(rest, pre, mid), between(rest, mid, mid2), between(rest, mid2, suf)];
     return {
       sink,
-      returned: returned.filter((form): form is string => form !== undefined && form !== ""),
+      returned: returned.filter((form): form is string => form !== undefined && form.length > 0),
     };
   }
   return undefined;
@@ -699,7 +716,7 @@ async function runAccessProbe(
   }
   const rest = first.script.slice(first.index);
   const returned = [between(rest, pre, mid), between(rest, mid, mid2), between(rest, mid2, suf)];
-  return returned.filter((form): form is string => form !== undefined && form !== "");
+  return returned.filter((form): form is string => form !== undefined && form.length > 0);
 }
 
 // The chars an AngularJS expression sink is scored on: call parens and braces from the
@@ -745,7 +762,7 @@ async function jsSinkFinding(
     };
   }
   const url = sink.atStart ? await runJsUrlProbes(sdk, request, param) : undefined;
-  if (url === "host") {
+  if (url === HOST_CONTROL) {
     return { label: jsSinkLabel(sink, { host: true }), chars: ["//"] };
   }
   return { label: jsSinkLabel(sink), chars: url ? [url] : [] };
@@ -991,7 +1008,7 @@ function newDetector(probe: Exchange): Detector {
   const probeBody = probe.response.getBody()?.toText() || "";
   const normalizedContentType = nonBlankHeaderValue(ctHeader) ?? "";
   const contentType = normalizedContentType.toLowerCase();
-  if (contentType.startsWith("application/json")) {
+  if (contentType.startsWith(JSON_MIME)) {
     return new JsonResponseBodyPayloadGenerator(probeBody);
   }
   if (isJsContentType(contentType)) {
@@ -1341,7 +1358,7 @@ function jsTrapLeavesExploitable(ctxArr: string[], successfulChars: Set<string>)
     }
     isGated = true;
   }
-  return !isGated || [...successfulChars].some((char) => char !== "");
+  return !isGated || [...successfulChars].some((char) => char.length > 0);
 }
 
 // The char that frees the value from a trap flag, and the attribute's breaker.
@@ -1352,7 +1369,7 @@ function jsTrapFlag(
   if (!trap) {
     return undefined;
   }
-  const isInString = trap.kind === "NestedString";
+  const isInString = trap.kind === NESTED_STRING_TRAP;
   const escape = isInString ? trap.rest[0] : "\n";
   const attrBreaker = isInString ? trap.rest[1] : trap.rest[0];
   return { escape, attrBreaker };
@@ -1398,11 +1415,11 @@ function jsTrapOfFlag(flag: string, kind: "jsUri" | "eventHandler"): JsTrap | un
   if (!trap || !flag.startsWith(kind)) {
     return undefined;
   }
-  if (trap.kind === "LineComment") {
+  if (trap.kind === LINE_COMMENT_TRAP) {
     return "comment";
   }
   const delim = trap.rest[0];
-  if (delim === "'" || delim === '"' || delim === "`") {
+  if (delim === SINGLE_QUOTE || delim === DOUBLE_QUOTE || delim === BACKTICK) {
     return delim;
   }
   return undefined;
@@ -1454,7 +1471,7 @@ async function applyJsTrap(
     return undefined;
   }
   const escape = trap === "comment" ? "\n" : trap;
-  if (state.chars.has(escape) && !state.chars.has("(")) {
+  if (state.chars.has(escape) && !state.chars.has(OPEN_PAREN)) {
     for (const char of await runParenFreeProbe(sdk, request, param)) {
       state.chars.add(char);
     }
@@ -1473,7 +1490,9 @@ function srcdocNestedLabel(
   if (!/^iframe srcdoc/i.test(bestContext)) {
     return bestContext;
   }
-  const flag = ctxArr.find((ctx) => typeof ctx === "string" && ctx.startsWith("srcdocNestedAttr:"));
+  const flag = ctxArr.find(
+    (ctx) => typeof ctx === "string" && ctx.startsWith(SRCDOC_NESTED_ATTR_FLAG),
+  );
   const quote = flag?.slice("srcdocNestedAttr:".length);
   if (!quote || !successfulChars.has(quote)) {
     return bestContext;
@@ -1951,7 +1970,7 @@ async function checkBackslashCombo(target: ProbeTarget, verdict: Verdict): Promi
   if (
     verdict.confirmed &&
     enclosingQuote &&
-    successfulChars.has("\\") &&
+    successfulChars.has(BACKSLASH) &&
     !successfulChars.has(enclosingQuote)
   ) {
     const outcome = await backslashQuoteCombo(
@@ -1982,7 +2001,7 @@ async function checkScriptClose(
     verdict.confirmed && needsScriptCloseProbe(bestContext, successfulChars)
       ? await scriptCloseOutcome(target.sdk, target.request, target.param)
       : undefined;
-  if (scriptClose === "escaped") {
+  if (scriptClose === ESCAPED_OUTCOME) {
     // A templating script type renders its body as HTML, where a lone "<" still injects
     // markup: there the escaped "</" only rules out the "</script>" breakout.
     const isTemplate = /\(template\)/i.test(bestContext);
@@ -2015,8 +2034,8 @@ function jsonStringSealed(ctxArr: string[], successfulChars: Set<string>): boole
   if (!hasJsonStr || hasJsonStruct) {
     return false;
   }
-  const isQuoteBreakable = successfulChars.has('"') || successfulChars.has("\\");
-  const isScriptBreakable = ctxArr.includes("jsonInQuote") && successfulChars.has("<");
+  const isQuoteBreakable = successfulChars.has(DOUBLE_QUOTE) || successfulChars.has(BACKSLASH);
+  const isScriptBreakable = ctxArr.includes(JSON_IN_QUOTE) && successfulChars.has(LESS_THAN);
   return !isQuoteBreakable && !isScriptBreakable;
 }
 
@@ -2028,7 +2047,7 @@ function dropSealedJsonChars(ctxArr: string[], verdict: Verdict): void {
   for (const structChar of [",", "}", "]", ":", "/"]) {
     successfulChars.delete(structChar);
   }
-  const hasExploitable = [...successfulChars].some((char) => char !== "");
+  const hasExploitable = [...successfulChars].some((char) => char.length > 0);
   if (!hasExploitable) {
     verdict.confirmed = false;
   }

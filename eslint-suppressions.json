@@ -33,9 +33,6 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 7
-    },
-    "local/no-literal-comparison": {
-      "count": 4
     }
   },
   "packages/backend/src/analysis/bodyReflection/context.ts": {
@@ -46,9 +43,6 @@
       "count": 4
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "local/no-literal-comparison": {
       "count": 1
     }
   },
@@ -64,9 +58,6 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 12
-    },
-    "local/no-literal-comparison": {
-      "count": 22
     },
     "sonarjs/no-duplicate-string": {
       "count": 1
@@ -304,11 +295,8 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 12
     },
-    "local/no-literal-comparison": {
-      "count": 91
-    },
     "sonarjs/no-duplicate-string": {
-      "count": 2
+      "count": 1
     },
     "sonarjs/no-empty-group": {
       "count": 1

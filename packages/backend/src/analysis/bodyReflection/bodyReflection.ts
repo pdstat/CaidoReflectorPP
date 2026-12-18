@@ -45,6 +45,10 @@ import {
 import { SEVERITY_ORDER } from "#core/types";
 import { yieldToHost } from "#utils/schedule";
 
+const JSON_MIME = "application/json";
+const RSC_FLIGHT_MIME = "text/x-component";
+const SEMICOLON = ";";
+
 type ReflectedParameter = AnalyzedReflectedParameter;
 
 // Contexts where a reflection is only exploitable if a breakout char survives. In these,
@@ -204,7 +208,7 @@ export async function checkBodyParams(
   const bodyText = response.getBody()?.toText() || "";
   const rawContentType = response.getHeader("Content-Type");
   const contentTypeBase = contentTypeBaseOf(rawContentType);
-  const isJsonResponse = contentTypeBase === "application/json";
+  const isJsonResponse = contentTypeBase === JSON_MIME;
   // Standalone JS response: the whole body is script. Classify by JS string state and
   // score as JS execution (minus the HTML-tag-escape criticals an external script can't reach).
   const isJsResponse = isJsContentType(rawContentType);
@@ -230,7 +234,7 @@ export async function checkBodyParams(
     scriptLike: isJsResponse || isJsonResponse,
     // Analyzed for reflections but NOT rendered as HTML by the browser (e.g. Next.js RSC
     // flight payloads), so any tag-injection there is not executable -- scored conservatively.
-    isNonRenderedBody: contentTypeBase === "text/x-component",
+    isNonRenderedBody: contentTypeBase === RSC_FLIGHT_MIME,
     logUnconfirmed: shouldLogUnconfirmed,
     reflectedOut,
     noCharset: lacksCharset(response, bodyText),
@@ -802,8 +806,8 @@ function metaChars(
   allowed: string[],
   literal?: Set<string>,
 ): string[] {
-  return metaTag.kind === "csp" && literal?.has(";") && !allowed.includes(";")
-    ? [...allowed, ";"]
+  return metaTag.kind === "csp" && literal?.has(SEMICOLON) && !allowed.includes(SEMICOLON)
+    ? [...allowed, SEMICOLON]
     : allowed;
 }
 
@@ -966,7 +970,7 @@ function lacksBreakout(
   allowedChars: string[],
 ): boolean {
   const gateCanonical = toCanonical(resolvedCtx);
-  const hasNoBreakoutChar = !allowedChars.some((char) => char !== "");
+  const hasNoBreakoutChar = !allowedChars.some((char) => char.length > 0);
   const isInert = severity === "low" || hasNoBreakoutChar;
   if (isInert && gateCanonical && NEEDS_BREAKOUT.has(gateCanonical)) {
     return true;

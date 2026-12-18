@@ -3,6 +3,8 @@
 
 import { isJsSpace } from "#payload/tagPositions";
 
+const SCRIPT_TAG = "script";
+
 export interface Tag {
   start: number;
   end: number;
@@ -72,7 +74,7 @@ export function getReflectionContext(
   const tags = precomputedTags ?? getTags(body);
 
   function classifyInsideTag(tag: Tag, start: number, end: number): string {
-    const isScript = tag.name === "script";
+    const isScript = tag.name === SCRIPT_TAG;
     const isDoubleQuoted = inQuotes(body, start, end, tag, '"');
     if (isDoubleQuoted) {
       return isScript ? contexts.SCRIPT_DQUOTE : contexts.TAG_DQUOTE;
