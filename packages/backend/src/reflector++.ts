@@ -107,6 +107,41 @@ export async function run(input: HttpInput, sdk: SDK, attempt = 0): Promise<Data
     return;
   }
 
+  if (isPathBlocked(request, sdk)) {
+    return;
+  }
+
+  await reportCspAllowedJsonp(sdk, request, response);
+
+  const shouldLogUnconfirmed = configStore.get("logUnconfirmedFindings");
+  logScanStart(sdk, shouldLogUnconfirmed);
+
+  // Every probe of this scan goes through the per-domain limiter via probeSdk.
+  const scan = probeLimiter.beginScan((msg) => sdk.console.log(msg));
+  const probeSdk = scanSdk(sdk, scan);
+
+  const results = await awaitScans(
+    startScans(input, sdk, probeSdk, shouldLogUnconfirmed),
+    request,
+    response,
+    probeSdk,
+  );
+  // A probe failure can be swallowed inside the checks, so the scan's own flag is the
+  // authority: an aborted scan's results are partial and must not become a finding.
+  if (!results || scan.abortReason) {
+    dropAbortedScan(scan, sdk, input, attempt);
+    return;
+  }
+  await reportReflections(
+    sdk,
+    request,
+    response,
+    results,
+    shouldLogUnconfirmed ? getEncodedSignals(input) : undefined,
+  );
+}
+
+function isPathBlocked(request: HttpInput, sdk: SDK): boolean {
   const pathBlocklist = configStore.get("pathBlocklist");
   if (pathBlocklist.length > 0) {
     const reqPath = request.getPath();
@@ -116,15 +151,18 @@ export async function run(input: HttpInput, sdk: SDK, attempt = 0): Promise<Data
           sdk.console.log(
             `[Reflector++] Skipping scan - path "${reqPath}" matches blocklist pattern: ${pattern}`,
           );
-          return;
+          return true;
         }
       } catch {
         // skip invalid regex patterns
       }
     }
   }
+  return false;
+}
 
-  // A JSONP callback found earlier that this page's CSP lets run (Q20).
+// A JSONP callback found earlier that this page's CSP lets run (Q20).
+async function reportCspAllowedJsonp(sdk: SDK, request: HttpInput, response: HttpInput) {
   for (const { entry, origins } of observeCsp(
     originOf(request),
     response.getHeader("Content-Security-Policy"),
@@ -137,85 +175,106 @@ export async function run(input: HttpInput, sdk: SDK, attempt = 0): Promise<Data
       undefined,
     );
   }
+}
 
-  const LOG_UNCONFIRMED_FINDINGS = configStore.get("logUnconfirmedFindings");
+function logScanStart(sdk: SDK, shouldLogUnconfirmed: boolean): void {
   const noSniffContentTypes = configStore.get("noSniffContentTypes");
   sdk.console.log(
-    `[Reflector++] Starting scan (Log unconfirmed findings: ${LOG_UNCONFIRMED_FINDINGS ? "enabled" : "disabled"})`,
+    `[Reflector++] Starting scan (Log unconfirmed findings: ${shouldLogUnconfirmed ? "enabled" : "disabled"})`,
   );
   sdk.console.log(
     `[Reflector++] Starting scan (No-Sniff Content Types: ${noSniffContentTypes.join(", ")})`,
   );
   sdk.console.log("=====================================");
+}
 
-  // Every probe of this scan goes through the per-domain limiter via probeSdk.
-  const scan = probeLimiter.beginScan((msg) => sdk.console.log(msg));
-  const probeSdk = scanSdk(sdk, scan);
+function isBodyScanWanted(request: HttpInput, response: HttpInput): boolean {
+  if (
+    !bodyScannable(response.getHeader("Content-Type"), response.getHeader("X-Content-Type-Options"))
+  ) {
+    return false;
+  }
+  const reqMethod = request.getMethod();
+  if (reqMethod !== "GET" && reqMethod !== "POST") {
+    return false;
+  }
+  if (analyticsHostsSet.has(request.getHost())) {
+    return false;
+  }
+  if (analyticsEndpointsSet.has(request.getPath())) {
+    return false;
+  }
+  if (response.getBody()?.toText() === "") {
+    return false;
+  }
+  return true;
+}
 
+interface StartedScans {
+  scans: [
+    Promise<ReflectedParameter[]>,
+    Promise<ReflectedParameter[]>,
+    Promise<ReflectedParameter[]>,
+    Promise<ReflectedParameter[]>,
+  ];
   // Params the header and body scans saw reflected, for the server-side template probe and
   // the Content-Type body context.
+  headerEchoed: RequestParameter[];
+  bodyEchoed: RequestParameter[];
+}
+
+function startScans(
+  input: HttpInput,
+  sdk: SDK,
+  probeSdk: SDK,
+  shouldLogUnconfirmed: boolean,
+): StartedScans {
+  const { request, response } = input;
   const headerEchoed: RequestParameter[] = [];
   const bodyEchoed: RequestParameter[] = [];
 
-  // 1. Always attempt header reflection detection regardless of content-type gating unless disabled
-  const checkResponseHeaderReflections = configStore.get("checkResponseHeaderReflections");
-  const headerScan: Promise<ReflectedParameter[]> = checkResponseHeaderReflections
+  // Header reflections are scanned whatever the content type, unless disabled.
+  const shouldCheckHeaders = configStore.get("checkResponseHeaderReflections");
+  const headerScan: Promise<ReflectedParameter[]> = shouldCheckHeaders
     ? checkHeaderReflections(request, response, probeSdk, headerEchoed)
     : Promise.resolve([]);
 
-  // 2. Apply body/content related gating only for body reflection scanning
-  const rawContentType = response.getHeader("Content-Type");
-  const rawNoSniff = response.getHeader("X-Content-Type-Options");
-  const proceedBody = (() => {
-    if (!bodyScannable(rawContentType, rawNoSniff)) {
-      return false;
-    }
-    const reqMethod = request.getMethod();
-    if (reqMethod !== "GET" && reqMethod !== "POST") {
-      return false;
-    }
-    if (analyticsHostsSet.has(request.getHost())) {
-      return false;
-    }
-    if (analyticsEndpointsSet.has(request.getPath())) {
-      return false;
-    }
-    if (response.getBody()?.toText() === "") {
-      return false;
-    }
-    return true;
-  })();
-
-  if (!proceedBody) {
+  const isBodyScanned = isBodyScanWanted(request, response);
+  if (!isBodyScanned) {
     sdk.console.log(
       "[Reflector++] Body reflection scan skipped due to gating checks; header results retained.",
     );
   }
-  const bodyScan: Promise<ReflectedParameter[]> = proceedBody
-    ? checkBodyReflections(input, probeSdk, LOG_UNCONFIRMED_FINDINGS, bodyEchoed)
+  const bodyScan: Promise<ReflectedParameter[]> = isBodyScanned
+    ? checkBodyReflections(input, probeSdk, shouldLogUnconfirmed, bodyEchoed)
     : Promise.resolve([]);
 
   // Parameter names and the raw query, from one discovery request per endpoint.
-  const inputScan: Promise<ReflectedParameter[]> = proceedBody
-    ? checkInputSources(request, probeSdk, LOG_UNCONFIRMED_FINDINGS)
+  const inputScan: Promise<ReflectedParameter[]> = isBodyScanned
+    ? checkInputSources(request, probeSdk, shouldLogUnconfirmed)
     : Promise.resolve([]);
 
   // Forwarding headers the request did not carry, once per endpoint (cache poisoning).
   const cacheScan: Promise<ReflectedParameter[]> = checkCacheHeaders(
     request,
     probeSdk,
-    LOG_UNCONFIRMED_FINDINGS,
-    { body: proceedBody, headers: checkResponseHeaderReflections },
+    shouldLogUnconfirmed,
+    { body: isBodyScanned, headers: shouldCheckHeaders },
   );
 
-  let results: ReflectedParameter[][] | undefined;
+  return { scans: [headerScan, bodyScan, inputScan, cacheScan], headerEchoed, bodyEchoed };
+}
+
+// Undefined when a probe aborted the scan.
+async function awaitScans(
+  started: StartedScans,
+  request: HttpInput,
+  response: HttpInput,
+  probeSdk: SDK,
+): Promise<ReflectedParameter[][] | undefined> {
+  const { headerEchoed, bodyEchoed } = started;
   try {
-    const [headerRaw, bodyFound, inputFound, cacheFound] = await Promise.all([
-      headerScan,
-      bodyScan,
-      inputScan,
-      cacheScan,
-    ]);
+    const [headerRaw, bodyFound, inputFound, cacheFound] = await Promise.all(started.scans);
     const headerFound = await applyBodyContext(
       probeSdk,
       request,
@@ -227,36 +286,36 @@ export async function run(input: HttpInput, sdk: SDK, attempt = 0): Promise<Data
       ...headerEchoed,
       ...bodyEchoed,
     ]);
-    results = [headerFound, bodyFound, sstiFound, inputFound, cacheFound];
-  } catch (e) {
-    if (!isScanAborted(e)) {
-      throw e;
+    return [headerFound, bodyFound, sstiFound, inputFound, cacheFound];
+  } catch (error) {
+    if (!isScanAborted(error)) {
+      throw error;
     }
+    return undefined;
   }
-  // A probe failure can be swallowed inside the checks, so the scan's own flag is the
-  // authority: an aborted scan's results are partial and must not become a finding.
-  if (!results || scan.abortReason) {
-    dropAbortedScan(scan, sdk, input, attempt);
-    return;
-  }
+}
+
+// `encodedSignals` are given only when unconfirmed findings are logged.
+async function reportReflections(
+  sdk: SDK,
+  request: HttpInput,
+  response: HttpInput,
+  results: ReflectedParameter[][],
+  encodedSignals: ReturnType<typeof getEncodedSignals>,
+): Promise<void> {
   const allReflections = applyCacheability(
     applyRequestHeaderDelivery(results.flat()),
     request,
     response,
-  ).map((p) => (isJsonpCallback(p.context) ? registerJsonp(request, response, p) : p));
+  ).map((param) =>
+    isJsonpCallback(param.context) ? registerJsonp(request, response, param) : param,
+  );
   const reflectedParameters = selectReportable(allReflections, {
     logLow: configStore.get("logLowFindings"),
     logGadgets: configStore.get("logGadgetFindings"),
   });
 
-  const encodedSignals = getEncodedSignals(input);
-  await createFinding(
-    sdk,
-    request,
-    response,
-    reflectedParameters,
-    LOG_UNCONFIRMED_FINDINGS ? encodedSignals : undefined,
-  );
+  await createFinding(sdk, request, response, reflectedParameters, encodedSignals);
 }
 
 // One finding for `reflectedParameters` on this request; `encodedSignals` are added when

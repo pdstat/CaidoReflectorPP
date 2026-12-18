@@ -1182,7 +1182,7 @@
   },
   "packages/backend/src/reflector++.ts": {
     "@typescript-eslint/naming-convention": {
-      "count": 4
+      "count": 1
     },
     "@typescript-eslint/no-explicit-any": {
       "count": 5
@@ -1197,7 +1197,7 @@
       "count": 7
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 14
+      "count": 13
     },
     "@typescript-eslint/no-unsafe-call": {
       "count": 29
@@ -1215,19 +1215,16 @@
       "count": 1
     },
     "complexity": {
-      "count": 2
+      "count": 1
     },
     "id-length": {
-      "count": 9
+      "count": 7
     },
     "local/no-literal-comparison": {
       "count": 3
     },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "sonarjs/cognitive-complexity": {
-      "count": 2
+      "count": 1
     },
     "sonarjs/no-alphabetical-sort": {
       "count": 1
