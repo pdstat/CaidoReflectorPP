@@ -17,53 +17,75 @@ function decodeJsonUnicodeEscapes(s: string): string {
 
 const JSON_SCRIPT = /<script[^>]*type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/iy;
 
-export function detectEncodedOnly(
-  sdk: SDK,
-  input: any,
-  paramKey: string,
-  paramSource: string,
-  paramValue: string,
-  bodyText: string,
-): boolean {
-  // returns true if encoded-only signal recorded
-  const { url, html } = encVariants(paramValue);
-  const urlHitCount = findMatches(bodyText, url, false, sdk).length;
-  const htmlHitCount = findMatches(bodyText, html, false, sdk).length;
-  let jsonUniHitCount = 0;
+/** The param whose value is looked for in encoded form. */
+export interface EchoedParam {
+  key: string;
+  source: string;
+  value: string;
+}
+
+interface EncodedHits {
+  url: number;
+  html: number;
+  jsonUnicode: number;
+}
+
+function jsonUnicodeHitCount(sdk: SDK, value: string, bodyText: string): number {
+  let count = 0;
   for (const m of matchTags(bodyText, "script", JSON_SCRIPT)) {
     // The value has no literal echo anywhere in the body (the caller checked), so a match
     // in the unescaped JSON is an echo that went through at least one \uXXXX escape.
     const txt = m[1] || "";
     const decoded = decodeJsonUnicodeEscapes(txt);
     if (decoded !== txt) {
-      jsonUniHitCount += findMatches(decoded, paramValue, false, sdk).length;
+      count += findMatches(decoded, value, false, sdk).length;
     }
   }
-  if (urlHitCount || htmlHitCount || jsonUniHitCount) {
-    const contexts: string[] = [];
-    const evidence: string[] = [];
-    if (urlHitCount) {
-      contexts.push(CONTEXT.ATTRIBUTE_ESCAPED);
-      evidence.push("%xx");
-    }
-    if (htmlHitCount) {
-      contexts.push(CONTEXT.ATTRIBUTE_ESCAPED);
-      evidence.push("&quot/&lt/&gt/&amp");
-    }
-    if (jsonUniHitCount) {
-      contexts.push(CONTEXT.JSON_ESCAPED);
-      evidence.push("\\uXXXX");
-    }
-    addEncodedSignal(input, {
-      name: paramKey,
-      source: paramSource,
-      contexts,
-      evidence,
-      count: urlHitCount + htmlHitCount + jsonUniHitCount,
-    });
-    sdk.console.log(
-      `[Reflector++] Encoded-only echo recorded for "${paramKey}" (${contexts.join(", ")})`,
-    );
+  return count;
+}
+
+function recordEncodedHits(sdk: SDK, input: unknown, param: EchoedParam, hits: EncodedHits): void {
+  const contexts: string[] = [];
+  const evidence: string[] = [];
+  if (hits.url) {
+    contexts.push(CONTEXT.ATTRIBUTE_ESCAPED);
+    evidence.push("%xx");
+  }
+  if (hits.html) {
+    contexts.push(CONTEXT.ATTRIBUTE_ESCAPED);
+    evidence.push("&quot/&lt/&gt/&amp");
+  }
+  if (hits.jsonUnicode) {
+    contexts.push(CONTEXT.JSON_ESCAPED);
+    evidence.push("\\uXXXX");
+  }
+  addEncodedSignal(input, {
+    name: param.key,
+    source: param.source,
+    contexts,
+    evidence,
+    count: hits.url + hits.html + hits.jsonUnicode,
+  });
+  sdk.console.log(
+    `[Reflector++] Encoded-only echo recorded for "${param.key}" (${contexts.join(", ")})`,
+  );
+}
+
+/** Records an encoded-only signal, and returns true, when the body echoes the value only encoded. */
+export function detectEncodedOnly(
+  sdk: SDK,
+  input: any,
+  param: EchoedParam,
+  bodyText: string,
+): boolean {
+  const { url, html } = encVariants(param.value);
+  const hits: EncodedHits = {
+    url: findMatches(bodyText, url, false, sdk).length,
+    html: findMatches(bodyText, html, false, sdk).length,
+    jsonUnicode: jsonUnicodeHitCount(sdk, param.value, bodyText),
+  };
+  if (hits.url || hits.html || hits.jsonUnicode) {
+    recordEncodedHits(sdk, input, param, hits);
     return true;
   }
   return false;

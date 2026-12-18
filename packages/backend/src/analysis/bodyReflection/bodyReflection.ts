@@ -133,8 +133,7 @@ export async function checkBodyReflections(
       sdk,
       requestParameters.filter((p) => !ownKeys.has(paramId(p))),
       logUnconfirmed,
-      reflectedOut,
-      { request, response: input.response },
+      { reflectedOut, baseline: { request, response: input.response } },
     ),
     ...own.map((o) =>
       checkOwnBaseline(input, sdk, { ...o, request }, logUnconfirmed, reflectedOut),
@@ -155,9 +154,9 @@ async function checkOwnBaseline(
   reflectedOut: RequestParameter[],
 ): Promise<ReflectedParameter[]> {
   const { param, response, request } = own;
-  const found = await checkBodyParams(input, sdk, [param], logUnconfirmed, reflectedOut, {
-    request,
-    response,
+  const found = await checkBodyParams(input, sdk, [param], logUnconfirmed, {
+    reflectedOut,
+    baseline: { request, response },
   });
   const body: string = response.getBody()?.toText() || "";
   const at = body.indexOf(param.value ?? "");
@@ -168,6 +167,16 @@ async function checkOwnBaseline(
   return found.map((p) => ({ ...p, evidence }));
 }
 
+function contentTypeBaseOf(rawContentType: string | string[] | undefined): string | undefined {
+  return nonBlankHeaderValue(rawContentType)?.toLowerCase().split(";")[0];
+}
+
+/** Where checkBodyParams collects echoed params, and the exchange it probes against. */
+export interface BodyParamsOptions {
+  reflectedOut?: RequestParameter[];
+  baseline?: { request: any; response: any };
+}
+
 // Probes `params` against the body of `baseline.response`, which carries their values, sending
 // probes from `baseline.request`. `input` is where encoded-only signals are recorded.
 export async function checkBodyParams(
@@ -175,14 +184,13 @@ export async function checkBodyParams(
   sdk: SDK,
   params: RequestParameter[],
   logUnconfirmed: boolean,
-  reflectedOut: RequestParameter[] = [],
-  baseline: { request: any; response: any } = input,
+  options: BodyParamsOptions = {},
 ): Promise<ReflectedParameter[]> {
-  const { request, response } = baseline;
+  const reflectedOut = options.reflectedOut ?? [];
+  const { request, response } = options.baseline ?? input;
   const bodyText = response.getBody()?.toText() || "";
   const rawContentType = response.getHeader?.("Content-Type");
-  const normalizedType = nonBlankHeaderValue(rawContentType);
-  const contentTypeBase = normalizedType?.toLowerCase().split(";")[0];
+  const contentTypeBase = contentTypeBaseOf(rawContentType);
   const isJsonResponse = contentTypeBase === "application/json";
   // Standalone JS response: the whole body is script. Classify by JS string state and
   // score as JS execution (minus the HTML-tag-escape criticals an external script can't reach).
@@ -261,7 +269,7 @@ async function checkParameter(scan: BodyScan, param: any): Promise<ReflectedPara
     // An encoded echo matters where the browser decodes it (HTML); in a script or JSON
     // response it is only the value passed along, usually in another URL.
     if (!scan.scriptLike) {
-      detectEncodedOnly(sdk, scan.input, param.key, param.source, param.value, bodyText);
+      detectEncodedOnly(sdk, scan.input, param, bodyText);
     }
     return undefined; // strict: no literal echo
   }
@@ -733,11 +741,8 @@ async function probeOrRetry(
 ): Promise<{ probes: ProbeResult; param: any; after?: string }> {
   const { sdk, request } = scan;
   const probes = await runProbes(sdk, request, param, contextInfo, bestContext);
-  const lostCopies = (probes.firstBatchCount?.matches.length ?? 0) < baselineCount;
   const retry =
-    rankOf(scan, probes) > SEVERITY_ORDER.high &&
-    !probes.batchFailed &&
-    (!probes.reflected || lostCopies) &&
+    roundWantsRetry(scan, probes, baselineCount) &&
     PREFIXABLE.has(param.source) &&
     !param.valuePrefix &&
     !sdk.scan?.abortReason;
@@ -754,6 +759,19 @@ async function probeOrRetry(
   return rankOf(scan, again) < rankOf(scan, probes)
     ? { probes: again, param: prefixed, after }
     : { probes, param };
+}
+
+// A round found nothing high, and either no marker or fewer copies than the value came back.
+function roundWantsRetry(scan: BodyScan, probes: ProbeResult, baselineCount: number): boolean {
+  return (
+    rankOf(scan, probes) > SEVERITY_ORDER.high &&
+    !probes.batchFailed &&
+    (!probes.reflected || lostCopies(probes, baselineCount))
+  );
+}
+
+function lostCopies(probes: ProbeResult, baselineCount: number): boolean {
+  return (probes.firstBatchCount?.matches.length ?? 0) < baselineCount;
 }
 
 // How strong a probe round is, as the finding it would make is graded (lower is stronger).
@@ -890,50 +908,54 @@ function gradeConfirmed(
   resolvedCtx: string,
   allowedChars: string[],
 ): { isConfirmed: boolean; severity: ReturnType<typeof classifySeverity> } {
-  const { isJsResponse, isNonRenderedBody, baselineCode } = scan;
-  let isConfirmed = true;
-  let severity = classifySeverity({
-    confirmed: true,
-    allowedChars,
-    context: resolvedCtx,
-    header: false,
-    isJsResponse,
-  });
-  // Over-rate corrections: genuine reflections that are not executable as-is.
-  // A 3xx body is not rendered (browsers follow the redirect) and an RSC flight body
-  // is not HTML-rendered -- cap both at low. <template> content is inert until a script
-  // clones it -- cap tag injection there at medium.
+  const severity = correctedSeverity(
+    scan,
+    resolvedCtx,
+    classifySeverity({
+      confirmed: true,
+      allowedChars,
+      context: resolvedCtx,
+      header: false,
+      isJsResponse: scan.isJsResponse,
+    }),
+  );
+  return { isConfirmed: !lacksBreakout(scan, resolvedCtx, severity, allowedChars), severity };
+}
+
+// Genuine reflections not executable as-is: a 3xx body (the browser follows the redirect) and
+// an RSC flight body are not rendered, so cap at low; <template> content is inert until a
+// script clones it, so cap tag injection there at medium.
+function correctedSeverity(
+  scan: BodyScan,
+  resolvedCtx: string,
+  severity: ReturnType<typeof classifySeverity>,
+): ReturnType<typeof classifySeverity> {
+  const { isNonRenderedBody, baselineCode } = scan;
   if ((isNonRenderedBody || (baselineCode >= 300 && baselineCode < 400)) && severity !== "info") {
-    severity = "low";
-  } else if (
-    /^template html/i.test(resolvedCtx) &&
-    (severity === "high" || severity === "critical")
-  ) {
-    severity = "medium";
+    return "low";
   }
-  // confirmed-gate: in a context that needs a breakout char to be dangerous, demote to
-  // unconfirmed when no breakout was achieved -- i.e. a 'low' result (reuses
-  // classifySeverity's per-context logic, catching inert survivors like a non-enclosing
-  // quote or "/"/";" in HTML text) OR no non-empty char survived at all (catches
-  // endpoints whose context scores medium by default, e.g. an unquoted attribute that
-  // URL-encodes every breakout char).
+  if (/^template html/i.test(resolvedCtx) && (severity === "high" || severity === "critical")) {
+    return "medium";
+  }
+  return severity;
+}
+
+// An inert result (scored low, or no non-empty char survived) is unconfirmed in a context that
+// needs a breakout char, and in a standalone JS response, which reflects constantly on ad
+// traffic (ids, macros), unlike an inline <script>.
+function lacksBreakout(
+  scan: BodyScan,
+  resolvedCtx: string,
+  severity: ReturnType<typeof classifySeverity>,
+  allowedChars: string[],
+): boolean {
   const gateCanonical = toCanonical(resolvedCtx);
   const noBreakoutChar = !allowedChars.some((c) => c !== "");
-  if (
-    (severity === "low" || noBreakoutChar) &&
-    gateCanonical &&
-    NEEDS_BREAKOUT.has(gateCanonical)
-  ) {
-    isConfirmed = false;
+  const isInert = severity === "low" || noBreakoutChar;
+  if (isInert && gateCanonical && NEEDS_BREAKOUT.has(gateCanonical)) {
+    return true;
   }
-  // JS-response confirmed-breakout gate: a JS context is executable without a breakout
-  // for an inline <script>, but a standalone JS response reflects constantly on ad
-  // traffic (ids, macros). Require a real survivor there -- an inert reflection (only a
-  // non-breakout char, scored 'low') or none at all is suppressed, not reported.
-  if (isJsResponse && (severity === "low" || noBreakoutChar)) {
-    isConfirmed = false;
-  }
-  return { isConfirmed, severity };
+  return scan.isJsResponse && isInert;
 }
 
 function otherContextsOf(
