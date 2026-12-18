@@ -238,7 +238,7 @@ async function discover(
       throw error;
     }
     sdk.console.log(
-      `[Reflector++] Cache header probe failed for ${buildEndpoint(request)}: ${error}`,
+      `[Reflector++] Cache header probe failed for ${buildEndpoint(request)}: ${String(error)}`,
     );
     return undefined;
   }

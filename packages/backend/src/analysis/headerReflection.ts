@@ -264,7 +264,7 @@ export async function confirmHeaderReflection(
     const valueEnd = plan.markers[plan.markers.length - 1]?.suf ?? canary;
     const probeParams: RequestParameter[] = [{ ...param, value: combinedValue }];
     sdk.console.log(
-      `[Reflector++] Sending header confirmation request for parameter "${param.key}" with canary ${canary} and ${plan.markers.length} header probes`,
+      `[Reflector++] Sending header confirmation request for parameter "${param.key}" with canary ${canary} and ${String(plan.markers.length)} header probes`,
     );
     const result: Exchange = await sendProbe(sdk, requestSpec, probeParams);
     let confirmed: string[] = [];
@@ -278,7 +278,7 @@ export async function confirmHeaderReflection(
       allowedChars = confirmedChars(newHeaders, plan.markers, confirmed);
     } catch (error) {
       hasFailed = true;
-      sdk.console.log(`[Reflector++] Error reading headers for confirmation: ${error}`);
+      sdk.console.log(`[Reflector++] Error reading headers for confirmation: ${String(error)}`);
     }
     const probeServed = servedOf(result.response);
     return {
@@ -291,7 +291,7 @@ export async function confirmHeaderReflection(
       probeServed,
     };
   } catch (error) {
-    sdk.console.log(`[Reflector++] Error confirming header reflection: ${error}`);
+    sdk.console.log(`[Reflector++] Error confirming header reflection: ${String(error)}`);
     return {
       confirmed: [],
       allowedChars: [],
@@ -387,7 +387,7 @@ function recordHeaderOutcome(
   } else if (tested.recordUnconfirmed(track.endpoint, param, headerContexts)) {
     track.sdk.console.log(
       `[Reflector++] "${param.key}" on ${track.endpoint} capped after ` +
-        `${UNCONFIRMED_VALUE_CAP} unconfirmed values in headers {${headerContexts.join(", ")}}; ` +
+        `${String(UNCONFIRMED_VALUE_CAP)} unconfirmed values in headers {${headerContexts.join(", ")}}; ` +
         `not probing new values there until reload`,
     );
   }
@@ -509,7 +509,7 @@ async function sendRedirectShape(
     if (isScanAborted(error)) {
       throw error;
     }
-    sdk.console.log(`[Reflector++] Redirect probe for "${param.key}" failed: ${error}`);
+    sdk.console.log(`[Reflector++] Redirect probe for "${param.key}" failed: ${String(error)}`);
     return {
       confirmed: [],
       allowedChars: [],
@@ -662,7 +662,7 @@ function isSettledReach(reach: RedirectReach): boolean {
 }
 
 function reachText(reach: RedirectReach): string {
-  return reach ? `at ${reach.position}` : "refused";
+  return reach ? `at ${String(reach.position)}` : "refused";
 }
 
 // The strongest probe, keeping the headers and chars the plain probe confirmed beside it.

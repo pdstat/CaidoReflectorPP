@@ -147,7 +147,7 @@ describe("XML responses", () => {
     ["cdata, ] dropped", doc("<![CDATA[__REFLECT__]]>"), { map: { "]": "drop" } } as EscapeSpec],
     ["comment, - dropped", doc("<!-- __REFLECT__ -->"), { map: { "-": "drop" } } as EscapeSpec],
   ])("%s: no confirmed finding", async (name, template, escape) => {
-    const result = await finding(fixture(`sealed-${name.split(",")[0]}`, template, escape));
+    const result = await finding(fixture(`sealed-${String(name.split(",")[0])}`, template, escape));
     expect(result?.confirmed ?? false).toBe(false);
   });
 

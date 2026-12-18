@@ -77,19 +77,9 @@
       "count": 2
     }
   },
-  "packages/backend/src/analysis/cache.ts": {
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 1
-    }
-  },
   "packages/backend/src/analysis/charsetMeta.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
-    }
-  },
-  "packages/backend/src/analysis/contentType.ts": {
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 2
     }
   },
   "packages/backend/src/analysis/contextMap.ts": {
@@ -97,11 +87,6 @@
       "count": 1
     },
     "local/no-literal-comparison": {
-      "count": 1
-    }
-  },
-  "packages/backend/src/analysis/crlf.ts": {
-    "@typescript-eslint/restrict-template-expressions": {
       "count": 1
     }
   },
@@ -126,9 +111,6 @@
   "packages/backend/src/analysis/headerReflection.ts": {
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 1
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 6
     }
   },
   "packages/backend/src/analysis/inputSources.ts": {
@@ -192,11 +174,6 @@
       "count": 2
     }
   },
-  "packages/backend/src/analysis/redirectShapes.ts": {
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 2
-    }
-  },
   "packages/backend/src/analysis/reporting.ts": {
     "@typescript-eslint/naming-convention": {
       "count": 1
@@ -242,11 +219,6 @@
       "count": 16
     },
     "local/no-literal-comparison": {
-      "count": 2
-    }
-  },
-  "packages/backend/src/analysis/transforms.ts": {
-    "@typescript-eslint/restrict-template-expressions": {
       "count": 2
     }
   },
@@ -614,11 +586,6 @@
       "count": 1
     },
     "@typescript-eslint/no-misused-spread": {
-      "count": 1
-    }
-  },
-  "packages/backend/tests/csti.test.ts": {
-    "@typescript-eslint/restrict-template-expressions": {
       "count": 1
     }
   },
@@ -1271,9 +1238,6 @@
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 2
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 1
     }
   },
   "packages/frontend/src/index.ts": {

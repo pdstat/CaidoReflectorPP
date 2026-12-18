@@ -203,7 +203,7 @@ describe("templateProbeHits scopes", () => {
         leaves
           .map(
             (leaf, i) =>
-              `<span>${open(leaf)}${marks.p}{{${marks.a}}}${marks.b}#${i}${close(leaf)}</span>`,
+              `<span>${open(leaf)}${marks.p}{{${marks.a}}}${marks.b}#${String(i)}${close(leaf)}</span>`,
           )
           .join("") +
         close(shared);

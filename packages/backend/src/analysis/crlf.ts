@@ -62,7 +62,7 @@ async function send(
     if (isScanAborted(error)) {
       throw error;
     }
-    sdk.console.log(`[Reflector++] CRLF probe error for ${param.key}: ${error}`);
+    sdk.console.log(`[Reflector++] CRLF probe error for ${param.key}: ${String(error)}`);
     return undefined;
   }
 }

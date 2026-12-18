@@ -126,7 +126,7 @@ function urlForms(code: number): Alternate[] {
 }
 
 function entityForms(char: string, code: number): Alternate[] {
-  const out: Alternate[] = [encoded("html-entity", `&#${code};`)];
+  const out: Alternate[] = [encoded("html-entity", `&#${String(code)};`)];
   const named = NAMED_ENTITY[char];
   if (named) {
     out.push(encoded("html-entity-named", `&${named};`));
@@ -137,7 +137,7 @@ function entityForms(char: string, code: number): Alternate[] {
   const hexCode = code.toString(HEX_RADIX);
   out.push(
     encoded("html-entity-padded", `&#${String(code).padStart(UNICODE_DIGITS, "0")};`),
-    unterminated("html-entity-nosemi", `&#${code}`),
+    unterminated("html-entity-nosemi", `&#${String(code)}`),
     encoded("html-entity-hex", `&#x${hexCode};`),
     encoded("html-entity-hex-upper", `&#X${hexCode.toUpperCase()};`),
     encoded("html-entity-hex-padded", `&#x${hexCode.padStart(UNICODE_DIGITS, "0")};`),

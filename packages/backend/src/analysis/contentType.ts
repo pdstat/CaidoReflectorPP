@@ -80,7 +80,7 @@ async function probeContentType(
     if (isScanAborted(error)) {
       throw error;
     }
-    sdk.console.log(`[Reflector++] Content-Type probe error for ${param.key}: ${error}`);
+    sdk.console.log(`[Reflector++] Content-Type probe error for ${param.key}: ${String(error)}`);
     return false;
   }
   return position === "mime"
@@ -171,7 +171,9 @@ async function markupWithHtmlMime(
     if (isScanAborted(error)) {
       throw error;
     }
-    sdk.console.log(`[Reflector++] Content-Type markup probe error for ${ctParam.key}: ${error}`);
+    sdk.console.log(
+      `[Reflector++] Content-Type markup probe error for ${ctParam.key}: ${String(error)}`,
+    );
     return false;
   }
 }

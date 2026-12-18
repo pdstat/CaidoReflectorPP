@@ -74,7 +74,11 @@ export function redirectShapes(
     const [whole, scheme, own] = origin;
     // A check on the host after the last "@" reads the site's own; a browser reads "\" as
     // the end of the host, so it goes to the canary's.
-    values.push(`${whole}.${host}`, `${whole}@${host}`, `${scheme}${canary}.invalid\\@${own}/`);
+    values.push(
+      `${whole}.${host}`,
+      `${whole}@${host}`,
+      `${String(scheme)}${canary}.invalid\\@${String(own)}/`,
+    );
   }
   return values.map((value) => ({
     value,
