@@ -1,9 +1,14 @@
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
+import type { AnalyzedReflectedParameter } from "#core/types";
 import { decodeHtmlEntitiesOnce } from "#utils/decode";
 
 // A <script> inside <svg> is foreign content: the HTML parser decodes its entities before
 // the script runs, so an HTML-encoded quote still ends a JS string there.
-function found(name: string, page: string, escape: EscapeSpec): Promise<any[]> {
+function found(
+  name: string,
+  page: string,
+  escape: EscapeSpec,
+): Promise<AnalyzedReflectedParameter[]> {
   return runFixture({
     name,
     request: { host: `${name}.svgscript.example.com`, path: "/p", query: "q=refval123" },

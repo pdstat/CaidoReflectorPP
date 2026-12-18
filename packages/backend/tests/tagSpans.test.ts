@@ -1,8 +1,13 @@
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
+import type { AnalyzedReflectedParameter } from "#core/types";
 
 // A ">" inside an earlier quoted attribute value does not end the start tag, so a breakout
 // in a later attribute of the same tag still counts.
-function found(name: string, template: string, escape: EscapeSpec): Promise<any[]> {
+function found(
+  name: string,
+  template: string,
+  escape: EscapeSpec,
+): Promise<AnalyzedReflectedParameter[]> {
   return runFixture({
     name,
     request: { host: `${name}.spans.example.com`, path: "/p", query: "q=refval123" },
@@ -16,7 +21,8 @@ function found(name: string, template: string, escape: EscapeSpec): Promise<any[
 }
 
 const stripQuoteAndAngles: EscapeSpec = { custom: (v) => v.replace(/['<>]/g, "") };
-const charsOf = (out: any[]): string[] | undefined => out.find((p: any) => p.confirmed)?.aggressive;
+const charsOf = (out: AnalyzedReflectedParameter[]): string[] | undefined =>
+  out.find((p) => p.confirmed)?.aggressive;
 
 describe("start tags with a > in an earlier attribute value", () => {
   test("style attribute", async () => {

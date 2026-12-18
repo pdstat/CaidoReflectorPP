@@ -9,10 +9,16 @@ const makeParam = (over: Partial<TrackedParam> = {}): TrackedParam => ({
   code: over.code ?? 200,
 });
 
+// The params the store holds for `endpoint`, read from its protected map.
+function trackedAt(store: object, endpoint: string): TrackedParam[] {
+  const map = Reflect.get(store, "reqParams") as Map<string, TrackedParam[]>;
+  return map.get(endpoint) ?? [];
+}
+
 describe("errorParamsStore", () => {
   beforeEach(() => {
     // Reset singleton between tests to ensure isolation
-    (errorParamsStore as any)._store = undefined;
+    Reflect.set(errorParamsStore, "_store", undefined);
   });
 
   test("get() returns singleton instance", () => {
@@ -37,7 +43,7 @@ describe("errorParamsStore", () => {
     const p2 = makeParam({ key: "dup", value: "two" });
     store.addParam(ep, p1);
     store.addParam(ep, p2); // should not create second entry
-    const internal = (store as any).reqParams.get(ep) as TrackedParam[];
+    const internal = trackedAt(store, ep);
     expect(internal.length).toBe(1);
     expect(store.paramErrored(ep, p2)).toBe(true);
   });
@@ -49,7 +55,7 @@ describe("errorParamsStore", () => {
     const p404 = makeParam({ key: "c", code: 404 });
     store.addParam(ep, p200);
     store.addParam(ep, p404);
-    const internal = (store as any).reqParams.get(ep) as TrackedParam[];
+    const internal = trackedAt(store, ep);
     expect(internal.length).toBe(2);
     expect(store.paramErrored(ep, p200)).toBe(true);
     expect(store.paramErrored(ep, p404)).toBe(true);
@@ -61,7 +67,7 @@ describe("errorParamsStore", () => {
     store.addParam(ep, makeParam({ key: "m", method: "GET", source: "URL" }));
     store.addParam(ep, makeParam({ key: "m", method: "POST", source: "URL" }));
     store.addParam(ep, makeParam({ key: "m", method: "POST", source: "Cookie" }));
-    const internal = (store as any).reqParams.get(ep) as TrackedParam[];
+    const internal = trackedAt(store, ep);
     expect(internal.length).toBe(3);
   });
 });

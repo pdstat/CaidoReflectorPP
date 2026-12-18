@@ -1,9 +1,14 @@
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
+import type { AnalyzedReflectedParameter } from "#core/types";
 import { configStore } from "#stores/configStore";
 
 // A value in a quoted attribute of markup a script string hands to innerHTML: the
 // attribute's quote arriving at runtime breaks out of that attribute.
-function found(name: string, template: string, escape: EscapeSpec): Promise<any[]> {
+function found(
+  name: string,
+  template: string,
+  escape: EscapeSpec,
+): Promise<AnalyzedReflectedParameter[]> {
   return runFixture({
     name,
     request: { host: `${name}.sinkattr.example.com`, path: "/p", query: "q=refval123" },
@@ -22,7 +27,8 @@ const entities: EscapeSpec = {
 const page = (attr: string): string =>
   `<div id=d></div><script>document.getElementById('d').innerHTML = ` +
   `"<a href=${attr}/u/__REFLECT__${attr}>x</a>";</script>`;
-const confirmed = (out: any[]): any => out.find((p: any) => p.confirmed);
+const confirmed = (out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined =>
+  out.find((p) => p.confirmed);
 
 describe("script string into innerHTML, inside an attribute", () => {
   beforeAll(() => configStore.set("extendedProbes", true));

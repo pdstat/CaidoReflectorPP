@@ -1,8 +1,13 @@
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
+import type { AnalyzedReflectedParameter } from "#core/types";
 
 // A raw ">" ends an unquoted attribute and its tag ("x><svg/onload=alert(1)>"), even where
 // the server strips spaces.
-function found(name: string, template: string, escape: EscapeSpec): Promise<any[]> {
+function found(
+  name: string,
+  template: string,
+  escape: EscapeSpec,
+): Promise<AnalyzedReflectedParameter[]> {
   return runFixture({
     name,
     request: { host: `${name}.gt.example.com`, path: "/p", query: "q=refval123" },
@@ -16,7 +21,8 @@ function found(name: string, template: string, escape: EscapeSpec): Promise<any[
 }
 
 const strip = (re: RegExp): EscapeSpec => ({ custom: (v) => v.replace(re, "") });
-const confirmed = (out: any[]): any => out.find((p: any) => p.confirmed);
+const confirmed = (out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined =>
+  out.find((p) => p.confirmed);
 
 describe("unquoted attributes with spaces stripped", () => {
   test("URL attribute", async () => {
@@ -38,6 +44,6 @@ describe("unquoted attributes with spaces stripped", () => {
 
   test("a > inside a quoted URL attribute ends nothing", async () => {
     const out = await found("quotedurl", `<a href="/s?q=__REFLECT__">x</a>`, strip(/['" ]/g));
-    expect(out.some((p: any) => p.confirmed && p.severity === "high")).toBe(false);
+    expect(out.some((p) => p.confirmed && p.severity === "high")).toBe(false);
   });
 });

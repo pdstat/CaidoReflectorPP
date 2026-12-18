@@ -1,11 +1,11 @@
 import { lacksCharset, loadableAsPage, metaLabel, metaTagAt } from "#analysis/charsetMeta";
 import { gadgetFor } from "#analysis/gadgets";
 import { generateReport } from "#analysis/reporting";
+import type { AnalyzedReflectedParameter } from "#core/types";
+import { fakeRequest, fakeResponse } from "#fakes/caido";
 import { runFixture, type ReplayFixture, type EscapeSpec } from "./replay/replayHarness.js";
 
-const response = (ct: string) => ({
-  getHeader: (n: string) => (n === "Content-Type" ? [ct] : undefined),
-});
+const response = (ct: string) => fakeResponse({ headers: { "Content-Type": ct } });
 
 describe("lacksCharset", () => {
   test.each([
@@ -75,7 +75,14 @@ const htmlEscape: EscapeSpec = {
 // eslint-disable-next-line no-control-regex -- strips exactly the C0 controls U+0000-U+001F
 const stripControls = (v: string) => v.replace(/[\u0000-\u001f]/g, "");
 
-async function body(f: ReplayFixture) {
+function defined<T>(value: T | undefined): T {
+  if (value === undefined) {
+    throw new Error("expected a finding");
+  }
+  return value;
+}
+
+async function body(f: ReplayFixture): Promise<AnalyzedReflectedParameter[]> {
   return (await runFixture(f)).body;
 }
 
@@ -86,7 +93,7 @@ describe("no declared charset (Q13)", () => {
     );
     const f = found.find((p) => /charset/i.test(p.context));
     expect(f?.context).toBe("Charset Sniffing (ISO-2022-JP, quoted)");
-    expect(f!.severity).toBe("high");
+    expect(f?.severity).toBe("high");
   });
 
   test("raw in HTML text they are medium, beside the param's own finding", async () => {
@@ -102,7 +109,7 @@ describe("no declared charset (Q13)", () => {
         custom: stripControls,
       }),
     );
-    const f = found.find((p) => /charset/i.test(p.context))!;
+    const f = defined(found.find((p) => /charset/i.test(p.context)));
     expect(f.context).toBe("No Charset Declared");
     expect(gadgetFor(f)).toBe("no-charset");
     expect(generateReport(f)).toContain("No charset is declared");
@@ -172,7 +179,7 @@ describe("meta tags (Q22)", () => {
       fixture("referrer", head('<meta name="referrer" content="__REFLECT__">'), htmlEscape),
     );
     expect(f?.context).toBe("Meta Referrer Policy");
-    expect(gadgetFor(f)).toBe("referrer-policy");
+    expect(gadgetFor(defined(f))).toBe("referrer-policy");
   });
 
   test("a CSP value where ; arrives can add a report-uri: medium", async () => {
@@ -184,7 +191,7 @@ describe("meta tags (Q22)", () => {
       ),
     );
     expect(f?.context).toBe("Meta CSP (report-uri)");
-    expect(f!.severity).toBe("medium");
+    expect(f?.severity).toBe("medium");
   });
 
   test("a CSP value with ; stripped is a meta-csp gadget", async () => {
@@ -196,7 +203,7 @@ describe("meta tags (Q22)", () => {
       ),
     );
     expect(f?.context).toBe("Meta CSP");
-    expect(gadgetFor(f)).toBe("meta-csp");
+    expect(gadgetFor(defined(f))).toBe("meta-csp");
   });
 
   test("a meta charset is a charset-control gadget alone, high with another reflection", async () => {
@@ -208,7 +215,7 @@ describe("meta tags (Q22)", () => {
       ),
     );
     expect(alone[0]?.context).toBe("Meta Charset Control");
-    expect(gadgetFor(alone[0])).toBe("charset-control");
+    expect(gadgetFor(defined(alone[0]))).toBe("charset-control");
     const twice = await body(
       fixture(
         "mc2",
@@ -217,7 +224,7 @@ describe("meta tags (Q22)", () => {
       ),
     );
     expect(twice[0]?.context).toBe("Meta Charset Control (body reflection)");
-    expect(twice[0]!.severity).toBe("high");
+    expect(twice[0]?.severity).toBe("high");
   });
 
   test("a quote that breaks out of the meta keeps the attribute finding", async () => {
@@ -230,13 +237,8 @@ describe("meta tags (Q22)", () => {
 });
 
 describe("loadableAsPage", () => {
-  const request = (method: string, contentType?: string) => ({
-    toSpec: () => ({
-      getMethod: () => method,
-      getHeader: (name: string) =>
-        name === "Content-Type" && contentType ? [contentType] : undefined,
-    }),
-  });
+  const request = (method: string, contentType?: string) =>
+    fakeRequest({ method, headers: contentType ? { "Content-Type": contentType } : {} });
 
   test.each([
     ["GET", undefined, true],

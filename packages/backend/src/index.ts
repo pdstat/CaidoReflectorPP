@@ -1,6 +1,7 @@
 import type { SDK } from "caido:plugin";
 import type { Request, Response } from "caido:utils";
 import type { DefinePluginPackageSpec } from "@caido/sdk-shared";
+import type { Exchange, PluginSdk } from "#core/caido";
 import { retryDroppedScans, run as reflectorRun } from "#reflector++";
 import { scanRetries, type ScanDropStats } from "#stores/scanRetryStore";
 import { configStore } from "#stores/configStore";
@@ -26,26 +27,32 @@ function updateSetting(key: unknown, value: unknown): void {
   configStore.set(key, parseSetting(key, value));
 }
 
-export function init(sdk: SDK<API>) {
+export function init(sdk: SDK<API>): void {
   sdk.api.register("updateSetting", (_sdk, key: unknown, value: unknown) => {
     updateSetting(key, value);
   });
-  sdk.api.register("getThrottledHosts", async () => probeLimiter.throttledHosts());
-  sdk.api.register("resetThrottledHost", async (_sdk, host: string) =>
-    probeLimiter.resetHost(host),
+  sdk.api.register("getThrottledHosts", () => Promise.resolve(probeLimiter.throttledHosts()));
+  sdk.api.register("resetThrottledHost", (_sdk, host: string) =>
+    Promise.resolve(probeLimiter.resetHost(host)),
   );
-  sdk.api.register("getScanDrops", async () => scanRetries.stats());
+  sdk.api.register("getScanDrops", () => Promise.resolve(scanRetries.stats()));
   sdk.events.onInterceptResponse(async (sdk, request: Request, response: Response) => {
     if (!configStore.get("enabled")) {
       return;
     }
-    if (configStore.get("probeOutOfScope") || sdk.requests.inScope(request)) {
-      // Awaited: Caido stops running this plugin's queued promise jobs once the handler
-      // settles, so an unawaited scan stalls at its next await until another event arrives.
-      await reflectorRun({ request, response }, sdk).catch((e) => {
-        sdk.console.error(`[Reflector++] Scan failed for ${request.getUrl()}: ${e}`);
-      });
-    }
-    await retryDroppedScans(sdk);
+    const isWanted = configStore.get("probeOutOfScope") || sdk.requests.inScope(request);
+    await onResponse(sdk, { request, response }, isWanted);
   });
+}
+
+async function onResponse(sdk: PluginSdk, exchange: Exchange, isWanted: boolean): Promise<void> {
+  if (isWanted) {
+    // Awaited: Caido stops running this plugin's queued promise jobs once the handler
+    // settles, so an unawaited scan stalls at its next await until another event arrives.
+    await reflectorRun(exchange, sdk).catch((error: unknown) => {
+      const url = exchange.request.getUrl();
+      sdk.console.error(`[Reflector++] Scan failed for ${url}: ${String(error)}`);
+    });
+  }
+  await retryDroppedScans(sdk);
 }

@@ -1,6 +1,7 @@
+import type { CaidoRequest, CaidoResponse, Exchange } from "#core/caido";
 import type { AnalyzedReflectedParameter, RequestParameter } from "#core/types";
 import { configStore } from "#stores/configStore";
-import { isScanAborted } from "#net/probeLimiter";
+import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
 import { buildEndpoint } from "#utils/http";
 import { addPair } from "#utils/query";
 import { randomValue } from "#utils/text";
@@ -30,16 +31,16 @@ export function sourcesIn(
 }
 
 function discoveredParams(
-  request: any,
-  response: any,
+  request: CaidoRequest,
+  response: CaidoResponse,
   bodyText: string,
   name: string,
   value: string,
 ): RequestParameter[] {
   const found = sourcesIn(bodyText, name, value);
   const base = {
-    method: request.getMethod?.() ?? "GET",
-    code: response.getCode?.() ?? 0,
+    method: request.getMethod(),
+    code: response.getCode(),
     parentKey: name,
   };
   const params: RequestParameter[] = [];
@@ -53,7 +54,7 @@ function discoveredParams(
 }
 
 interface Discovery {
-  input: any;
+  input: Exchange;
   params: RequestParameter[];
   name: string;
   value: string;
@@ -63,7 +64,7 @@ interface Discovery {
 // response, not the one it is reported on.
 function evidenceOf(found: Discovery, p: AnalyzedReflectedParameter): string {
   const pair = `${found.name}=${found.value}`;
-  const body: string = found.input.response?.getBody?.()?.toText?.() ?? "";
+  const body = found.input.response.getBody()?.toText() ?? "";
   const needle = p.source === "RawUrl" ? pair : found.name;
   const at =
     p.source === "RawUrl"
@@ -73,7 +74,7 @@ function evidenceOf(found: Discovery, p: AnalyzedReflectedParameter): string {
   return `added ${pair}: ...${around}...`;
 }
 
-async function discover(request: any, sdk: any): Promise<Discovery | undefined> {
+async function discover(request: CaidoRequest, sdk: ScanSdk): Promise<Discovery | undefined> {
   const name = randomValue();
   const value = randomValue();
   const spec = request.toSpec();
@@ -83,7 +84,7 @@ async function discover(request: any, sdk: any): Promise<Discovery | undefined> 
     const params = discoveredParams(
       request,
       probe.response,
-      probe.response?.getBody?.()?.toText?.() ?? "",
+      probe.response.getBody()?.toText() ?? "",
       name,
       value,
     );
@@ -93,15 +94,15 @@ async function discover(request: any, sdk: any): Promise<Discovery | undefined> 
       throw e;
     }
     sdk.console.log(
-      `[Reflector++] Input source discovery failed for ${buildEndpoint(request)}: ${e}`,
+      `[Reflector++] Input source discovery failed for ${buildEndpoint(request)}: ${String(e)}`,
     );
     return undefined;
   }
 }
 
 export async function checkInputSources(
-  request: any,
-  sdk: any,
+  request: CaidoRequest,
+  sdk: ScanSdk,
   logUnconfirmed: boolean,
 ): Promise<AnalyzedReflectedParameter[]> {
   if (!configStore.get("extendedProbes")) {
@@ -112,7 +113,7 @@ export async function checkInputSources(
     return [];
   }
   discovered.add(endpoint);
-  sdk.scan?.onAbort.push(() => discovered.delete(endpoint));
+  sdk.scan.onAbort.push(() => discovered.delete(endpoint));
   const found = await discover(request, sdk);
   if (!found || found.params.length === 0) {
     return [];

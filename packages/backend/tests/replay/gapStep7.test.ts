@@ -1,4 +1,4 @@
-import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.js";
+import { runFixture, type ReplayFixture, type EscapeSpec, required } from "./replayHarness.js";
 import { gadgetFor } from "#analysis/gadgets";
 import { configStore } from "#stores/configStore";
 
@@ -43,12 +43,12 @@ afterEach(() => configStore.set("extendedProbes", true));
 describe("evaluated arithmetic", () => {
   test("{{ }} evaluated behind HTML autoescape is critical Jinja2-family SSTI", async () => {
     const jinja = evaluate("{{", "}}");
-    const f = await ssti(fixture("jinja", { custom: (v) => autoescape(jinja(v)) }));
-    expect(f?.confirmed).toBe(true);
-    expect(f!.context).toBe("Server-Side Template Injection ({{ }}, Jinja2/Twig/Nunjucks)");
-    expect(f!.severity).toBe("critical");
-    expect(f!.aggressive).toEqual(["{{", "}}"]);
-    expect(f!.evidence).toMatch(/Hello .*(?<!\d)\d{7,8}(?!\d)/);
+    const f = required(await ssti(fixture("jinja", { custom: (v) => autoescape(jinja(v)) })));
+    expect(f.confirmed).toBe(true);
+    expect(f.context).toBe("Server-Side Template Injection ({{ }}, Jinja2/Twig/Nunjucks)");
+    expect(f.severity).toBe("critical");
+    expect(f.aggressive).toEqual(["{{", "}}"]);
+    expect(f.evidence).toMatch(/Hello .*(?<!\d)\d{7,8}(?!\d)/);
   });
 
   test("a reflection the body scan cannot confirm still gets the template probe", async () => {
@@ -63,23 +63,23 @@ describe("evaluated arithmetic", () => {
   test("an engine evaluating ${} and #{} is named by ${}", async () => {
     const dollar = evaluate("${", "}");
     const hash = evaluate("#{", "}");
-    const f = await ssti(fixture("freemarker", { custom: (v) => hash(dollar(v)) }));
-    expect(f!.context).toBe("Server-Side Template Injection (${ }, FreeMarker/Mako/EL)");
+    const f = required(await ssti(fixture("freemarker", { custom: (v) => hash(dollar(v)) })));
+    expect(f.context).toBe("Server-Side Template Injection (${ }, FreeMarker/Mako/EL)");
   });
 
   test("only [[${ }]] evaluated is Thymeleaf", async () => {
-    const f = await ssti(fixture("thymeleaf", { custom: evaluate("[[${", "}]]") }));
-    expect(f!.context).toBe("Server-Side Template Injection ([[${ }]], Thymeleaf)");
+    const f = required(await ssti(fixture("thymeleaf", { custom: evaluate("[[${", "}]]") })));
+    expect(f.context).toBe("Server-Side Template Injection ([[${ }]], Thymeleaf)");
   });
 
   test("<%= %> is ERB/EJS", async () => {
-    const f = await ssti(fixture("erb", { custom: evaluate("<%=", "%>") }));
-    expect(f!.context).toBe("Server-Side Template Injection (<%= %>, ERB/EJS)");
+    const f = required(await ssti(fixture("erb", { custom: evaluate("<%=", "%>") })));
+    expect(f.context).toBe("Server-Side Template Injection (<%= %>, ERB/EJS)");
   });
 
   test("@( ) is Razor", async () => {
-    const f = await ssti(fixture("razor", { custom: evaluate("@(", ")") }));
-    expect(f!.context).toBe("Server-Side Template Injection (@( ), Razor)");
+    const f = required(await ssti(fixture("razor", { custom: evaluate("@(", ")") })));
+    expect(f.context).toBe("Server-Side Template Injection (@( ), Razor)");
   });
 
   test("a plain reflection gives no SSTI finding", async () => {
@@ -97,9 +97,11 @@ describe("errors split the polyglot", () => {
   test("an engine rejecting <% still evaluates ${} on its own probe", async () => {
     const dollar = evaluate("${", "}");
     const mako = (v: string) => (v.includes("<%") ? "mako.exceptions.SyntaxException" : dollar(v));
-    const f = await ssti(fixture("mako", { custom: mako }, (v) => (v.includes("<%") ? 500 : 200)));
-    expect(f!.context).toBe("Server-Side Template Injection (${ }, FreeMarker/Mako/EL)");
-    expect(f!.severity).toBe("critical");
+    const f = required(
+      await ssti(fixture("mako", { custom: mako }, (v) => (v.includes("<%") ? 500 : 200))),
+    );
+    expect(f.context).toBe("Server-Side Template Injection (${ }, FreeMarker/Mako/EL)");
+    expect(f.severity).toBe("critical");
   });
 
   test("an engine error with no product is a low template-error gadget", async () => {
@@ -107,20 +109,22 @@ describe("errors split the polyglot", () => {
       /\{\{\d+\*/.test(v)
         ? "Parse error on line 1:\n{{12*34}}\n--^\nExpecting 'ID', got 'INVALID'"
         : v;
-    const f = await ssti(
-      fixture("handlebars", { custom: handlebars }, (v) => (/\{\{\d+\*/.test(v) ? 500 : 200)),
+    const f = required(
+      await ssti(
+        fixture("handlebars", { custom: handlebars }, (v) => (/\{\{\d+\*/.test(v) ? 500 : 200)),
+      ),
     );
-    expect(f!.context).toBe("Template Error (Handlebars)");
-    expect(f!.severity).toBe("low");
-    expect(f!.aggressive).toEqual(["{{", "}}"]);
+    expect(f.context).toBe("Template Error (Handlebars)");
+    expect(f.severity).toBe("low");
+    expect(f.aggressive).toEqual(["{{", "}}"]);
     expect(gadgetFor(f)).toBe("template-error");
   });
 
   test("a 5xx on some syntaxes but not others is a template-error gadget", async () => {
-    const f = await ssti(
-      fixture("crash-some", { default: "raw" }, (v) => (v.includes("{{") ? 500 : 200)),
+    const f = required(
+      await ssti(fixture("crash-some", { default: "raw" }, (v) => (v.includes("{{") ? 500 : 200))),
     );
-    expect(f!.context).toBe("Template Error (HTTP 5xx on {{ }})");
+    expect(f.context).toBe("Template Error (HTTP 5xx on {{ }})");
     expect(gadgetFor(f)).toBe("template-error");
   });
 
@@ -162,8 +166,8 @@ describe("header reflections", () => {
         escape: { custom: jinja },
       },
     };
-    const found = await ssti(f);
-    expect(found!.context).toBe("Server-Side Template Injection ({{ }}, Jinja2/Twig/Nunjucks)");
-    expect(found!.evidence).toMatch(/Hello @\(.*z\d{7,8}z/);
+    const found = required(await ssti(f));
+    expect(found.context).toBe("Server-Side Template Injection ({{ }}, Jinja2/Twig/Nunjucks)");
+    expect(found.evidence).toMatch(/Hello @\(.*z\d{7,8}z/);
   });
 });

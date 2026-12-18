@@ -2,38 +2,15 @@ import { headerParamsStore } from "#stores/paramStore";
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { redirectNameParams } from "#analysis/redirectNames";
 import { mutateParamValue } from "#utils/query";
+import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 
-const makeRequest = (query: string) => {
-  let q = query;
-  return {
-    toSpec: () => ({
-      getQuery: () => q,
-      setQuery: (v: string) => {
-        q = v;
-      },
-      getMethod: () => "GET",
-      getHeader: (): string[] | undefined => undefined,
-      getBody: (): { toText: () => string } | undefined => undefined,
-      getTls: () => true,
-      getHost: () => "sync.example",
-      getPath: () => "/getuid",
-    }),
-  };
-};
+const makeRequest = (query: string) => fakeRequest({ url: `https://sync.example/getuid?${query}` });
 
-const response = (headers: Record<string, string>, code = 302) => ({
-  getCode: () => code,
-  getHeaders: () => headers,
-});
+const response = (headers: Record<string, string>, code = 302) => fakeResponse({ code, headers });
 
 // A redirector that sends the browser to its raw query, as a cookie-sync endpoint does.
 const rawQueryRedirector = () =>
-  ({
-    console: { log: vi.fn() },
-    requests: {
-      send: async (spec: any) => ({ response: response({ Location: spec.getQuery() }) }),
-    },
-  }) as any;
+  fakeScanSdk((spec) => Promise.resolve(fakeExchange(response({ Location: spec.getQuery() }))));
 
 const SYNC = "https://partner.example/input?key=APX&uid=1";
 
@@ -81,7 +58,7 @@ describe("redirectNameParams", () => {
 
 describe("a redirect target taken from a pair name", () => {
   beforeEach(() => {
-    (headerParamsStore as any)._store = undefined;
+    headerParamsStore._store = undefined;
   });
 
   test("the first pair's name is reported as a high open redirect", async () => {

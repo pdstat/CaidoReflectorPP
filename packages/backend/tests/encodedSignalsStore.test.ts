@@ -2,7 +2,7 @@ import { addEncodedSignal, getEncodedSignals } from "#analysis/encodedSignalsSto
 
 describe("encodedSignalsStore", () => {
   test("addEncodedSignal creates and dedupes context/evidence within each entry", () => {
-    const holder: any = {};
+    const holder = {};
     addEncodedSignal(holder, {
       name: "p",
       source: "URL",
@@ -17,15 +17,15 @@ describe("encodedSignalsStore", () => {
       evidence: ["%5C"],
       count: 1,
     });
-    const signals = getEncodedSignals(holder)!;
-    expect(signals.length).toBe(2);
-    const p = signals.find((s) => s.name === "p")!;
-    expect(p.contexts.toSorted()).toEqual(["a", "b"]);
-    expect(p.evidence.toSorted()).toEqual(["%22", "%3C"]);
+    const signals = getEncodedSignals(holder);
+    expect(signals?.length).toBe(2);
+    const p = signals?.find((s) => s.name === "p");
+    expect(p?.contexts.toSorted()).toEqual(["a", "b"]);
+    expect(p?.evidence.toSorted()).toEqual(["%22", "%3C"]);
   });
 
   test("empty holder returns undefined", () => {
-    const holder: any = {};
+    const holder = {};
     expect(getEncodedSignals(holder)).toBeUndefined();
   });
 });

@@ -14,6 +14,10 @@
 // unit tests do, so a fixture is a permanent, deterministic regression fixture for a real
 // finding without needing the live target on re-runs.
 
+import type { CaidoRequest, CaidoResponse, Exchange, ProbeSpec } from "#core/caido";
+import type { AnalyzedReflectedParameter, RequestParameter } from "#core/types";
+import type { ScanSdk } from "#net/probeLimiter";
+import { fakeBody, fakeResponse, fakeScanSdk } from "#fakes/caido";
 import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { checkSsti } from "#analysis/ssti";
@@ -181,23 +185,16 @@ const applyEscape = (value: string, escape?: EscapeSpec): string => {
 // %C0%BC becomes U+FFFD instead of failing the whole value.
 const safeDecode = (v: string): string => lenientUnescape(v.replace(/\+/g, "%20"));
 
-interface ReplaySpec {
-  getBody?: () => { toText?: () => string } | undefined;
-  getHeader?: (name: string) => string[] | undefined;
-  getPath?: () => string;
-  getQuery?: () => string;
+function bodyText(spec: ProbeSpec): string {
+  return spec.getBody()?.toText() || "";
 }
 
-function bodyText(spec: ReplaySpec): string {
-  return spec.getBody?.()?.toText?.() || "";
-}
-
-function bodyJsonRawValue(spec: ReplaySpec, jsonPath: string[]): string | undefined {
+function bodyJsonRawValue(spec: ProbeSpec, jsonPath: string[]): string | undefined {
   const body = bodyText(spec);
   try {
-    let target: any = JSON.parse(body);
+    let target: unknown = JSON.parse(body);
     for (const seg of jsonPath) {
-      target = target[/^\d+$/.test(seg) ? parseInt(seg, 10) : seg];
+      target = Reflect.get(new Object(target), /^\d+$/.test(seg) ? parseInt(seg, 10) : seg);
       if (target === null || target === undefined) {
         return undefined;
       }
@@ -209,8 +206,8 @@ function bodyJsonRawValue(spec: ReplaySpec, jsonPath: string[]): string | undefi
 }
 
 // A cookie parser URL-decodes the value but leaves "+"; a router decodes a path segment.
-function cookieValue(spec: ReplaySpec, name: string): string | undefined {
-  for (const pair of (spec.getHeader?.("Cookie")?.[0] ?? "").split(/;\s*/)) {
+function cookieValue(spec: ProbeSpec, name: string): string | undefined {
+  for (const pair of (spec.getHeader("Cookie")?.[0] ?? "").split(/;\s*/)) {
     const eq = pair.indexOf("=");
     if (eq !== -1 && pair.slice(0, eq) === name) {
       return lenientUnescape(pair.slice(eq + 1));
@@ -219,8 +216,8 @@ function cookieValue(spec: ReplaySpec, name: string): string | undefined {
   return undefined;
 }
 
-function pathSegmentValue(spec: ReplaySpec, index: string): string | undefined {
-  const segment = (spec.getPath?.() ?? "").split("/").filter(Boolean)[Number(index)];
+function pathSegmentValue(spec: ProbeSpec, index: string): string | undefined {
+  const segment = spec.getPath().split("/").filter(Boolean)[Number(index)];
   return segment === undefined ? undefined : lenientUnescape(segment);
 }
 
@@ -237,17 +234,17 @@ function formValue(raw: string, name: string): string | undefined {
   return undefined;
 }
 
-function formText(spec: ReplaySpec, source: ReflectionSpec["source"]): string {
-  return source === "Body" ? bodyText(spec) : spec.getQuery?.() || "";
+function formText(spec: ProbeSpec, source: ReflectionSpec["source"]): string {
+  return source === "Body" ? bodyText(spec) : spec.getQuery();
 }
 
 /** Extract the current value of the reflected param from a mutated request spec. */
-const extractInjected = (spec: ReplaySpec, reflection: ReflectionSpec): string | undefined => {
+const extractInjected = (spec: ProbeSpec, reflection: ReflectionSpec): string | undefined => {
   if (reflection.source === "BodyJsonRaw") {
     return bodyJsonRawValue(spec, reflection.jsonPath ?? []);
   }
   if (reflection.source === "Header") {
-    return spec.getHeader?.(reflection.param)?.[0];
+    return spec.getHeader(reflection.param)?.[0];
   }
   if (reflection.source === "Cookie") {
     return cookieValue(spec, reflection.param);
@@ -291,101 +288,127 @@ function probeResponseHeaders(
   return headers;
 }
 
+// Exact-name header lookup, as the fixtures were captured with.
+function exactHeader(
+  headers: Record<string, string | string[]>,
+  name: string,
+): string[] | undefined {
+  const value = headers[name];
+  if (value === undefined) {
+    return undefined;
+  }
+  return Array.isArray(value) ? value : [value];
+}
+
+function replayResponse(
+  code: number,
+  body: string,
+  headers: Record<string, string | string[]>,
+): CaidoResponse {
+  return fakeResponse(
+    { code, body, headers },
+    { getHeader: (name: string) => exactHeader(headers, name) },
+  );
+}
+
 /**
  * Build a mocked SDK whose `requests.send` behaves like the fixture's vulnerable server:
  * it reads the probe's injected value, transforms it per the escape map, and reflects it
  * into the body/header templates. This is what makes confirmation deterministic offline.
  */
-export const buildReplaySdk = (fixture: ReplayFixture) =>
-  ({
-    console: { log: () => {} },
-    requests: {
-      send: async (spec: ReplaySpec) => {
-        const injected = extractInjected(spec, fixture.reflection) ?? "";
-        const body = probeResponseBody(fixture, injected);
-        const headers = probeResponseHeaders(fixture, injected);
-        return {
-          response: {
-            getCode: () => fixture.probeCode?.(injected) ?? fixture.baseline.code ?? 200,
-            getBody: () => ({ toText: () => body }),
-            getHeaders: () => headers,
-            getHeader: (name: string) => {
-              const h = headers[name];
-              if (h === undefined) {
-                return undefined;
-              }
-              return Array.isArray(h) ? h : [h];
-            },
-          },
-        };
-      },
-    },
-  }) as any;
+export const buildReplaySdk = (fixture: ReplayFixture): ScanSdk =>
+  fakeScanSdk(async (spec: ProbeSpec): Promise<Exchange> => {
+    const injected = extractInjected(spec, fixture.reflection) ?? "";
+    const code = fixture.probeCode?.(injected) ?? fixture.baseline.code ?? 200;
+    const body = probeResponseBody(fixture, injected);
+    const headers = probeResponseHeaders(fixture, injected);
+    return { request: sentRequest(spec), response: replayResponse(code, body, headers) };
+  });
 
-const buildRequest = (fixture: ReplayFixture) => ({
-  toSpec: () => {
-    let query = fixture.request.query ?? "";
-    let body = fixture.request.body ?? "";
-    let path = fixture.request.path ?? "/path";
-    const headers: Record<string, string> = { ...fixture.request.headers };
-    return {
-      getQuery: () => query,
-      setQuery: (q: string) => {
-        query = q;
-      },
-      getMethod: () => fixture.request.method ?? (body ? "POST" : "GET"),
-      getHeaders: () => headers,
-      setHeader: (name: string, value: string) => {
-        headers[name] = value;
-      },
-      getHeader: (name: string) => {
-        if (headers[name] !== undefined) {
-          return [headers[name]];
-        }
-        if (name === "Cookie" && fixture.request.cookies) {
-          return [fixture.request.cookies];
-        }
-        if (name === "Content-Type") {
-          if (fixture.request.contentType) {
-            return [fixture.request.contentType];
-          }
-          if (body) {
-            return ["application/x-www-form-urlencoded"];
-          }
-        }
-        return undefined;
-      },
-      getBody: () => (body ? { toText: () => body } : undefined),
-      setBody: (v: string) => {
-        body = v;
-      },
-      getTls: () => !!fixture.request.https,
-      getHost: () => fixture.request.host ?? "example.com",
-      getPath: () => path,
-      setPath: (p: string) => {
-        path = p;
-      },
-    };
-  },
-});
-
-const buildBaselineResponse = (fixture: ReplayFixture) => ({
-  getCode: () => fixture.baseline.code ?? 200,
-  getBody: () => ({ toText: () => fixture.baseline.body ?? "" }),
-  getHeaders: () => fixture.baseline.headers ?? {},
-  getHeader: (name: string) => {
-    const h = fixture.baseline.headers?.[name];
-    if (h === undefined) {
-      return undefined;
+function fixtureHeader(
+  fixture: ReplayFixture,
+  headers: Record<string, string>,
+  name: string,
+  body: string,
+): string[] | undefined {
+  const value = headers[name];
+  if (value !== undefined) {
+    return [value];
+  }
+  if (name === "Cookie" && fixture.request.cookies) {
+    return [fixture.request.cookies];
+  }
+  if (name === "Content-Type") {
+    if (fixture.request.contentType) {
+      return [fixture.request.contentType];
     }
-    return Array.isArray(h) ? h : [h];
-  },
-});
+    if (body) {
+      return ["application/x-www-form-urlencoded"];
+    }
+  }
+  return undefined;
+}
+
+function headerLists(headers: Record<string, string>): Record<string, string[]> {
+  const lists: Record<string, string[]> = {};
+  for (const [name, value] of Object.entries(headers)) {
+    lists[name] = [value];
+  }
+  return lists;
+}
+
+// The fixture's request as a mutable spec, as Caido's toSpec() gives one.
+function replaySpec(fixture: ReplayFixture): ProbeSpec {
+  let query = fixture.request.query ?? "";
+  let body = fixture.request.body ?? "";
+  let path = fixture.request.path ?? "/path";
+  const headers: Record<string, string> = { ...fixture.request.headers };
+  const isTls = Boolean(fixture.request.https);
+  const host = fixture.request.host ?? "example.com";
+  return {
+    getHost: () => host,
+    getPort: () => (isTls ? 443 : 80),
+    getTls: () => isTls,
+    getMethod: () => fixture.request.method ?? (body ? "POST" : "GET"),
+    getPath: () => path,
+    getQuery: () => query,
+    getUrl: () => `${isTls ? "https" : "http"}://${host}${path}${query ? "?" : ""}${query}`,
+    getHeaders: () => headerLists(headers),
+    getHeader: (name: string) => fixtureHeader(fixture, headers, name, body),
+    getBody: () => (body ? fakeBody(body) : undefined),
+    setQuery: (value: string) => {
+      query = value;
+    },
+    setPath: (value: string) => {
+      path = value;
+    },
+    setBody: (value: string) => {
+      body = value;
+    },
+    setHeader: (name: string, value: string) => {
+      headers[name] = value;
+    },
+  };
+}
+
+// The request a probe exchange carries: the spec as it was sent.
+function sentRequest(spec: ProbeSpec): CaidoRequest {
+  return { ...spec, toSpec: () => spec };
+}
+
+function replayRequest(fixture: ReplayFixture): CaidoRequest {
+  return { ...replaySpec(fixture), toSpec: () => replaySpec(fixture) };
+}
 
 export interface ReplayResult {
-  body: any[];
-  header: any[];
-  ssti: any[];
+  body: AnalyzedReflectedParameter[];
+  header: AnalyzedReflectedParameter[];
+  ssti: AnalyzedReflectedParameter[];
+}
+
+function baselineResponse(fixture: ReplayFixture): CaidoResponse {
+  const { baseline } = fixture;
+  return replayResponse(baseline.code ?? 200, baseline.body ?? "", baseline.headers ?? {});
 }
 
 /**
@@ -401,9 +424,9 @@ export const runFixture = async (fixture: ReplayFixture): Promise<ReplayResult> 
   );
   configStore.set("checkJsResponseReflections", fixture.config?.checkJsResponseReflections ?? true);
   const sdk = buildReplaySdk(fixture);
-  const request = buildRequest(fixture);
-  const response = buildBaselineResponse(fixture);
-  const reflected: any[] = [];
+  const request = replayRequest(fixture);
+  const response = baselineResponse(fixture);
+  const reflected: RequestParameter[] = [];
   const body = await checkBodyReflections({ request, response }, sdk, false, reflected);
   const header = await checkHeaderReflections(request, response, sdk, reflected);
   const ssti = await checkSsti(request, response, sdk, reflected);
@@ -415,3 +438,11 @@ export const runFixture = async (fixture: ReplayFixture): Promise<ReplayResult> 
   }
   return { body, header, ssti };
 };
+
+/** The finding a test expects to exist; throws when there is none, failing the test. */
+export function required<T>(finding: T | undefined): T {
+  if (finding === undefined) {
+    throw new Error("Expected a finding, but the replay produced none");
+  }
+  return finding;
+}

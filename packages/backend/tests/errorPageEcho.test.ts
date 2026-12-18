@@ -2,17 +2,15 @@ import { run } from "#reflector++";
 import { configStore } from "#stores/configStore";
 import { reqParamsStore } from "#stores/paramStore";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
+import type { Exchange, FindingSpec, ProbeSpec, SendOptions } from "#core/caido";
+import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
 
 // A page-number API: a number gets a JSON list, anything else a 500 HTML error page that
 // `errorPage` builds from the value. Each test uses its own host: the limiter keeps per-domain
 // state.
 function makeServer(host: string, query: string, errorPage: (v: string) => string) {
-  const response = (code: number, type: string, body: string) => ({
-    getCode: () => code,
-    getBody: () => ({ toText: () => body }),
-    getHeader: (n: string) => (n.toLowerCase() === "content-type" ? [type] : undefined),
-    getHeaders: () => ({ "Content-Type": [type] }),
-  });
+  const response = (code: number, type: string, body: string) =>
+    fakeResponse({ code, body, headers: { "Content-Type": [type] } });
   const reflect = (q: string) => {
     const raw = /(?:^|&)pageNo=([^&]*)/.exec(q)?.[1] ?? "";
     let value = raw.replace(/\+/g, " ");
@@ -30,42 +28,25 @@ function makeServer(host: string, query: string, errorPage: (v: string) => strin
     }
     return response(500, "text/html; charset=utf-8", errorPage(value));
   };
-  const spec = () => {
-    let q = query;
-    return {
-      getQuery: () => q,
-      setQuery: (v: string) => {
-        q = v;
-      },
-      getMethod: () => "GET",
-      getHeader: (): undefined => undefined,
-      getHeaders: () => ({}),
-      getBody: (): undefined => undefined,
-      getTls: () => false,
-      getHost: () => host,
-      getPath: () => "/api/list",
-    };
-  };
-  const request = {
-    toSpec: spec,
-    getMethod: () => "GET",
-    getHost: () => host,
-    getPath: () => "/api/list",
-    getQuery: () => query,
-    getTls: () => false,
-  };
+  const request = fakeRequest({ url: `http://${host}/api/list?${query}` });
   const sdk = {
     console: { log: vi.fn(), error: vi.fn() },
-    requests: { send: vi.fn(async (s: any) => ({ response: reflect(String(s.getQuery())) })) },
-    findings: { create: vi.fn(async (_f: unknown): Promise<undefined> => undefined) },
+    requests: {
+      send: vi.fn(async (s: ProbeSpec, _options?: SendOptions): Promise<Exchange> =>
+        fakeExchange(reflect(s.getQuery())),
+      ),
+    },
+    findings: { create: vi.fn(async (_f: FindingSpec): Promise<undefined> => undefined) },
   };
   return { input: { request, response: reflect(query) }, sdk };
 }
 
 function reported(sdk: ReturnType<typeof makeServer>["sdk"]): Array<Record<string, unknown>> {
   return sdk.findings.create.mock.calls.flatMap(([f]) => {
-    const m = /<!-- REFLECTOR_DATA([\s\S]*?)-->/.exec((f as { description: string }).description);
-    return m ? JSON.parse(m[1]!.trimStart()) : [];
+    const data = /<!-- REFLECTOR_DATA([\s\S]*?)-->/.exec(f.description ?? "")?.[1];
+    return data === undefined
+      ? []
+      : (JSON.parse(data.trimStart()) as Array<Record<string, unknown>>);
   });
 }
 
@@ -79,7 +60,7 @@ beforeAll(() => {
   configStore.set("probeRatePerSecond", 0);
 });
 beforeEach(() => {
-  (reqParamsStore as any)._store = undefined;
+  reqParamsStore._store = undefined;
 });
 
 describe("a short value that reflects only in the error page another value gets", () => {
@@ -93,8 +74,7 @@ describe("a short value that reflects only in the error page another value gets"
       severity: "high",
       confirmed: true,
     });
-    const description = (sdk.findings.create.mock.calls[0]![0] as { description: string })
-      .description;
+    const description = sdk.findings.create.mock.calls[0]?.[0].description;
     expect(description).toMatch(
       /\*\*Probe response:\*\* `pageNo=[a-z0-9]+ got a 500: \.\.\..*Invalid page number/,
     );
@@ -120,7 +100,7 @@ describe("a short value that reflects only in the error page another value gets"
     expect(reported(sdk)).toEqual([]);
     // The bulk and per-param swaps; the other request is input-source discovery.
     const swaps = sdk.requests.send.mock.calls
-      .map((c: any) => String(c[0].getQuery()))
+      .map(([spec]) => spec.getQuery())
       .filter((q) => !q.startsWith("pageNo=1&"));
     expect(swaps).toEqual([
       expect.stringMatching(/^pageNo=[a-z0-9]{8}$/),

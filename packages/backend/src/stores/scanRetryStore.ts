@@ -3,14 +3,21 @@
 // past a cap, is missed: its request is listed so the user can revisit it. Each domain may
 // hold only part of the queue, so a domain that blocks every scan cannot crowd out the rest.
 
+import type { Exchange } from "#core/caido";
 import { hostKey } from "#net/hostKey";
 
 const MAX_PENDING = 100;
 const MAX_PENDING_PER_DOMAIN = 10;
 const MAX_MISSED_LISTED = 50;
 
-export interface DroppedScan {
-  input: any;
+type DroppedRequest = Pick<Exchange["request"], "getMethod" | "getUrl" | "getHost">;
+
+interface ScanInput {
+  request: DroppedRequest;
+}
+
+export interface DroppedScan<Input extends ScanInput> {
+  input: Input;
   host: string;
   label: string;
 }
@@ -23,28 +30,21 @@ export interface ScanDropStats {
   missedRequests: string[];
 }
 
-interface DroppedRequest {
-  getMethod?: () => string;
-  getUrl?: () => string;
-  getPath?: () => string;
-  getHost?: () => string;
-}
-
 function requestLabel(request: DroppedRequest): string {
-  return `${request.getMethod?.() ?? "GET"} ${request.getUrl?.() ?? request.getPath?.() ?? ""}`;
+  return `${request.getMethod()} ${request.getUrl()}`;
 }
 
-export class ScanRetryStore {
-  private pending: DroppedScan[] = [];
+/** Holds dropped scans of `Input`, the exchange a scan runs on. */
+export class ScanRetryStore<Input extends ScanInput = ScanInput> {
+  private pending: Array<DroppedScan<Input>> = [];
   private retried = 0;
   private missed = 0;
   private missedRequests: string[] = [];
 
   /** Records a dropped scan of `input`; `attempt` is 0 for a first scan, 1 for a retry. */
-  dropped(input: any, attempt: number): "pending" | "missed" {
-    const request: DroppedRequest = input.request;
-    const label = requestLabel(request);
-    const host = request.getHost?.() ?? "";
+  dropped(input: Input, attempt: number): "pending" | "missed" {
+    const label = requestLabel(input.request);
+    const host = input.request.getHost();
     // The same request already waiting covers this one.
     if (attempt === 0 && this.pending.some((d) => d.label === label)) {
       return "pending";
@@ -70,8 +70,8 @@ export class ScanRetryStore {
   }
 
   /** Takes the oldest pending scan of each domain `isIdle` accepts. */
-  takeReady(isIdle: (host: string) => boolean): DroppedScan[] {
-    const ready: DroppedScan[] = [];
+  takeReady(isIdle: (host: string) => boolean): Array<DroppedScan<Input>> {
+    const ready: Array<DroppedScan<Input>> = [];
     const hosts = new Set<string>();
     this.pending = this.pending.filter((d) => {
       if (hosts.has(d.host) || !isIdle(d.host)) {
@@ -95,4 +95,4 @@ export class ScanRetryStore {
   }
 }
 
-export const scanRetries = new ScanRetryStore();
+export const scanRetries = new ScanRetryStore<Exchange>();

@@ -1,4 +1,4 @@
-import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.js";
+import { runFixture, type ReplayFixture, type EscapeSpec, required } from "./replayHarness.js";
 import { gadgetFor } from "#analysis/gadgets";
 
 // Script strings that feed an AngularJS expression evaluator ($parse, $eval, ...), end-to-end.
@@ -38,38 +38,38 @@ const PARSE_HOP = [
 
 describe("AngularJS expression sinks", () => {
   test("a string fed to $parse through a variable is high", async () => {
-    const f = await finding(fixture("parse-hop", PARSE_HOP, NO_QUOTES));
-    expect(f?.confirmed).toBe(true);
-    expect(f!.context).toBe("Script String into Code Sink ($parse)");
-    expect(f!.severity).toBe("high");
-    expect(f!.aggressive).toEqual(expect.arrayContaining(["(", ")", "."]));
+    const f = required(await finding(fixture("parse-hop", PARSE_HOP, NO_QUOTES)));
+    expect(f.confirmed).toBe(true);
+    expect(f.context).toBe("Script String into Code Sink ($parse)");
+    expect(f.severity).toBe("high");
+    expect(f.aggressive).toEqual(expect.arrayContaining(["(", ")", "."]));
   });
 
   test("a string passed straight to $scope.$eval is high", async () => {
     const script = "function C($scope) { $scope.$eval('__REFLECT__'); }";
-    const f = await finding(fixture("eval-direct", script, NO_QUOTES));
-    expect(f!.context).toBe("Script String into Code Sink ($scope.$eval)");
-    expect(f!.severity).toBe("high");
+    const f = required(await finding(fixture("eval-direct", script, NO_QUOTES)));
+    expect(f.context).toBe("Script String into Code Sink ($scope.$eval)");
+    expect(f.severity).toBe("high");
   });
 
   test("without parens, property access alone makes $parse medium", async () => {
-    const f = await finding(fixture("parse-noparen", PARSE_HOP, NO_QUOTES_OR_PARENS));
-    expect(f!.context).toBe("Script String into Code Sink ($parse)");
-    expect(f!.severity).toBe("medium");
+    const f = required(await finding(fixture("parse-noparen", PARSE_HOP, NO_QUOTES_OR_PARENS)));
+    expect(f.context).toBe("Script String into Code Sink ($parse)");
+    expect(f.severity).toBe("medium");
   });
 
   test("with no call or access char, $parse is a low sink-fed-string gadget", async () => {
-    const f = await finding(fixture("parse-inert", PARSE_HOP, NO_EXPRESSION_CHARS));
-    expect(f!.context).toBe("Script String into Code Sink ($parse)");
-    expect(f!.severity).toBe("low");
+    const f = required(await finding(fixture("parse-inert", PARSE_HOP, NO_EXPRESSION_CHARS)));
+    expect(f.context).toBe("Script String into Code Sink ($parse)");
+    expect(f.severity).toBe("low");
     expect(gadgetFor(f)).toBe("sink-fed-string");
   });
 
   test("with only the value's data position, no sink is reported", async () => {
     const script = PARSE_HOP.replace("'__REFLECT__'", "'k'").replace("'val'", "'__REFLECT__'");
-    const f = await finding(fixture("parse-value", script, NO_QUOTES));
-    expect(f!.context).not.toMatch(/Sink/);
-    expect(f!.severity).toBe("low");
+    const f = required(await finding(fixture("parse-value", script, NO_QUOTES)));
+    expect(f.context).not.toMatch(/Sink/);
+    expect(f.severity).toBe("low");
     expect(gadgetFor(f)).toBeUndefined();
   });
 });

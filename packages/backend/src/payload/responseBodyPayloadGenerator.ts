@@ -157,7 +157,7 @@ function sourceOf(element: unknown): string {
 // Moved from src/payloadGenerator.ts (original location) for modularization.
 // NOTE: Keep default export name stable for existing imports via shim.
 const ResponseBodyPayloadGenerator = class {
-  root: HTMLElement | Node;
+  root: HTMLElement;
   body = "";
   // The first probe marker's prefix when this is a probe response: the probe's chars all
   // follow it, so a string they open is the probe's own, not the page's.
@@ -180,10 +180,10 @@ const ResponseBodyPayloadGenerator = class {
   // The parsed DOM and body are never modified after construction, so element lists,
   // decoded attributes, lowercased sources and JS quote state are computed once and reused
   // across the generate()/detect() calls made on one response.
-  private _nodeList?: any[];
+  private _nodeList?: Node[];
   private _textNodeList?: Array<{ raw: string | undefined; tag: string }>;
-  private _selectorCache = new Map<string, any[]>();
-  private _execScriptList?: any[];
+  private _selectorCache = new Map<string, HTMLElement[]>();
+  private _execScriptList?: HTMLElement[];
   private _commentTexts?: string[];
   private _attrCache = new WeakMap<object, Record<string, string>>();
   private _rawAttrCache = new WeakMap<object, Map<string, RawAttrDetail | null>>();
@@ -199,18 +199,15 @@ const ResponseBodyPayloadGenerator = class {
   private _scopeChainCache = new WeakMap<object, TemplateHit["scopes"] | null>();
 
   // All nodes in document order (pre-order, the order a recursive walk visits them).
-  private _nodes(): any[] {
+  private _nodes(): Node[] {
     if (this._nodeList) {
       return this._nodeList;
     }
-    const out: any[] = [];
-    const walk = (node: any): void => {
+    const out: Node[] = [];
+    const walk = (node: Node): void => {
       out.push(node);
-      const kids = node.childNodes as any[] | undefined;
-      if (Array.isArray(kids)) {
-        for (const child of kids) {
-          walk(child);
-        }
+      for (const child of node.childNodes) {
+        walk(child);
       }
     };
     walk(this.root);
@@ -229,22 +226,22 @@ const ResponseBodyPayloadGenerator = class {
   private collectTextNodes(): Array<{ raw: string | undefined; tag: string }> {
     const out: Array<{ raw: string | undefined; tag: string }> = [];
     for (const n of this._nodes()) {
-      const isText = n.nodeType === 3 || n.constructor?.name === "TextNode";
+      const isText = n.nodeType === NodeType.TEXT_NODE || n.constructor.name === "TextNode";
       if (!isText) {
         continue;
       }
       const parent = n.parentNode;
-      const tag = parent?.rawTagName ? String(parent.rawTagName).toUpperCase() : "";
+      const tag = parent?.rawTagName ? parent.rawTagName.toUpperCase() : "";
       // rawText, not the entity-decoded text: "&lt;" in the source is not a literal "<".
-      out.push({ raw: n.rawText ?? n.text, tag });
+      out.push({ raw: n.rawText, tag });
     }
     return out;
   }
 
-  private _select(selector: string): any[] {
+  private _select(selector: string): HTMLElement[] {
     let els = this._selectorCache.get(selector);
     if (!els) {
-      els = ((this.root as any).querySelectorAll?.(selector) ?? []) as any[];
+      els = this.root.querySelectorAll(selector);
       this._selectorCache.set(selector, els);
     }
     return els;
@@ -253,7 +250,7 @@ const ResponseBodyPayloadGenerator = class {
   // Elements whose attributes, raw or entity-decoded, could hold `marker`, in document
   // order. A decoded value differs from its raw text only where "&" starts an entity, so
   // any other element can be skipped without decoding its attributes.
-  private _elsMaybeHolding(marker: string): any[] {
+  private _elsMaybeHolding(marker: string): HTMLElement[] {
     return this._select("*").filter((el) => {
       const raw: unknown = el.rawAttrs;
       return (
@@ -262,10 +259,10 @@ const ResponseBodyPayloadGenerator = class {
     });
   }
 
-  private _execScripts(): any[] {
+  private _execScripts(): HTMLElement[] {
     if (!this._execScriptList) {
       this._execScriptList = this._select("script").filter((el) =>
-        this._isJsExecutableScriptType((el.getAttribute?.("type") || "").toString()),
+        this._isJsExecutableScriptType(el.getAttribute("type") || ""),
       );
     }
     return this._execScriptList;
@@ -297,17 +294,17 @@ const ResponseBodyPayloadGenerator = class {
   }
 
   // Decoded attributes (node-html-parser re-decodes them on every `attributes` access).
-  private _attrsOf(el: any): Record<string, string> {
+  private _attrsOf(el: HTMLElement): Record<string, string> {
     let attrs = this._attrCache.get(el);
     if (!attrs) {
-      attrs = el.attributes || {};
-      this._attrCache.set(el, attrs!);
+      attrs = el.attributes;
+      this._attrCache.set(el, attrs);
     }
-    return attrs!;
+    return attrs;
   }
 
   // Entity-decoded node text (node-html-parser decodes on every `text` access).
-  private _textOf(node: any): unknown {
+  private _textOf(node: Node): unknown {
     if (!this._textCache.has(node)) {
       this._textCache.set(node, node.text);
     }
@@ -360,7 +357,7 @@ const ResponseBodyPayloadGenerator = class {
     let pos = body.indexOf(marker);
     while (pos !== -1) {
       const last = ResponseBodyPayloadGenerator.lastSpanStartingBy(spans.starts, pos);
-      if (last !== -1 && (startOnly ? pos : pos + marker.length) <= spans.ends[last]!) {
+      if ((startOnly ? pos : pos + marker.length) <= (spans.ends[last] ?? -1)) {
         return true;
       }
       pos = body.indexOf(marker, pos + 1);
@@ -374,7 +371,7 @@ const ResponseBodyPayloadGenerator = class {
       last = -1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
-      if (starts[mid]! <= pos) {
+      if ((starts[mid] ?? Infinity) <= pos) {
         last = mid;
         lo = mid + 1;
       } else {
@@ -589,19 +586,21 @@ const ResponseBodyPayloadGenerator = class {
   // How a javascript: URL in this element/attribute runs (docs/reflection-gap-plan.md, Q3):
   // on load ("auto"), after one click or submit ("click"), or from a link with no content
   // that a user can hardly click ("clickHidden"). undefined: the attribute never runs it.
-  private _schemeExecClass(el: any, attr: string): "auto" | "click" | "clickHidden" | undefined {
-    const tag = String(el.rawTagName || "").toUpperCase();
+  private _schemeExecClass(
+    el: HTMLElement,
+    attr: string,
+  ): "auto" | "click" | "clickHidden" | undefined {
+    const tag = (el.rawTagName || "").toUpperCase();
     if (ResponseBodyPayloadGenerator.loadsOnRender(tag, attr)) {
       return "auto";
     }
     if (ResponseBodyPayloadGenerator.submitsTo(tag, attr)) {
       return "click";
     }
-    const element = el as HTMLElement;
     if ((tag === "ANIMATE" || tag === "SET") && ["values", "to", "from"].includes(attr)) {
-      return ResponseBodyPayloadGenerator.animatesHref(element) ? "click" : undefined;
+      return ResponseBodyPayloadGenerator.animatesHref(el) ? "click" : undefined;
     }
-    return this.linkSchemeClass(element, tag, attr);
+    return this.linkSchemeClass(el, tag, attr);
   }
 
   private static loadsOnRender(tag: string, attr: string): boolean {
@@ -646,7 +645,7 @@ const ResponseBodyPayloadGenerator = class {
   // Flags a reflection that starts a URL attribute able to run javascript:, for the scheme
   // ladder in probeRunner. A value behind any prefix ("/path?x=VAL") cannot set the scheme.
   private _noteSchemeTarget(
-    el: any,
+    el: HTMLElement,
     attr: string,
     beforeRef: string,
     contextSet: Set<string>,
@@ -706,8 +705,8 @@ const ResponseBodyPayloadGenerator = class {
 
   // The single URL inside an attribute value that holds the marker: the url= part of a meta
   // refresh, one srcset candidate, one ping entry, else the whole value.
-  private _urlCarrying(el: any, attr: string, value: string, marker: string): string {
-    if (String(el.rawTagName || "").toUpperCase() === "META") {
+  private _urlCarrying(el: HTMLElement, attr: string, value: string, marker: string): string {
+    if ((el.rawTagName || "").toUpperCase() === "META") {
       return ResponseBodyPayloadGenerator.refreshUrl(value);
     }
     if (attr === "srcset" || attr === "ping") {
@@ -727,9 +726,8 @@ const ResponseBodyPayloadGenerator = class {
 
   // What a URL in this element attribute loads or navigates to; undefined when the browser
   // never fetches it (cite, longdesc, data-* ...).
-  private _urlSinkOf(el: any, attr: string): UrlSink | undefined {
-    const tag = String(el.rawTagName || "").toUpperCase();
-    const element = el as HTMLElement;
+  private _urlSinkOf(element: HTMLElement, attr: string): UrlSink | undefined {
+    const tag = (element.rawTagName || "").toUpperCase();
     if (["srcset", "poster", "ping", "background", "lowsrc"].includes(attr)) {
       return "media";
     }
@@ -811,7 +809,7 @@ const ResponseBodyPayloadGenerator = class {
   // A <base> host takes over every script whose src is relative.
   private _hasRelativeScript(): boolean {
     return this._select("script").some((s) => {
-      const src = s.getAttribute?.("src");
+      const src = s.getAttribute("src");
       return (
         typeof src === "string" &&
         src.trim() !== "" &&
@@ -820,9 +818,9 @@ const ResponseBodyPayloadGenerator = class {
     });
   }
 
-  private _enclosingForm(el: any): any {
+  private _enclosingForm(el: HTMLElement): HTMLElement | undefined {
     for (let node = el.parentNode; node; node = node.parentNode) {
-      if (String(node.rawTagName || "").toUpperCase() === "FORM") {
+      if ((node.rawTagName || "").toUpperCase() === "FORM") {
         return node;
       }
     }
@@ -830,14 +828,14 @@ const ResponseBodyPayloadGenerator = class {
   }
 
   // A form that posts a password or a token-like hidden field sends secrets to the host.
-  private _formSink(form: any): UrlSink {
-    const inputs: any[] = form?.querySelectorAll?.("input") ?? [];
+  private _formSink(form: HTMLElement | undefined): UrlSink {
+    const inputs: HTMLElement[] = form?.querySelectorAll("input") ?? [];
     const sensitive = inputs.some((i) => {
-      const type = String(i.getAttribute("type") ?? "").toLowerCase();
+      const type = (i.getAttribute("type") ?? "").toLowerCase();
       if (type === "password") {
         return true;
       }
-      const name = String(i.getAttribute("name") ?? i.getAttribute("id") ?? "");
+      const name = i.getAttribute("name") ?? i.getAttribute("id") ?? "";
       return type === "hidden" && /csrf|xsrf|token|nonce|auth|session|secret|key/i.test(name);
     });
     return sensitive ? "form-sensitive" : "form";
@@ -846,7 +844,7 @@ const ResponseBodyPayloadGenerator = class {
   private _markerInDataBlockScript(marker: string): boolean {
     const markerLC = marker.toLowerCase();
     for (const el of this._select("script")) {
-      if (!this._isDataBlockScriptType((el.getAttribute?.("type") || "").toString())) {
+      if (!this._isDataBlockScriptType(el.getAttribute("type") || "")) {
         continue;
       }
       const src: string = typeof el.rawText === "string" ? el.rawText : "";
@@ -972,7 +970,7 @@ const ResponseBodyPayloadGenerator = class {
   }
 
   private _parseRawAttrDetail(el: HTMLElement, name: string): RawAttrDetail | null {
-    const raw = (el as any).rawAttrs as string | undefined;
+    const raw: string | undefined = el.rawAttrs;
     if (!raw) {
       return null;
     }
@@ -1007,9 +1005,9 @@ const ResponseBodyPayloadGenerator = class {
       if (index === -1) {
         break;
       }
-      const open = table[index]!;
+      const open = table[index] ?? -1;
       if (open !== -1) {
-        res.add(text[open]!);
+        res.add(text.charAt(open));
       }
       startIndex = index + value.length;
     }
@@ -1042,9 +1040,9 @@ const ResponseBodyPayloadGenerator = class {
     };
   }
 
-  private addTemplateTextHit(node: any, probe: TemplateProbe, hits: TemplateHit[]): void {
+  private addTemplateTextHit(node: Node, probe: TemplateProbe, hits: TemplateHit[]): void {
     const parent = node.parentNode;
-    const parentTag = String(parent?.rawTagName ?? "").toUpperCase();
+    const parentTag = (parent?.rawTagName ?? "").toUpperCase();
     if (parentTag === "SCRIPT" || parentTag === "STYLE") {
       return;
     }
@@ -1059,10 +1057,13 @@ const ResponseBodyPayloadGenerator = class {
     }
   }
 
-  private addTemplateElementHits(node: any, probe: TemplateProbe, hits: TemplateHit[]): void {
-    const tag = String(node.rawTagName ?? "").toUpperCase();
+  private addTemplateElementHits(node: Node, probe: TemplateProbe, hits: TemplateHit[]): void {
+    if (!isElementNode(node)) {
+      return;
+    }
+    const tag = node.rawTagName.toUpperCase();
     if (tag === "SCRIPT") {
-      this.addTemplateScriptHit(node as HTMLElement, probe, hits);
+      this.addTemplateScriptHit(node, probe, hits);
     }
     this.addTemplateAttrHits(node, probe, hits);
   }
@@ -1084,7 +1085,7 @@ const ResponseBodyPayloadGenerator = class {
     }
   }
 
-  private addTemplateAttrHits(node: any, probe: TemplateProbe, hits: TemplateHit[]): void {
+  private addTemplateAttrHits(node: HTMLElement, probe: TemplateProbe, hits: TemplateHit[]): void {
     const rawAttrs: unknown = node.rawAttrs;
     if (typeof rawAttrs === "string" && !rawAttrs.includes(probe.p) && !rawAttrs.includes("&")) {
       return;
@@ -1106,13 +1107,16 @@ const ResponseBodyPayloadGenerator = class {
 
   // Framework scope roots on `el` and its ancestors, and Bootstrap's data-html on `el`.
   // A ng-non-bindable or v-pre on the way up turns interpolation off below it.
-  private _templateScope(el: any): { scopes: TemplateHit["scopes"]; dataHtml: boolean } {
+  private _templateScope(el: HTMLElement | null): {
+    scopes: TemplateHit["scopes"];
+    dataHtml: boolean;
+  } {
     const scopes = this._scopeChain(el);
     if (scopes === null) {
       return { scopes: [], dataHtml: false };
     }
     const html = ["data-html", "data-bs-html"].some(
-      (a) => String(el?.getAttribute?.(a) ?? "").toLowerCase() === "true",
+      (a) => (el?.getAttribute(a) ?? "").toLowerCase() === "true",
     );
     return { scopes: [...scopes], dataHtml: html };
   }
@@ -1120,8 +1124,8 @@ const ResponseBodyPayloadGenerator = class {
   // Scope roots on `el` and its ancestors, nearest first, or null when a ng-non-bindable or
   // v-pre on the way up turns interpolation off. Cached per element: a probe that lands
   // hundreds of times would otherwise walk the same ancestors for every hit.
-  private _scopeChain(el: any): TemplateHit["scopes"] | null {
-    const path: any[] = [];
+  private _scopeChain(el: HTMLElement | null): TemplateHit["scopes"] | null {
+    const path: HTMLElement[] = [];
     let above: TemplateHit["scopes"] | null = [];
     for (let node = el; node && node.rawTagName; node = node.parentNode) {
       const cached = this._scopeChainCache.get(node);
@@ -1131,10 +1135,9 @@ const ResponseBodyPayloadGenerator = class {
       }
       path.push(node);
     }
-    for (let i = path.length - 1; i >= 0; i--) {
-      const node = path[i];
+    for (const node of path.reverse()) {
       if (above !== null) {
-        above = ResponseBodyPayloadGenerator.withOwnScopes(node as HTMLElement, above);
+        above = ResponseBodyPayloadGenerator.withOwnScopes(node, above);
       }
       this._scopeChainCache.set(node, above);
     }
@@ -1163,9 +1166,7 @@ const ResponseBodyPayloadGenerator = class {
 
   // Template libraries the page loads, judged from script src and inline bootstrap calls.
   public pageLibraries(): PageLibraries {
-    const srcs = this._select("script").map((s) =>
-      String(s.getAttribute?.("src") ?? "").toLowerCase(),
-    );
+    const srcs = this._select("script").map((s) => (s.getAttribute("src") ?? "").toLowerCase());
     const inline = this.executableScriptTexts().join("\n");
     return {
       vue:
@@ -1207,7 +1208,7 @@ const ResponseBodyPayloadGenerator = class {
     src: string,
     idxStart: number,
   ): { quote: '"' | "'" | "`" | null; open: number } {
-    const open = this._quoteOpenTable(src)[Math.max(0, Math.min(idxStart, src.length))]!;
+    const open = this._quoteOpenTable(src)[Math.max(0, Math.min(idxStart, src.length))] ?? -1;
     return { quote: open === -1 ? null : (src[open] as '"' | "'" | "`"), open };
   }
   // For a value reflected in JS run from an attribute, what traps it: the delimiter of the
@@ -1343,7 +1344,7 @@ const ResponseBodyPayloadGenerator = class {
 
   private _isPayloadInSpecifiedContext(tagName: string, marker: string, inquote: boolean): boolean {
     const lower = tagName.toLowerCase();
-    const nodes: any[] = lower === "script" ? this._execScripts() : this._select(tagName);
+    const nodes: HTMLElement[] = lower === "script" ? this._execScripts() : this._select(tagName);
     const variants = ResponseBodyPayloadGenerator.escapedVariants(marker);
     for (const el of nodes) {
       const src = sourceOf(el);
@@ -1354,7 +1355,7 @@ const ResponseBodyPayloadGenerator = class {
         if (this.variantInJsString(src, variants)) {
           return true;
         }
-      } else if (this.variantInElement(el as HTMLElement, src, variants, lower === "template")) {
+      } else if (this.variantInElement(el, src, variants, lower === "template")) {
         return true;
       }
     }
@@ -1434,13 +1435,13 @@ const ResponseBodyPayloadGenerator = class {
     return false;
   }
 
-  private _innerLower(el: any): string {
+  private _innerLower(el: HTMLElement): string {
     let inner = this._innerLowerCache.get(el);
     if (inner === undefined) {
       inner = typeof el.innerHTML === "string" ? el.innerHTML.toLowerCase() : "";
-      this._innerLowerCache.set(el, inner!);
+      this._innerLowerCache.set(el, inner);
     }
-    return inner!;
+    return inner;
   }
 
   public detect(
@@ -1486,7 +1487,7 @@ const ResponseBodyPayloadGenerator = class {
   // The quote of an attribute value that ends right after `prefix`: the char after the
   // prefix closed the value. Undefined when no quoted value ends there.
   public quoteEndingAttrAt(prefix: string): string | undefined {
-    for (const el of this._elsMaybeHolding(prefix) as HTMLElement[]) {
+    for (const el of this._elsMaybeHolding(prefix)) {
       for (const name in this._attrsOf(el)) {
         const raw = this._getRawAttrDetail(el, name);
         if (raw?.quote && raw.value.endsWith(prefix)) {
@@ -1517,7 +1518,7 @@ const ResponseBodyPayloadGenerator = class {
     }
     sdk.console.log(`\[Reflector++] checking [${payload}] is reflected in quoted attribute`);
     const marker = probe.prefix + payload + probe.suffix;
-    for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
+    for (const el of this._elsMaybeHolding(marker)) {
       if (this.quotedAttrHolds(el, marker, probe)) {
         return;
       }
@@ -2192,7 +2193,7 @@ const ResponseBodyPayloadGenerator = class {
     // encoded line break ends a // comment. An encoded char cannot end the attribute,
     // and an encoded "&" starts no entity.
     const canMatchDecoded = decoded && !/[<>&]|[^\S\n]/.test(marker);
-    for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
+    for (const el of this._elsMaybeHolding(marker)) {
       if (this.handlerAttrHolds(el, marker, quoted, canMatchDecoded)) {
         return true;
       }
@@ -2262,7 +2263,7 @@ const ResponseBodyPayloadGenerator = class {
   // handler value, or the URL's code once percent-decoded.
   public attributeJsSources(marker: string): string[] {
     const out: string[] = [];
-    for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
+    for (const el of this._elsMaybeHolding(marker)) {
       for (const [name, value] of Object.entries(this._attrsOf(el))) {
         if (/^on/i.test(name)) {
           out.push(value);
@@ -2293,7 +2294,7 @@ const ResponseBodyPayloadGenerator = class {
     liveIn: (decodedAttr: string, attrQuote: string) => boolean,
   ): boolean {
     const rawLive = !/[\t\n\r]/.test(marker);
-    for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
+    for (const el of this._elsMaybeHolding(marker)) {
       if (this.urlAttrHolds(el, marker, rawLive, { scheme, liveIn })) {
         return true;
       }
@@ -2332,7 +2333,7 @@ const ResponseBodyPayloadGenerator = class {
   }
 
   private _markerInUrlAttr(marker: string): boolean {
-    for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
+    for (const el of this._elsMaybeHolding(marker)) {
       const attrs: Record<string, string> = this._attrsOf(el);
       for (const name in attrs) {
         if (!this._urlAttrs.has(name.toLowerCase())) {
@@ -2352,7 +2353,7 @@ const ResponseBodyPayloadGenerator = class {
   // there; an encoded space ends nothing.
   private _markerInStyleAttr(marker: string, decoded = false): boolean {
     const canMatchDecoded = decoded && !/[<>&\s]/.test(marker);
-    for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
+    for (const el of this._elsMaybeHolding(marker)) {
       if (this.styleAttrHolds(el, marker, canMatchDecoded)) {
         return true;
       }
@@ -2376,7 +2377,7 @@ const ResponseBodyPayloadGenerator = class {
   }
 
   private _markerInAnyAttr(marker: string): boolean {
-    for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
+    for (const el of this._elsMaybeHolding(marker)) {
       const attrs: Record<string, string> = this._attrsOf(el);
       for (const name in attrs) {
         const raw = this._getRawAttrDetail(el, name);
@@ -2426,7 +2427,7 @@ const ResponseBodyPayloadGenerator = class {
   }
 
   private _markerInCssUrl(marker: string): boolean {
-    for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
+    for (const el of this._elsMaybeHolding(marker)) {
       if (this.cssUrlHolds(el, marker)) {
         return true;
       }
@@ -2456,7 +2457,7 @@ const ResponseBodyPayloadGenerator = class {
   }
 
   private _markerInSrcsetAttr(marker: string): boolean {
-    for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
+    for (const el of this._elsMaybeHolding(marker)) {
       const attrs: Record<string, string> = this._attrsOf(el);
       if (!("srcset" in attrs)) {
         continue;
@@ -2471,7 +2472,7 @@ const ResponseBodyPayloadGenerator = class {
 
   private _markerInMetaRefresh(marker: string): boolean {
     for (const el of this._select("meta")) {
-      const httpEquiv = (el.getAttribute?.("http-equiv") || "").toLowerCase();
+      const httpEquiv = (el.getAttribute("http-equiv") || "").toLowerCase();
       if (httpEquiv !== "refresh") {
         continue;
       }
@@ -2547,7 +2548,7 @@ const ResponseBodyPayloadGenerator = class {
   // The quote of the attribute holding `value` in the document a srcdoc holds, if any.
   private static _srcdocNestedQuote(doc: string, value: string): string | undefined {
     const inner = new ResponseBodyPayloadGenerator(doc);
-    for (const el of inner._elsMaybeHolding(value) as HTMLElement[]) {
+    for (const el of inner._elsMaybeHolding(value)) {
       for (const name in inner._attrsOf(el)) {
         const raw = inner._getRawAttrDetail(el, name);
         if (raw?.quote && raw.value.includes(value)) {
@@ -2560,7 +2561,7 @@ const ResponseBodyPayloadGenerator = class {
 
   private _markerInImportMap(marker: string, inquote: boolean): boolean {
     for (const el of this._select("script")) {
-      const type = (el.getAttribute?.("type") || "").toLowerCase();
+      const type = (el.getAttribute("type") || "").toLowerCase();
       if (type !== "importmap") {
         continue;
       }
@@ -2575,7 +2576,7 @@ const ResponseBodyPayloadGenerator = class {
   // A JSON string holding the marker counts as well as any other copy of it.
   private _markerInJsonScriptBlock(marker: string, inquote: boolean): boolean {
     for (const el of this._select("script")) {
-      const type = (el.getAttribute?.("type") || "").toLowerCase();
+      const type = (el.getAttribute("type") || "").toLowerCase();
       if (!/(?:application|text)\/(?:json|ld\+json)/.test(type)) {
         continue;
       }
@@ -2818,10 +2819,10 @@ const ResponseBodyPayloadGenerator = class {
       set.add(">");
     }
   }
-  private _hasAncestorTag(node: any, tagUpper: string): boolean {
-    let p: any = node;
+  private _hasAncestorTag(node: HTMLElement | null, tagUpper: string): boolean {
+    let p = node;
     while (p) {
-      if (p.rawTagName && String(p.rawTagName).toUpperCase() === tagUpper) {
+      if (p.rawTagName && p.rawTagName.toUpperCase() === tagUpper) {
         return true;
       }
       p = p.parentNode;
@@ -2842,11 +2843,11 @@ const ResponseBodyPayloadGenerator = class {
 
   private static _SVG_MATH_ELEMENTS = new Set(["SVG", "MATH"]);
 
-  private _findAncestorTag(node: any, tagSet: Set<string>): string | null {
-    let p: any = node;
+  private _findAncestorTag(node: HTMLElement | null, tagSet: Set<string>): string | null {
+    let p = node;
     while (p) {
-      if (p.rawTagName && tagSet.has(String(p.rawTagName).toUpperCase())) {
-        return String(p.rawTagName).toUpperCase();
+      if (p.rawTagName && tagSet.has(p.rawTagName.toUpperCase())) {
+        return p.rawTagName.toUpperCase();
       }
       p = p.parentNode;
     }
@@ -2895,12 +2896,15 @@ const ResponseBodyPayloadGenerator = class {
   }
 
   private _handleElementStructural(
-    node: any,
+    node: Node,
     reflectedValue: string,
     payloadSet: Set<string>,
     contextSet: Set<string>,
     sdk: LogSdk,
   ): boolean {
+    if (!isElementNode(node)) {
+      return false;
+    }
     const tag = ResponseBodyPayloadGenerator.containerTagOf(node);
     if (tag === undefined) {
       return false;
@@ -2928,8 +2932,8 @@ const ResponseBodyPayloadGenerator = class {
     return tag === "SCRIPT" || tag === "STYLE" || tag === "TEMPLATE" ? tag : undefined;
   }
 
-  private _handleScriptText(hit: ScriptHit, node: any, sdk: LogSdk): boolean {
-    const typeAttr = (node.getAttribute?.("type") || "") as string;
+  private _handleScriptText(hit: ScriptHit, node: HTMLElement, sdk: LogSdk): boolean {
+    const typeAttr = node.getAttribute("type") || "";
     const logLine = this._addScriptProbes(hit, typeAttr);
     if (logLine !== undefined) {
       try {
@@ -3095,7 +3099,7 @@ const ResponseBodyPayloadGenerator = class {
   }
 
   private _handleTextNode(
-    node: any,
+    node: Node,
     reflectedValue: string,
     payloadSet: Set<string>,
     contextSet: Set<string>,
@@ -3119,7 +3123,7 @@ const ResponseBodyPayloadGenerator = class {
     if (tag === "STYLE") {
       return this._handleStyleText(text, reflectedValue, payloadSet, contextSet);
     }
-    return this.handleFlowText(parent as HTMLElement, tag, hit);
+    return this.handleFlowText(parent, tag, hit);
   }
 
   private handleFlowText(parent: HTMLElement, tag: string, hit: ScriptHit): boolean {
@@ -3172,7 +3176,7 @@ const ResponseBodyPayloadGenerator = class {
   private collectCommentTexts(): string[] {
     const texts: string[] = [];
     for (const node of this._nodes()) {
-      if (node?.nodeType !== 8 && node?.constructor?.name !== "CommentNode") {
+      if (node.nodeType !== NodeType.COMMENT_NODE && node.constructor.name !== "CommentNode") {
         continue;
       }
       const text = this._textOf(node);
@@ -3198,12 +3202,13 @@ const ResponseBodyPayloadGenerator = class {
   }
 
   private _handleCommentNode(
-    node: any,
+    node: Node,
     reflectedValue: string,
     payloadSet: Set<string>,
     contextSet: Set<string>,
   ): boolean {
-    const isCommentNode = node?.nodeType === 8 || node?.constructor?.name === "CommentNode";
+    const isCommentNode =
+      node.nodeType === NodeType.COMMENT_NODE || node.constructor.name === "CommentNode";
     const text = isCommentNode ? this._textOf(node) : undefined;
     if (typeof text !== "string" || !text.includes(reflectedValue)) {
       return false;
@@ -3218,7 +3223,7 @@ const ResponseBodyPayloadGenerator = class {
   }
 
   private _handleAttributes(
-    node: any,
+    node: Node,
     reflectedValue: string,
     payloadSet: Set<string>,
     contextSet: Set<string>,
@@ -3381,7 +3386,7 @@ const ResponseBodyPayloadGenerator = class {
 
   private static _addMetaRefreshContext(hit: AttrHit): boolean {
     const { payloadSet, contextSet } = hit;
-    const httpEquiv = (hit.el.getAttribute?.("http-equiv") || "").toLowerCase();
+    const httpEquiv = (hit.el.getAttribute("http-equiv") || "").toLowerCase();
     if (!(httpEquiv === "refresh" && /url\s*=/.test(hit.decoded))) {
       return false;
     }

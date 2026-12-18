@@ -1,5 +1,6 @@
+import type { CaidoRequest, CaidoResponse } from "#core/caido";
 import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "#core/types";
-import { isScanAborted } from "#net/probeLimiter";
+import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
 import { configStore } from "#stores/configStore";
 import { buildEndpoint } from "#utils/http";
 import { encodeForSource, mutateParamValue } from "#utils/query";
@@ -193,9 +194,9 @@ interface Baseline {
 }
 
 // Body first, then header values: a product or engine error can come back in either.
-function responseText(response: any): string {
-  const body: string = response.getBody?.()?.toText?.() ?? "";
-  const headers: Record<string, string | string[]> = response.getHeaders?.() ?? {};
+function responseText(response: CaidoResponse): string {
+  const body = response.getBody()?.toText() ?? "";
+  const headers = response.getHeaders();
   const values = Object.values(headers)
     .flat()
     .filter((v) => typeof v === "string");
@@ -231,8 +232,8 @@ function outcomeOf(probe: SstiProbe, sent: Baseline, base: Baseline): ProbeOutco
 }
 
 async function sendSstiProbe(
-  sdk: any,
-  request: any,
+  sdk: ScanSdk,
+  request: CaidoRequest,
   param: RequestParameter,
   probe: SstiProbe,
   base: Baseline,
@@ -244,12 +245,12 @@ async function sendSstiProbe(
   try {
     const res = await sdk.requests.send(spec);
     text = responseText(res.response);
-    code = res.response.getCode?.() ?? 0;
+    code = res.response.getCode();
   } catch (e) {
     if (isScanAborted(e)) {
       throw e;
     }
-    sdk.console.log(`[Reflector++] SSTI probe error for ${param.key}: ${e}`);
+    sdk.console.log(`[Reflector++] SSTI probe error for ${param.key}: ${String(e)}`);
     return undefined;
   }
   return outcomeOf(probe, { text, code }, base);
@@ -284,8 +285,8 @@ function delimsOf(indices: number[]): string[] {
 // error message, or a 5xx caused by some syntaxes but not all, is a template-error gadget.
 // A 5xx on every syntax is a crash on any special character, not a template.
 async function probeParam(
-  sdk: any,
-  request: any,
+  sdk: ScanSdk,
+  request: CaidoRequest,
   param: RequestParameter,
   base: Baseline,
 ): Promise<AnalyzedReflectedParameter | undefined> {
@@ -357,18 +358,18 @@ const probed = new Set<string>();
 
 // Probes each reflected param once for template evaluation (Extended probes).
 export async function checkSsti(
-  request: any,
-  response: any,
-  sdk: any,
+  request: CaidoRequest,
+  response: CaidoResponse,
+  sdk: ScanSdk,
   reflected: RequestParameter[],
 ): Promise<AnalyzedReflectedParameter[]> {
   if (!configStore.get("extendedProbes") || reflected.length === 0) {
     return [];
   }
   const endpoint = buildEndpoint(request);
-  const base: Baseline = { text: responseText(response), code: response.getCode?.() ?? 0 };
+  const base: Baseline = { text: responseText(response), code: response.getCode() };
   const mine: string[] = [];
-  sdk.scan?.onAbort.push(() => {
+  sdk.scan.onAbort.push(() => {
     for (const k of mine) {
       probed.delete(k);
     }

@@ -1,3 +1,4 @@
+import type { AnalyzedReflectedParameter } from "#core/types";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 
 // The ladder picks the script string, sealed here, as the finding's context. A quote that
@@ -7,7 +8,7 @@ function found(
   template: string,
   escape: EscapeSpec,
   attrEscape?: EscapeSpec,
-): Promise<any[]> {
+): Promise<AnalyzedReflectedParameter[]> {
   return runFixture({
     name,
     request: { host: `${name}.ladder.example.com`, path: "/p", query: "q=refval123" },
@@ -29,11 +30,16 @@ function found(
 const sealedJs: EscapeSpec = {
   custom: (v) => JSON.stringify(v).slice(1, -1).replace(/</g, "\\u003c").replace(/'/g, "\\u0027"),
 };
-const entCompat: EscapeSpec = {
-  custom: (v) =>
-    v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
-};
-const confirmed = (out: any[]): any => out.find((p: any) => p.confirmed);
+function entCompatText(v: string): string {
+  return v
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+const entCompat: EscapeSpec = { custom: entCompatText };
+const confirmed = (out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined =>
+  out.find((p) => p.confirmed);
 
 describe("sealed script string beside a live attribute", () => {
   test("single-quoted attribute with a raw ' is a high attribute breakout", async () => {
@@ -55,20 +61,20 @@ describe("sealed script string beside a live attribute", () => {
       sealedJs,
       entCompat,
     );
-    expect(out.some((p: any) => p.confirmed && p.severity === "high")).toBe(false);
+    expect(out.some((p) => p.confirmed && p.severity === "high")).toBe(false);
   });
 
   test("a raw ' in the script string alone is no attribute breakout", async () => {
     const jsOnlyQuote: EscapeSpec = {
       custom: (v) => JSON.stringify(v).slice(1, -1).replace(/</g, "\\u003c"),
     };
-    const entQuotes: EscapeSpec = { custom: (v) => entCompat.custom!(v).replace(/'/g, "&#039;") };
+    const entQuotes: EscapeSpec = { custom: (v) => entCompatText(v).replace(/'/g, "&#039;") };
     const out = await found(
       "jsq",
       `<script>var a="__REFLECT__";</script><input value="__REFLECT_ATTR__">`,
       jsOnlyQuote,
       entQuotes,
     );
-    expect(out.some((p: any) => /Tag Attribute/.test(p.context))).toBe(false);
+    expect(out.some((p) => /Tag Attribute/.test(p.context))).toBe(false);
   });
 });

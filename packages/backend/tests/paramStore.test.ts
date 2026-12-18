@@ -14,8 +14,8 @@ const EP = "http://ex/page";
 
 describe("reqParamsStore", () => {
   beforeEach(() => {
-    (reqParamsStore as any)._store = undefined;
-    (headerParamsStore as any)._store = undefined;
+    reqParamsStore._store = undefined;
+    headerParamsStore._store = undefined;
   });
 
   test("get() returns same singleton instance", () => {
@@ -87,7 +87,7 @@ describe("reqParamsStore", () => {
 
 describe("unconfirmed-value cap", () => {
   beforeEach(() => {
-    (reqParamsStore as any)._store = undefined;
+    reqParamsStore._store = undefined;
   });
 
   const fill = (contexts: string[], n = UNCONFIRMED_VALUE_CAP): boolean[] => {

@@ -1,4 +1,4 @@
-import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.js";
+import { runFixture, type ReplayFixture, type EscapeSpec, required } from "./replayHarness.js";
 import { configStore } from "#stores/configStore";
 import { gadgetFor } from "#analysis/gadgets";
 
@@ -59,82 +59,96 @@ afterEach(() => configStore.set("extendedProbes", true));
 
 describe("HTML sinks", () => {
   test("innerHTML with < arriving as \\x3c is critical", async () => {
-    const f = await finding(
-      fixture(
-        "inner",
-        `document.getElementById('o').innerHTML = "Results for __REFLECT__";`,
-        JS_ESCAPED,
+    const f = required(
+      await finding(
+        fixture(
+          "inner",
+          `document.getElementById('o').innerHTML = "Results for __REFLECT__";`,
+          JS_ESCAPED,
+        ),
       ),
     );
-    expect(f?.confirmed).toBe(true);
-    expect(f!.context).toBe("Script String into HTML Sink (innerHTML)");
-    expect(f!.severity).toBe("critical");
-    expect(f!.aggressive).toEqual(["\\x3c"]);
+    expect(f.confirmed).toBe(true);
+    expect(f.context).toBe("Script String into HTML Sink (innerHTML)");
+    expect(f.severity).toBe("critical");
+    expect(f.aggressive).toEqual(["\\x3c"]);
   });
 
   test("innerHTML with < as &lt; is a low sink-fed-string gadget", async () => {
-    const f = await finding(
-      fixture(
-        "inner-entity",
-        `document.getElementById('o').innerHTML = "Results for __REFLECT__";`,
-        ENTITY_LT,
+    const f = required(
+      await finding(
+        fixture(
+          "inner-entity",
+          `document.getElementById('o').innerHTML = "Results for __REFLECT__";`,
+          ENTITY_LT,
+        ),
       ),
     );
-    expect(f!.context).toBe("Script String into HTML Sink (innerHTML)");
-    expect(f!.severity).toBe("low");
+    expect(f.context).toBe("Script String into HTML Sink (innerHTML)");
+    expect(f.severity).toBe("low");
     expect(gadgetFor(f)).toBe("sink-fed-string");
   });
 
   test("one hop: a variable later written with document.write", async () => {
-    const f = await finding(
-      fixture(
-        "hop",
-        `var term = "__REFLECT__";\nfunction show(){ document.write("<p>" + term + "</p>"); }\nshow();`,
-        JS_ESCAPED,
+    const f = required(
+      await finding(
+        fixture(
+          "hop",
+          `var term = "__REFLECT__";\nfunction show(){ document.write("<p>" + term + "</p>"); }\nshow();`,
+          JS_ESCAPED,
+        ),
       ),
     );
-    expect(f!.context).toBe("Script String into HTML Sink (document.write)");
-    expect(f!.severity).toBe("critical");
+    expect(f.context).toBe("Script String into HTML Sink (document.write)");
+    expect(f.severity).toBe("critical");
   });
 
   test("in a JS response, document.write with \\x3c is critical", async () => {
-    const f = await finding(
-      fixture(
-        "jsresp",
-        `document.write("<b>__REFLECT__</b>");`,
-        JS_ESCAPED,
-        "application/javascript",
+    const f = required(
+      await finding(
+        fixture(
+          "jsresp",
+          `document.write("<b>__REFLECT__</b>");`,
+          JS_ESCAPED,
+          "application/javascript",
+        ),
       ),
     );
-    expect(f!.context).toBe("Script String into HTML Sink (document.write)");
-    expect(f!.severity).toBe("critical");
+    expect(f.context).toBe("Script String into HTML Sink (document.write)");
+    expect(f.severity).toBe("critical");
   });
 
   test("a quote breakout that ties with the sink is kept", async () => {
-    const f = await finding(
-      fixture("inner-raw", `document.getElementById('o').innerHTML = "Results for __REFLECT__";`, {
-        default: "raw",
-      }),
+    const f = required(
+      await finding(
+        fixture(
+          "inner-raw",
+          `document.getElementById('o').innerHTML = "Results for __REFLECT__";`,
+          {
+            default: "raw",
+          },
+        ),
+      ),
     );
-    expect(f!.context).not.toMatch(/Sink/);
-    expect(f!.severity).toBe("critical");
+    expect(f.context).not.toMatch(/Sink/);
+    expect(f.severity).toBe("critical");
   });
 });
 
 describe("code sinks", () => {
   test("eval of the value with ( surviving is critical", async () => {
-    const f = await finding(fixture("eval", `eval("__REFLECT__");`, JS_ESCAPED));
-    expect(f!.context).toBe("Script String into Code Sink (eval)");
-    expect(f!.severity).toBe("critical");
+    const f = required(await finding(fixture("eval", `eval("__REFLECT__");`, JS_ESCAPED)));
+    expect(f.context).toBe("Script String into Code Sink (eval)");
+    expect(f.severity).toBe("critical");
   });
 
   test("setTimeout code with the value in a ' string: \\' arrives as '", async () => {
-    const f = await finding(
-      fixture("settimeout", `setTimeout("search('__REFLECT__')", 10);`, JS_ESCAPED),
+    const f = required(
+      await finding(fixture("settimeout", `setTimeout("search('__REFLECT__')", 10);`, JS_ESCAPED)),
     );
-    expect(f!.context).toBe("Script String into Code Sink (setTimeout, quoted)");
-    expect(f!.severity).toBe("critical");
-    expect(f!.aggressive).toEqual(["\\'", "("]);
+    expect(f.context).toBe("Script String into Code Sink (setTimeout, quoted)");
+    expect(f.severity).toBe("critical");
+    expect(f.aggressive).toEqual(["\\'", "("]);
   });
 });
 
@@ -142,30 +156,30 @@ describe("URL sinks", () => {
   const nav = `location.href = "__REFLECT__";`;
 
   test("location.href the value starts: javascript: is critical", async () => {
-    const f = await finding(fixture("loc", nav, JS_ESCAPED));
-    expect(f!.context).toBe("Script String into URL Sink (location.href)");
-    expect(f!.severity).toBe("critical");
-    expect(f!.aggressive).toEqual(["javascript:"]);
+    const f = required(await finding(fixture("loc", nav, JS_ESCAPED)));
+    expect(f.context).toBe("Script String into URL Sink (location.href)");
+    expect(f.severity).toBe("critical");
+    expect(f.aggressive).toEqual(["javascript:"]);
   });
 
   test("a stripped javascript: is bypassed by a later variant", async () => {
-    const f = await finding(fixture("loc-filtered", nav, NO_JS_SCHEME));
-    expect(f!.severity).toBe("critical");
-    expect(f!.aggressive).toEqual(["java\tscript:"]);
+    const f = required(await finding(fixture("loc-filtered", nav, NO_JS_SCHEME)));
+    expect(f.severity).toBe("critical");
+    expect(f.aggressive).toEqual(["java\tscript:"]);
   });
 
   test("with every scheme blocked, host control of a navigation is high", async () => {
-    const f = await finding(fixture("loc-host", nav, NO_SCHEME));
-    expect(f!.context).toBe("Script String into URL Sink, host (location.href)");
-    expect(f!.severity).toBe("high");
+    const f = required(await finding(fixture("loc-host", nav, NO_SCHEME)));
+    expect(f.context).toBe("Script String into URL Sink, host (location.href)");
+    expect(f.severity).toBe("high");
   });
 
   test("a value after a fixed prefix is a low gadget", async () => {
-    const f = await finding(
-      fixture("loc-prefix", `location.href = "/go?u=" + "__REFLECT__";`, JS_ESCAPED),
+    const f = required(
+      await finding(fixture("loc-prefix", `location.href = "/go?u=" + "__REFLECT__";`, JS_ESCAPED)),
     );
-    expect(f!.context).toBe("Script String into URL Sink (location.href)");
-    expect(f!.severity).toBe("low");
+    expect(f.context).toBe("Script String into URL Sink (location.href)");
+    expect(f.severity).toBe("low");
     expect(gadgetFor(f)).toBe("sink-fed-string");
   });
 });

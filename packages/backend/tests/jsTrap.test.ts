@@ -1,5 +1,6 @@
 import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
+import type { AnalyzedReflectedParameter } from "#core/types";
 
 const sdk = () => ({ console: { log: (): void => undefined, error: (): void => undefined } });
 const generated = (html: string, v = "VAL") =>
@@ -56,7 +57,7 @@ describe("where JS run from an attribute traps the value", () => {
     const jsUriAt = (html: string) =>
       new ResponseBodyPayloadGenerator(html)
         .detect(sdk(), { context: ["jsUri"] }, "AAAAA", "'", "BBBBB")
-        .some((d: any) => d.context === "jsUri");
+        .some((d) => d.context === "jsUri");
     expect(jsUriAt(`<a href="javascript:f('AAAAA%27BBBBB')">x</a>`)).toBe(true);
     expect(jsUriAt(`<a href="/search?q=AAAAA%27BBBBB">x</a>`)).toBe(false);
   });
@@ -99,7 +100,11 @@ const percent = (v: string): string =>
     (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"),
   );
 
-function found(name: string, template: string, escape: EscapeSpec): Promise<any[]> {
+function found(
+  name: string,
+  template: string,
+  escape: EscapeSpec,
+): Promise<AnalyzedReflectedParameter[]> {
   return runFixture({
     name,
     request: { host: `${name}.jstrap.example.com`, path: "/p", query: "q=refval123" },
@@ -112,8 +117,9 @@ function found(name: string, template: string, escape: EscapeSpec): Promise<any[
   }).then((r) => r.body);
 }
 
-const charsOf = (out: any[]): string[] | undefined => out.find((p: any) => p.confirmed)?.aggressive;
-const confirmed = (out: any[]): boolean => out.some((p: any) => p.confirmed);
+const charsOf = (out: AnalyzedReflectedParameter[]): string[] | undefined =>
+  out.find((p) => p.confirmed)?.aggressive;
+const confirmed = (out: AnalyzedReflectedParameter[]): boolean => out.some((p) => p.confirmed);
 
 const JSURL_STRING = `<html><body><a href="javascript:show('__REFLECT__')">x</a></body></html>`;
 const JSURL_COMMENT = `<html><body><a href="javascript:show()//__REFLECT__">x</a></body></html>`;

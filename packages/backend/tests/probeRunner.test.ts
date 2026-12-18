@@ -3,7 +3,10 @@ import {
   runCountProbe,
   orderPayloadBreakoutFirst,
 } from "#analysis/bodyReflection/probeRunner";
+import type { CaidoRequest, CaidoResponse, ProbeSpec } from "#core/caido";
+import type { ParamSource, RequestParameter } from "#core/types";
 import { configStore } from "#stores/configStore";
+import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
 
 // Mock randomValue so we get deterministic pre/suf wrappers (length param respected)
 vi.mock("#utils/text", async (importOriginal) => {
@@ -32,8 +35,11 @@ vi.mock("#payload/responseBodyPayloadGenerator", async (importOriginal) => {
       constructor(body: string) {
         this.body = body;
       }
-      detect(_sdk: any, _opts: any, pre: string, ch: string, suf: string) {
+      detect(_sdk: unknown, _opts: unknown, pre: string, ch: string, suf: string) {
         return mockDetectImpl(pre, ch, suf, this.body);
+      }
+      generate(): { payload: string[]; context: string[] } {
+        return { payload: [], context: [] };
       }
       isInScriptOutsideString(needle: string) {
         return new Real(this.body).isInScriptOutsideString(needle);
@@ -58,69 +64,44 @@ vi.mock("#payload/jsonResponseBodyPayloadGenerator", () => {
       constructor(body: string) {
         this.body = body;
       }
-      detect(_sdk: any, _opts: any, pre: string, ch: string, suf: string) {
+      detect(_sdk: unknown, _opts: unknown, pre: string, ch: string, suf: string) {
         return jsonDetectImpl(pre, ch, suf, this.body);
+      }
+      generate(): { payload: string[]; context: string[] } {
+        return { payload: [], context: [] };
       }
     },
   };
 });
 
 // Helper to build a minimal SDK / request / response environment
-function buildSdk(sendImpl: (spec: any) => Promise<any>) {
+function buildSdk(sendImpl: (spec: ProbeSpec) => Promise<{ response: CaidoResponse }>) {
   return {
     console: { log: vi.fn() },
-    requests: { send: vi.fn(sendImpl) },
-  } as any;
-}
-
-function buildRequestSpec(initialQuery = "p=orig") {
-  let currentQuery = initialQuery;
-  return {
-    getQuery: () => currentQuery,
-    setQuery: (q: string) => {
-      currentQuery = q;
+    requests: {
+      send: vi.fn((spec: ProbeSpec) =>
+        sendImpl(spec).then(({ response }) => fakeExchange(response)),
+      ),
     },
-    getBody: (): null => null,
-    setBody: (_: string) => {
-      /* noop */
-    },
-    getHeader: (_: string): undefined => undefined,
   };
 }
 
-function buildPathRequestSpec(initialPath = "/seg0/seg1") {
-  let currentPath = initialPath;
-  return {
-    getQuery: () => "",
-    setQuery: (_: string) => {},
-    getPath: () => currentPath,
-    setPath: (p: string) => {
-      currentPath = p;
-    },
-    getBody: (): null => null,
-    setBody: (_: string) => {},
-    getHeader: (_: string): undefined => undefined,
-  };
+type FakeSdk = ReturnType<typeof buildSdk>;
+
+function buildRequest(initialQuery = "p=orig"): CaidoRequest {
+  return fakeRequest({ url: `https://example.com/?${initialQuery}` });
 }
 
-function buildRequestWrapper(spec = buildRequestSpec()) {
-  return { toSpec: () => spec };
+function buildPathRequest(initialPath = "/seg0/seg1"): CaidoRequest {
+  return fakeRequest({ url: `https://example.com${initialPath}` });
 }
 
-function buildResponse(body: string, code = 200, ct = "text/html") {
-  return {
-    getHeader: (name: string) => {
-      if (name.toLowerCase() === "content-type") {
-        return ct;
-      }
-      if (name.toLowerCase() === "x-content-type-options") {
-        return undefined;
-      }
-      return undefined;
-    },
-    getCode: () => code,
-    getBody: () => ({ toText: () => body }),
-  };
+function buildResponse(body: string, code = 200, ct = "text/html"): CaidoResponse {
+  return fakeResponse({ code, headers: { "Content-Type": ct }, body });
+}
+
+function param(key = "p", value = "orig", source: ParamSource = "URL"): RequestParameter {
+  return { key, value, source, method: "GET", code: 200 };
 }
 
 let originalNoSniff: readonly string[];
@@ -152,8 +133,8 @@ describe("runProbes()", () => {
     });
     const result = await runProbes(
       sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" },
+      buildRequest(),
+      param(),
       { context: ["html"], payload: [] },
       "html",
     );
@@ -183,8 +164,8 @@ describe("runProbes()", () => {
 
     const result = await runProbes(
       sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" },
+      buildRequest(),
+      param(),
       { context: ["jsonString"], payload: ["<"] },
       "html",
     );
@@ -209,8 +190,8 @@ describe("runProbes()", () => {
 
     const result = await runProbes(
       sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" },
+      buildRequest(),
+      param(),
       { context: ["html"], payload: ["/"] },
       "html",
     );
@@ -240,8 +221,8 @@ describe("runProbes()", () => {
 
     const result = await runProbes(
       sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" },
+      buildRequest(),
+      param(),
       { context: ["html"], payload: allPayload },
       "html",
     );
@@ -266,8 +247,8 @@ describe("runProbes()", () => {
 
     const result = await runProbes(
       sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" },
+      buildRequest(),
+      param(),
       { context: ["html"], payload: ["<"] },
       "html",
     );
@@ -296,8 +277,8 @@ describe("runProbes()", () => {
 
     const result = await runProbes(
       sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" },
+      buildRequest(),
+      param(),
       { context: ["jsInQuote", "html"], payload: chars },
       'Script String (")',
     );
@@ -329,8 +310,8 @@ describe("runProbes()", () => {
 
     const result = await runProbes(
       sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" },
+      buildRequest(),
+      param(),
       { context: ["jsInQuote", "html"], payload: chars },
       'Script String (")',
     );
@@ -360,8 +341,8 @@ describe("runProbes()", () => {
 
     const result = await runProbes(
       sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" },
+      buildRequest(),
+      param(),
       { context: ["js", "rawtextElement"], payload: chars },
       "Script",
     );
@@ -396,8 +377,8 @@ describe("runProbes()", () => {
 
     const result = await runProbes(
       sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" },
+      buildRequest(),
+      param(),
       { context: ["jsonString"], payload: allChars },
       "JSON String",
     );
@@ -428,8 +409,8 @@ describe("runProbes()", () => {
 
     const result = await runProbes(
       sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" },
+      buildRequest(),
+      param(),
       { context: ["jsonString"], payload: allChars },
       "JSON String",
     );
@@ -460,8 +441,8 @@ describe("runProbes()", () => {
 
     const result = await runProbes(
       sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" },
+      buildRequest(),
+      param(),
       { context: ["jsonStructure"], payload: allChars },
       "JSON Structure",
     );
@@ -494,8 +475,8 @@ describe("runProbes()", () => {
 
     const result = await runProbes(
       sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" },
+      buildRequest(),
+      param(),
       { context: ["jsonInQuote"], payload: allChars },
       "JSON Script Block (string)",
     );
@@ -520,8 +501,8 @@ describe("runProbes()", () => {
 
     const result = await runProbes(
       sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" },
+      buildRequest(),
+      param(),
       { context: ["html"], payload: ["<"] },
       "html",
     );
@@ -541,7 +522,7 @@ describe("runProbes()", () => {
     mockDetectImpl.mockImplementation((pre, ch, suf, body) =>
       body.includes(pre + ch + suf) ? [{ context: "html", char: ch }] : [],
     );
-    const sdk = buildSdk(async (spec: any) => {
+    const sdk = buildSdk(async (spec: ProbeSpec) => {
       const q: string = spec.getQuery();
       const decoded = decodeURIComponent(q.slice(q.indexOf("=") + 1));
       const qi = decoded.indexOf("'");
@@ -554,8 +535,8 @@ describe("runProbes()", () => {
     const htmlPayload = ["<", ">", '"', "'", "/", ";", ""];
     const result = await runProbes(
       sdk,
-      buildRequestWrapper(buildRequestSpec("qs=init")),
-      { key: "qs", source: "URL", value: "money'" },
+      buildRequest("qs=init"),
+      param("qs", "money'"),
       { context: ["html"], payload: htmlPayload },
       "html",
     );
@@ -583,8 +564,8 @@ describe("runProbes()", () => {
     const sdk = buildSdk(async () => ({ response: buildResponse(baselineBody + needle('"')) }));
     const result = await runProbes(
       sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" },
+      buildRequest(),
+      param(),
       { context: ["attributeInQuote"], payload: ['"'] },
       'Tag Attribute (") Value',
     );
@@ -601,16 +582,16 @@ describe("runProbes()", () => {
       body.includes(pre + ch + suf) ? [{ context: "html", char: ch }] : [],
     );
     const baselineBody = "abc";
-    const sdk = buildSdk(async (spec: any) => {
+    const sdk = buildSdk(async (spec: ProbeSpec) => {
       // Simulate Express decoding the path segment exactly once.
-      const seg = spec.getPath().split("/").pop() as string;
+      const seg = spec.getPath().split("/").pop() ?? "";
       const decodedOnce = decodeURIComponent(seg);
       return { response: buildResponse(baselineBody + decodedOnce) };
     });
     const result = await runProbes(
       sdk,
-      { toSpec: () => buildPathRequestSpec("/seg0/seg1") },
-      { key: "path:1:seg1", source: "Path", value: "seg1" },
+      buildPathRequest("/seg0/seg1"),
+      param("path:1:seg1", "seg1", "Path"),
       { context: ["html"], payload: ["<"] },
       "html",
     );
@@ -625,8 +606,8 @@ describe("runProbes()", () => {
     afterAll(() => configStore.set("extendedProbes", true));
     // Server reflects the decoded "p" value into a double-quoted inline-script string.
     function scriptSdk(transform: (v: string) => string, fail?: (v: string) => boolean) {
-      return buildSdk(async (spec: any) => {
-        const v = decodeURIComponent((spec.getQuery() as string).replace(/^p=/, ""));
+      return buildSdk(async (spec: ProbeSpec) => {
+        const v = decodeURIComponent(spec.getQuery().replace(/^p=/, ""));
         if (fail?.(v)) {
           throw new Error("network");
         }
@@ -634,14 +615,14 @@ describe("runProbes()", () => {
       });
     }
 
-    async function probeBackslash(sdk: any) {
+    async function probeBackslash(sdk: FakeSdk) {
       mockDetectImpl.mockImplementation((pre, ch, suf, body) =>
         body.includes(pre + ch + suf) ? [{ context: "jsInQuote", char: ch }] : [],
       );
       return runProbes(
         sdk,
-        buildRequestWrapper(buildRequestSpec()),
-        { key: "p", source: "URL", value: "orig" },
+        buildRequest(),
+        param(),
         { context: ["jsInQuote"], payload: ["\\", '"', "'"] },
         'Script String (")',
       );
@@ -687,14 +668,14 @@ describe("runProbes()", () => {
       mockDetectImpl.mockImplementation((pre, ch, suf, body) =>
         body.includes(pre + ch + suf) ? [{ context: "jsInQuote", char: ch }] : [],
       );
-      const sdk = buildSdk(async (spec: any) => {
-        const v = decodeURIComponent((spec.getQuery() as string).replace(/^p=/, ""));
+      const sdk = buildSdk(async (spec: ProbeSpec) => {
+        const v = decodeURIComponent(spec.getQuery().replace(/^p=/, ""));
         return { response: buildResponse(`abc<script>${wrap(v)}</script>`) };
       });
       return runProbes(
         sdk,
-        buildRequestWrapper(buildRequestSpec()),
-        { key: "p", source: "URL", value: "orig" },
+        buildRequest(),
+        param(),
         { context: ["jsInQuote"], payload: ["'", "("] },
         label,
       );
@@ -722,20 +703,20 @@ describe("runProbes()", () => {
     afterAll(() => configStore.set("extendedProbes", true));
     // Simulates a server that reflects the decoded "p" value through `transform`.
     function reflectingSdk(transform: (v: string) => string) {
-      return buildSdk(async (spec: any) => {
-        const raw = (spec.getQuery() as string).replace(/^p=/, "");
+      return buildSdk(async (spec: ProbeSpec) => {
+        const raw = spec.getQuery().replace(/^p=/, "");
         return { response: buildResponse("abc" + transform(decodeURIComponent(raw))) };
       });
     }
 
-    async function probeScriptString(sdk: any, context = 'Script String (")') {
+    async function probeScriptString(sdk: FakeSdk, context = 'Script String (")') {
       mockDetectImpl.mockImplementation((pre, ch, suf, body) =>
         body.includes(pre + ch + suf) ? [{ context: "jsInQuote", char: ch }] : [],
       );
       return runProbes(
         sdk,
-        buildRequestWrapper(buildRequestSpec()),
-        { key: "p", source: "URL", value: "orig" },
+        buildRequest(),
+        param(),
         { context: ["jsInQuote"], payload: ["<", "/", "'"] },
         context,
       );
@@ -770,8 +751,8 @@ describe("runProbes()", () => {
     });
 
     test("keeps < when the combo probe throws", async () => {
-      const sdk = buildSdk(async (spec: any) => {
-        const raw = decodeURIComponent((spec.getQuery() as string).replace(/^p=/, ""));
+      const sdk = buildSdk(async (spec: ProbeSpec) => {
+        const raw = decodeURIComponent(spec.getQuery().replace(/^p=/, ""));
         if (raw.includes("</script>")) {
           throw new Error("network");
         }
@@ -792,8 +773,8 @@ describe("runProbes()", () => {
       });
       const result = await runProbes(
         sdk,
-        buildRequestWrapper(buildRequestSpec()),
-        { key: "p", source: "URL", value: "orig" },
+        buildRequest(),
+        param(),
         { context: ["html"], payload: ["<", "/"] },
         "html",
       );
@@ -842,8 +823,8 @@ describe("runProbes() first-batch count", () => {
     const sdk = buildSdk(async () => ({ response: buildResponse(body, 200) }));
     const result = await runProbes(
       sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" },
+      buildRequest(),
+      param(),
       { context: ["html"], payload: ["<"] },
       "html",
     );
@@ -867,8 +848,8 @@ describe("runProbes() first-batch count", () => {
     });
     const result = await runProbes(
       sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" },
+      buildRequest(),
+      param(),
       { context: ["html"], payload },
       "html",
     );
@@ -884,8 +865,8 @@ describe("runProbes() first-batch count", () => {
     });
     const result = await runProbes(
       sdk,
-      buildRequestWrapper(),
-      { key: "p", source: "URL", value: "orig" },
+      buildRequest(),
+      param(),
       { context: ["html"], payload: ["<"] },
       "html",
     );
@@ -900,72 +881,58 @@ describe("runCountProbe()", () => {
     const sdk = buildSdk(async () => ({
       response: buildResponse(responseBody),
     }));
-    const result = await runCountProbe(sdk, buildRequestWrapper(), {
-      key: "p",
-      source: "URL",
-      value: "orig",
-    });
+    const result = await runCountProbe(sdk, buildRequest(), param());
     expect(result).toBeDefined();
-    expect(result!.matches).toHaveLength(2);
-    expect(result!.value).toBe(marker);
+    expect(result?.matches).toHaveLength(2);
+    expect(result?.value).toBe(marker);
   });
 
   test("returns zero matches when probe value not reflected", async () => {
     const sdk = buildSdk(async () => ({
       response: buildResponse("<html>no reflection</html>"),
     }));
-    const result = await runCountProbe(sdk, buildRequestWrapper(), {
-      key: "p",
-      source: "URL",
-      value: "orig",
-    });
+    const result = await runCountProbe(sdk, buildRequest(), param());
     expect(result).toBeDefined();
-    expect(result!.matches).toHaveLength(0);
+    expect(result?.matches).toHaveLength(0);
   });
 
   test("returns undefined on network error", async () => {
     const sdk = buildSdk(async () => {
       throw new Error("network fail");
     });
-    const result = await runCountProbe(sdk, buildRequestWrapper(), {
-      key: "p",
-      source: "URL",
-      value: "orig",
-    });
+    const result = await runCountProbe(sdk, buildRequest(), param());
     expect(result).toBeUndefined();
   });
 
   test("path param: marker URL-encoded in path, found decoded in body", async () => {
     const marker = "R".repeat(12);
     const responseBody = `<script>var u="/cgi/${marker}/page";</script>`;
-    const spec = buildPathRequestSpec("/cgi/original/page");
     const sdk = buildSdk(async () => ({
       response: buildResponse(responseBody),
     }));
     const result = await runCountProbe(
       sdk,
-      { toSpec: () => spec },
-      { key: "path:1:original", source: "Path", value: "original" },
+      buildPathRequest("/cgi/original/page"),
+      param("path:1:original", "original", "Path"),
     );
     expect(result).toBeDefined();
-    expect(result!.matches).toHaveLength(1);
-    expect(result!.value).toBe(marker);
+    expect(result?.matches).toHaveLength(1);
+    expect(result?.value).toBe(marker);
   });
 
   test("path param: static content has fewer marker matches than baseline value", async () => {
     const marker = "R".repeat(12);
     const responseBody = `<script>var a="/cgi/${marker}/p"; var b="/cgi/original/x"; var c="/cgi/original/y";</script>`;
-    const spec = buildPathRequestSpec("/cgi/original/page");
     const sdk = buildSdk(async () => ({
       response: buildResponse(responseBody),
     }));
     const result = await runCountProbe(
       sdk,
-      { toSpec: () => spec },
-      { key: "path:1:original", source: "Path", value: "original" },
+      buildPathRequest("/cgi/original/page"),
+      param("path:1:original", "original", "Path"),
     );
     expect(result).toBeDefined();
-    expect(result!.matches).toHaveLength(1);
+    expect(result?.matches).toHaveLength(1);
   });
   describe("event-handler nested-string gate", () => {
     const needle = (ch: string) => "R".repeat(12) + encodeURIComponent(ch) + "R".repeat(5);
@@ -984,8 +951,8 @@ describe("runCountProbe()", () => {
       const sdk = buildSdk(async () => ({ response: buildResponse(bodyFor([...survive])) }));
       const result = await runProbes(
         sdk,
-        buildRequestWrapper(),
-        { key: "hide", source: "URL", value: "orig" },
+        buildRequest(),
+        param("hide"),
         {
           context: ["eventHandlerAttrInQuote", "eventHandlerNestedString:'\""],
           payload: [";", "(", ")", "'", "\\"],
@@ -1003,8 +970,8 @@ describe("runCountProbe()", () => {
       const sdk = buildSdk(async () => ({ response: buildResponse(bodyFor([...survive])) }));
       const result = await runProbes(
         sdk,
-        buildRequestWrapper(),
-        { key: "hide", source: "URL", value: "orig" },
+        buildRequest(),
+        param("hide"),
         {
           context: ["eventHandlerAttrInQuote", "eventHandlerNestedString:'\""],
           payload: [";", "(", ")", "'"],
@@ -1021,8 +988,8 @@ describe("runCountProbe()", () => {
       const sdk = buildSdk(async () => ({ response: buildResponse(bodyFor([...survive])) }));
       const result = await runProbes(
         sdk,
-        buildRequestWrapper(),
-        { key: "p", source: "URL", value: "orig" },
+        buildRequest(),
+        param(),
         { context: ["eventHandlerAttrInQuote"], payload: [";", "(", ")"] },
         "Event Handler Attribute (quoted)",
       );

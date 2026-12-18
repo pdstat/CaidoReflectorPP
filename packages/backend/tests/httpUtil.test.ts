@@ -1,4 +1,5 @@
 import { buildEndpoint } from "#utils/http";
+import { fakeRequest } from "#fakes/caido";
 import { passesContentTypeGating, isJsContentType } from "#utils/http";
 
 import { configStore } from "#stores/configStore";
@@ -8,22 +9,14 @@ let originalNoSniff: readonly string[];
 describe("buildEndpoint", () => {
   // Add a test for building the http endpoint
   it("should build correct HTTP endpoint", () => {
-    const req = {
-      getTls: () => false,
-      getHost: () => "example.com",
-      getPath: () => "/test",
-    };
+    const req = fakeRequest({ url: "http://example.com/test" });
     const endpoint = buildEndpoint(req);
     expect(endpoint).toBe("http://example.com/test");
   });
 
   // Add a test for building the https endpoint
   it("should build correct HTTPS endpoint", () => {
-    const req = {
-      getTls: () => true,
-      getHost: () => "secure.example.com",
-      getPath: () => "/secure",
-    };
+    const req = fakeRequest({ url: "https://secure.example.com/secure" });
     const endpoint = buildEndpoint(req);
     expect(endpoint).toBe("https://secure.example.com/secure");
   });

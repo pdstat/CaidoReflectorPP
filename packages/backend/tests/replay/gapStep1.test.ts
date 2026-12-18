@@ -1,4 +1,4 @@
-import { runFixture, type ReplayFixture, type EscapeSpec } from "./replayHarness.js";
+import { runFixture, type ReplayFixture, type EscapeSpec, required } from "./replayHarness.js";
 
 // Step 1 of docs/reflection-gap-plan.md: script data blocks, extra rawtext elements and
 // tag/attribute name positions, driven end-to-end through the real detection code.
@@ -32,28 +32,32 @@ const DROP_NAME_BREAKOUTS: EscapeSpec = {
 
 describe("script data blocks", () => {
   test("a </script> breakout from a non-JS script type is critical", async () => {
-    const f = await finding(
-      fixture(
-        "tmpl",
-        `<html><body><script type="text/x-template">hi __REFLECT__</script></body></html>`,
+    const f = required(
+      await finding(
+        fixture(
+          "tmpl",
+          `<html><body><script type="text/x-template">hi __REFLECT__</script></body></html>`,
+        ),
       ),
     );
-    expect(f?.confirmed).toBe(true);
-    expect(f!.context).toBe("Script Data Block (template)");
-    expect(f!.severity).toBe("critical");
+    expect(f.confirmed).toBe(true);
+    expect(f.context).toBe("Script Data Block (template)");
+    expect(f.severity).toBe("critical");
   });
 
   test("an escaped </ sequence keeps the data block sealed", async () => {
-    const f = await finding(
-      fixture(
-        "tmpl-escaped",
-        `<html><body><script type="text/plain">__REFLECT__</script></body></html>`,
-        { default: "raw", sequences: { "</": "<\\/" } },
+    const f = required(
+      await finding(
+        fixture(
+          "tmpl-escaped",
+          `<html><body><script type="text/plain">__REFLECT__</script></body></html>`,
+          { default: "raw", sequences: { "</": "<\\/" } },
+        ),
       ),
     );
-    expect(f?.context).toBe("Script Data Block");
-    expect(f!.aggressive ?? []).not.toContain("<");
-    expect(f!.severity).not.toBe("critical");
+    expect(f.context).toBe("Script Data Block");
+    expect(f.aggressive ?? []).not.toContain("<");
+    expect(f.severity).not.toBe("critical");
   });
 });
 
@@ -61,12 +65,12 @@ describe("rawtext elements", () => {
   test.each(["noembed", "noframes"])(
     "<%s> content closed by its end tag opens markup (high)",
     async (tag) => {
-      const f = await finding(
-        fixture(tag, `<html><body><${tag}>__REFLECT__</${tag}></body></html>`),
+      const f = required(
+        await finding(fixture(tag, `<html><body><${tag}>__REFLECT__</${tag}></body></html>`)),
       );
-      expect(f?.confirmed).toBe(true);
-      expect(f!.context).toBe("RAWTEXT/RCDATA Element");
-      expect(f!.severity).toBe("high");
+      expect(f.confirmed).toBe(true);
+      expect(f.context).toBe("RAWTEXT/RCDATA Element");
+      expect(f.severity).toBe("high");
     },
   );
 
@@ -80,66 +84,78 @@ describe("rawtext elements", () => {
 
 describe("tag and attribute names", () => {
   test("a value that starts an attribute name injects a handler (high)", async () => {
-    const f = await finding(
-      fixture("attr-start", `<html><body><input __REFLECT__ type=text></body></html>`),
+    const f = required(
+      await finding(
+        fixture("attr-start", `<html><body><input __REFLECT__ type=text></body></html>`),
+      ),
     );
-    expect(f?.confirmed).toBe(true);
-    expect(f!.context).toBe("Attribute Name");
-    expect(f!.severity).toBe("high");
+    expect(f.confirmed).toBe(true);
+    expect(f.context).toBe("Attribute Name");
+    expect(f.severity).toBe("high");
   });
 
   test("a value starting an attribute name needs only '=' (high)", async () => {
-    const f = await finding(
-      fixture(
-        "attr-start-eq",
-        `<html><body><input __REFLECT__ type=text></body></html>`,
-        DROP_NAME_BREAKOUTS,
+    const f = required(
+      await finding(
+        fixture(
+          "attr-start-eq",
+          `<html><body><input __REFLECT__ type=text></body></html>`,
+          DROP_NAME_BREAKOUTS,
+        ),
       ),
     );
-    expect(f!.aggressive).toContain("=");
-    expect(f!.severity).toBe("high");
+    expect(f.aggressive).toContain("=");
+    expect(f.severity).toBe("high");
   });
 
   test("a partial attribute name with separators and '=' is high", async () => {
-    const f = await finding(
-      fixture("attr-partial", `<html><body><div data-__REFLECT__="x">hi</div></body></html>`),
+    const f = required(
+      await finding(
+        fixture("attr-partial", `<html><body><div data-__REFLECT__="x">hi</div></body></html>`),
+      ),
     );
-    expect(f!.context).toBe("Attribute Name (partial)");
-    expect(f!.severity).toBe("high");
+    expect(f.context).toBe("Attribute Name (partial)");
+    expect(f.severity).toBe("high");
   });
 
   test("a partial attribute name with '=' but no separator is low", async () => {
-    const f = await finding(
-      fixture(
-        "attr-partial-eq",
-        `<html><body><div data-__REFLECT__="x">hi</div></body></html>`,
-        DROP_NAME_BREAKOUTS,
+    const f = required(
+      await finding(
+        fixture(
+          "attr-partial-eq",
+          `<html><body><div data-__REFLECT__="x">hi</div></body></html>`,
+          DROP_NAME_BREAKOUTS,
+        ),
       ),
     );
-    expect(f?.confirmed).toBe(true);
-    expect(f!.context).toBe("Attribute Name (partial)");
-    expect(f!.severity).toBe("low");
+    expect(f.confirmed).toBe(true);
+    expect(f.context).toBe("Attribute Name (partial)");
+    expect(f.severity).toBe("low");
   });
 
   test("tag name control with separators and '=' is high", async () => {
-    const f = await finding(
-      fixture("tag-name", `<html><body><__REFLECT__ class="a">hi</__REFLECT__></body></html>`),
+    const f = required(
+      await finding(
+        fixture("tag-name", `<html><body><__REFLECT__ class="a">hi</__REFLECT__></body></html>`),
+      ),
     );
-    expect(f?.confirmed).toBe(true);
-    expect(f!.context).toBe("Tag Name");
-    expect(f!.severity).toBe("high");
+    expect(f.confirmed).toBe(true);
+    expect(f.context).toBe("Tag Name");
+    expect(f.severity).toBe("high");
   });
 
   test("letters-only tag name control is confirmed but low", async () => {
-    const f = await finding(
-      fixture(
-        "tag-name-letters",
-        `<html><body><x-__REFLECT__ class="a">hi</x-__REFLECT__></body></html>`,
-        { ...DROP_NAME_BREAKOUTS, map: { ...DROP_NAME_BREAKOUTS.map, "=": "drop" } },
+    const f = required(
+      await finding(
+        fixture(
+          "tag-name-letters",
+          `<html><body><x-__REFLECT__ class="a">hi</x-__REFLECT__></body></html>`,
+          { ...DROP_NAME_BREAKOUTS, map: { ...DROP_NAME_BREAKOUTS.map, "=": "drop" } },
+        ),
       ),
     );
-    expect(f?.confirmed).toBe(true);
-    expect(f!.context).toBe("Tag Name");
-    expect(f!.severity).toBe("low");
+    expect(f.confirmed).toBe(true);
+    expect(f.context).toBe("Tag Name");
+    expect(f.severity).toBe("low");
   });
 });

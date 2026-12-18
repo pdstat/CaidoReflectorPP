@@ -185,11 +185,13 @@ function stepBrace(scan: LexScan, char: string | undefined): void {
   if (!braces.length) {
     return;
   }
+  const top = braces.length - 1;
+  const depth = braces[top] ?? 0;
   if (char === "{") {
-    braces[braces.length - 1]! += 1;
+    braces[top] = depth + 1;
   } else if (char === "}") {
-    if (braces[braces.length - 1]! > 0) {
-      braces[braces.length - 1]! -= 1;
+    if (depth > 0) {
+      braces[top] = depth - 1;
     } else {
       braces.pop();
       scan.state = 3;
@@ -282,7 +284,7 @@ describe("JsLexer", () => {
   });
 
   // State at the offset of the first `mark`, as JsResponseBodyPayloadGenerator reads it.
-  const stateAt = (src: string, mark: string): number => lexAll(src)[src.indexOf(mark) + 1]!;
+  const stateAt = (src: string, mark: string): number => lexAll(src)[src.indexOf(mark) + 1] ?? -1;
 
   test.each([
     ['t = `a${f("VAL")}b`', 1],

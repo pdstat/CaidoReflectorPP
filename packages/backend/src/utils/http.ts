@@ -1,32 +1,19 @@
 import type { PageScheme } from "#analysis/redirectAnalysis";
+import type { CaidoRequest, ProbeSpec } from "#core/caido";
 import { configStore } from "#stores/configStore";
 
-// Build a canonical endpoint string. Some callers may pass a request wrapper that only exposes
-// toSpec(); in that case unwrap before reading connection details.
-export const buildEndpoint = (obj: any) => {
-  let target = obj;
-  if (isSpecWrapper(target)) {
-    try {
-      target = target.toSpec();
-    } catch {
-      /* ignore */
-    }
+type EndpointSource = CaidoRequest | ProbeSpec | undefined;
+
+/** The request's scheme, host and path. Throws for a missing request, as it always has. */
+export const buildEndpoint = (target: EndpointSource): string => {
+  if (target === undefined) {
+    throw new TypeError("Cannot build an endpoint without a request");
   }
-  const getTls = typeof target.getTls === "function" ? target.getTls() : false;
-  const host = typeof target.getHost === "function" ? target.getHost() : "";
-  const path = typeof target.getPath === "function" ? target.getPath() : "";
-  return (getTls ? "https://" : "http://") + host + path;
+  return (target.getTls() ? "https://" : "http://") + target.getHost() + target.getPath();
 };
 
-function isSpecWrapper(target: unknown): boolean {
-  const candidate = target as { getTls?: unknown; toSpec?: unknown } | null | undefined;
-  return (
-    !!candidate && typeof candidate.getTls !== "function" && typeof candidate.toSpec === "function"
-  );
-}
-
-export const pageSchemeOf = (obj: any): PageScheme =>
-  buildEndpoint(obj).startsWith("https://") ? "https" : "http";
+export const pageSchemeOf = (target: EndpointSource): PageScheme =>
+  buildEndpoint(target).startsWith("https://") ? "https" : "http";
 
 // Standalone JavaScript responses. Not HTML-sniffable, so passesContentTypeGating
 // rejects them, but their body is a prime reflected-XSS context (JSONP callbacks,
@@ -62,7 +49,8 @@ const XML_CONTENT_TYPES = new Set<string>([
 
 const baseContentType = (raw: string | string[] | undefined): string => {
   const ct = Array.isArray(raw) ? raw.find((v) => v && v.trim() !== "") : raw;
-  return (ct ?? "").split(";")[0]!.trim().toLowerCase();
+  const [base = ""] = (ct ?? "").split(";");
+  return base.trim().toLowerCase();
 };
 
 // An XML document, read by its own generator (analysis/xmlSse.ts). Whether it is scanned at

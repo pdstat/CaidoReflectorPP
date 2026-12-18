@@ -3,58 +3,35 @@ import { scanRetries } from "#stores/scanRetryStore";
 import { configStore } from "#stores/configStore";
 import { reqParamsStore } from "#stores/paramStore";
 import { SEND_TIMEOUTS } from "#net/probeLimiter";
+import type { CaidoResponse, Exchange, FindingSpec, ProbeSpec, SendOptions } from "#core/caido";
+import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
 
 // Each test uses its own host: the limiter singleton keeps per-domain state across tests.
-const request = (host: string, query: string) => ({
-  toSpec: () => {
-    let q = query;
-    return {
-      getQuery: () => q,
-      setQuery: (v: string) => {
-        q = v;
-      },
-      getMethod: () => "GET",
-      getHeader: (): undefined => undefined,
-      getHeaders: () => ({}),
-      getBody: (): undefined => undefined,
-      getTls: () => false,
-      getHost: () => host,
-      getPath: () => "/page",
-    };
-  },
-  getMethod: () => "GET",
-  getHost: () => host,
-  getPath: () => "/page",
-  getQuery: () => query,
-  getTls: () => false,
-});
+const request = (host: string, query: string) =>
+  fakeRequest({ url: `http://${host}/page?${query}` });
 
-const htmlResponse = (body: string, code = 200, headers: Record<string, string> = {}) => ({
-  getCode: () => code,
-  getBody: () => ({ toText: () => body }),
-  getHeader: (name: string) => {
-    const all: Record<string, string> = { "Content-Type": "text/html", ...headers };
-    return all[name] !== undefined ? [all[name]] : undefined;
-  },
-  getHeaders: () => ({}),
-});
+const htmlResponse = (body: string, code = 200, headers: Record<string, string> = {}) =>
+  fakeResponse(
+    { code, body, headers: { "Content-Type": "text/html", ...headers } },
+    { getHeaders: () => ({}) },
+  );
 
 // Echoes the decoded `q` value into HTML; `status` picks the probe response code.
 function makeSdk(status: () => number = () => 200, headers: Record<string, string> = {}) {
-  const send = vi.fn(async (spec: any, _options?: unknown) => {
-    const m = String(spec.getQuery()).match(/q=([^&]*)/);
+  const send = vi.fn(async (spec: ProbeSpec, _options?: SendOptions): Promise<Exchange> => {
+    const m = spec.getQuery().match(/q=([^&]*)/);
     let value = "";
     try {
       value = decodeURIComponent(m?.[1] ?? "");
     } catch {
       value = m?.[1] ?? "";
     }
-    return { response: htmlResponse(`<p>${value}</p>`, status(), headers) };
+    return fakeExchange(htmlResponse(`<p>${value}</p>`, status(), headers));
   });
   return {
     console: { log: vi.fn(), error: vi.fn() },
     requests: { send },
-    findings: { create: vi.fn(async (): Promise<undefined> => undefined) },
+    findings: { create: vi.fn(async (_spec: FindingSpec): Promise<undefined> => undefined) },
   };
 }
 
@@ -66,7 +43,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  (reqParamsStore as any)._store = undefined;
+  reqParamsStore._store = undefined;
 });
 
 describe("run() probe routing", () => {
@@ -125,7 +102,7 @@ describe("dropped scans run once more when their domain is idle", () => {
     await retryDroppedScans(healthy);
     expect(healthy.findings.create).toHaveBeenCalledTimes(1);
     expect(healthy.console.log).toHaveBeenCalledWith(
-      "[Reflector++] Retrying dropped scan of GET /page",
+      "[Reflector++] Retrying dropped scan of GET http://retry.test/page?q=hello",
     );
     expect(scanRetries.stats()).toMatchObject({
       pending: before.pending,
@@ -150,7 +127,7 @@ describe("dropped scans run once more when their domain is idle", () => {
       retried: before.retried + 1,
       missed: before.missed + 1,
     });
-    expect(after.missedRequests[0]).toBe("GET /page");
+    expect(after.missedRequests[0]).toBe("GET http://retry-missed.test/page?q=hello");
 
     const later = makeSdk();
     await retryDroppedScans(later);
@@ -172,24 +149,23 @@ describe("dropped scans run once more when their domain is idle", () => {
 
 describe("run() low-severity findings toggle", () => {
   // A generic response header with CR/LF stripped: confirmed, but scored low.
-  const headerEcho = (value: string) => ({
-    getCode: () => 200,
-    getBody: () => ({ toText: () => "<p>ok</p>" }),
-    getHeader: (name: string) => (name === "Content-Type" ? ["text/html"] : undefined),
-    getHeaders: () => ({ "Content-Type": ["text/html"], "X-Echo": [value.replace(/[\r\n]/g, "")] }),
-  });
+  const headerEcho = (value: string): CaidoResponse =>
+    fakeResponse({
+      body: "<p>ok</p>",
+      headers: { "Content-Type": ["text/html"], "X-Echo": [value.replace(/[\r\n]/g, "")] },
+    });
 
   function headerEchoSdk() {
     const sdk = makeSdk();
-    sdk.requests.send.mockImplementation(async (spec: any) => {
-      const m = String(spec.getQuery()).match(/q=([^&]*)/);
+    sdk.requests.send.mockImplementation(async (spec: ProbeSpec) => {
+      const m = spec.getQuery().match(/q=([^&]*)/);
       let value = "";
       try {
         value = decodeURIComponent(m?.[1] ?? "");
       } catch {
         value = m?.[1] ?? "";
       }
-      return { response: headerEcho(value) };
+      return fakeExchange(headerEcho(value));
     });
     return sdk;
   }
@@ -224,15 +200,15 @@ describe("run() gadget findings toggle", () => {
 
   function tagNameSdk() {
     const sdk = makeSdk();
-    sdk.requests.send.mockImplementation(async (spec: any) => {
-      const m = String(spec.getQuery()).match(/q=([^&]*)/);
+    sdk.requests.send.mockImplementation(async (spec: ProbeSpec) => {
+      const m = spec.getQuery().match(/q=([^&]*)/);
       let value = "";
       try {
         value = decodeURIComponent(m?.[1] ?? "");
       } catch {
         value = m?.[1] ?? "";
       }
-      return { response: tagNamePage(value) };
+      return fakeExchange(tagNamePage(value));
     });
     return sdk;
   }
@@ -273,24 +249,20 @@ describe("run() finding dedupe key", () => {
   const allowed = (v: string) =>
     (v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\")) ||
     (v.startsWith("https://shop.example") && !/[\s<>"'\\]/.test(v));
-  const redirectTo = (value: string) => ({
-    getCode: () => 302,
-    getBody: () => ({ toText: () => "" }),
-    getHeader: (name: string) => (name === "Location" ? [allowed(value) ? value : "/"] : undefined),
-    getHeaders: () => ({ Location: [allowed(value) ? value : "/"] }),
-  });
+  const redirectTo = (value: string): CaidoResponse =>
+    fakeResponse({ code: 302, body: "", headers: { Location: [allowed(value) ? value : "/"] } });
 
   function redirectSdk() {
     const sdk = makeSdk();
-    sdk.requests.send.mockImplementation(async (spec: any) => {
-      const m = String(spec.getQuery()).match(/q=([^&]*)/);
+    sdk.requests.send.mockImplementation(async (spec: ProbeSpec) => {
+      const m = spec.getQuery().match(/q=([^&]*)/);
       let value = "";
       try {
         value = decodeURIComponent(m?.[1] ?? "");
       } catch {
         value = m?.[1] ?? "";
       }
-      return { response: redirectTo(value) };
+      return fakeExchange(redirectTo(value));
     });
     return sdk;
   }

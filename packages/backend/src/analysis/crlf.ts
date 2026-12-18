@@ -1,5 +1,6 @@
+import type { CaidoRequest, CaidoResponse } from "#core/caido";
 import type { RequestParameter } from "#core/types";
-import { isScanAborted } from "#net/probeLimiter";
+import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
 import { randomValue } from "#utils/text";
 import { encodeForSource, mutateParamValue } from "#utils/query";
 
@@ -46,11 +47,11 @@ function variantsFor(param: RequestParameter): CrlfVariant[] {
 }
 
 async function send(
-  sdk: any,
-  request: any,
+  sdk: ScanSdk,
+  request: CaidoRequest,
   param: RequestParameter,
   value: string,
-): Promise<any | undefined> {
+): Promise<CaidoResponse | undefined> {
   const spec = request.toSpec();
   mutateParamValue(spec, param, encodeForSource(param, value), sdk);
   try {
@@ -64,8 +65,8 @@ async function send(
   }
 }
 
-function hasHeader(response: any, name: string): boolean {
-  const headers: Record<string, unknown> = response?.getHeaders?.() ?? {};
+function hasHeader(response: CaidoResponse, name: string): boolean {
+  const headers = response.getHeaders();
   const wanted = name.toLowerCase();
   return Object.keys(headers).some((k) => k.toLowerCase() === wanted);
 }
@@ -76,13 +77,11 @@ function isOutsideRedirectRange(code: number): boolean {
 
 // A browser follows a 3xx with a Location and never renders its body. An empty Location
 // (the value opened the header) is not followed, so its body still renders.
-function isFollowedRedirect(response: any): boolean {
-  const code: number = response?.getCode?.() ?? 0;
-  if (isOutsideRedirectRange(code)) {
+function isFollowedRedirect(response: CaidoResponse): boolean {
+  if (isOutsideRedirectRange(response.getCode())) {
     return false;
   }
-  const headers: Record<string, unknown> = response?.getHeaders?.() ?? {};
-  return locationOf(headers) !== "";
+  return locationOf(response.getHeaders()) !== "";
 }
 
 function locationOf(headers: Record<string, unknown>): string {
@@ -92,16 +91,16 @@ function locationOf(headers: Record<string, unknown>): string {
 
 // Whether a doubled line break after `prefix` puts markup in a body a browser renders.
 async function bodyRendered(
-  sdk: any,
-  request: any,
+  sdk: ScanSdk,
+  request: CaidoRequest,
   param: RequestParameter,
   prefix: string,
   lineBreak: string,
 ): Promise<"rendered" | "redirect" | "absent"> {
   const marker = randomValue(8);
   const res = await send(sdk, request, param, `${prefix}${lineBreak}${lineBreak}<b>${marker}</b>`);
-  const bodyText: string = res?.getBody?.()?.toText?.() ?? "";
-  if (!bodyText.includes(`<b>${marker}</b>`)) {
+  const bodyText = res?.getBody()?.toText() ?? "";
+  if (!res || !bodyText.includes(`<b>${marker}</b>`)) {
     return "absent";
   }
   return isFollowedRedirect(res) ? "redirect" : "rendered";
@@ -110,8 +109,8 @@ async function bodyRendered(
 // The first variant that injects a header, then whether a doubled variant reaches the body.
 // A send error stops the ladder: an inconclusive probe is not a filtered variant.
 export async function runCrlfLadder(
-  sdk: any,
-  request: any,
+  sdk: ScanSdk,
+  request: CaidoRequest,
   param: RequestParameter,
 ): Promise<CrlfResult | undefined> {
   const prefix = param.value ?? "";

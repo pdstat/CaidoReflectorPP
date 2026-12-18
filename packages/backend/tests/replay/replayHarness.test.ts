@@ -1,4 +1,5 @@
-import { runFixture, buildReplaySdk, type ReplayFixture } from "./replayHarness.js";
+import { runFixture, buildReplaySdk, type ReplayFixture, required } from "./replayHarness.js";
+import { fakeSpec } from "#fakes/caido";
 import exampleFixture from "./example.fixture.js";
 import jsonBodyFixture from "./json-body.fixture.js";
 import genericHeaderFixture from "./generic-header.fixture.js";
@@ -17,12 +18,12 @@ import jsonErrorStringFixture from "./json-structure-error-string.fixture.js";
 describe("replay harness", () => {
   test("reproduces a confirmed JS-string breakout through the real detection code", async () => {
     const { body } = await runFixture(exampleFixture);
-    const f = body.find((p) => p.name === "u");
+    const f = required(body.find((p) => p.name === "u"));
     expect(f).toBeDefined();
-    expect(f!.confirmed).toBe(true);
-    expect(/script/i.test(f!.context)).toBe(true);
-    expect(f!.severity).toBe("critical");
-    expect(f!.aggressive).toContain('"');
+    expect(f.confirmed).toBe(true);
+    expect(/script/i.test(f.context)).toBe(true);
+    expect(f.severity).toBe("critical");
+    expect(f.aggressive).toContain('"');
   });
 
   test("an all-escaped server yields no confirmed finding (regression-safe baseline)", async () => {
@@ -50,49 +51,49 @@ describe("replay harness", () => {
 
   test("confirms a JSON request-body param reflected into a JS string (FN class fixed)", async () => {
     const { body } = await runFixture(jsonBodyFixture);
-    const f = body.find((p) => p.name === "body.imp[0].tagid");
+    const f = required(body.find((p) => p.name === "body.imp[0].tagid"));
     expect(f).toBeDefined();
-    expect(f!.source).toBe("BodyJsonRaw");
-    expect(f!.confirmed).toBe(true);
-    expect(/script/i.test(f!.context)).toBe(true);
-    expect(f!.aggressive).toContain("'");
+    expect(f.source).toBe("BodyJsonRaw");
+    expect(f.confirmed).toBe(true);
+    expect(/script/i.test(f.context)).toBe(true);
+    expect(f.aggressive).toContain("'");
   });
 
   test("a generic-header reflection scores low end-to-end even with surviving chars", async () => {
     const { header } = await runFixture(genericHeaderFixture);
-    const f = header.find((p) => p.name === "cb");
+    const f = required(header.find((p) => p.name === "cb"));
     expect(f).toBeDefined();
-    expect(f!.confirmed).toBe(true);
-    expect(f!.severity).toBe("low");
+    expect(f.confirmed).toBe(true);
+    expect(f.severity).toBe("low");
   });
 
   test("an escaped </ sequence in a script string is not a script-tag breakout (FP class fixed)", async () => {
     const { body } = await runFixture(scriptCloseFixture);
-    const f = body.find((p) => p.name === "_from");
+    const f = required(body.find((p) => p.name === "_from"));
     expect(f).toBeDefined();
-    expect(f!.confirmed).toBe(true);
-    expect(/script string/i.test(f!.context)).toBe(true);
-    expect(f!.aggressive).not.toContain("<");
-    expect(f!.severity).toBe("low");
+    expect(f.confirmed).toBe(true);
+    expect(/script string/i.test(f.context)).toBe(true);
+    expect(f.aggressive).not.toContain("<");
+    expect(f.severity).toBe("low");
   });
 
   test("entity-encoded HTML text does not escalate a sealed script string to HTML (FP class fixed)", async () => {
     const { body } = await runFixture(encodedTextFixture);
-    const f = body.find((p) => p.name === "q");
+    const f = required(body.find((p) => p.name === "q"));
     expect(f).toBeDefined();
-    expect(f!.confirmed).toBe(true);
-    expect(/script string/i.test(f!.context)).toBe(true);
-    expect(f!.severity).toBe("low");
+    expect(f.confirmed).toBe(true);
+    expect(/script string/i.test(f.context)).toBe(true);
+    expect(f.severity).toBe("low");
   });
 
   test("a correctly escaped nested JSON-in-JS string is not a backslash escape (FP class fixed)", async () => {
     const { body } = await runFixture(nestedJsonFixture);
-    const f = body.find((p) => p.name === "referrer");
+    const f = required(body.find((p) => p.name === "referrer"));
     expect(f).toBeDefined();
-    expect(f!.confirmed).toBe(true);
-    expect(/script string/i.test(f!.context)).toBe(true);
-    expect(f!.aggressive).not.toContain("\\");
-    expect(f!.severity).toBe("low");
+    expect(f.confirmed).toBe(true);
+    expect(/script string/i.test(f.context)).toBe(true);
+    expect(f.aggressive).not.toContain("\\");
+    expect(f.severity).toBe("low");
   });
 
   test("a value re-quoted once it contains a space is not an unquoted-attribute breakout (FP class fixed)", async () => {
@@ -170,12 +171,9 @@ describe("replay harness", () => {
 
   test("the replay prober models the server transformation (escape map applied)", async () => {
     const sdk = buildReplaySdk(exampleFixture);
-    const spec = {
-      getQuery: () => "u=" + encodeURIComponent('A"B<C'),
-      getBody: (): undefined => undefined,
-    };
+    const spec = fakeSpec({}, { getQuery: () => "u=" + encodeURIComponent('A"B<C') });
     const resp = await sdk.requests.send(spec);
     // raw escape -> the quote and tag chars survive verbatim in the reflected position.
-    expect(resp.response.getBody().toText()).toContain('{"u":"A"B<C"}');
+    expect(resp.response.getBody()?.toText()).toContain('{"u":"A"B<C"}');
   });
 });

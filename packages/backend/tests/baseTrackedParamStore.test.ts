@@ -7,13 +7,13 @@ class TestStore extends BaseTrackedParamStore {
     super();
   }
   addParam(endpoint: string, p: TrackedParam, vs = false) {
-    (this as any).add(endpoint, p, vs);
+    this.add(endpoint, p, vs);
   }
   hasParam(endpoint: string, p: TrackedParam, vs = false) {
-    return (this as any).has(endpoint, p, vs);
+    return this.has(endpoint, p, vs);
   }
   count(endpoint: string) {
-    return ((this as any).reqParams.get(endpoint) || []).length;
+    return (this.reqParams.get(endpoint) || []).length;
   }
 }
 

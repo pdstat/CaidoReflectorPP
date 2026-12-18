@@ -1,4 +1,5 @@
-import type { ParamSource, RequestParameter, Wrapping } from "#core/types";
+import type { CaidoRequest, ProbeSpec } from "#core/caido";
+import type { LogSdk, ParamSource, RequestParameter, Wrapping } from "#core/types";
 import { buildEndpoint } from "#utils/http";
 import { reqParamsStore } from "#stores/paramStore";
 import type { TrackedParam } from "#stores/trackedParam";
@@ -238,19 +239,6 @@ function childEntries(obj: unknown): Array<[string, unknown]> {
   return [];
 }
 
-interface RequestBody {
-  toText?: () => string;
-}
-
-interface RequestSpec {
-  getMethod?: () => string;
-  getQuery?: () => string;
-  getHeader?: (name: string) => string[] | undefined;
-  getHeaders?: () => Record<string, string | string[]>;
-  getBody?: () => RequestBody;
-  getPath?: () => string;
-}
-
 interface EnumerationContext {
   endpoint: string;
   respCode: number;
@@ -341,8 +329,8 @@ function addEncodedPairs(ctx: EnumerationContext, text: string, sources: PairSou
   }
 }
 
-function addQueryParams(ctx: EnumerationContext, spec: RequestSpec): void {
-  const rawQuery = spec.getQuery?.();
+function addQueryParams(ctx: EnumerationContext, spec: ProbeSpec): void {
+  const rawQuery = spec.getQuery();
   if (rawQuery) {
     addEncodedPairs(ctx, rawQuery, {
       plain: "URL",
@@ -353,8 +341,8 @@ function addQueryParams(ctx: EnumerationContext, spec: RequestSpec): void {
   }
 }
 
-function addCookieParams(ctx: EnumerationContext, spec: RequestSpec): void {
-  const cookiesHeader = spec.getHeader?.("Cookie")?.join("; ") ?? "";
+function addCookieParams(ctx: EnumerationContext, spec: ProbeSpec): void {
+  const cookiesHeader = spec.getHeader("Cookie")?.join("; ") ?? "";
   if (!cookiesHeader) {
     return;
   }
@@ -392,21 +380,21 @@ function addRawJsonBodyParams(ctx: EnumerationContext, text: string): void {
   }
 }
 
-function firstHeaderValue(spec: RequestSpec, name: string): string {
-  return spec.getHeader?.(name)?.[0] ?? "";
+function firstHeaderValue(spec: ProbeSpec, name: string): string {
+  return spec.getHeader(name)?.[0] ?? "";
 }
 
-function addBodyParams(ctx: EnumerationContext, spec: RequestSpec): void {
-  const bodyObj = ctx.method === "POST" ? spec.getBody?.() : undefined;
+function addBodyParams(ctx: EnumerationContext, spec: ProbeSpec): void {
+  const bodyObj = ctx.method === "POST" ? spec.getBody() : undefined;
   if (!bodyObj) {
     return;
   }
   const contentType = firstHeaderValue(spec, "Content-Type");
   if (contentType.includes("application/json")) {
-    addRawJsonBodyParams(ctx, bodyObj.toText?.() ?? "");
+    addRawJsonBodyParams(ctx, bodyObj.toText());
   }
   if (contentType.includes("application/x-www-form-urlencoded")) {
-    addEncodedPairs(ctx, (bodyObj.toText as () => string)(), {
+    addEncodedPairs(ctx, bodyObj.toText(), {
       plain: "Body",
       wrapped: "BodyB64",
       json: "BodyJson",
@@ -417,7 +405,7 @@ function addBodyParams(ctx: EnumerationContext, spec: RequestSpec): void {
 
 interface HeaderScan {
   ctx: EnumerationContext;
-  spec: RequestSpec;
+  spec: ProbeSpec;
   seenHeaders: Set<string>;
 }
 
@@ -426,8 +414,8 @@ function addHeaderParam(scan: HeaderScan, name: string): void {
   if (scan.seenHeaders.has(lower)) {
     return;
   }
-  const vals = scan.spec.getHeader?.(name);
-  const value = Array.isArray(vals) ? vals[0] : vals;
+  const vals = scan.spec.getHeader(name);
+  const value = vals?.[0];
   if (!value || value.length < MIN_HEADER_VALUE_LEN) {
     return;
   }
@@ -436,7 +424,7 @@ function addHeaderParam(scan: HeaderScan, name: string): void {
 }
 
 // Request headers reflected in the response body: the usual suspects, then any custom ones.
-function addHeaderParams(ctx: EnumerationContext, spec: RequestSpec): void {
+function addHeaderParams(ctx: EnumerationContext, spec: ProbeSpec): void {
   if (!configStore.getCheckRequestHeaderReflections()) {
     return;
   }
@@ -444,8 +432,7 @@ function addHeaderParams(ctx: EnumerationContext, spec: RequestSpec): void {
   for (const name of CHECKED_REQUEST_HEADERS) {
     addHeaderParam(scan, name);
   }
-  const allHeaders: Record<string, string | string[]> =
-    typeof spec.getHeaders === "function" ? spec.getHeaders() : {};
+  const allHeaders = spec.getHeaders();
   for (const name of Object.keys(allHeaders)) {
     const lower = name.toLowerCase();
     if (SKIP_REQUEST_HEADERS.has(lower)) {
@@ -458,11 +445,11 @@ function addHeaderParams(ctx: EnumerationContext, spec: RequestSpec): void {
   }
 }
 
-function addPathParams(ctx: EnumerationContext, spec: RequestSpec): void {
+function addPathParams(ctx: EnumerationContext, spec: ProbeSpec): void {
   if (!configStore.getCheckPathSegmentReflections()) {
     return;
   }
-  const path = spec.getPath?.() || "";
+  const path = spec.getPath();
   const segments = path.split("/").filter(Boolean);
   for (const [index, segment] of segments.entries()) {
     const seg = decodeURIComponent(segment);
@@ -479,16 +466,12 @@ function addPathParams(ctx: EnumerationContext, spec: RequestSpec): void {
   }
 }
 
-interface ConsoleSdk {
-  console?: { log?: (message: string) => void };
-}
-
-function logNoParams(sdk: unknown): void {
-  (sdk as ConsoleSdk | null | undefined)?.console?.log?.("[Reflector++] No (new) parameters found");
+function logNoParams(sdk: LogSdk | undefined): void {
+  sdk?.console.log("[Reflector++] No (new) parameters found");
 }
 
 function createContext(
-  spec: RequestSpec,
+  spec: ProbeSpec,
   responseCode: number | undefined,
   isTracking: boolean,
 ): EnumerationContext {
@@ -496,7 +479,7 @@ function createContext(
     endpoint: buildEndpoint(spec),
     respCode: typeof responseCode === "number" ? responseCode : 0,
     store: reqParamsStore.get(),
-    method: spec.getMethod?.() || "GET",
+    method: spec.getMethod() || "GET",
     isTracking,
     params: [],
   };
@@ -505,16 +488,12 @@ function createContext(
 // Unified parameter enumeration (URL query, Cookie, body, request headers, path segments)
 // Set track=false to avoid paramStore mutations (e.g., header-only scans)
 export function enumerateRequestParameters(
-  requestOrSpec: any,
-  sdk: any,
+  requestOrSpec: CaidoRequest | ProbeSpec,
+  sdk: LogSdk | undefined,
   responseCode?: number,
   track: boolean = true,
 ): RequestParameter[] {
-  const spec: RequestSpec | undefined =
-    typeof requestOrSpec?.toSpec === "function" ? requestOrSpec.toSpec() : requestOrSpec;
-  if (!spec) {
-    return [];
-  }
+  const spec = "toSpec" in requestOrSpec ? requestOrSpec.toSpec() : requestOrSpec;
   const ctx = createContext(spec, responseCode, track);
   addQueryParams(ctx, spec);
   addCookieParams(ctx, spec);

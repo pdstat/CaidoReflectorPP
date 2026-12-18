@@ -1,8 +1,10 @@
+import type { AnalyzedReflectedParameter } from "#core/types";
 import { configStore } from "#stores/configStore";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 import { probeLimiter } from "#net/probeLimiter";
 import { generateReport } from "#analysis/reporting";
-const firstVia = (f: any, ch: string): string | undefined => f?.variants?.[ch]?.[0]?.via;
+const firstVia = (f: AnalyzedReflectedParameter | undefined, ch: string): string | undefined =>
+  f?.variants?.[ch]?.[0]?.via;
 
 const page = (inner: string) =>
   `<html><head><meta charset="utf-8"></head><body>${inner}</body></html>`;
@@ -23,7 +25,7 @@ function found(
     },
     ...(probeBody ? { probeBody } : {}),
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
-  }).then((r) => r.body.find((p: any) => p.confirmed));
+  }).then((r) => r.body.find((p) => p.confirmed));
 }
 
 const strip = (re: RegExp): EscapeSpec => ({ custom: (v) => v.replace(re, "") });
@@ -39,7 +41,7 @@ describe("every probed char that did not arrive live is tried in every form", ()
       strip(/['\\<>"&]/g),
     );
     expect(f).toMatchObject({ severity: "critical" });
-    expect(f.aggressive).toContain("'");
+    expect(f?.aggressive).toContain("'");
     expect(firstVia(f, "'")).toBe("double-url");
   });
 
@@ -78,7 +80,7 @@ describe("every form that gets through is recorded", () => {
       map: { "<": "drop", ">": "drop" },
       custom: decodeEntities,
     });
-    expect(f.variants["<"]).toEqual([
+    expect(f?.variants?.["<"]).toEqual([
       { form: "&#60;", via: "html-entity", layer: "server" },
       { form: "&#0060;", via: "html-entity-padded", layer: "server" },
     ]);
@@ -90,7 +92,7 @@ describe("every form that gets through is recorded", () => {
       page(`<a href="javascript:show('__REFLECT__')">x</a>`),
       strip(/['\\<>"&]/g),
     );
-    expect(f.variants["'"]?.[0]).toEqual({ form: "%27", via: "double-url", layer: "browser" });
+    expect(f?.variants?.["'"]?.[0]).toEqual({ form: "%27", via: "double-url", layer: "browser" });
   });
 });
 
@@ -118,7 +120,7 @@ describe("request layout", () => {
       strict,
     );
     expect(firstVia(f, "<")).toBe("html-entity");
-    expect(f.refusedForms).toBe(2);
+    expect(f?.refusedForms).toBe(2);
   });
 
   test("the forms go in three requests: the parser-safe ones, %u alone, overlong alone", async () => {
@@ -145,7 +147,7 @@ describe("request layout", () => {
         return v;
       },
     });
-    const safe = sent.find((v) => v.includes("&#60;"))!;
+    const safe = sent.find((v) => v.includes("&#60;")) ?? "";
     for (const form of ["&#60", "&#x3c", "&lt", "\\74"]) {
       expect(safe).toMatch(new RegExp(form.replace(/[\\]/g, "\\\\") + "-"));
     }
@@ -175,7 +177,7 @@ describe("on a backlogged domain", () => {
       map: { "<": "drop", ">": "drop" },
       custom: decodeEntities,
     });
-    expect(Object.keys(f.variants)).toEqual(["<"]);
+    expect(Object.keys(f?.variants ?? {})).toEqual(["<"]);
     expect(firstVia(f, "<")).toBe("html-entity");
   });
 
@@ -207,18 +209,24 @@ describe("a request refused whole is split until what passes is found", () => {
     /[<>"']|%(3c|3e|22|27)|%u00|&(lt|gt|quot|apos);|&#(60|62|34|39);|\\x(3c|3e|22|27)|\\u00(3c|3e|22|27)/i;
   const refuse = (v: string) =>
     CANONICAL.test(v) ? "<html><body>Forbidden</body></html>" : undefined;
+  const namedEntities: Record<string, string> = { lt: "<", gt: ">", quot: '"', apos: "'" };
   const decodeAll = (v: string) =>
     v
-      .replace(/&#x([0-9a-f]+);?/gi, (_m, h) => String.fromCodePoint(parseInt(h, 16)))
-      .replace(/&#([0-9]+);?/g, (_m, d) => String.fromCodePoint(+d))
-      .replace(/&(lt|gt|quot|apos)(;?)/g, (m, n, semi) =>
-        n === "apos" && !semi ? m : ({ lt: "<", gt: ">", quot: '"', apos: "'" } as any)[n],
+      .replace(/&#x([0-9a-f]+);?/gi, (_m: string, h: string) =>
+        String.fromCodePoint(parseInt(h, 16)),
+      )
+      .replace(/&#([0-9]+);?/g, (_m: string, d: string) => String.fromCodePoint(+d))
+      .replace(/&(lt|gt|quot|apos)(;?)/g, (m: string, n: string, semi: string) =>
+        n === "apos" && !semi ? m : (namedEntities[n] ?? m),
       );
 
   test("an uncommon entity spelling the filter misses gets < through", async () => {
     const f = await found("waf-entity", page(`<p>__REFLECT__</p>`), { custom: decodeAll }, refuse);
     expect(f?.aggressive).toContain("<");
     expect(firstVia(f, "<")).toBe("html-entity-named-nosemi");
+    if (!f) {
+      throw new Error("no confirmed finding for waf-entity");
+    }
     expect(f.refusedForms).toBeGreaterThan(0);
     expect(generateReport(f)).toMatch(
       /\*\*Refused forms:\*\* \d+ encoded forms made the server refuse the value/,
@@ -247,8 +255,9 @@ describe("a request refused whole is split until what passes is found", () => {
       v.includes("&#60;") ? "<html><body>Forbidden</body></html>" : undefined,
     );
     expect(firstVia(one.f, "<")).toBe("html-entity-padded");
-    expect(one.f.refusedForms).toBe(1);
-    expect(open.f.refusedForms).toBeUndefined();
+    expect(one.f?.refusedForms).toBe(1);
+    expect(open.f).toBeDefined();
+    expect(open.f?.refusedForms).toBeUndefined();
     expect(one.sent - open.sent).toBeGreaterThan(3);
     expect(one.sent - open.sent).toBeLessThan(20);
   });

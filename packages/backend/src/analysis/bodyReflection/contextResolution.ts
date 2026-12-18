@@ -1,7 +1,7 @@
 // Context resolution helpers extracted from bodyReflection.ts
 // Converts raw detection arrays and baseline matches into a user-facing best context label.
 
-import { getReflectionContext } from "#analysis/bodyReflection/context";
+import { getReflectionContext, type Tag } from "#analysis/bodyReflection/context";
 
 const ATTR_IN_DQUOTE = "attrInDQuote";
 const ATTR_IN_SQUOTE = "attrInSQuote";
@@ -95,16 +95,16 @@ function flagLabels(
 export function resolveBestContext(
   baselineMatches: Array<[number, number]>,
   bodyText: string,
-  tags: any,
-  contextInfo: any,
+  tags: Tag[] | undefined,
+  contextInfo: { context?: string[] | undefined } | undefined,
 ): string {
   const bestContext = getReflectionContext(baselineMatches, bodyText, tags);
   if (!contextInfo?.context) {
     return bestContext;
   }
-  const ctxArr = contextInfo?.context ?? [];
+  const ctxArr = contextInfo.context;
   function hasFlag(flag: string): boolean {
-    return Boolean(ctxArr.includes(flag));
+    return ctxArr.includes(flag);
   }
   // The real enclosing quote of a quoted attribute, so scoring rejects a
   // non-enclosing quote (inert) and credits the enclosing one (a breakout).

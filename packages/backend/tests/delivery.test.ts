@@ -16,57 +16,66 @@ function finding(over: Partial<AnalyzedReflectedParameter>): AnalyzedReflectedPa
   };
 }
 
+// The one finding delivery returns for `f`.
+function deliveredOne(input: AnalyzedReflectedParameter): AnalyzedReflectedParameter {
+  const [delivered] = applyRequestHeaderDelivery([input]);
+  if (!delivered) {
+    throw new Error("applyRequestHeaderDelivery returned no finding");
+  }
+  return delivered;
+}
+
 describe("Referer", () => {
   test("chars a browser percent-encodes are dropped and the finding re-scored", () => {
-    const [p] = applyRequestHeaderDelivery([finding({ aggressive: ["<", ">", '"'] })]);
-    expect(p!.aggressive).toBeUndefined();
-    expect(p!.severity).toBe("low");
+    const p = deliveredOne(finding({ aggressive: ["<", ">", '"'] }));
+    expect(p.aggressive).toBeUndefined();
+    expect(p.severity).toBe("low");
   });
 
   test("a backtick arrives raw, so a template literal breakout stays critical", () => {
-    const [p] = applyRequestHeaderDelivery([
+    const p = deliveredOne(
       finding({
         context: "JS Template Literal",
         severity: "critical",
         aggressive: ["`", "<", "/"],
       }),
-    ]);
-    expect(p!.aggressive).toEqual(["`", "/"]);
-    expect(p!.severity).toBe("critical");
+    );
+    expect(p.aggressive).toEqual(["`", "/"]);
+    expect(p.severity).toBe("critical");
   });
 
   test("a single quote arrives raw in the path, so a single-quoted string breakout stays critical", () => {
-    const [p] = applyRequestHeaderDelivery([
+    const p = deliveredOne(
       finding({
         context: "Script String (')",
         severity: "critical",
         aggressive: ["'", "<", ";"],
       }),
-    ]);
-    expect(p!.aggressive).toEqual(["'", ";"]);
-    expect(p!.severity).toBe("critical");
+    );
+    expect(p.aggressive).toEqual(["'", ";"]);
+    expect(p.severity).toBe("critical");
   });
 
   test("a javascript: scheme never arrives in a Referer", () => {
-    const [p] = applyRequestHeaderDelivery([
+    const p = deliveredOne(
       finding({
         context: "Script String into URL Sink (location)",
         severity: "critical",
         aggressive: ["javascript:"],
       }),
-    ]);
-    expect(p!.severity).toBe("low");
+    );
+    expect(p.severity).toBe("low");
   });
 
   test("re-scoring never raises a capped severity", () => {
-    const [p] = applyRequestHeaderDelivery([
+    const p = deliveredOne(
       finding({
         context: "JS Template Literal",
         severity: "medium",
         aggressive: ["`", "<"],
       }),
-    ]);
-    expect(p!.severity).toBe("medium");
+    );
+    expect(p.severity).toBe("medium");
   });
 
   test("nothing dropped leaves the finding as it is", () => {
@@ -77,23 +86,21 @@ describe("Referer", () => {
 
 describe("other request headers", () => {
   test("a User-Agent finding above low is capped as a header-source gadget", () => {
-    const [p] = applyRequestHeaderDelivery([
-      finding({ name: "header:User-Agent", severity: "critical" }),
-    ]);
-    expect(p!.severity).toBe("low");
-    expect(gadgetFor(p!)).toBe("header-source");
-    expect(selectReportable([p!], { logLow: false, logGadgets: true })).toHaveLength(1);
+    const p = deliveredOne(finding({ name: "header:User-Agent", severity: "critical" }));
+    expect(p.severity).toBe("low");
+    expect(gadgetFor(p)).toBe("header-source");
+    expect(selectReportable([p], { logLow: false, logGadgets: true })).toHaveLength(1);
   });
 
   test("the gadget survives a context that has its own low gadget", () => {
-    const [p] = applyRequestHeaderDelivery([
+    const p = deliveredOne(
       finding({
         name: "header:X-Forwarded-For",
         context: "Script Data Block",
         severity: "critical",
       }),
-    ]);
-    expect(gadgetFor(p!)).toBe("header-source");
+    );
+    expect(gadgetFor(p)).toBe("header-source");
   });
 
   test("a low finding stays as it is", () => {
@@ -126,10 +133,8 @@ describe("other request headers", () => {
   });
 
   test("the report says the header is not sent by a victim's browser", () => {
-    const [p] = applyRequestHeaderDelivery([
-      finding({ name: "header:User-Agent", severity: "high" }),
-    ]);
-    expect(generateReport(p!)).toContain(
+    const p = deliveredOne(finding({ name: "header:User-Agent", severity: "high" }));
+    expect(generateReport(p)).toContain(
       "A victim's browser does not send a chosen value in this request header",
     );
   });

@@ -2,10 +2,13 @@
 // each probe response lower-cased and finds the markers as it would on a server that echoes
 // them as sent. Only the body is folded: codes, headers and the request stay as they are.
 
+import type { Exchange, ProbeSpec } from "#core/caido";
+import type { ScanSdk } from "#net/probeLimiter";
+
 // `target` with `key` replaced by `value`; its other methods stay bound to `target`.
 function withMember<T extends object>(target: T, key: string, value: unknown): T {
   return new Proxy(target, {
-    get(t, k) {
+    get(t, k): unknown {
       if (k === key) {
         return value;
       }
@@ -15,12 +18,12 @@ function withMember<T extends object>(target: T, key: string, value: unknown): T
   });
 }
 
-function lowerCasedProbe(probe: any): any {
-  const body = probe?.response?.getBody?.();
+function lowerCasedProbe(probe: Exchange): Exchange {
+  const body = probe.response.getBody();
   if (!body) {
     return probe;
   }
-  const text = (body.toText() ?? "").toLowerCase();
+  const text = body.toText().toLowerCase();
   const folded = { toText: () => text };
   return withMember(
     probe,
@@ -35,7 +38,8 @@ function lowerCasedProbe(probe: any): any {
  * Args:
  *   sdk: the scan's SDK; probes still go out through its `requests.send`.
  */
-export function withLowerCasedProbes<T extends { requests: any }>(sdk: T): T {
-  const send = (...args: unknown[]) => sdk.requests.send(...args).then(lowerCasedProbe);
+export function withLowerCasedProbes(sdk: ScanSdk): ScanSdk {
+  const send = (spec: ProbeSpec): Promise<Exchange> =>
+    sdk.requests.send(spec).then(lowerCasedProbe);
   return withMember(sdk, "requests", withMember(sdk.requests, "send", send));
 }

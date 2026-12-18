@@ -4,6 +4,7 @@ import { bodyScannable, isXmlContentType } from "#utils/http";
 import { gadgetFor } from "#analysis/gadgets";
 import { generateReport } from "#analysis/reporting";
 import { configStore } from "#stores/configStore";
+import type { AnalyzedReflectedParameter } from "#core/types";
 import {
   runFixture,
   type ReplayFixture,
@@ -89,8 +90,16 @@ function fixture(
   };
 }
 
-async function finding(f: ReplayFixture) {
+async function finding(f: ReplayFixture): Promise<AnalyzedReflectedParameter | undefined> {
   return (await runFixture(f)).body[0];
+}
+
+async function definiteFinding(replay: ReplayFixture): Promise<AnalyzedReflectedParameter> {
+  const found = await finding(replay);
+  if (found === undefined) {
+    throw new Error(`fixture ${replay.name} produced no body finding`);
+  }
+  return found;
 }
 
 const doc = (inner: string) => `<?xml version="1.0"?><feed>${inner}</feed>`;
@@ -111,9 +120,9 @@ describe("XML responses", () => {
       "?><x:script",
     ],
   ])("%s: everything raw is high", async (name, template, label, payload) => {
-    const f = await finding(fixture(`raw-${name}`, template));
-    expect(f?.context).toBe(label);
-    expect(f?.severity).toBe("high");
+    const f = await definiteFinding(fixture(`raw-${name}`, template));
+    expect(f.context).toBe(label);
+    expect(f.severity).toBe("high");
     expect(generateReport(f)).toContain(payload);
   });
 
@@ -168,16 +177,16 @@ describe("event streams", () => {
   const stream = 'event: update\ndata: {"q":"__REFLECT__"}\n\n';
 
   test("a raw line break is an sse-injection gadget", async () => {
-    const f = await finding(fixture("sse", stream, {}, "text/event-stream"));
-    expect(f?.context).toBe("Event Stream");
-    expect(f?.severity).toBe("low");
-    expect(f?.aggressive).toEqual(expect.arrayContaining(["\n", "\r"]));
+    const f = await definiteFinding(fixture("sse", stream, {}, "text/event-stream"));
+    expect(f.context).toBe("Event Stream");
+    expect(f.severity).toBe("low");
+    expect(f.aggressive).toEqual(expect.arrayContaining(["\n", "\r"]));
     expect(gadgetFor(f)).toBe("sse-injection");
     expect(generateReport(f)).toContain("%0Aevent: x");
   });
 
   test("CR alone is enough", async () => {
-    const f = await finding(
+    const f = await definiteFinding(
       fixture("sse-cr", stream, { map: { "\n": "drop" } }, "text/event-stream"),
     );
     expect(gadgetFor(f)).toBe("sse-injection");

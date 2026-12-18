@@ -5,6 +5,8 @@ import { gadgetFor } from "#analysis/gadgets";
 import { configStore } from "#stores/configStore";
 import type { RequestParameter } from "#core/types";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
+import type { CaidoRequest, Exchange, ProbeSpec } from "#core/caido";
+import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk, fakeSpec } from "#fakes/caido";
 
 type Render = (query: string, body: string) => string;
 
@@ -19,63 +21,47 @@ const names = (raw: string) =>
   raw
     .split("&")
     .filter(Boolean)
-    .map((p) => decode(p.split("=")[0]!));
+    .map((p) => decode(p.split("=")[0] ?? ""));
 
 type RequestState = { query: string; body: string; method: string; ct?: string | undefined };
 
-function specOf(state: RequestState) {
-  const s = { ...state };
+function specOf(state: RequestState, path = "/"): ProbeSpec {
+  const spec = fakeSpec({
+    url: `http://inputsources.test${path}`,
+    method: state.method,
+    ...(state.body ? { body: state.body } : {}),
+    headers: state.ct ? { "Content-Type": state.ct } : {},
+  });
+  spec.setQuery(state.query);
+  return spec;
+}
+
+function stateOf(spec: ProbeSpec): RequestState {
   return {
-    getQuery: () => s.query,
-    setQuery: (q: string) => {
-      s.query = q;
-    },
-    getBody: () => (s.body ? { toText: () => s.body } : undefined),
-    setBody: (b: string) => {
-      s.body = b;
-    },
-    getMethod: () => s.method,
-    getHost: () => "inputsources.test",
-    getPath: () => s.method + s.query.length,
-    getTls: () => false,
-    getPort: () => 80,
-    getHeader: (n: string) => (n.toLowerCase() === "content-type" && s.ct ? [s.ct] : undefined),
-    getHeaders: () => ({}),
-    setHeader: () => {},
-    snapshot: () => ({ ...s }),
+    query: spec.getQuery(),
+    body: spec.getBody()?.toText() ?? "",
+    method: spec.getMethod(),
+    ct: spec.getHeader("Content-Type")?.[0],
   };
 }
 
 function server(render: Render, path: string) {
   let sent = 0;
-  const response = (q: string, b: string) => {
-    const html = `<html><body>${render(q, b)}</body></html>`;
-    return {
-      getCode: () => 200,
-      getHeader: (n: string) => (n.toLowerCase() === "content-type" ? ["text/html"] : undefined),
-      getHeaders: () => ({ "Content-Type": ["text/html"] }),
-      getBody: () => ({ toText: () => html }),
-    };
-  };
-  const requestOf = (state: RequestState) => ({
-    toSpec: () => ({ ...specOf(state), getPath: () => path }),
-    getMethod: () => state.method,
-    getHost: () => "inputsources.test",
-    getPath: () => path,
-    getTls: () => false,
-    getPort: () => 80,
-    getQuery: () => state.query,
+  const response = (q: string, b: string) =>
+    fakeResponse({
+      body: `<html><body>${render(q, b)}</body></html>`,
+      headers: { "Content-Type": ["text/html"] },
+    });
+  const requestOf = (state: RequestState): CaidoRequest =>
+    fakeRequest(
+      { url: `http://inputsources.test${path}`, method: state.method },
+      { toSpec: () => specOf(state, path), getQuery: () => state.query },
+    );
+  const sdk = fakeScanSdk(async (spec: ProbeSpec): Promise<Exchange> => {
+    sent++;
+    const state = stateOf(spec);
+    return fakeExchange(response(state.query, state.body), requestOf(state));
   });
-  const sdk = {
-    console: { log: () => {} },
-    requests: {
-      send: async (spec: any) => {
-        sent++;
-        const s = spec.snapshot();
-        return { request: requestOf(s), response: response(s.query, s.body) };
-      },
-    },
-  };
   return { sdk, requestOf, sentCount: () => sent };
 }
 
@@ -106,7 +92,7 @@ describe("pairs", () => {
       ct: "application/x-www-form-urlencoded",
     });
     addPair(post, "n", "v");
-    expect(post.getBody()!.toText()).toBe("a=1&n=v");
+    expect(post.getBody()?.toText()).toBe("a=1&n=v");
     expect(post.getQuery()).toBe("");
   });
 
@@ -119,7 +105,7 @@ describe("pairs", () => {
   test("a name not in the query is looked for in the body", () => {
     const spec = specOf({ query: "a=1", body: "n=v", method: "POST" });
     rewritePair(spec, "n", () => "n=w");
-    expect(spec.getBody()!.toText()).toBe("n=w");
+    expect(spec.getBody()?.toText()).toBe("n=w");
     expect(spec.getQuery()).toBe("a=1");
   });
 
@@ -161,10 +147,10 @@ describe("checkInputSources", () => {
     // The mock page declares no charset: its charset finding is not the one under test.
     const found = all.filter((p) => !/charset/i.test(p.context));
     expect(found).toHaveLength(1);
-    expect(found[0]!.source).toBe("ParamName");
-    expect(found[0]!.name).toBe("(param name)");
-    expect(found[0]!.confirmed).toBe(true);
-    expect(found[0]!.severity).toBe("high");
+    expect(found[0]?.source).toBe("ParamName");
+    expect(found[0]?.name).toBe("(param name)");
+    expect(found[0]?.confirmed).toBe(true);
+    expect(found[0]?.severity).toBe("high");
   });
 
   test("a raw query in a single-quoted attribute stays sealed: ' arrives encoded", async () => {
@@ -182,22 +168,22 @@ describe("checkInputSources", () => {
       "/name-attr",
     );
     expect(found[0]?.confirmed).toBe(true);
-    expect(found[0]!.aggressive).toContain("'");
+    expect(found[0]?.aggressive).toContain("'");
   });
 
   test("a raw query in HTML text gets no <, only the { a browser leaves raw", async () => {
     const { found } = await run((q) => `<p>${q}</p>`, "/raw-text");
     const raw = found.find((p) => p.source === "RawUrl");
-    expect(raw!.aggressive).not.toContain("<");
-    expect(raw!.severity).toBe("low");
-    expect(gadgetFor(raw!)).toBe("template-delimiter");
+    expect(raw?.aggressive).not.toContain("<");
+    expect(raw?.severity).toBe("low");
+    expect(raw && gadgetFor(raw)).toBe("template-delimiter");
   });
 
   test("a decoded query in HTML text delivers <", async () => {
     const { found } = await run((q) => `<p>${decode(q)}</p>`, "/decoded-text");
     const raw = found.find((p) => p.source === "RawUrl");
     expect(raw?.confirmed).toBe(true);
-    expect(raw!.aggressive).toContain("<");
+    expect(raw?.aggressive).toContain("<");
   });
 
   test("a form POST carries the pair in its body", async () => {
@@ -232,7 +218,11 @@ describe("checkInputSources", () => {
 
   test("the report shows the discovery response, not snippets of the original", async () => {
     const { found } = await run((q) => `<p>${names(q).join(" ")}</p>`, "/report");
-    const out = generateReport(found[0]!, "<html>original body</html>");
+    const [first] = found;
+    if (!first) {
+      throw new Error("expected a finding");
+    }
+    const out = generateReport(first, "<html>original body</html>");
     expect(out).toMatch(/Probe response:.*added [a-z0-9]+=[a-z0-9]+: .*<p>q [a-z0-9]+<\/p>/);
     expect(out).not.toContain("Snippets");
   });

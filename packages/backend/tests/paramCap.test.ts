@@ -2,6 +2,15 @@ import { run } from "#reflector++";
 import { configStore } from "#stores/configStore";
 import { reqParamsStore, headerParamsStore } from "#stores/paramStore";
 import { UNCONFIRMED_VALUE_CAP } from "#core/constants";
+import type {
+  CaidoRequest,
+  CaidoResponse,
+  Exchange,
+  FindingSpec,
+  ProbeSpec,
+  SendOptions,
+} from "#core/caido";
+import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
 
 // End-to-end through run(): a fake target renders each request's `q` value; we count the
 // probes Reflector++ sends per request.
@@ -22,57 +31,30 @@ const decodeQ = (query: string): string => {
   }
 };
 
-const makeResponse = (target: Target, value: string): any => {
+const makeResponse = (target: Target, value: string): CaidoResponse => {
   const { body, headers = {}, code = 200 } = target(value);
-  const all: Record<string, string> = { "Content-Type": "text/html", ...headers };
-  return {
-    getCode: () => code,
-    getBody: () => ({ toText: () => body }),
-    getHeader: (name: string) => (all[name] !== undefined ? [all[name]] : undefined),
-    getHeaders: () => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, [v]])),
-  };
+  return fakeResponse({ code, body, headers: { "Content-Type": "text/html", ...headers } });
 };
 
-const makeRequest = (host: string, query: string): any => ({
-  toSpec: () => {
-    let q = query;
-    return {
-      getQuery: () => q,
-      setQuery: (v: string) => {
-        q = v;
-      },
-      getMethod: () => "GET",
-      getHeader: (): undefined => undefined,
-      getHeaders: () => ({}),
-      getBody: (): undefined => undefined,
-      getTls: () => false,
-      getHost: () => host,
-      getPath: () => "/page",
-    };
-  },
-  getMethod: () => "GET",
-  getHost: () => host,
-  getPath: () => "/page",
-  getQuery: () => query,
-  getTls: () => false,
-});
+const makeRequest = (host: string, query: string): CaidoRequest =>
+  fakeRequest({ url: `http://${host}/page?${query}` });
 
 function makeSdk(target: Target, failSends = false) {
-  const send = vi.fn(async (spec: any, _options?: unknown) => {
+  const send = vi.fn(async (spec: ProbeSpec, _options?: SendOptions): Promise<Exchange> => {
     if (failSends) {
       throw new Error("connection reset");
     }
-    const value = decodeQ(String(spec.getQuery()));
+    const value = decodeQ(spec.getQuery());
     const delayMs = target(value).delayMs ?? 0;
     if (delayMs > 0) {
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
-    return { response: makeResponse(target, value) };
+    return fakeExchange(makeResponse(target, value));
   });
   return {
     console: { log: vi.fn(), error: vi.fn() },
     requests: { send },
-    findings: { create: vi.fn(async (): Promise<undefined> => undefined) },
+    findings: { create: vi.fn(async (_spec: FindingSpec): Promise<undefined> => undefined) },
   };
 }
 
@@ -122,8 +104,8 @@ beforeAll(() => {
 afterAll(() => configStore.set("extendedProbes", true));
 
 beforeEach(() => {
-  (reqParamsStore as any)._store = undefined;
-  (headerParamsStore as any)._store = undefined;
+  reqParamsStore._store = undefined;
+  headerParamsStore._store = undefined;
 });
 
 describe("body: unconfirmed-value cap", () => {

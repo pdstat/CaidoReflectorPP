@@ -1,62 +1,53 @@
 import { enumerateRequestParameters } from "#utils/params";
+import type { ProbeSpec } from "#core/caido";
+import { fakeSpec, type FakeHeaders } from "#fakes/caido";
 
-// Helper to build a minimal spec-like object
-const makeSpec = (
-  opts: Partial<{
-    query: string;
-    method: string;
-    cookies: string;
-    body: string;
-    contentType: string;
-    https: boolean;
-    headers: Record<string, string[]>;
-    path: string;
-  }> = {},
-) => ({
-  getQuery: () => opts.query,
-  getMethod: () => opts.method || (opts.body ? "POST" : "GET"),
-  getHeader: (name: string) => {
-    if (name === "Cookie" && opts.cookies) {
-      return [opts.cookies];
-    }
-    if (name === "Content-Type" && opts.contentType) {
-      return [opts.contentType];
-    }
-    if (opts.headers) {
-      return opts.headers[name];
-    }
-    return undefined;
-  },
-  getHeaders: () => {
-    const h: Record<string, string[]> = {};
-    if (opts.cookies) {
-      h["Cookie"] = [opts.cookies];
-    }
-    if (opts.contentType) {
-      h["Content-Type"] = [opts.contentType];
-    }
-    if (opts.headers) {
-      Object.assign(h, opts.headers);
-    }
-    return h;
-  },
-  getBody: () => (opts.body ? { toText: () => opts.body } : undefined),
-  getTls: () => !!opts.https,
-  getHost: () => "example.com",
-  getPath: () => opts.path ?? "/a",
-});
+interface SpecOptions {
+  query: string;
+  method: string;
+  cookies: string;
+  body: string;
+  contentType: string;
+  https: boolean;
+  headers: Record<string, string[]>;
+  path: string;
+}
+
+// A spec of `opts`: the query as given, the body only when not empty.
+function headersOf(opts: Partial<SpecOptions>): FakeHeaders {
+  const headers: FakeHeaders = {};
+  if (opts.cookies) {
+    headers["Cookie"] = [opts.cookies];
+  }
+  if (opts.contentType) {
+    headers["Content-Type"] = [opts.contentType];
+  }
+  return Object.assign(headers, opts.headers);
+}
+
+const makeSpec = (opts: Partial<SpecOptions> = {}): ProbeSpec => {
+  const headers = headersOf(opts);
+  const spec = fakeSpec({
+    url: `${opts.https ? "https" : "http"}://example.com${opts.path ?? "/a"}`,
+    method: opts.method || (opts.body ? "POST" : "GET"),
+    headers,
+  });
+  spec.setQuery(opts.query ?? "");
+  if (opts.body) {
+    spec.setBody(opts.body);
+  }
+  return spec;
+};
 
 // Minimal SDK mock capturing console logs
 const makeSdk = () => ({ console: { log: vi.fn() } });
 
 // Utility: create new endpoint variation to avoid store collision when desired
 let endpointCounter = 0;
-const uniqueSpec = (base: Parameters<typeof makeSpec>[0] = {}) => {
+const uniqueSpec = (base: Partial<SpecOptions> = {}, path?: string): ProbeSpec => {
   endpointCounter++;
-  return {
-    ...makeSpec(base),
-    getPath: () => "/a" + endpointCounter,
-  };
+  const unique = "/a" + endpointCounter;
+  return { ...makeSpec(base), getPath: () => path ?? unique };
 };
 
 describe("enumerateRequestParameters", () => {
@@ -90,9 +81,10 @@ describe("enumerateRequestParameters", () => {
 
   test("does not enumerate body when method not POST", () => {
     const sdk = makeSdk();
-    const spec: any = makeSpec({ body: "a=1", contentType: "application/x-www-form-urlencoded" });
-    // Force method override to GET
-    spec.getMethod = () => "GET";
+    const spec: ProbeSpec = {
+      ...makeSpec({ body: "a=1", contentType: "application/x-www-form-urlencoded" }),
+      getMethod: () => "GET",
+    };
     const out = enumerateRequestParameters(spec, sdk, 200, true);
     expect(out.length).toBe(0);
   });
@@ -117,15 +109,7 @@ describe("enumerateRequestParameters", () => {
 
   test("empty spec yields log and empty array", () => {
     const sdk = makeSdk();
-    const spec: any = {
-      getQuery: () => "",
-      getMethod: () => "GET",
-      getHeader: (): undefined => undefined,
-      getBody: (): undefined => undefined,
-      getTls: () => false,
-      getHost: () => "example.com",
-      getPath: () => "/a",
-    };
+    const spec = makeSpec();
     const out = enumerateRequestParameters(spec, sdk, 200, true);
     expect(out).toHaveLength(0);
     expect(sdk.console.log).toHaveBeenCalledWith("[Reflector++] No (new) parameters found");
@@ -264,8 +248,7 @@ describe("enumerateRequestParameters", () => {
 
   test("enumerates URL path segments as Path source", () => {
     const sdk = makeSdk();
-    const spec = uniqueSpec({ path: "/api/myvalue123" });
-    (spec as any).getPath = () => "/api/myvalue123";
+    const spec = uniqueSpec({}, "/api/myvalue123");
     const out = enumerateRequestParameters(spec, sdk, 200, false);
     const pathParams = out.filter((p) => p.source === "Path");
     // "api" is in COMMON_PATH_SEGMENTS, only "myvalue123" passes
@@ -276,8 +259,7 @@ describe("enumerateRequestParameters", () => {
 
   test("skips structural, short and numeric path segments", () => {
     const sdk = makeSdk();
-    const spec = uniqueSpec({ path: "/assets/users/12345/ab/profile-data" });
-    (spec as any).getPath = () => "/assets/users/12345/ab/profile-data";
+    const spec = uniqueSpec({}, "/assets/users/12345/ab/profile-data");
     const out = enumerateRequestParameters(spec, sdk, 200, false);
     const vals = out.filter((p) => p.source === "Path").map((p) => p.value);
     // 'assets' structural -> skipped; 'users' app word -> kept; '12345' numeric
@@ -287,8 +269,7 @@ describe("enumerateRequestParameters", () => {
 
   test("app-meaningful segments are probed; structural ones stay skipped", () => {
     const sdk = makeSdk();
-    const spec = uniqueSpec({ path: "/static/search/admin/react" });
-    (spec as any).getPath = () => "/static/search/admin/react";
+    const spec = uniqueSpec({}, "/static/search/admin/react");
     const vals = enumerateRequestParameters(spec, sdk, 200, false)
       .filter((p) => p.source === "Path")
       .map((p) => p.value);
@@ -300,16 +281,15 @@ describe("enumerateRequestParameters", () => {
 
   test("path segment key encodes segment index for mutation", () => {
     const sdk = makeSdk();
-    const spec = uniqueSpec();
-    (spec as any).getPath = () => "/section/myvalue/detail";
+    const spec = uniqueSpec({}, "/section/myvalue/detail");
     const out = enumerateRequestParameters(spec, sdk, 200, false);
     const pathParams = out.filter((p) => p.source === "Path");
     const myvalue = pathParams.find((p) => p.value === "myvalue");
     expect(myvalue).toBeDefined();
-    expect(myvalue!.key).toBe("path:1:myvalue");
+    expect(myvalue?.key).toBe("path:1:myvalue");
     const detail = pathParams.find((p) => p.value === "detail");
     expect(detail).toBeDefined();
-    expect(detail!.key).toBe("path:2:detail");
+    expect(detail?.key).toBe("path:2:detail");
   });
 
   describe("raw application/json request body", () => {
@@ -334,11 +314,13 @@ describe("enumerateRequestParameters", () => {
     });
 
     test("does not enumerate JSON body on GET (POST-only)", () => {
-      const spec: any = uniqueSpec({
-        body: JSON.stringify({ q: "reflectme" }),
-        contentType: "application/json",
-      });
-      spec.getMethod = () => "GET";
+      const spec: ProbeSpec = {
+        ...uniqueSpec({
+          body: JSON.stringify({ q: "reflectme" }),
+          contentType: "application/json",
+        }),
+        getMethod: () => "GET",
+      };
       const out = enumerateRequestParameters(spec, makeSdk(), 200, false);
       expect(out.some((p) => p.source === "BodyJsonRaw")).toBe(false);
     });

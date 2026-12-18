@@ -10,7 +10,7 @@
 // any of " ' ` opens one, and only the same char closes it. A "..." or '...' string also
 // ends at a line break: it cannot hold one, and a browser reads the script on from there.
 
-const QUOTES = ['"', "'", "`"] as const;
+type Quote = '"' | "'" | "`";
 
 // Next offset of `ch` at or after `from`, reusing the last answer while it is still ahead.
 class NextOf {
@@ -33,8 +33,10 @@ class NextOf {
 export function buildQuoteOpenTable(src: string): Int32Array {
   const n = src.length;
   const table = new Int32Array(n + 1);
-  const quotes = QUOTES.map((q) => new NextOf(src, q));
-  const closers: Record<string, NextOf> = { '"': quotes[0]!, "'": quotes[1]!, "`": quotes[2]! };
+  const double = new NextOf(src, '"');
+  const single = new NextOf(src, "'");
+  const backtick = new NextOf(src, "`");
+  const closers: Record<Quote, NextOf> = { '"': double, "'": single, "`": backtick };
   const backslash = new NextOf(src, "\\");
   const lf = new NextOf(src, "\n");
   const cr = new NextOf(src, "\r");
@@ -42,7 +44,7 @@ export function buildQuoteOpenTable(src: string): Int32Array {
   let i = 0;
   while (i < n) {
     if (open === -1) {
-      const q = Math.min(quotes[0]!.from(i), quotes[1]!.from(i), quotes[2]!.from(i));
+      const q = Math.min(double.from(i), single.from(i), backtick.from(i));
       if (q === Infinity) {
         table.fill(-1, i, n);
         i = n;
@@ -53,9 +55,9 @@ export function buildQuoteOpenTable(src: string): Int32Array {
       i = q + 1;
       continue;
     }
-    const quote = src[open] as string;
+    const quote = src[open] as Quote;
     const lineBreak = quote === "`" ? Infinity : Math.min(lf.from(i), cr.from(i));
-    const close = Math.min(closers[quote]!.from(i), lineBreak);
+    const close = Math.min(closers[quote].from(i), lineBreak);
     const esc = backslash.from(i);
     if (esc < close) {
       const end = Math.min(escapeEnd(src, esc), n);
@@ -150,7 +152,7 @@ export function regexAllowedAt(src: string, q: number): boolean {
   if (p < 0) {
     return true;
   }
-  const c = src[p]!;
+  const c = src.charAt(p);
   if ((c === "+" || c === "-") && src[p - 1] === c) {
     return false;
   }
@@ -166,7 +168,7 @@ export function regexAllowedAt(src: string, q: number): boolean {
 // Offset of the last non-whitespace character before `end`, or -1.
 function lastNonSpaceBefore(src: string, end: number): number {
   let pos = end - 1;
-  while (pos >= 0 && /\s/.test(src[pos]!)) {
+  while (pos >= 0 && /\s/.test(src.charAt(pos))) {
     pos--;
   }
   return pos;
@@ -175,7 +177,7 @@ function lastNonSpaceBefore(src: string, end: number): number {
 // Offset where the run of word characters ending at `end` starts.
 function wordStart(src: string, end: number): number {
   let start = end;
-  while (start > 0 && /[\w$]/.test(src[start - 1]!)) {
+  while (start > 0 && /[\w$]/.test(src.charAt(start - 1))) {
     start--;
   }
   return start;
@@ -187,7 +189,7 @@ export function regexEnd(src: string, q: number): number {
   const limit = Math.min(src.length, q + 1 + REGEX_MAX);
   let inClass = false;
   for (let j = q + 1; j < limit; j++) {
-    const ch = src[j]!;
+    const ch = src.charAt(j);
     if (LINE_TERMINATOR.test(ch)) {
       return -1;
     }
@@ -300,7 +302,8 @@ export class JsLexer {
     if (ch === SLASH) {
       this.leaveSlash(q);
     } else if (ch === OPEN_BRACE) {
-      this.braces[this.braces.length - 1]! += 1;
+      const top = this.braces.length - 1;
+      this.braces[top] = (this.braces[top] ?? 0) + 1;
     } else if (ch === CLOSE_BRACE) {
       this.closeBrace();
     } else {
@@ -333,8 +336,9 @@ export class JsLexer {
   // A "}" in a template ${...}: the expression's own closes it, back in the template.
   private closeBrace(): void {
     const top = this.braces.length - 1;
-    if (this.braces[top]! > 0) {
-      this.braces[top]! -= 1;
+    const depth = this.braces[top] ?? 0;
+    if (depth > 0) {
+      this.braces[top] = depth - 1;
       return;
     }
     this.braces.pop();

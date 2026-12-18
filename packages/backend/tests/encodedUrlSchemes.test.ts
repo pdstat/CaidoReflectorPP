@@ -1,3 +1,4 @@
+import type { AnalyzedReflectedParameter } from "#core/types";
 import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 
@@ -7,7 +8,7 @@ describe("an encoded char in a data: URL", () => {
   const liveIn = (html: string): boolean =>
     new ResponseBodyPayloadGenerator(html)
       .detect(sdk(), { context: ["dataUri"] }, "AAAAA", "<", "BBBBB")
-      .some((d: any) => d.context === "dataUri");
+      .some((d) => d.context === "dataUri");
 
   test.each([
     ["an entity", `<iframe src="data:text/html,AAAAA&lt;BBBBB"></iframe>`],
@@ -68,7 +69,7 @@ const percent = (v: string): string =>
 
 const DATA_FRAME = `<html><body><iframe src="data:text/html,__REFLECT__"></iframe></body></html>`;
 
-function found(name: string, escape: EscapeSpec): Promise<any[]> {
+function found(name: string, escape: EscapeSpec): Promise<AnalyzedReflectedParameter[]> {
   return runFixture({
     name,
     request: { host: `${name}.dataurl.example.com`, path: "/p", query: "q=refval123" },
@@ -81,7 +82,8 @@ function found(name: string, escape: EscapeSpec): Promise<any[]> {
   }).then((r) => r.body);
 }
 
-const charsOf = (out: any[]): string[] | undefined => out.find((p: any) => p.confirmed)?.aggressive;
+const charsOf = (out: AnalyzedReflectedParameter[]): string[] | undefined =>
+  out.find((p) => p.confirmed)?.aggressive;
 
 describe("a data: URL in an iframe", () => {
   test("an HTML-escaped < is live", async () => {
@@ -102,6 +104,6 @@ describe("a data: URL in an iframe", () => {
     const out = await found("datasealed", {
       custom: (v) => percent(v).replace(/%[0-9A-F]{2}/g, ""),
     });
-    expect(out.some((p: any) => p.confirmed)).toBe(false);
+    expect(out.some((p) => p.confirmed)).toBe(false);
   });
 });

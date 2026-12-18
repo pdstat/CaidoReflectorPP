@@ -1,3 +1,11 @@
+import {
+  type CaidoResponse,
+  type Exchange,
+  type PluginSdk,
+  type ProbeSpec,
+  type SendOptions,
+  sendSpec,
+} from "#core/caido";
 import { hostKey } from "#net/hostKey";
 import { configStore } from "#stores/configStore";
 
@@ -38,7 +46,7 @@ export function isScanAborted(e: unknown): e is ScanAbortedError {
 }
 
 type Log = (msg: string) => void;
-type RawSend = (spec: any, options: { timeouts: typeof SEND_TIMEOUTS }) => Promise<any>;
+type RawSend = (spec: ProbeSpec, options: SendOptions) => Promise<Exchange>;
 
 export interface Scan {
   readonly id: number;
@@ -75,10 +83,10 @@ interface Pending {
   scan: Scan;
   seq: number;
   queuedAt: number;
-  spec: any;
+  spec: ProbeSpec;
   rawSend: RawSend;
   timer?: unknown;
-  resolve: (value: any) => void;
+  resolve: (value: Exchange) => void;
   reject: (reason: unknown) => void;
 }
 
@@ -113,7 +121,7 @@ const configLimits = (): LimitSettings => ({
  *   header is absent or unparseable.
  */
 export function parseRetryAfter(value: unknown, now: number): number | undefined {
-  const raw = Array.isArray(value) ? value[0] : value;
+  const raw: unknown = Array.isArray(value) ? value[0] : value;
   if (typeof raw !== "string" || raw.trim() === "") {
     return undefined;
   }
@@ -130,23 +138,9 @@ interface BlockSignal {
   retryAfterMs: number | undefined;
 }
 
-interface ProbeResponse {
-  getCode?: () => number;
-  getHeader?: (name: string) => unknown;
-}
-
-function statusCodeOf(response: ProbeResponse | undefined): number {
-  return response?.getCode?.() ?? 0;
-}
-
-function retryAfterMsOf(response: ProbeResponse | undefined, now: number): number | undefined {
-  return parseRetryAfter(response?.getHeader?.("Retry-After"), now);
-}
-
-function blockSignal(result: any, now: number): BlockSignal | undefined {
-  const response: ProbeResponse | undefined = result?.response;
-  const code = statusCodeOf(response);
-  const retryAfterMs = retryAfterMsOf(response, now);
+function blockSignal(response: CaidoResponse, now: number): BlockSignal | undefined {
+  const code = response.getCode();
+  const retryAfterMs = parseRetryAfter(response.getHeader("Retry-After"), now);
   if (code === 429) {
     return { code, retryAfterMs };
   }
@@ -177,11 +171,11 @@ export class ProbeLimiter {
    *   ScanAbortedError: the scan was aborted, its deadline passed, the domain's circuit
    *     breaker is open, or this probe was answered with a block signal.
    */
-  send(rawSend: RawSend, spec: any, scan: Scan): Promise<any> {
+  send(rawSend: RawSend, spec: ProbeSpec, scan: Scan): Promise<Exchange> {
     if (scan.abortReason) {
       return Promise.reject(new ScanAbortedError(scan.abortReason));
     }
-    const state = this.stateFor(hostKey(String(spec.getHost?.() ?? "")));
+    const state = this.stateFor(hostKey(spec.getHost()));
     if (state.breakerUntil > this.clock.now()) {
       return Promise.reject(this.abort(state, scan, `circuit breaker open for ${state.key}`));
     }
@@ -379,9 +373,9 @@ export class ProbeLimiter {
     );
   }
 
-  private onResult(state: HostState, entry: Pending, result: any): void {
+  private onResult(state: HostState, entry: Pending, result: Exchange): void {
     state.inFlight--;
-    const block = blockSignal(result, this.clock.now());
+    const block = blockSignal(result.response, this.clock.now());
     if (block) {
       this.recordBlock(state, block, entry.scan.log);
       entry.reject(this.abort(state, entry.scan, `${state.key} answered HTTP ${block.code}`));
@@ -441,7 +435,7 @@ export const probeLimiter = new ProbeLimiter();
 /** The SDK surface a scan's analysis code uses: logging, and probes via the limiter. */
 export interface ScanSdk {
   console: { log: Log };
-  requests: { send: (spec: any) => Promise<any> };
+  requests: { send: (spec: ProbeSpec) => Promise<Exchange> };
   scan: Scan;
 }
 
@@ -449,8 +443,8 @@ export interface ScanSdk {
  * Builds the SDK handed to a scan's analysis code. Its `requests.send` routes through
  * `limiter`, so no analysis code can send a probe that bypasses the per-domain limits.
  */
-export function scanSdk(sdk: any, scan: Scan, limiter: ProbeLimiter = probeLimiter): ScanSdk {
-  const rawSend: RawSend = (spec, options) => sdk.requests.send(spec, options);
+export function scanSdk(sdk: PluginSdk, scan: Scan, limiter: ProbeLimiter = probeLimiter): ScanSdk {
+  const rawSend: RawSend = (spec, options) => sendSpec(sdk, spec, options);
   return {
     console: sdk.console,
     requests: { send: (spec) => limiter.send(rawSend, spec, scan) },

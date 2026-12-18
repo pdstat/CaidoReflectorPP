@@ -1,4 +1,8 @@
 import { runFixture } from "./replayHarness.js";
+import type { ProbeSpec } from "#core/caido";
+import type { RequestParameter } from "#core/types";
+import type { ScanSdk } from "#net/probeLimiter";
+import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 import { confirmHeaderReflection } from "#analysis/headerReflection";
 import { headerParamsStore } from "#stores/paramStore";
 
@@ -6,7 +10,7 @@ import { headerParamsStore } from "#stores/paramStore";
 // that the server reflects decoded shows its chars; encoding them twice hid every one.
 
 beforeEach(() => {
-  (headerParamsStore as any)._store = undefined;
+  headerParamsStore._store = undefined;
 });
 
 test("a path segment after the leading / shows '/', so it can leave the site", async () => {
@@ -37,42 +41,17 @@ test("a request header reflected in Location shows its URL chars", async () => {
 });
 
 describe("what a header probe sends", () => {
-  const recordingSdk = (seen: string[]) => ({
-    console: { log: () => {} },
-    requests: {
-      send: async (spec: any) => {
-        seen.push(spec.getQuery?.() ?? "", spec.getHeader?.("Referer")?.[0] ?? "");
-        const response = {
-          getCode: () => 302,
-          getHeaders: () => ({}),
-          getBody: (): undefined => undefined,
-        };
-        return { response };
-      },
-    },
-  });
-  const request = (headers: Record<string, string>) => ({
-    toSpec: () => {
-      let query = "next=%2Fhome%3Fa%3D1%26b%3D2";
-      const h = { ...headers };
-      return {
-        getQuery: () => query,
-        setQuery: (q: string) => {
-          query = q;
-        },
-        getMethod: () => "GET",
-        getHeader: (n: string) => (h[n] === undefined ? undefined : [h[n]]),
-        setHeader: (n: string, v: string) => {
-          h[n] = v;
-        },
-        getBody: (): undefined => undefined,
-      };
-    },
-  });
+  const recordingSdk = (seen: string[]): ScanSdk =>
+    fakeScanSdk(async (spec: ProbeSpec) => {
+      seen.push(spec.getQuery(), spec.getHeader("Referer")?.[0] ?? "");
+      return fakeExchange(fakeResponse({ code: 302 }));
+    });
+  const request = (headers: Record<string, string>) =>
+    fakeRequest({ url: "https://example.com/?next=%2Fhome%3Fa%3D1%26b%3D2", headers });
 
   test("a query value is percent-encoded once, prefix included", async () => {
     const seen: string[] = [];
-    const param = {
+    const param: RequestParameter = {
       key: "next",
       value: "%2Fhome%3Fa%3D1%26b%3D2",
       source: "URL",
@@ -81,12 +60,12 @@ describe("what a header probe sends", () => {
     };
     await confirmHeaderReflection(
       request({}),
-      param as any,
+      param,
       ["Location"],
       recordingSdk(seen),
       "/home?a=1&b=2",
     );
-    const query = seen[0]!;
+    const [query = ""] = seen;
     expect(query.startsWith("next=%2Fhome%3Fa%3D1%26b%3D2hdrcanary")).toBe(true);
     expect(query.split("&")).toHaveLength(1);
     expect(query).toContain("%3A");
@@ -95,7 +74,7 @@ describe("what a header probe sends", () => {
 
   test("a request header carries the chars raw", async () => {
     const seen: string[] = [];
-    const param = {
+    const param: RequestParameter = {
       key: "header:Referer",
       value: "https://ref.example/",
       source: "Header",
@@ -104,7 +83,7 @@ describe("what a header probe sends", () => {
     };
     await confirmHeaderReflection(
       request({ Referer: "https://ref.example/" }),
-      param as any,
+      param,
       ["Location"],
       recordingSdk(seen),
     );

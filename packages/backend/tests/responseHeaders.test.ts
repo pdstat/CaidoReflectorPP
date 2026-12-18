@@ -5,6 +5,8 @@ import { gadgetFor } from "#analysis/gadgets";
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { generateReport } from "#analysis/reporting";
 import { configStore } from "#stores/configStore";
+import type { RequestParameter } from "#core/types";
+import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 
 beforeAll(() => configStore.set("extendedProbes", false));
 afterAll(() => configStore.set("extendedProbes", true));
@@ -87,55 +89,30 @@ describe("responseHeaderGadget", () => {
 
 describe("Content-Disposition through checkHeaderReflections", () => {
   function server(header: (v: string) => string) {
-    const respond = (v: string) => {
-      const headers = { "Content-Type": "text/html", "Content-Disposition": header(v) };
-      return {
-        getCode: () => 200,
-        getHeaders: () => headers,
-        getHeader: (n: string) =>
-          n.toLowerCase() === "content-disposition" ? [headers["Content-Disposition"]] : undefined,
-        getBody: () => ({ toText: () => "<html></html>" }),
-      };
-    };
-    const sdk = {
-      console: { log: () => {} },
-      requests: {
-        send: async (spec: any) => ({
-          response: respond(decodeURIComponent(/q=([^&]*)/.exec(spec.getQuery())?.[1] ?? "")),
-        }),
-      },
-    };
+    const respond = (v: string) =>
+      fakeResponse({
+        headers: { "Content-Type": "text/html", "Content-Disposition": header(v) },
+        body: "<html></html>",
+      });
+    const sdk = fakeScanSdk((spec) => {
+      const value = decodeURIComponent(/q=([^&]*)/.exec(spec.getQuery())?.[1] ?? "");
+      return Promise.resolve(fakeExchange(respond(value)));
+    });
     return { sdk, baseline: respond("report1") };
   }
-  const request = (host: string) => ({
-    toSpec: () => {
-      let query = "q=report1";
-      return {
-        getQuery: () => query,
-        setQuery: (q: string) => {
-          query = q;
-        },
-        getMethod: () => "GET",
-        getHeader: (): undefined => undefined,
-        getBody: (): undefined => undefined,
-        getTls: () => false,
-        getHost: () => host,
-        getPath: () => "/p",
-      };
-    },
-  });
+  const request = (host: string) => fakeRequest({ url: `http://${host}/p?q=report1` });
 
   test("a filename is an rfd gadget", async () => {
     const { sdk, baseline } = server((v) => `attachment; filename="${v}.csv"`);
     const [f] = await checkHeaderReflections(request("cd1.test"), baseline, sdk);
-    expect(f!.context).toBe("Content-Disposition Control (filename)");
-    expect(gadgetFor(f!)).toBe("rfd");
+    expect(f?.context).toBe("Content-Disposition Control (filename)");
+    expect(f && gadgetFor(f)).toBe("rfd");
   });
 
   test("the type is a content-disposition gadget", async () => {
     const { sdk, baseline } = server((v) => `${v}; filename="x.txt"`);
     const [f] = await checkHeaderReflections(request("cd2.test"), baseline, sdk);
-    expect(f!.context).toBe("Content-Disposition Control (type)");
+    expect(f?.context).toBe("Content-Disposition Control (type)");
   });
 });
 
@@ -156,49 +133,49 @@ describe("applyBodyContext for Content-Disposition", () => {
     severity: "high" as const,
     aggressive: chars,
   });
-  const p = (key: string) => ({ key, value: "v", source: "URL", method: "GET", code: 200 }) as any;
-  const sdk = {
-    console: { log: () => {} },
-    requests: {
-      send: async () => {
-        throw new Error("no probe expected");
-      },
-    },
-  };
+  const p = (key: string): RequestParameter => ({
+    key,
+    value: "v",
+    source: "URL",
+    method: "GET",
+    code: 200,
+  });
+  const sdk = fakeScanSdk(() => Promise.reject(new Error("no probe expected")));
+  const request = fakeRequest();
 
   test("type control with a body reflection delivering < is high", async () => {
     const [h] = await applyBodyContext(
       sdk,
-      {},
+      request,
       [header("Content-Disposition Control (type)")],
       { header: [p("q")], body: [p("b")] },
       [body(["<", ">"])],
     );
-    expect(h!.context).toBe("Content-Disposition Control (type, body markup)");
-    expect(h!.severity).toBe("high");
+    expect(h?.context).toBe("Content-Disposition Control (type, body markup)");
+    expect(h?.severity).toBe("high");
   });
 
   test("a filename with any body echo is medium", async () => {
     const [h] = await applyBodyContext(
       sdk,
-      {},
+      request,
       [header("Content-Disposition Control (filename)")],
       { header: [p("q")], body: [p("q")] },
       [],
     );
-    expect(h!.context).toBe("Content-Disposition Control (filename, body reflection)");
-    expect(h!.severity).toBe("medium");
+    expect(h?.context).toBe("Content-Disposition Control (filename, body reflection)");
+    expect(h?.severity).toBe("medium");
   });
 
   test("a filename with nothing in the body stays a gadget", async () => {
     const [h] = await applyBodyContext(
       sdk,
-      {},
+      request,
       [header("Content-Disposition Control (filename)")],
       { header: [p("q")], body: [] },
       [],
     );
-    expect(h!.context).toBe("Content-Disposition Control (filename)");
+    expect(h?.context).toBe("Content-Disposition Control (filename)");
   });
 
   test("the report explains a filename with a body echo", () => {
@@ -210,7 +187,7 @@ describe("applyBodyContext for Content-Disposition", () => {
       confirmed: true,
       source: "URL",
       headers: ["Content-Disposition"],
-    } as any);
+    });
     expect(out).toContain("reflected file download");
   });
 });

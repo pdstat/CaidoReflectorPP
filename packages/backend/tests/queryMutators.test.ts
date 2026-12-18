@@ -1,5 +1,7 @@
 import { mutateParamValue } from "#utils/query";
 import type { ParamSource, RequestParameter } from "#core/types";
+import type { ProbeSpec } from "#core/caido";
+import { fakeSpec as caidoSpec } from "#fakes/caido";
 
 interface SpecInit {
   query?: string;
@@ -7,13 +9,17 @@ interface SpecInit {
   cookie?: string;
 }
 
+// A spec of `init` whose setters only record their calls.
 function fakeSpec(init: SpecInit) {
+  const spec = caidoSpec({
+    headers: init.cookie ? { Cookie: init.cookie } : {},
+    ...(init.body === undefined ? {} : { body: init.body }),
+  });
+  spec.setQuery(init.query ?? "");
   return {
-    getQuery: () => init.query ?? "",
+    ...spec,
     setQuery: vi.fn<(text: string) => void>(),
-    getBody: () => (init.body === undefined ? undefined : { toText: () => init.body }),
     setBody: vi.fn<(text: string) => void>(),
-    getHeader: (name: string) => (name === "Cookie" && init.cookie ? [init.cookie] : undefined),
     setHeader: vi.fn<(name: string, value: string) => void>(),
   };
 }
@@ -22,7 +28,7 @@ function param(source: ParamSource, extra: Partial<RequestParameter> = {}): Requ
   return { key: "data", value: "1", source, method: "GET", code: 200, ...extra };
 }
 
-function mutate(spec: unknown, target: RequestParameter, value = "NEW") {
+function mutate(spec: ProbeSpec, target: RequestParameter, value = "NEW") {
   const log = vi.fn<(msg: string) => void>();
   mutateParamValue(spec, target, value, { console: { log } });
   return log;
@@ -49,24 +55,12 @@ describe("mutateParamValue per source", () => {
       expect(spec.setHeader).not.toHaveBeenCalled();
       expect(log).not.toHaveBeenCalled();
     });
-
-    test("a spec without header methods is left alone without an error", () => {
-      expect(mutate({}, param("Cookie"))).not.toHaveBeenCalled();
-      const log = mutate({ getHeader: () => ["data=1"] }, param("Cookie"));
-      expect(log).not.toHaveBeenCalled();
-    });
   });
 
   describe("URL", () => {
-    test("a spec without getQuery is left alone without an error", () => {
-      const setQuery = vi.fn();
-      expect(mutate({ setQuery }, param("URL"))).not.toHaveBeenCalled();
-      expect(setQuery).not.toHaveBeenCalled();
-    });
-
     test("a failing setter is logged", () => {
       const spec = {
-        getQuery: () => "data=1",
+        ...fakeSpec({ query: "data=1" }),
         setQuery: () => {
           throw new Error("boom");
         },
@@ -185,10 +179,6 @@ describe("mutateParamValue per source", () => {
       const spec = fakeSpec({});
       mutate(spec, param("Header", { key: "x-header:y" }));
       expect(spec.setHeader).toHaveBeenCalledWith("x-header:y", "NEW");
-    });
-
-    test("a spec without setHeader is left alone without an error", () => {
-      expect(mutate({}, param("Header", { key: "header:X-Test" }))).not.toHaveBeenCalled();
     });
   });
 
