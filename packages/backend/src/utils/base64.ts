@@ -62,7 +62,7 @@ export function encodeBase64(bytes: Uint8Array, isUrlSafe: boolean): string {
       Math.ceil(((bytes.length - i) * BITS_PER_BYTE) / BITS_PER_CHAR),
     );
     for (let j = 0; j < chars; j++) {
-      out += alphabet[(triple >> ((CHARS_PER_GROUP - 1 - j) * BITS_PER_CHAR)) & CHAR_MASK];
+      out += alphabet.charAt((triple >> ((CHARS_PER_GROUP - 1 - j) * BITS_PER_CHAR)) & CHAR_MASK);
     }
   }
   const padding = (CHARS_PER_GROUP - (out.length % CHARS_PER_GROUP)) % CHARS_PER_GROUP;

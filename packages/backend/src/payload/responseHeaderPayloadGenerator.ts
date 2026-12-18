@@ -30,6 +30,7 @@ const HEADER_CHARSETS: Record<string, string[]> = {
   link: ["<", ">", ",", ";", "=", '"'],
 };
 
+// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- tests spy on its methods
 export class ResponseHeaderPayloadGenerator {
   static buildPlan(headerNames: string[], extraChars: string[] = []): HeaderProbePlan {
     const needed = new Set<string>();

@@ -172,7 +172,7 @@ export class XmlResponseBodyPayloadGenerator {
         payload.add(char);
       }
     }
-    sdk.console.log?.(`[Reflector++] XML payload generation contexts: ${[...contexts].join(", ")}`);
+    sdk.console.log(`[Reflector++] XML payload generation contexts: ${[...contexts].join(", ")}`);
     return { payload: [...payload], context: [...contexts] };
   }
 
@@ -184,7 +184,7 @@ export class XmlResponseBodyPayloadGenerator {
     suffix: string,
   ): Array<{ char: string; context: string }> {
     const found = this.contextsOf(`${prefix}${payload}${suffix}`, prefix.length);
-    sdk.console.log?.(
+    sdk.console.log(
       `[Reflector++] XML detect payload=${payload} contexts=${[...found].join(", ")}`,
     );
     return [...found].map((context) => ({ char: payload, context }));
@@ -201,7 +201,7 @@ export class SseResponseBodyPayloadGenerator {
   }
 
   public generate(sdk: LogSdk, _reflectedValue: string): { payload: string[]; context: string[] } {
-    sdk.console.log?.("[Reflector++] Event stream payload generation");
+    sdk.console.log("[Reflector++] Event stream payload generation");
     return { payload: ["\n", "\r"], context: ["eventStream"] };
   }
 

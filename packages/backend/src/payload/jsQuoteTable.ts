@@ -53,7 +53,6 @@ export function buildQuoteOpenTable(src: string): Int32Array {
       const quoteAt = Math.min(double.from(i), single.from(i), backtick.from(i));
       if (quoteAt === Infinity) {
         table.fill(-1, i, length);
-        i = length;
         break;
       }
       table.fill(-1, i, quoteAt + 1);

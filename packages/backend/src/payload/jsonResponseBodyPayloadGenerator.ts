@@ -110,7 +110,7 @@ class JsonResponseBodyPayloadGenerator {
     if (contextSet.size === 0) {
       contextSet.add("jsonStructure");
     }
-    sdk.console.log?.(
+    sdk.console.log(
       `[Reflector++] Json payload generation contexts: ${Array.from(contextSet).join(", ")}`,
     );
     return { payload: Array.from(payloadSet), context: Array.from(contextSet) };
@@ -132,7 +132,7 @@ class JsonResponseBodyPayloadGenerator {
      * Example: body `{ "count": REF }` with prefix "", payload "REF", suffix "}"
      * returns { context: "jsonStructure", char: "REF" }.
      */
-    sdk.console.log?.(
+    sdk.console.log(
       `[Reflector++] Json detect looking for payload=${payload} with prefix=${prefix} and suffix=${suffix}`,
     );
     const resultContexts = new Set<string>();
@@ -150,7 +150,7 @@ class JsonResponseBodyPayloadGenerator {
         resultContexts.add(ctx);
       }
     }
-    sdk.console.log?.(
+    sdk.console.log(
       `[Reflector++] Json detect payload=${payload} contexts=${Array.from(resultContexts).join(", ")}`,
     );
     return Array.from(resultContexts).map((ctx) => ({ char: payload, context: ctx }));

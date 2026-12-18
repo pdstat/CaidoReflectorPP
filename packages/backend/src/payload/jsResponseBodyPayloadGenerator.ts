@@ -138,7 +138,7 @@ class JsResponseBodyPayloadGenerator {
     if (contextSet.size === 0) {
       contextSet.add("js");
     }
-    sdk.console.log?.(
+    sdk.console.log(
       `[Reflector++] JS payload generation contexts: ${Array.from(contextSet).join(", ")}`,
     );
     return { payload: Array.from(payloadSet), context: Array.from(contextSet) };
@@ -185,7 +185,7 @@ class JsResponseBodyPayloadGenerator {
         }
       }
     }
-    sdk.console.log?.(
+    sdk.console.log(
       `[Reflector++] JS detect payload=${payload} contexts=${Array.from(resultContexts).join(", ")}`,
     );
     return Array.from(resultContexts).map((ctx) => ({ char: payload, context: ctx }));

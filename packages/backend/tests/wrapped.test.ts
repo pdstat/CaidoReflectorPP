@@ -56,7 +56,7 @@ describe("base64 and UTF-8 codecs", () => {
       let text = "";
       const len = Math.floor(rand() * 20);
       for (let i = 0; i < len; i++) {
-        text += SAMPLE[Math.floor(rand() * SAMPLE.length)];
+        text += SAMPLE[Math.floor(rand() * SAMPLE.length)] ?? "";
       }
       const bytes = encodeUtf8(text);
       expect(Buffer.from(bytes).toString("utf8")).toBe(text);
@@ -249,8 +249,8 @@ describe("checkBodyReflections on wrapped values", () => {
       return fakeResponse({ headers: { "Content-Type": "text/html" }, body });
     }
     const request = fakeRequest({ url: `http://${host}/w?${query}` });
-    const sdk = fakeScanSdk(async (probeSpec) =>
-      fakeExchange(respond(probeSpec.getQuery()), request),
+    const sdk = fakeScanSdk((probeSpec) =>
+      Promise.resolve(fakeExchange(respond(probeSpec.getQuery()), request)),
     );
     return checkBodyReflections({ request, response: respond(query) }, sdk, true);
   }

@@ -1,19 +1,24 @@
 import JsResponseBodyPayloadGenerator from "#payload/jsResponseBodyPayloadGenerator";
 import JsonResponseBodyPayloadGenerator from "#payload/jsonResponseBodyPayloadGenerator";
 
+// Default sort order: UTF-16 code units.
+function byCodeUnit(left: string, right: string): number {
+  return left < right ? -1 : Number(left > right);
+}
+
 // The JS / JSON response generators classify every occurrence by lexer state, computed
 // once per body. These pin the state at the edges: backslash runs, comment pairs, line
 // terminators, and many occurrences in one body.
 
 const sdk = { console: { log: (_message: string): void => {} } };
 function jsContexts(body: string, value: string): string[] {
-  return new JsResponseBodyPayloadGenerator(body).generate(sdk, value).context.toSorted();
+  return new JsResponseBodyPayloadGenerator(body).generate(sdk, value).context.toSorted(byCodeUnit);
 }
 function jsonDetect(body: string, pre: string, char: string, suf: string): string[] {
   return new JsonResponseBodyPayloadGenerator(body)
     .detect(sdk, { context: [] }, pre, char, suf)
     .map((result) => result.context)
-    .toSorted();
+    .toSorted(byCodeUnit);
 }
 
 describe("JS response lexer state", () => {
@@ -32,7 +37,7 @@ describe("JS response lexer state", () => {
   ])("%j -> %j", (body, expected) => {
     const ctx = jsContexts(body, "VAL");
     // No match in a comment falls back to "js"; only assert the comment cases yield nothing else.
-    expect(ctx).toEqual(expected.length ? expected.toSorted() : ["js"]);
+    expect(ctx).toEqual(expected.length ? expected.toSorted(byCodeUnit) : ["js"]);
   });
 
   test("a comment-only occurrence adds no context beside a code occurrence in a string", () => {
@@ -83,7 +88,7 @@ describe("JSON response string state", () => {
     }
     items.push(`{"raw":true}`);
     const generator = new JsonResponseBodyPayloadGenerator(`[${items.join(",")}]`);
-    expect(generator.generate(sdk, "true").context.toSorted()).toEqual([
+    expect(generator.generate(sdk, "true").context.toSorted(byCodeUnit)).toEqual([
       "jsonString",
       "jsonStructure",
     ]);

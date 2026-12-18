@@ -1,5 +1,10 @@
 import JsonResponseBodyPayloadGenerator from "#payload/jsonResponseBodyPayloadGenerator";
 
+// Default sort order: UTF-16 code units.
+function byCodeUnit(left: string, right: string): number {
+  return left < right ? -1 : Number(left > right);
+}
+
 function sdk() {
   return { console: { log: vi.fn() } };
 }
@@ -50,7 +55,7 @@ describe("JsonResponseBodyPayloadGenerator.detect()", () => {
 
   test("reports all contexts where marker is found (no gating)", () => {
     const res = det(`{"key":"REF","other":REF}`, ["jsonString"], "", "REF", "");
-    const ctxs = res.map((result) => result.context).sort();
+    const ctxs = res.map((result) => result.context).sort(byCodeUnit);
     expect(ctxs).toEqual(["jsonString", "jsonStructure"]);
   });
 

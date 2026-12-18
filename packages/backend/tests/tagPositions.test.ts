@@ -117,7 +117,8 @@ function afterEquals(body: string, eqIndex: number, pos: number): [AttrQuote, nu
 // The attribute quote in effect at `pos` in the tag at `tagStart`; "closed" if the tag ends.
 function attrQuoteAt(body: string, tagStart: number, pos: number): AttrQuote | "closed" {
   let quote: AttrQuote = null;
-  for (let i = tagStart + 1; i < pos; i++) {
+  let i = tagStart + 1;
+  while (i < pos) {
     const char = body[i] as string;
     if (isQuoteChar(quote)) {
       quote = char === quote ? null : quote;
@@ -128,6 +129,7 @@ function attrQuoteAt(body: string, tagStart: number, pos: number): AttrQuote | "
     } else if (char === "=") {
       [quote, i] = afterEquals(body, i, pos);
     }
+    i++;
   }
   return quote;
 }
@@ -204,7 +206,7 @@ const ALPHABET = [
 function randomBody(next: () => number, length: number): string {
   let out = "";
   for (let i = 0; i < length; i++) {
-    out += ALPHABET[Math.floor(next() * ALPHABET.length)];
+    out += ALPHABET[Math.floor(next() * ALPHABET.length)] ?? "";
   }
   return out;
 }

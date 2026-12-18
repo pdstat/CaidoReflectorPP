@@ -39,7 +39,7 @@ function findAll(text: string, needle: string): Array<[number, number]> {
   }
 
   let startIndex = 0;
-  while (true) {
+  for (;;) {
     const start = text.indexOf(needle, startIndex);
     if (start === -1) {
       break;
@@ -127,7 +127,7 @@ export function findMatches(
 
 // Matches of `substring` URL-decoded once, else twice (a double-encoded input).
 function decodedMatches(text: string, substring: string): Array<[number, number]> {
-  let onceDecoded: string | null = null;
+  let onceDecoded: string;
   try {
     onceDecoded = decodeURIComponent(substring);
   } catch {

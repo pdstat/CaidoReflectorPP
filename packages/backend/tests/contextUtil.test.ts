@@ -50,47 +50,38 @@ describe("context utilities", () => {
   });
 
   describe("getReflectionContext", () => {
-    test("HTML outside of any tag → HTML", () => {
-      const body = "HELLO<div></div>";
+    // The heuristic does not classify inside <script> contents specially: it returns HTML.
+    test.each([
+      ["HTML outside of any tag → HTML", "HELLO<div></div>", "HTML"],
+      ["inside tag unquoted attribute value", "<div class=HELLO></div>", "Tag"],
+      [
+        "inside tag quoted attribute value (double)",
+        '<div data-x="HELLO"></div>',
+        'Tag Attribute (") Value',
+      ],
+      [
+        "inside tag quoted attribute value (single)",
+        "<div data-x='HELLO'></div>",
+        "Tag Attribute (') Value",
+      ],
+      [
+        "inside script raw (no quotes) currently treated as HTML",
+        "<script>var X=HELLO;</script>",
+        "HTML",
+      ],
+      [
+        "inside script quoted double currently treated as HTML",
+        '<script>var X="HELLO";</script>',
+        "HTML",
+      ],
+      [
+        "inside script quoted single currently treated as HTML",
+        "<script>var X='HELLO';</script>",
+        "HTML",
+      ],
+    ])("%s", (_name, body, expected) => {
       const match = locate(body, "HELLO");
-      expect(getReflectionContext([match], body)).toBe("HTML");
-    });
-
-    test("inside tag unquoted attribute value", () => {
-      const body = "<div class=HELLO></div>";
-      const match = locate(body, "HELLO");
-      expect(getReflectionContext([match], body)).toBe("Tag");
-    });
-
-    test("inside tag quoted attribute value (double)", () => {
-      const body = '<div data-x="HELLO"></div>';
-      const match = locate(body, "HELLO");
-      expect(getReflectionContext([match], body)).toBe('Tag Attribute (\") Value');
-    });
-
-    test("inside tag quoted attribute value (single)", () => {
-      const body = "<div data-x='HELLO'></div>";
-      const match = locate(body, "HELLO");
-      expect(getReflectionContext([match], body)).toBe("Tag Attribute (') Value");
-    });
-
-    // Current heuristic does not classify inside <script> contents specially; returns HTML
-    test("inside script raw (no quotes) currently treated as HTML", () => {
-      const body = "<script>var X=HELLO;</script>";
-      const match = locate(body, "HELLO");
-      expect(getReflectionContext([match], body)).toBe("HTML");
-    });
-
-    test("inside script quoted double currently treated as HTML", () => {
-      const body = '<script>var X="HELLO";</script>';
-      const match = locate(body, "HELLO");
-      expect(getReflectionContext([match], body)).toBe("HTML");
-    });
-
-    test("inside script quoted single currently treated as HTML", () => {
-      const body = "<script>var X='HELLO';</script>";
-      const match = locate(body, "HELLO");
-      expect(getReflectionContext([match], body)).toBe("HTML");
+      expect(getReflectionContext([match], body)).toBe(expected);
     });
 
     test("fallback BODY when no matches passed", () => {

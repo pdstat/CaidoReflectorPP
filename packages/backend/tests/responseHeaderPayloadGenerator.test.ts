@@ -55,7 +55,7 @@ describe("ResponseHeaderPayloadGenerator.detect", () => {
     const headerValue = [colon, slash]
       .map((marker) => marker.pre + marker.ch + marker.suf)
       .join("");
-    const headers = { location: headerValue } as Record<string, string>;
+    const headers: Record<string, string> = { location: headerValue };
     const result = ResponseHeaderPayloadGenerator.detect(headers, plan.markers);
     expect(new Set(result.allowedChars)).toEqual(new Set([":", "/"]));
   });
@@ -75,7 +75,7 @@ describe("ResponseHeaderPayloadGenerator.detect", () => {
     }
     // Simulate server reflecting uppercase 'T' instead of lowercase
     const headerValue = markerT.pre + "T" + markerT.suf;
-    const headers = { "access-control-allow-credentials": headerValue } as Record<string, string>;
+    const headers: Record<string, string> = { "access-control-allow-credentials": headerValue };
     const result = ResponseHeaderPayloadGenerator.detect(headers, plan.markers);
     expect(result.allowedChars).toContain("t");
   });
