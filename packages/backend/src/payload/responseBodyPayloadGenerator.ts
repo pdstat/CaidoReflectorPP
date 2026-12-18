@@ -1,5 +1,5 @@
 import type { HTMLElement, Node } from "node-html-parser";
-import { parse } from "node-html-parser";
+import { NodeType, parse } from "node-html-parser";
 
 import type { LogSdk, PageLibraries, TemplateHit, UrlSink } from "#core/types";
 import { urlSchemeIsJavascript } from "#utils/scheme";
@@ -51,6 +51,32 @@ interface UrlValueRule {
   isIn: () => boolean;
 }
 
+// The parts of a client-side template probe `p{{a}}b(c<%s`.
+interface TemplateProbe {
+  p: string;
+  a: string;
+  b: string;
+  c: string;
+  s: string;
+}
+
+// One detect() call: the probe's marker is prefix + payload + suffix.
+interface DetectProbe {
+  sdk: LogSdk;
+  ctx: { context: string[] };
+  prefix: string;
+  payload: string;
+  suffix: string;
+  out: Array<{ char: string; context: string }>;
+}
+
+// A detect() context `holds` some variant of the marker in; checked only when `isWanted`.
+interface MarkerRule {
+  context: string;
+  isWanted: boolean;
+  holds: (marker: string) => boolean;
+}
+
 interface ScriptHit {
   text: string;
   reflectedValue: string;
@@ -91,6 +117,31 @@ const VOID_TAGS = [
   "frame",
   "keygen",
 ];
+
+function isQuoteChar(char: string | undefined): char is '"' | "'" {
+  return char === '"' || char === "'";
+}
+
+function isElementNode(node: unknown): node is HTMLElement {
+  return (
+    typeof node === "object" &&
+    node !== null &&
+    "nodeType" in node &&
+    node.nodeType === NodeType.ELEMENT_NODE &&
+    "rawTagName" in node &&
+    typeof node.rawTagName === "string"
+  );
+}
+
+function isTextNode(node: unknown): boolean {
+  if (typeof node !== "object" || node === null) {
+    return false;
+  }
+  return (
+    ("nodeType" in node && node.nodeType === NodeType.TEXT_NODE) ||
+    node.constructor.name === "TextNode"
+  );
+}
 
 // A script element's source as written: its raw text, else its text.
 function sourceOf(element: unknown): string {
@@ -169,9 +220,13 @@ const ResponseBodyPayloadGenerator = class {
 
   // Text nodes with their raw (undecoded) text and parent tag, in document order.
   private _textNodes(): Array<{ raw: string | undefined; tag: string }> {
-    if (this._textNodeList) {
-      return this._textNodeList;
+    if (!this._textNodeList) {
+      this._textNodeList = this.collectTextNodes();
     }
+    return this._textNodeList;
+  }
+
+  private collectTextNodes(): Array<{ raw: string | undefined; tag: string }> {
     const out: Array<{ raw: string | undefined; tag: string }> = [];
     for (const n of this._nodes()) {
       const isText = n.nodeType === 3 || n.constructor?.name === "TextNode";
@@ -183,7 +238,6 @@ const ResponseBodyPayloadGenerator = class {
       // rawText, not the entity-decoded text: "&lt;" in the source is not a literal "<".
       out.push({ raw: n.rawText ?? n.text, tag });
     }
-    this._textNodeList = out;
     return out;
   }
 
@@ -305,24 +359,29 @@ const ResponseBodyPayloadGenerator = class {
     } // "" is inside every region
     let pos = body.indexOf(marker);
     while (pos !== -1) {
-      let lo = 0,
-        hi = spans.starts.length - 1,
-        last = -1;
-      while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        if (spans.starts[mid]! <= pos) {
-          last = mid;
-          lo = mid + 1;
-        } else {
-          hi = mid - 1;
-        }
-      }
+      const last = ResponseBodyPayloadGenerator.lastSpanStartingBy(spans.starts, pos);
       if (last !== -1 && (startOnly ? pos : pos + marker.length) <= spans.ends[last]!) {
         return true;
       }
       pos = body.indexOf(marker, pos + 1);
     }
     return false;
+  }
+
+  private static lastSpanStartingBy(starts: number[], pos: number): number {
+    let lo = 0,
+      hi = starts.length - 1,
+      last = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (starts[mid]! <= pos) {
+        last = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return last;
   }
 
   // Each start tag "<name ..." up to its ">" (inclusive).
@@ -391,19 +450,10 @@ const ResponseBodyPayloadGenerator = class {
       if (eq === -1 || gt < eq) {
         return gt;
       }
-      i = eq + 1;
-      while (i < body.length && isJsSpace(body.charCodeAt(i))) {
-        i++;
-      }
-      const q = body[i];
-      if (q !== '"' && q !== "'") {
-        continue;
-      }
-      const close = body.indexOf(q, i + 1);
-      if (close === -1) {
+      i = ResponseBodyPayloadGenerator.pastQuotedValue(body, eq + 1);
+      if (i === -1) {
         return -1;
       }
-      i = close + 1;
       if (i > gt) {
         gt = body.indexOf(">", i);
       }
@@ -412,6 +462,21 @@ const ResponseBodyPayloadGenerator = class {
   }
 
   private static _MAX_TAG_VALUES = 64;
+
+  // For an attribute value after the "=" at `from`: the offset past its closing quote, -1 when
+  // the quote never closes, or the value's start when it is unquoted.
+  private static pastQuotedValue(body: string, from: number): number {
+    let i = from;
+    while (i < body.length && isJsSpace(body.charCodeAt(i))) {
+      i++;
+    }
+    const q = body[i];
+    if (!isQuoteChar(q)) {
+      return i;
+    }
+    const close = body.indexOf(q, i + 1);
+    return close === -1 ? -1 : close + 1;
+  }
 
   // ---------- Utilities ----------
 
@@ -440,17 +505,19 @@ const ResponseBodyPayloadGenerator = class {
       return false;
     }
     const skip = new Set([...exclude, ...ResponseBodyPayloadGenerator._NEVER_TEXT]);
-    let found = false;
+    if (this.textNodeHolds(marker, skip)) {
+      return true;
+    }
+    return this.body.includes(marker) && !this._noTextOccurrence(marker, Array.from(skip));
+  }
+
+  private textNodeHolds(marker: string, skip: ReadonlySet<string>): boolean {
     for (const { raw, tag } of this._textNodes()) {
       if (!skip.has(tag) && raw?.includes(marker)) {
-        found = true;
-        break;
+        return true;
       }
     }
-    if (!found && this.body.includes(marker)) {
-      found = !this._noTextOccurrence(marker, Array.from(skip));
-    }
-    return found;
+    return false;
   }
 
   // True when no occurrence of the marker is page text: each one sits inside an excluded
@@ -524,33 +591,56 @@ const ResponseBodyPayloadGenerator = class {
   // that a user can hardly click ("clickHidden"). undefined: the attribute never runs it.
   private _schemeExecClass(el: any, attr: string): "auto" | "click" | "clickHidden" | undefined {
     const tag = String(el.rawTagName || "").toUpperCase();
-    if ((tag === "IFRAME" || tag === "FRAME" || tag === "EMBED") && attr === "src") {
+    if (ResponseBodyPayloadGenerator.loadsOnRender(tag, attr)) {
       return "auto";
     }
-    if (tag === "OBJECT" && attr === "data") {
-      return "auto";
-    }
-    if (
-      (tag === "FORM" && attr === "action") ||
-      ((tag === "BUTTON" || tag === "INPUT") && attr === "formaction")
-    ) {
+    if (ResponseBodyPayloadGenerator.submitsTo(tag, attr)) {
       return "click";
     }
+    const element = el as HTMLElement;
     if ((tag === "ANIMATE" || tag === "SET") && ["values", "to", "from"].includes(attr)) {
-      const target = String(
-        el.getAttribute?.("attributeName") ?? el.getAttribute?.("attributename") ?? "",
-      );
-      return /^(xlink:)?href$/i.test(target) ? "click" : undefined;
+      return ResponseBodyPayloadGenerator.animatesHref(element) ? "click" : undefined;
     }
-    if ((tag === "A" || tag === "AREA") && (attr === "href" || attr === "xlink:href")) {
-      const text = this._textOf(el);
-      const empty =
-        tag === "A" &&
-        (typeof text === "string" ? text : "").trim() === "" &&
-        !(el.childNodes ?? []).some((c: any) => c?.nodeType === 1);
-      return empty ? "clickHidden" : "click";
+    return this.linkSchemeClass(element, tag, attr);
+  }
+
+  private static loadsOnRender(tag: string, attr: string): boolean {
+    return (
+      ((tag === "IFRAME" || tag === "FRAME" || tag === "EMBED") && attr === "src") ||
+      (tag === "OBJECT" && attr === "data")
+    );
+  }
+
+  private static submitsTo(tag: string, attr: string): boolean {
+    return (
+      (tag === "FORM" && attr === "action") ||
+      ((tag === "BUTTON" || tag === "INPUT") && attr === "formaction")
+    );
+  }
+
+  private static animatesHref(element: HTMLElement): boolean {
+    const target =
+      element.getAttribute("attributeName") ?? element.getAttribute("attributename") ?? "";
+    return /^(xlink:)?href$/i.test(target);
+  }
+
+  private linkSchemeClass(
+    element: HTMLElement,
+    tag: string,
+    attr: string,
+  ): "click" | "clickHidden" | undefined {
+    if (!((tag === "A" || tag === "AREA") && (attr === "href" || attr === "xlink:href"))) {
+      return undefined;
     }
-    return undefined;
+    return tag === "A" && this.isBlankLink(element) ? "clickHidden" : "click";
+  }
+
+  private isBlankLink(element: HTMLElement): boolean {
+    const text = this._textOf(element);
+    return (
+      (typeof text === "string" ? text : "").trim() === "" &&
+      !element.childNodes.some((child) => child.nodeType === NodeType.ELEMENT_NODE)
+    );
   }
 
   // Flags a reflection that starts a URL attribute able to run javascript:, for the scheme
@@ -618,8 +708,7 @@ const ResponseBodyPayloadGenerator = class {
   // refresh, one srcset candidate, one ping entry, else the whole value.
   private _urlCarrying(el: any, attr: string, value: string, marker: string): string {
     if (String(el.rawTagName || "").toUpperCase() === "META") {
-      const m = /url\s*=\s*['"]?/i.exec(value);
-      return m ? value.substring(m.index + m[0].length).replace(/['"]\s*$/, "") : value;
+      return ResponseBodyPayloadGenerator.refreshUrl(value);
     }
     if (attr === "srcset" || attr === "ping") {
       const parts = attr === "srcset" ? value.split(/,\s+/) : value.split(/\s+/);
@@ -629,16 +718,23 @@ const ResponseBodyPayloadGenerator = class {
     return value;
   }
 
+  private static refreshUrl(content: string): string {
+    const match = /url\s*=\s*['"]?/i.exec(content);
+    return match
+      ? content.substring(match.index + match[0].length).replace(/['"]\s*$/, "")
+      : content;
+  }
+
   // What a URL in this element attribute loads or navigates to; undefined when the browser
   // never fetches it (cite, longdesc, data-* ...).
   private _urlSinkOf(el: any, attr: string): UrlSink | undefined {
     const tag = String(el.rawTagName || "").toUpperCase();
+    const element = el as HTMLElement;
     if (["srcset", "poster", "ping", "background", "lowsrc"].includes(attr)) {
       return "media";
     }
     if (tag === "META" && attr === "content") {
-      const equiv = String(el.getAttribute?.("http-equiv") ?? "").toLowerCase();
-      return equiv === "refresh" ? "meta-refresh" : undefined;
+      return ResponseBodyPayloadGenerator.metaUrlSink(element);
     }
     if (attr === "src") {
       return this._srcSink(tag);
@@ -646,14 +742,23 @@ const ResponseBodyPayloadGenerator = class {
     if (tag === "OBJECT" && attr === "data") {
       return "frame";
     }
+    return this.formOrLinkSink(element, tag, attr);
+  }
+
+  private static metaUrlSink(element: HTMLElement): UrlSink | undefined {
+    const equiv = (element.getAttribute("http-equiv") ?? "").toLowerCase();
+    return equiv === "refresh" ? "meta-refresh" : undefined;
+  }
+
+  private formOrLinkSink(element: HTMLElement, tag: string, attr: string): UrlSink | undefined {
     if (tag === "FORM" && attr === "action") {
-      return this._formSink(el);
+      return this._formSink(element);
     }
     if ((tag === "BUTTON" || tag === "INPUT") && attr === "formaction") {
-      return this._formSink(this._enclosingForm(el));
+      return this._formSink(this._enclosingForm(element));
     }
     if (attr === "href" || attr === "xlink:href") {
-      return this._hrefSink(el, tag);
+      return this._hrefSink(element, tag);
     }
     return undefined;
   }
@@ -671,7 +776,7 @@ const ResponseBodyPayloadGenerator = class {
     return undefined;
   }
 
-  private _hrefSink(el: any, tag: string): UrlSink | undefined {
+  private _hrefSink(el: HTMLElement, tag: string): UrlSink | undefined {
     if (tag === "SCRIPT") {
       return "script";
     }
@@ -682,14 +787,17 @@ const ResponseBodyPayloadGenerator = class {
       return "media";
     }
     if (tag === "BASE") {
-      return this._hasRelativeScript() ? "base-script" : "base";
+      return this.baseHrefSink();
     }
-    if (tag !== "LINK") {
-      return undefined;
-    }
-    const rel = String(el.getAttribute?.("rel") ?? "")
-      .toLowerCase()
-      .split(/\s+/);
+    return tag === "LINK" ? ResponseBodyPayloadGenerator.linkHrefSink(el) : undefined;
+  }
+
+  private baseHrefSink(): UrlSink {
+    return this._hasRelativeScript() ? "base-script" : "base";
+  }
+
+  private static linkHrefSink(element: HTMLElement): UrlSink | undefined {
+    const rel = (element.getAttribute("rel") ?? "").toLowerCase().split(/\s+/);
     if (rel.includes("modulepreload")) {
       return "script";
     }
@@ -697,7 +805,7 @@ const ResponseBodyPayloadGenerator = class {
       return "stylesheet";
     }
     const fetched = ["icon", "apple-touch-icon", "manifest", "preload", "prefetch"];
-    return rel.some((r) => fetched.includes(r)) ? "media" : undefined;
+    return rel.some((token) => fetched.includes(token)) ? "media" : undefined;
   }
 
   // A <base> host takes over every script whose src is relative.
@@ -725,11 +833,11 @@ const ResponseBodyPayloadGenerator = class {
   private _formSink(form: any): UrlSink {
     const inputs: any[] = form?.querySelectorAll?.("input") ?? [];
     const sensitive = inputs.some((i) => {
-      const type = String(i.getAttribute?.("type") ?? "").toLowerCase();
+      const type = String(i.getAttribute("type") ?? "").toLowerCase();
       if (type === "password") {
         return true;
       }
-      const name = String(i.getAttribute?.("name") ?? i.getAttribute?.("id") ?? "");
+      const name = String(i.getAttribute("name") ?? i.getAttribute("id") ?? "");
       return type === "hidden" && /csrf|xsrf|token|nonce|auth|session|secret|key/i.test(name);
     });
     return sensitive ? "form-sensitive" : "form";
@@ -765,8 +873,32 @@ const ResponseBodyPayloadGenerator = class {
     if (!valueLC || bodyLC.length !== this.body.length) {
       return;
     }
-    let found = false;
-    let elsewhere = false;
+    const { hasNamePosition, hasOtherPosition } = this.noteNamePositions(
+      bodyLC,
+      valueLC,
+      contextSet,
+    );
+    if (!hasNamePosition) {
+      return;
+    }
+    for (const ch of [" ", "/", "\t", "\n", "=", ">", "<", '"', "'"]) {
+      payloadSet.add(ch);
+    }
+    // Probe chars share one request, so after a surviving "=" or ">" the later markers of
+    // the batch land in a value or in text. When the value reflects nowhere else, any
+    // literal marker came from the name position and counts.
+    if (!hasOtherPosition) {
+      contextSet.add("namePositionOnly");
+    }
+  }
+
+  private noteNamePositions(
+    bodyLC: string,
+    valueLC: string,
+    contextSet: Set<string>,
+  ): { hasNamePosition: boolean; hasOtherPosition: boolean } {
+    let hasNamePosition = false;
+    let hasOtherPosition = false;
     let pos = bodyLC.indexOf(valueLC);
     while (pos !== -1) {
       const where = this._namePositionAt(pos);
@@ -780,24 +912,13 @@ const ResponseBodyPayloadGenerator = class {
         }
       }
       if (where) {
-        found = true;
+        hasNamePosition = true;
       } else {
-        elsewhere = true;
+        hasOtherPosition = true;
       }
       pos = bodyLC.indexOf(valueLC, pos + 1);
     }
-    if (!found) {
-      return;
-    }
-    for (const ch of [" ", "/", "\t", "\n", "=", ">", "<", '"', "'"]) {
-      payloadSet.add(ch);
-    }
-    // Probe chars share one request, so after a surviving "=" or ">" the later markers of
-    // the batch land in a value or in text. When the value reflects nowhere else, any
-    // literal marker came from the name position and counts.
-    if (!elsewhere) {
-      contextSet.add("namePositionOnly");
-    }
+    return { hasNamePosition, hasOtherPosition };
   }
 
   // True when an occurrence of the marker starts in a tag- or attribute-name position, or
@@ -897,63 +1018,90 @@ const ResponseBodyPayloadGenerator = class {
 
   // Every place a client-side template probe `p{{a}}b(c<%s` landed (Q6/Q8/Q21): text and
   // attribute values entity-decoded, as a framework reads them; template scripts raw.
-  public templateProbeHits(m: {
-    p: string;
-    a: string;
-    b: string;
-    c: string;
-    s: string;
-  }): TemplateHit[] {
+  public templateProbeHits(probe: TemplateProbe): TemplateHit[] {
     const hits: TemplateHit[] = [];
-    const evidence = (v: string) => ({
-      braces: v.includes(`${m.p}{{${m.a}}}${m.b}`),
-      paren: v.includes(`${m.b}(${m.c}`),
-      lt: v.includes(`${m.c}<`),
-      erb: v.includes(`${m.c}<%${m.s}`),
-    });
-    for (const n of this._nodes()) {
-      const isText = n.nodeType === 3 || n.constructor?.name === "TextNode";
-      const parent = n.parentNode;
-      const parentTag = String(parent?.rawTagName ?? "").toUpperCase();
-      if (isText && parentTag !== "SCRIPT" && parentTag !== "STYLE") {
-        const text = this._textOf(n);
-        if (typeof text === "string" && text.includes(m.p)) {
-          hits.push({ where: "text", name: "", ...evidence(text), ...this._templateScope(parent) });
-        }
-        continue;
-      }
-      if (isText) {
-        continue;
-      }
-      const tag = String(n.rawTagName ?? "").toUpperCase();
-      if (tag === "SCRIPT") {
-        const type = String(n.getAttribute?.("type") ?? "")
-          .trim()
-          .toLowerCase();
-        const raw = typeof n.rawText === "string" ? n.rawText : "";
-        if (this._isDataBlockScriptType(type) && raw.includes(m.p)) {
-          hits.push({ where: "script", name: type, ...evidence(raw), ...this._templateScope(n) });
-        }
-      }
-      const rawAttrs: unknown = n.rawAttrs;
-      if (typeof rawAttrs === "string" && !rawAttrs.includes(m.p) && !rawAttrs.includes("&")) {
-        continue;
-      }
-      const attrs: Record<string, string> = this._attrsOf(n);
-      for (const name in attrs) {
-        const value = attrs[name];
-        if (typeof value !== "string" || !value.includes(m.p)) {
-          continue;
-        }
-        hits.push({
-          where: "attr",
-          name: name.toLowerCase(),
-          ...evidence(value),
-          ...this._templateScope(n),
-        });
+    for (const node of this._nodes()) {
+      if (isTextNode(node)) {
+        this.addTemplateTextHit(node, probe, hits);
+      } else {
+        this.addTemplateElementHits(node, probe, hits);
       }
     }
     return hits;
+  }
+
+  private static templateEvidence(
+    probe: TemplateProbe,
+    text: string,
+  ): Pick<TemplateHit, "braces" | "paren" | "lt" | "erb"> {
+    return {
+      braces: text.includes(`${probe.p}{{${probe.a}}}${probe.b}`),
+      paren: text.includes(`${probe.b}(${probe.c}`),
+      lt: text.includes(`${probe.c}<`),
+      erb: text.includes(`${probe.c}<%${probe.s}`),
+    };
+  }
+
+  private addTemplateTextHit(node: any, probe: TemplateProbe, hits: TemplateHit[]): void {
+    const parent = node.parentNode;
+    const parentTag = String(parent?.rawTagName ?? "").toUpperCase();
+    if (parentTag === "SCRIPT" || parentTag === "STYLE") {
+      return;
+    }
+    const text = this._textOf(node);
+    if (typeof text === "string" && text.includes(probe.p)) {
+      hits.push({
+        where: "text",
+        name: "",
+        ...ResponseBodyPayloadGenerator.templateEvidence(probe, text),
+        ...this._templateScope(parent),
+      });
+    }
+  }
+
+  private addTemplateElementHits(node: any, probe: TemplateProbe, hits: TemplateHit[]): void {
+    const tag = String(node.rawTagName ?? "").toUpperCase();
+    if (tag === "SCRIPT") {
+      this.addTemplateScriptHit(node as HTMLElement, probe, hits);
+    }
+    this.addTemplateAttrHits(node, probe, hits);
+  }
+
+  private addTemplateScriptHit(
+    element: HTMLElement,
+    probe: TemplateProbe,
+    hits: TemplateHit[],
+  ): void {
+    const type = (element.getAttribute("type") ?? "").trim().toLowerCase();
+    const raw = element.rawText;
+    if (this._isDataBlockScriptType(type) && raw.includes(probe.p)) {
+      hits.push({
+        where: "script",
+        name: type,
+        ...ResponseBodyPayloadGenerator.templateEvidence(probe, raw),
+        ...this._templateScope(element),
+      });
+    }
+  }
+
+  private addTemplateAttrHits(node: any, probe: TemplateProbe, hits: TemplateHit[]): void {
+    const rawAttrs: unknown = node.rawAttrs;
+    if (typeof rawAttrs === "string" && !rawAttrs.includes(probe.p) && !rawAttrs.includes("&")) {
+      return;
+    }
+    const attrs: Record<string, string> = this._attrsOf(node);
+    for (const name in attrs) {
+      const value = attrs[name];
+      if (typeof value !== "string" || !value.includes(probe.p)) {
+        continue;
+      }
+      hits.push({
+        where: "attr",
+        name: name.toLowerCase(),
+        ...ResponseBodyPayloadGenerator.templateEvidence(probe, value),
+        ...this._templateScope(node),
+      });
+    }
   }
 
   // Framework scope roots on `el` and its ancestors, and Bootstrap's data-html on `el`.
@@ -973,7 +1121,6 @@ const ResponseBodyPayloadGenerator = class {
   // v-pre on the way up turns interpolation off. Cached per element: a probe that lands
   // hundreds of times would otherwise walk the same ancestors for every hit.
   private _scopeChain(el: any): TemplateHit["scopes"] | null {
-    const has = (node: any, name: string) => node?.hasAttribute?.(name) === true;
     const path: any[] = [];
     let above: TemplateHit["scopes"] | null = [];
     for (let node = el; node && node.rawTagName; node = node.parentNode) {
@@ -986,27 +1133,32 @@ const ResponseBodyPayloadGenerator = class {
     }
     for (let i = path.length - 1; i >= 0; i--) {
       const node = path[i];
-      if (above !== null && (has(node, "ng-non-bindable") || has(node, "v-pre"))) {
-        above = null;
-      }
       if (above !== null) {
-        const own: TemplateHit["scopes"] = [];
-        if (["ng-app", "data-ng-app", "x-ng-app"].some((a) => has(node, a))) {
-          own.push("AngularJS");
-        }
-        if (has(node, "v-scope")) {
-          own.push("petite-vue");
-        }
-        if (has(node, "x-data")) {
-          own.push("Alpine");
-        }
-        if (own.length > 0) {
-          above = [...own, ...above];
-        }
+        above = ResponseBodyPayloadGenerator.withOwnScopes(node as HTMLElement, above);
       }
       this._scopeChainCache.set(node, above);
     }
     return above;
+  }
+
+  private static withOwnScopes(
+    node: HTMLElement,
+    above: TemplateHit["scopes"],
+  ): TemplateHit["scopes"] | null {
+    if (node.hasAttribute("ng-non-bindable") || node.hasAttribute("v-pre")) {
+      return null;
+    }
+    const own: TemplateHit["scopes"] = [];
+    if (["ng-app", "data-ng-app", "x-ng-app"].some((name) => node.hasAttribute(name))) {
+      own.push("AngularJS");
+    }
+    if (node.hasAttribute("v-scope")) {
+      own.push("petite-vue");
+    }
+    if (node.hasAttribute("x-data")) {
+      own.push("Alpine");
+    }
+    return own.length > 0 ? [...own, ...above] : above;
   }
 
   // Template libraries the page loads, judged from script src and inline bootstrap calls.
@@ -1101,13 +1253,12 @@ const ResponseBodyPayloadGenerator = class {
   // (only its delimiter ends it). The attribute's own breaker still ends the attribute.
   private _flagJsTrap(
     src: string,
-    reflectedValue: string,
     kind: "eventHandler" | "jsUri",
     attrBreaker: string,
-    payloadSet: Set<string>,
-    contextSet: Set<string>,
+    hit: Pick<AttrHit, "reflectedValue" | "payloadSet" | "contextSet">,
   ): void {
-    const trap = this._jsTrapOf(src, reflectedValue);
+    const { payloadSet, contextSet } = hit;
+    const trap = this._jsTrapOf(src, hit.reflectedValue);
     if (trap === "comment") {
       contextSet.add(`${kind}LineComment:${attrBreaker}`);
       payloadSet.add("\n");
@@ -1164,9 +1315,11 @@ const ResponseBodyPayloadGenerator = class {
       let pos = src.indexOf(marker);
       while (pos !== -1) {
         const { quote: enclosing, open } = this._jsQuoteOpenAt(src, pos + prefix.length);
-        const batchStart = src.lastIndexOf(batchStartPrefix, pos);
-        const preExisting = batchStart !== -1 && open !== -1 && open < batchStart;
-        if (enclosing === null || enclosing === quote || !preExisting) {
+        if (
+          enclosing === null ||
+          enclosing === quote ||
+          !ResponseBodyPayloadGenerator.openedBeforeBatch(src, batchStartPrefix, pos, open)
+        ) {
           return false;
         }
         sawInert = true;
@@ -1176,76 +1329,106 @@ const ResponseBodyPayloadGenerator = class {
     return sawInert;
   }
 
+  // Whether the string opened at `open` was already open where the probe batch holding the
+  // occurrence at `pos` begins.
+  private static openedBeforeBatch(
+    src: string,
+    batchStartPrefix: string,
+    pos: number,
+    open: number,
+  ): boolean {
+    const batchStart = src.lastIndexOf(batchStartPrefix, pos);
+    return batchStart !== -1 && open !== -1 && open < batchStart;
+  }
+
   private _isPayloadInSpecifiedContext(tagName: string, marker: string, inquote: boolean): boolean {
-    let nodes: any[] = [];
     const lower = tagName.toLowerCase();
-    if (lower === "script") {
-      nodes = this._execScripts();
-    } else {
-      nodes = this._select(tagName);
-    }
-    const variants = new Set<string>();
-    const expandBackslashes = (s: string, depth: number) => {
-      let out = s;
-      for (let i = 0; i < depth; i++) {
-        out = out.replace(/\\/g, "\\\\");
-      }
-      return out;
-    };
-    const addQuoteEscapes = (s: string) => {
-      const out = new Set<string>([s]);
-      for (const q of ['"', "'", "`"]) {
-        if (s.includes(q)) {
-          const esc = s.split(q).join("\\" + q);
-          out.add(esc);
-        }
-      }
-      return Array.from(out);
-    };
-    const seeds = addQuoteEscapes(marker);
-    seeds.push(marker.replace(/\\/g, "\\\\"));
-    for (const seed of seeds) {
-      for (let d = 0; d <= 3; d++) {
-        variants.add(expandBackslashes(seed, d));
-      }
-    }
+    const nodes: any[] = lower === "script" ? this._execScripts() : this._select(tagName);
+    const variants = ResponseBodyPayloadGenerator.escapedVariants(marker);
     for (const el of nodes) {
       const src = sourceOf(el);
       if (!src) {
         continue;
       }
-      const srcLC = this._lower(src);
       if (inquote) {
-        for (const cand of variants) {
-          const candLC = cand.toLowerCase();
-          let pos = -1,
-            tries = 0;
-          while ((pos = srcLC.indexOf(candLC, pos + 1)) !== -1) {
-            tries++;
-            if (this._isInsideJsQuotedStringAt(src, pos)) {
-              return true;
-            }
-            if (tries > 20) {
-              break;
-            }
-          }
+        if (this.variantInJsString(src, variants)) {
+          return true;
         }
-      } else {
-        for (const cand of variants) {
-          if (srcLC.includes(cand.toLowerCase())) {
-            return true;
-          }
+      } else if (this.variantInElement(el as HTMLElement, src, variants, lower === "template")) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static escapedVariants(marker: string): Set<string> {
+    const variants = new Set<string>();
+    const seeds = ResponseBodyPayloadGenerator.withQuoteEscapes(marker);
+    seeds.push(marker.replace(/\\/g, "\\\\"));
+    for (const seed of seeds) {
+      for (let d = 0; d <= 3; d++) {
+        variants.add(ResponseBodyPayloadGenerator.expandBackslashes(seed, d));
+      }
+    }
+    return variants;
+  }
+
+  private static expandBackslashes(s: string, depth: number): string {
+    let out = s;
+    for (let i = 0; i < depth; i++) {
+      out = out.replace(/\\/g, "\\\\");
+    }
+    return out;
+  }
+
+  private static withQuoteEscapes(s: string): string[] {
+    const out = new Set<string>([s]);
+    for (const q of ['"', "'", "`"]) {
+      if (s.includes(q)) {
+        const esc = s.split(q).join("\\" + q);
+        out.add(esc);
+      }
+    }
+    return Array.from(out);
+  }
+
+  private variantInJsString(src: string, variants: Set<string>): boolean {
+    const srcLC = this._lower(src);
+    for (const cand of variants) {
+      const candLC = cand.toLowerCase();
+      let pos = -1,
+        tries = 0;
+      while ((pos = srcLC.indexOf(candLC, pos + 1)) !== -1) {
+        tries++;
+        if (this._isInsideJsQuotedStringAt(src, pos)) {
+          return true;
         }
-        if (lower === "template") {
-          const inner = this._innerLower(el);
-          if (inner) {
-            for (const cand of variants) {
-              if (inner.includes(cand.toLowerCase())) {
-                return true;
-              }
-            }
-          }
+        if (tries > 20) {
+          break;
         }
+      }
+    }
+    return false;
+  }
+
+  private variantInElement(
+    element: HTMLElement,
+    src: string,
+    variants: Set<string>,
+    isTemplate: boolean,
+  ): boolean {
+    if (ResponseBodyPayloadGenerator.holdsVariant(this._lower(src), variants)) {
+      return true;
+    }
+    return (
+      isTemplate && ResponseBodyPayloadGenerator.holdsVariant(this._innerLower(element), variants)
+    );
+  }
+
+  private static holdsVariant(textLC: string, variants: Set<string>): boolean {
+    for (const cand of variants) {
+      if (textLC.includes(cand.toLowerCase())) {
+        return true;
       }
     }
     return false;
@@ -1272,10 +1455,11 @@ const ResponseBodyPayloadGenerator = class {
       `[Reflector++] Detecting payload: prefix=${JSON.stringify(prefix)} payload=${JSON.stringify(payload)} suffix=${JSON.stringify(suffix)} in contexts: ${context.context.join(", ")}`,
     );
     // Maintain original ordering – each helper may append to results.
-    this._detectAttributeQuotePayload(sdk, context, prefix, payload, suffix, res);
-    this._detectJsInQuote(sdk, context, prefix, payload, suffix, res);
-    this._detectCssInQuote(sdk, context, prefix, payload, suffix, res);
-    this._detectSlashSpaceGt(sdk, context, prefix, payload, suffix, res);
+    const probe: DetectProbe = { sdk, ctx: context, prefix, payload, suffix, out: res };
+    this._detectAttributeQuotePayload(probe);
+    this._detectJsInQuote(probe);
+    this._detectCssInQuote(probe);
+    this._detectSlashSpaceGt(probe);
     this._detectLessThanPayload(context, prefix, payload, suffix, res);
     this._detectBackslashOrEmpty(context, prefix, payload, suffix, res);
     this._detectSpecializedPayload(context, prefix, payload, suffix, res);
@@ -1314,14 +1498,8 @@ const ResponseBodyPayloadGenerator = class {
   }
 
   // ------- detect() helper breakdown -------
-  private _detectAttributeQuotePayload(
-    sdk: any,
-    ctx: { context: string[] },
-    prefix: string,
-    payload: string,
-    suffix: string,
-    out: Array<{ char: string; context: string }>,
-  ) {
+  private _detectAttributeQuotePayload(probe: DetectProbe) {
+    const { sdk, ctx, payload, out } = probe;
     // URL/srcset/meta-refresh values live inside a quoted attribute too, so an
     // enclosing-quote breakout there is the same generic tag-attribute escape. Run
     // the check for them as well, not only for a plain quoted attribute.
@@ -1338,40 +1516,46 @@ const ResponseBodyPayloadGenerator = class {
       return;
     }
     sdk.console.log(`\[Reflector++] checking [${payload}] is reflected in quoted attribute`);
-    const marker = prefix + payload + suffix;
-    const allEls = this._elsMaybeHolding(marker) as HTMLElement[];
-    let found = false;
-    for (let i = 0; i < allEls.length && !found; i++) {
-      const el = allEls[i]!;
-      const attrs: Record<string, string> = this._attrsOf(el);
-      for (const name in attrs) {
-        const raw = this._getRawAttrDetail(el, name);
-        if (!raw) {
-          continue;
-        }
-        if (raw.value.includes(marker)) {
-          // Only the ENCLOSING quote breaks out of the attribute; the other quote
-          // reflects inertly inside the value and must not count as a breakout.
-          if (payload === raw.quote) {
-            sdk.console.log(
-              `\[Reflector++] found enclosing-quote [${payload}] breakout in quoted attribute`,
-            );
-            out.push({ char: payload, context: "attributeInQuote" });
-          }
-          found = true;
-          break;
-        }
-        const decoded = attrs[name];
-        if (typeof decoded === "string" && decoded.includes(marker)) {
-          out.push({ char: payload, context: "attributeEscaped" });
-        }
+    const marker = probe.prefix + payload + probe.suffix;
+    for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
+      if (this.quotedAttrHolds(el, marker, probe)) {
+        return;
       }
     }
     // A quote that broke out ends the value early, so no attribute holds the marker: it
     // stands in the tag's markup. A raw copy in text elsewhere breaks nothing.
-    if (!found && this._inTagMarkup(marker)) {
+    if (this._inTagMarkup(marker)) {
       out.push({ char: payload, context: "attributeInQuote" });
     }
+  }
+
+  // Whether a raw attribute value of `el` holds the marker; reports an enclosing-quote
+  // breakout there, and each decoded-only copy in an attribute before it.
+  private quotedAttrHolds(element: HTMLElement, marker: string, probe: DetectProbe): boolean {
+    const { sdk, payload, out } = probe;
+    const attrs: Record<string, string> = this._attrsOf(element);
+    for (const name in attrs) {
+      const raw = this._getRawAttrDetail(element, name);
+      if (!raw) {
+        continue;
+      }
+      if (raw.value.includes(marker)) {
+        // Only the ENCLOSING quote breaks out of the attribute; the other quote
+        // reflects inertly inside the value and must not count as a breakout.
+        if (payload === raw.quote) {
+          sdk.console.log(
+            `\[Reflector++] found enclosing-quote [${payload}] breakout in quoted attribute`,
+          );
+          out.push({ char: payload, context: "attributeInQuote" });
+        }
+        return true;
+      }
+      const decoded = attrs[name];
+      if (typeof decoded === "string" && decoded.includes(marker)) {
+        out.push({ char: payload, context: "attributeEscaped" });
+      }
+    }
+    return false;
   }
 
   // Whether some raw copy of `marker` stands between a tag's "<" and its ">". A "<" that
@@ -1387,25 +1571,43 @@ const ResponseBodyPayloadGenerator = class {
     return false;
   }
 
-  private _detectJsInQuote(
-    sdk: any,
-    ctx: { context: string[] },
-    prefix: string,
-    payload: string,
-    suffix: string,
-    out: Array<{ char: string; context: string }>,
-  ) {
+  private _detectJsInQuote(probe: DetectProbe) {
+    const { sdk, ctx, prefix, payload, suffix, out } = probe;
     if (!ctx.context.includes("jsInQuote")) {
       return;
     }
     const marker = prefix + payload + suffix;
     try {
-      sdk?.console?.log?.(
+      sdk.console.log(
         `[Reflector++][detect] jsInQuote check: payload=${JSON.stringify(payload)} prefix=${JSON.stringify(
           prefix,
         )} suffix=${JSON.stringify(suffix)} marker=${JSON.stringify(marker)}`,
       );
     } catch {}
+    const { literalCandidates, escapedCandidates } =
+      ResponseBodyPayloadGenerator.jsQuoteCandidates(marker);
+    const scriptSrcs = this._execScripts()
+      .map((el) => sourceOf(el))
+      .filter((src) => src.length > 0);
+    const match = this.jsQuoteCandidateMatch(literalCandidates, escapedCandidates, scriptSrcs);
+    const literalMatch = match === "literal";
+    const escapedMatch = match === "escaped";
+    sdk.console.log(
+      `[Reflector++][detect] jsInQuote literal=${literalMatch} escaped=${escapedMatch}`,
+    );
+    if (literalMatch) {
+      out.push({ char: payload, context: "jsInQuote" });
+    } else if (escapedMatch) {
+      out.push({ char: payload, context: "jsInQuoteEscaped" });
+    }
+  }
+
+  // The marker as written (literal) and with its backslashes and quotes escaped once or
+  // more (escaped); no candidate is in both sets.
+  private static jsQuoteCandidates(marker: string): {
+    literalCandidates: Set<string>;
+    escapedCandidates: Set<string>;
+  } {
     const literalCandidates = new Set<string>();
     const escapedCandidates = new Set<string>();
     literalCandidates.add(marker);
@@ -1426,76 +1628,52 @@ const ResponseBodyPayloadGenerator = class {
     for (const lit of literalCandidates) {
       escapedCandidates.delete(lit);
     }
-    const execScripts = this._execScripts();
-    let literalMatch = false;
-    let escapedMatch = false;
-    const searchCandidates = (cands: Set<string>, srcs: { src: string }[]): boolean => {
-      for (const { src } of srcs) {
-        for (const cand of cands) {
-          let pos = -1,
-            tries = 0;
-          while ((pos = src.indexOf(cand, pos + 1)) !== -1) {
-            if (this._isInsideJsQuotedStringAt(src, pos)) {
-              return true;
-            }
-            if (++tries > 32) {
-              break;
-            }
-          }
-        }
-      }
-      return false;
-    };
-    const scriptSrcs = execScripts
-      .map((el) => ({
-        src: sourceOf(el),
-      }))
-      .filter(({ src }) => src.length > 0);
-    literalMatch = searchCandidates(literalCandidates, scriptSrcs);
-    if (!literalMatch) {
-      escapedMatch = searchCandidates(escapedCandidates, scriptSrcs);
-    }
-    if (!literalMatch && !escapedMatch) {
-      for (const { src } of scriptSrcs) {
-        const srcLC = this._lower(src);
-        for (const cand of literalCandidates) {
-          if (srcLC.includes(cand.toLowerCase())) {
-            literalMatch = true;
-            break;
-          }
-        }
-        if (literalMatch) {
-          break;
-        }
-        for (const cand of escapedCandidates) {
-          if (srcLC.includes(cand.toLowerCase())) {
-            escapedMatch = true;
-            break;
-          }
-        }
-        if (escapedMatch) {
-          break;
-        }
-      }
-    }
-    sdk?.console?.log?.(
-      `[Reflector++][detect] jsInQuote literal=${literalMatch} escaped=${escapedMatch}`,
-    );
-    if (literalMatch) {
-      out.push({ char: payload, context: "jsInQuote" });
-    } else if (escapedMatch) {
-      out.push({ char: payload, context: "jsInQuoteEscaped" });
-    }
+    return { literalCandidates, escapedCandidates };
   }
 
-  private _detectCssInQuote(
-    sdk: any,
-    ctx: { context: string[] },
-    prefix: string,
-    payload: string,
-    suffix: string,
-    out: Array<{ char: string; context: string }>,
-  ) {
+  private jsQuoteCandidateMatch(
+    literalCandidates: Set<string>,
+    escapedCandidates: Set<string>,
+    srcs: string[],
+  ): "literal" | "escaped" | undefined {
+    if (this.candidateInJsString(literalCandidates, srcs)) {
+      return "literal";
+    }
+    if (this.candidateInJsString(escapedCandidates, srcs)) {
+      return "escaped";
+    }
+    for (const src of srcs) {
+      const srcLC = this._lower(src);
+      if (ResponseBodyPayloadGenerator.holdsVariant(srcLC, literalCandidates)) {
+        return "literal";
+      }
+      if (ResponseBodyPayloadGenerator.holdsVariant(srcLC, escapedCandidates)) {
+        return "escaped";
+      }
+    }
+    return undefined;
+  }
+
+  private candidateInJsString(cands: Set<string>, srcs: string[]): boolean {
+    for (const src of srcs) {
+      for (const cand of cands) {
+        let pos = -1,
+          tries = 0;
+        while ((pos = src.indexOf(cand, pos + 1)) !== -1) {
+          if (this._isInsideJsQuotedStringAt(src, pos)) {
+            return true;
+          }
+          if (++tries > 32) {
+            break;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  private _detectCssInQuote(probe: DetectProbe) {
+    const { sdk, ctx, prefix, payload, suffix, out } = probe;
     if (!ctx.context.includes("cssInQuote")) {
       return;
     }
@@ -1514,92 +1692,85 @@ const ResponseBodyPayloadGenerator = class {
     }
   }
 
-  private _detectSlashSpaceGt(
-    sdk: any,
-    ctx: { context: string[] },
-    prefix: string,
-    payload: string,
-    suffix: string,
-    out: Array<{ char: string; context: string }>,
-  ) {
+  private _detectSlashSpaceGt(probe: DetectProbe) {
+    const { sdk, ctx, payload } = probe;
     if (!(payload === "/" || payload === " " || payload === ">")) {
       return;
     }
     sdk.console.log(`[Reflector++] checking [${payload}] is reflected`);
-    const attrQuote = ctx.context.includes("attributeInQuote");
-    const eventHandler = ctx.context.includes("eventHandler");
-    const js = ctx.context.includes("js") || ctx.context.includes("jsInQuote");
-    const css = ctx.context.includes("css") || ctx.context.includes("cssInQuote");
-    const inquote = payload === "/";
-    if (attrQuote) {
-      sdk.console.log(`\[Reflector++] checking [${payload}] is reflected in quoted attribute`);
-      const marker = prefix + payload + suffix;
-      let aqFound = false;
-      if (this._markerInAnyAttr(marker)) {
-        out.push({ char: payload, context: "attributeInQuote" });
-        aqFound = true;
-      }
-      if (!aqFound) {
-        for (const el of this._elsMaybeHolding(marker)) {
-          const attrs: Record<string, string> = this._attrsOf(el);
-          for (const name in attrs) {
-            const decoded = attrs[name];
-            if (typeof decoded === "string" && decoded.includes(marker)) {
-              out.push({ char: payload, context: "attributeEscaped" });
-              aqFound = true;
-              break;
-            }
-          }
-          if (aqFound) {
-            break;
-          }
+    const marker = probe.prefix + payload + probe.suffix;
+    if (ctx.context.includes("attributeInQuote")) {
+      this.detectSlashSpaceGtInAttr(probe, marker);
+    }
+    if (ctx.context.includes("eventHandler")) {
+      this.detectSlashSpaceGtInHandler(probe, marker);
+    }
+    this.detectSlashSpaceGtInElement(probe, marker, "script", ["js", "jsInQuote"]);
+    this.detectSlashSpaceGtInElement(probe, marker, "style", ["css", "cssInQuote"]);
+    this.detectSlashSpaceGtInJson(probe, marker);
+  }
+
+  private detectSlashSpaceGtInAttr(probe: DetectProbe, marker: string): void {
+    const { payload, out } = probe;
+    probe.sdk.console.log(`\[Reflector++] checking [${payload}] is reflected in quoted attribute`);
+    if (this._markerInAnyAttr(marker)) {
+      out.push({ char: payload, context: "attributeInQuote" });
+    } else if (this.decodedAttrHolds(marker, false)) {
+      out.push({ char: payload, context: "attributeEscaped" });
+    }
+  }
+
+  private detectSlashSpaceGtInHandler(probe: DetectProbe, marker: string): void {
+    const { payload, out } = probe;
+    if (this._markerInEventHandler(marker, true) || this._markerInEventHandler(marker, false)) {
+      out.push({ char: payload, context: "eventHandler" });
+    } else if (this.decodedAttrHolds(marker, true)) {
+      out.push({ char: payload, context: "eventHandlerEscaped" });
+    }
+  }
+
+  private decodedAttrHolds(marker: string, isHandlerOnly: boolean): boolean {
+    for (const el of this._elsMaybeHolding(marker)) {
+      const attrs: Record<string, string> = this._attrsOf(el);
+      for (const name in attrs) {
+        if (isHandlerOnly && !/^on/i.test(name)) {
+          continue;
+        }
+        const decoded = attrs[name];
+        if (typeof decoded === "string" && decoded.includes(marker)) {
+          return true;
         }
       }
     }
-    if (eventHandler) {
-      const marker = prefix + payload + suffix;
-      let ehFound = false;
-      if (this._markerInEventHandler(marker, true) || this._markerInEventHandler(marker, false)) {
-        out.push({ char: payload, context: "eventHandler" });
-        ehFound = true;
-      }
-      if (!ehFound) {
-        for (const el of this._elsMaybeHolding(marker)) {
-          const attrs: Record<string, string> = this._attrsOf(el);
-          for (const name in attrs) {
-            if (!/^on/i.test(name)) {
-              continue;
-            }
-            const decoded = attrs[name];
-            if (typeof decoded === "string" && decoded.includes(marker)) {
-              out.push({ char: payload, context: "eventHandlerEscaped" });
-              ehFound = true;
-              break;
-            }
-          }
-          if (ehFound) {
-            break;
-          }
-        }
-      }
+    return false;
+  }
+
+  // A "/" probes the quoted context, a " " or ">" the plain one.
+  private detectSlashSpaceGtInElement(
+    probe: DetectProbe,
+    marker: string,
+    tagName: string,
+    contexts: readonly [plain: string, quoted: string],
+  ): void {
+    const [plain, quoted] = contexts;
+    const { ctx, payload, out } = probe;
+    if (!ctx.context.includes(plain) && !ctx.context.includes(quoted)) {
+      return;
     }
-    if (js) {
-      if (this._isPayloadInSpecifiedContext("script", prefix + payload + suffix, inquote)) {
-        out.push({ char: payload, context: inquote ? "jsInQuote" : "js" });
-      }
+    const isInQuote = payload === "/";
+    if (this._isPayloadInSpecifiedContext(tagName, marker, isInQuote)) {
+      out.push({ char: payload, context: isInQuote ? quoted : plain });
     }
-    if (css) {
-      if (this._isPayloadInSpecifiedContext("style", prefix + payload + suffix, inquote)) {
-        out.push({ char: payload, context: inquote ? "cssInQuote" : "css" });
-      }
+  }
+
+  private detectSlashSpaceGtInJson(probe: DetectProbe, marker: string): void {
+    const { ctx, payload, out } = probe;
+    if (!ctx.context.includes("jsonInQuote") && !ctx.context.includes("json")) {
+      return;
     }
-    const jsonCtx = ctx.context.includes("jsonInQuote") || ctx.context.includes("json");
-    if (jsonCtx) {
-      const isQuoted = ctx.context.includes("jsonInQuote");
-      const marker = prefix + payload + suffix;
-      if (this._markerInJsonScriptBlock(marker, isQuoted)) {
-        out.push({ char: payload, context: isQuoted ? "jsonInQuote" : "json" });
-      }
+    const isQuoted = ctx.context.includes("jsonInQuote");
+    if (this._markerInJsonScriptBlock(marker, isQuoted)) {
+      out.push({ char: payload, context: isQuoted ? "jsonInQuote" : "json" });
     }
   }
 
@@ -1614,68 +1785,83 @@ const ResponseBodyPayloadGenerator = class {
       return;
     }
     const markers = this._variantsOf(prefix + payload + suffix);
-    if (markers.some((m) => this._isPayloadInSpecifiedContext("script", m, false))) {
-      out.push({ char: payload, context: "js" });
-    }
-    if (markers.some((m) => this._isPayloadInSpecifiedContext("style", m, false))) {
-      out.push({ char: payload, context: "css" });
-    }
-    if (ctx.context.includes("srcdocHtmlInQuote")) {
-      if (markers.some((m) => this._markerInSrcdoc(m, true))) {
-        out.push({ char: payload, context: "srcdocHtmlInQuote" });
+    for (const rule of this.lessThanRules(ctx.context)) {
+      if (rule.isWanted && markers.some((candidate) => rule.holds(candidate))) {
+        out.push({ char: payload, context: rule.context });
       }
     }
-    if (ctx.context.includes("srcdocHtml")) {
-      if (markers.some((m) => this._markerInSrcdoc(m, false))) {
-        out.push({ char: payload, context: "srcdocHtml" });
-      }
-    }
-    if (ctx.context.includes("templateHtml")) {
-      const inTemplate =
-        markers.some((m) => this._isPayloadInSpecifiedContext("template", m, false)) ||
-        markers.some((m) => this._markerInTemplateRaw(m));
-      if (inTemplate) {
-        out.push({ char: payload, context: "templateHtml" });
-      }
-    }
-    if (ctx.context.includes("jsonInQuote")) {
-      if (markers.some((m) => this._markerInJsonScriptBlock(m, true))) {
-        out.push({ char: payload, context: "jsonInQuote" });
-      }
-    }
-    if (ctx.context.includes("json") && !ctx.context.includes("jsonInQuote")) {
-      if (markers.some((m) => this._markerInJsonScriptBlock(m, false))) {
-        out.push({ char: payload, context: "json" });
-      }
-    }
-    if (ctx.context.includes("rawtextElement")) {
-      if (markers.some((m) => this._containsTextOutsideTags(m, []))) {
-        out.push({ char: payload, context: "rawtextElement" });
-      }
-    }
-    if (ctx.context.includes("svgContext")) {
-      if (markers.some((m) => this._containsTextOutsideTags(m, []))) {
-        out.push({ char: payload, context: "svgContext" });
-      }
-    }
-    if (ctx.context.includes("mathContext")) {
-      if (markers.some((m) => this._containsTextOutsideTags(m, []))) {
-        out.push({ char: payload, context: "mathContext" });
-      }
-    }
-    if (ctx.context.includes("htmlComment")) {
-      if (markers.some((m) => this._markerInComment(m))) {
-        out.push({ char: payload, context: "htmlComment" });
-      }
-    }
+  }
+
+  private lessThanRules(contexts: string[]): MarkerRule[] {
     // A raw "<" in genuine HTML flow text is an html breakout, even when a looser
     // rawtext/comment check above already matched the same occurrence. Exclude the
     // rawtext elements (their content is not flow text) so a textarea/title-only "<"
     // stays rawtext and does not become a false html breakout.
     const flowTextExclude = ["SCRIPT", "STYLE", ...ResponseBodyPayloadGenerator._RAWTEXT_ELEMENTS];
-    if (markers.some((m) => this._containsTextOutsideTags(m, flowTextExclude))) {
-      out.push({ char: payload, context: "html" });
-    }
+    return [
+      {
+        context: "js",
+        isWanted: true,
+        holds: (candidate) => this._isPayloadInSpecifiedContext("script", candidate, false),
+      },
+      {
+        context: "css",
+        isWanted: true,
+        holds: (candidate) => this._isPayloadInSpecifiedContext("style", candidate, false),
+      },
+      {
+        context: "srcdocHtmlInQuote",
+        isWanted: contexts.includes("srcdocHtmlInQuote"),
+        holds: (candidate) => this._markerInSrcdoc(candidate, true),
+      },
+      {
+        context: "srcdocHtml",
+        isWanted: contexts.includes("srcdocHtml"),
+        holds: (candidate) => this._markerInSrcdoc(candidate, false),
+      },
+      {
+        context: "templateHtml",
+        isWanted: contexts.includes("templateHtml"),
+        holds: (candidate) =>
+          this._isPayloadInSpecifiedContext("template", candidate, false) ||
+          this._markerInTemplateRaw(candidate),
+      },
+      {
+        context: "jsonInQuote",
+        isWanted: contexts.includes("jsonInQuote"),
+        holds: (candidate) => this._markerInJsonScriptBlock(candidate, true),
+      },
+      {
+        context: "json",
+        isWanted: contexts.includes("json") && !contexts.includes("jsonInQuote"),
+        holds: (candidate) => this._markerInJsonScriptBlock(candidate, false),
+      },
+      {
+        context: "rawtextElement",
+        isWanted: contexts.includes("rawtextElement"),
+        holds: (candidate) => this._containsTextOutsideTags(candidate, []),
+      },
+      {
+        context: "svgContext",
+        isWanted: contexts.includes("svgContext"),
+        holds: (candidate) => this._containsTextOutsideTags(candidate, []),
+      },
+      {
+        context: "mathContext",
+        isWanted: contexts.includes("mathContext"),
+        holds: (candidate) => this._containsTextOutsideTags(candidate, []),
+      },
+      {
+        context: "htmlComment",
+        isWanted: contexts.includes("htmlComment"),
+        holds: (candidate) => this._markerInComment(candidate),
+      },
+      {
+        context: "html",
+        isWanted: true,
+        holds: (candidate) => this._containsTextOutsideTags(candidate, flowTextExclude),
+      },
+    ];
   }
 
   private _detectBackslashOrEmpty(
@@ -2002,29 +2188,13 @@ const ResponseBodyPayloadGenerator = class {
 
   // With `decoded`, a marker in the entity-decoded handler value counts as well.
   private _markerInEventHandler(marker: string, quoted: boolean, decoded = false): boolean {
+    // The handler runs the entity-decoded value, so an encoded quote is live JS, and an
+    // encoded line break ends a // comment. An encoded char cannot end the attribute,
+    // and an encoded "&" starts no entity.
+    const canMatchDecoded = decoded && !/[<>&]|[^\S\n]/.test(marker);
     for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
-      const attrs: Record<string, string> = this._attrsOf(el);
-      for (const [name, value] of Object.entries(attrs)) {
-        if (!/^on/i.test(name)) {
-          continue;
-        }
-        const raw = this._getRawAttrDetail(el, name);
-        if (!raw || (raw.quote !== "") !== quoted) {
-          continue;
-        }
-        if (raw.value.includes(marker)) {
-          return true;
-        }
-        // The handler runs the entity-decoded value, so an encoded quote is live JS, and an
-        // encoded line break ends a // comment. An encoded char cannot end the attribute,
-        // and an encoded "&" starts no entity.
-        if (
-          decoded &&
-          !/[<>&]|[^\S\n]/.test(marker) &&
-          this._decodedJsCharLive(value, marker, raw.quote)
-        ) {
-          return true;
-        }
+      if (this.handlerAttrHolds(el, marker, quoted, canMatchDecoded)) {
+        return true;
       }
     }
     return ResponseBodyPayloadGenerator._spansContain(
@@ -2033,6 +2203,30 @@ const ResponseBodyPayloadGenerator = class {
       marker,
       true,
     );
+  }
+
+  private handlerAttrHolds(
+    element: HTMLElement,
+    marker: string,
+    isQuoted: boolean,
+    canMatchDecoded: boolean,
+  ): boolean {
+    for (const [name, value] of Object.entries(this._attrsOf(element))) {
+      if (!/^on/i.test(name)) {
+        continue;
+      }
+      const raw = this._getRawAttrDetail(element, name);
+      if (!raw || (raw.quote !== "") !== isQuoted) {
+        continue;
+      }
+      if (raw.value.includes(marker)) {
+        return true;
+      }
+      if (canMatchDecoded && this._decodedJsCharLive(value, marker, raw.quote)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // Whether a marker in the decoded JS of an attribute (a handler, a javascript: URL) carries
@@ -2100,27 +2294,41 @@ const ResponseBodyPayloadGenerator = class {
   ): boolean {
     const rawLive = !/[\t\n\r]/.test(marker);
     for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
-      const attrs: Record<string, string> = this._attrsOf(el);
-      for (const [name, value] of Object.entries(attrs)) {
-        if (!this._urlAttrs.has(name.toLowerCase())) {
-          continue;
-        }
-        const raw = this._getRawAttrDetail(el, name);
-        if (!raw) {
-          continue;
-        }
-        if (rawLive && raw.value.includes(marker)) {
-          return true;
-        }
-        if (!scheme.test(value.replace(/[\t\n\r]/g, ""))) {
-          continue;
-        }
-        if (liveIn(value, raw.quote)) {
-          return true;
-        }
+      if (this.urlAttrHolds(el, marker, rawLive, { scheme, liveIn })) {
+        return true;
       }
     }
     return rawLive && this._markerInRawAttrFallback(marker);
+  }
+
+  private urlAttrHolds(
+    element: HTMLElement,
+    marker: string,
+    isRawLive: boolean,
+    decodedUrl: {
+      scheme: RegExp;
+      liveIn: (decodedAttr: string, attrQuote: string) => boolean;
+    },
+  ): boolean {
+    for (const [name, value] of Object.entries(this._attrsOf(element))) {
+      if (!this._urlAttrs.has(name.toLowerCase())) {
+        continue;
+      }
+      const raw = this._getRawAttrDetail(element, name);
+      if (!raw) {
+        continue;
+      }
+      if (isRawLive && raw.value.includes(marker)) {
+        return true;
+      }
+      if (!decodedUrl.scheme.test(value.replace(/[\t\n\r]/g, ""))) {
+        continue;
+      }
+      if (decodedUrl.liveIn(value, raw.quote)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private _markerInUrlAttr(marker: string): boolean {
@@ -2143,27 +2351,28 @@ const ResponseBodyPayloadGenerator = class {
   // parses that as CSS. An encoded copy of the attribute's own quote only ends a CSS string
   // there; an encoded space ends nothing.
   private _markerInStyleAttr(marker: string, decoded = false): boolean {
+    const canMatchDecoded = decoded && !/[<>&\s]/.test(marker);
     for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
-      const attrs: Record<string, string> = this._attrsOf(el);
-      if (!("style" in attrs)) {
-        continue;
-      }
-      const raw = this._getRawAttrDetail(el, "style");
-      if (!raw) {
-        continue;
-      }
-      if (raw.value.includes(marker)) {
-        return true;
-      }
-      if (
-        decoded &&
-        !/[<>&\s]/.test(marker) &&
-        this._decodedJsCharLive(attrs["style"] ?? "", marker, raw.quote)
-      ) {
+      if (this.styleAttrHolds(el, marker, canMatchDecoded)) {
         return true;
       }
     }
     return this._markerInRawAttrFallback(marker);
+  }
+
+  private styleAttrHolds(element: HTMLElement, marker: string, canMatchDecoded: boolean): boolean {
+    const attrs: Record<string, string> = this._attrsOf(element);
+    if (!("style" in attrs)) {
+      return false;
+    }
+    const raw = this._getRawAttrDetail(element, "style");
+    if (!raw) {
+      return false;
+    }
+    if (raw.value.includes(marker)) {
+      return true;
+    }
+    return canMatchDecoded && this._decodedJsCharLive(attrs["style"] ?? "", marker, raw.quote);
   }
 
   private _markerInAnyAttr(marker: string): boolean {
@@ -2218,28 +2427,32 @@ const ResponseBodyPayloadGenerator = class {
 
   private _markerInCssUrl(marker: string): boolean {
     for (const el of this._elsMaybeHolding(marker) as HTMLElement[]) {
-      const attrs: Record<string, string> = this._attrsOf(el);
-      if (!("style" in attrs)) {
-        continue;
-      }
-      const raw = this._getRawAttrDetail(el, "style");
-      if (!raw) {
-        continue;
-      }
-      if (/\burl\s*\(/i.test(raw.value) && raw.value.includes(marker)) {
-        return true;
-      }
-      // The browser parses the entity-decoded value as CSS (see _markerInStyleAttr).
-      const css = attrs["style"] ?? "";
-      if (
-        !/[<>&\s]/.test(marker) &&
-        /\burl\s*\(/i.test(css) &&
-        this._decodedJsCharLive(css, marker, raw.quote)
-      ) {
+      if (this.cssUrlHolds(el, marker)) {
         return true;
       }
     }
     return this._markerInRawAttrFallback(marker);
+  }
+
+  private cssUrlHolds(element: HTMLElement, marker: string): boolean {
+    const attrs: Record<string, string> = this._attrsOf(element);
+    if (!("style" in attrs)) {
+      return false;
+    }
+    const raw = this._getRawAttrDetail(element, "style");
+    if (!raw) {
+      return false;
+    }
+    if (/\burl\s*\(/i.test(raw.value) && raw.value.includes(marker)) {
+      return true;
+    }
+    // The browser parses the entity-decoded value as CSS (see _markerInStyleAttr).
+    const css = attrs["style"] ?? "";
+    return (
+      !/[<>&\s]/.test(marker) &&
+      /\burl\s*\(/i.test(css) &&
+      this._decodedJsCharLive(css, marker, raw.quote)
+    );
   }
 
   private _markerInSrcsetAttr(marker: string): boolean {
@@ -2294,7 +2507,7 @@ const ResponseBodyPayloadGenerator = class {
       if (!raw) {
         continue;
       }
-      const isQuoted = raw.quote === '"' || raw.quote === "'";
+      const isQuoted = raw.quote !== "";
       if (quoted !== isQuoted) {
         continue;
       }
@@ -2312,7 +2525,7 @@ const ResponseBodyPayloadGenerator = class {
   // srcdoc holds (<iframe srcdoc="<img alt='VAL'>">). The frame parses the entity-decoded
   // value, so an encoded quote does it as well as a raw one.
   private _srcdocNestedQuoteEnds(prefix: string, quote: string, quoted: boolean): boolean {
-    if (quote !== '"' && quote !== "'") {
+    if (!isQuoteChar(quote)) {
       return false;
     }
     for (const el of this._select("iframe")) {
@@ -2352,25 +2565,14 @@ const ResponseBodyPayloadGenerator = class {
         continue;
       }
       const src = sourceOf(el);
-      if (!src) {
-        continue;
-      }
-      if (inquote) {
-        let pos = -1;
-        while ((pos = src.indexOf(marker, pos + 1)) !== -1) {
-          if (this._isInsideJsQuotedStringAt(src, pos)) {
-            return true;
-          }
-        }
-      } else {
-        if (src.includes(marker)) {
-          return true;
-        }
+      if (src && this.markerInSource(src, marker, inquote)) {
+        return true;
       }
     }
     return false;
   }
 
+  // A JSON string holding the marker counts as well as any other copy of it.
   private _markerInJsonScriptBlock(marker: string, inquote: boolean): boolean {
     for (const el of this._select("script")) {
       const type = (el.getAttribute?.("type") || "").toLowerCase();
@@ -2378,23 +2580,21 @@ const ResponseBodyPayloadGenerator = class {
         continue;
       }
       const src = sourceOf(el);
-      if (!src) {
-        continue;
+      if (src && (this.markerInSource(src, marker, inquote) || src.includes(marker))) {
+        return true;
       }
-      if (inquote) {
-        let pos = -1;
-        while ((pos = src.indexOf(marker, pos + 1)) !== -1) {
-          if (this._isInsideJsQuotedStringAt(src, pos)) {
-            return true;
-          }
-        }
-        if (src.includes(marker)) {
-          return true;
-        }
-      } else {
-        if (src.includes(marker)) {
-          return true;
-        }
+    }
+    return false;
+  }
+
+  private markerInSource(src: string, marker: string, isInQuote: boolean): boolean {
+    if (!isInQuote) {
+      return src.includes(marker);
+    }
+    let pos = -1;
+    while ((pos = src.indexOf(marker, pos + 1)) !== -1) {
+      if (this._isInsideJsQuotedStringAt(src, pos)) {
+        return true;
       }
     }
     return false;
@@ -2699,50 +2899,41 @@ const ResponseBodyPayloadGenerator = class {
     reflectedValue: string,
     payloadSet: Set<string>,
     contextSet: Set<string>,
-    sdk: any,
+    sdk: LogSdk,
   ): boolean {
-    const isElement = node?.nodeType === 1 && typeof node?.rawTagName === "string";
-    if (!isElement) {
+    const tag = ResponseBodyPayloadGenerator.containerTagOf(node);
+    if (tag === undefined) {
       return false;
     }
-    const tag = (node.rawTagName || "").toUpperCase();
-    if (!(tag === "SCRIPT" || tag === "STYLE" || tag === "TEMPLATE")) {
-      return false;
-    }
-    const text = typeof node.rawText === "string" ? node.rawText : (node.text as string) || "";
+    const text = sourceOf(node);
     if (!text || !text.includes(reflectedValue)) {
       return false;
     }
     if (tag === "SCRIPT") {
-      return this._handleScriptText(text, node, reflectedValue, payloadSet, contextSet, sdk);
+      return this._handleScriptText({ text, reflectedValue, payloadSet, contextSet }, node, sdk);
     }
     if (tag === "STYLE") {
       return this._handleStyleText(text, reflectedValue, payloadSet, contextSet);
     }
-    if (tag === "TEMPLATE") {
-      contextSet.add("templateHtml");
-      this._addHtmlProbes(payloadSet);
-      return true;
-    }
-    return false;
+    contextSet.add("templateHtml");
+    this._addHtmlProbes(payloadSet);
+    return true;
   }
 
-  private _handleScriptText(
-    text: string,
-    node: any,
-    reflectedValue: string,
-    payloadSet: Set<string>,
-    contextSet: Set<string>,
-    sdk: any,
-  ): boolean {
+  private static containerTagOf(node: unknown): "SCRIPT" | "STYLE" | "TEMPLATE" | undefined {
+    if (!isElementNode(node)) {
+      return undefined;
+    }
+    const tag = (node.rawTagName || "").toUpperCase();
+    return tag === "SCRIPT" || tag === "STYLE" || tag === "TEMPLATE" ? tag : undefined;
+  }
+
+  private _handleScriptText(hit: ScriptHit, node: any, sdk: LogSdk): boolean {
     const typeAttr = (node.getAttribute?.("type") || "") as string;
-    const logLine = this._addScriptProbes(
-      { text, reflectedValue, payloadSet, contextSet },
-      typeAttr,
-    );
+    const logLine = this._addScriptProbes(hit, typeAttr);
     if (logLine !== undefined) {
       try {
-        sdk?.console?.log?.(logLine);
+        sdk.console.log(logLine);
       } catch {}
     }
     return true;
@@ -2908,57 +3099,61 @@ const ResponseBodyPayloadGenerator = class {
     reflectedValue: string,
     payloadSet: Set<string>,
     contextSet: Set<string>,
-    sdk: any,
+    sdk: LogSdk,
   ): boolean {
-    const isTextNode = node?.nodeType === 3 || node?.constructor?.name === "TextNode";
-    const text = isTextNode ? this._textOf(node) : undefined;
+    const text = isTextNode(node) ? this._textOf(node) : undefined;
     if (typeof text !== "string" || !text.includes(reflectedValue)) {
       return false;
     }
     const parent = node.parentNode;
-    if (parent?.rawTagName) {
-      const tag = parent.rawTagName.toUpperCase();
-      if (tag === "SCRIPT") {
-        return this._handleScriptText(text, parent, reflectedValue, payloadSet, contextSet, sdk);
-      } else if (tag === "STYLE") {
-        return this._handleStyleText(text, reflectedValue, payloadSet, contextSet);
-      } else {
-        if (this._hasAncestorTag(parent, "TEMPLATE")) {
-          contextSet.add("templateHtml");
-          this._addHtmlProbes(payloadSet);
-          return true;
-        }
-        if (ResponseBodyPayloadGenerator._RAWTEXT_ELEMENTS.has(tag)) {
-          contextSet.add("rawtextElement");
-          // <plaintext> has no end tag: everything after it is text, so there is
-          // no closing tag to probe and the reflection stays sealed.
-          const closingTag = tag === "PLAINTEXT" ? undefined : `</${tag.toLowerCase()}>`;
-          this._addRawtextProbes(payloadSet, closingTag);
-          return true;
-        }
-        const svgMathAncestor = this._findAncestorTag(
-          parent,
-          ResponseBodyPayloadGenerator._SVG_MATH_ELEMENTS,
-        );
-        if (svgMathAncestor) {
-          contextSet.add(svgMathAncestor === "SVG" ? "svgContext" : "mathContext");
-          this._addSvgProbes(payloadSet);
-          return true;
-        }
-        if (this._onlyAfterPlaintext(reflectedValue)) {
-          contextSet.add("rawtextElement");
-          this._addRawtextProbes(payloadSet);
-          return true;
-        }
-        this._addHtmlProbes(payloadSet);
-        contextSet.add("html");
-        return true;
-      }
-    } else {
+    const hit: ScriptHit = { text, reflectedValue, payloadSet, contextSet };
+    if (!parent?.rawTagName) {
       this._addHtmlProbes(payloadSet);
       contextSet.add("html");
       return true;
     }
+    const tag = parent.rawTagName.toUpperCase();
+    if (tag === "SCRIPT") {
+      return this._handleScriptText(hit, parent, sdk);
+    }
+    if (tag === "STYLE") {
+      return this._handleStyleText(text, reflectedValue, payloadSet, contextSet);
+    }
+    return this.handleFlowText(parent as HTMLElement, tag, hit);
+  }
+
+  private handleFlowText(parent: HTMLElement, tag: string, hit: ScriptHit): boolean {
+    const { reflectedValue, payloadSet, contextSet } = hit;
+    if (this._hasAncestorTag(parent, "TEMPLATE")) {
+      contextSet.add("templateHtml");
+      this._addHtmlProbes(payloadSet);
+      return true;
+    }
+    if (ResponseBodyPayloadGenerator._RAWTEXT_ELEMENTS.has(tag)) {
+      contextSet.add("rawtextElement");
+      // <plaintext> has no end tag: everything after it is text, so there is
+      // no closing tag to probe and the reflection stays sealed.
+      const closingTag = tag === "PLAINTEXT" ? undefined : `</${tag.toLowerCase()}>`;
+      this._addRawtextProbes(payloadSet, closingTag);
+      return true;
+    }
+    const svgMathAncestor = this._findAncestorTag(
+      parent,
+      ResponseBodyPayloadGenerator._SVG_MATH_ELEMENTS,
+    );
+    if (svgMathAncestor) {
+      contextSet.add(svgMathAncestor === "SVG" ? "svgContext" : "mathContext");
+      this._addSvgProbes(payloadSet);
+      return true;
+    }
+    if (this._onlyAfterPlaintext(reflectedValue)) {
+      contextSet.add("rawtextElement");
+      this._addRawtextProbes(payloadSet);
+      return true;
+    }
+    this._addHtmlProbes(payloadSet);
+    contextSet.add("html");
+    return true;
   }
 
   // Whether a comment holds `marker`. The value may reflect in a comment and elsewhere (a
@@ -2969,18 +3164,23 @@ const ResponseBodyPayloadGenerator = class {
       return false;
     }
     if (!this._commentTexts) {
-      this._commentTexts = [];
-      for (const node of this._nodes()) {
-        if (node?.nodeType !== 8 && node?.constructor?.name !== "CommentNode") {
-          continue;
-        }
-        const text = this._textOf(node);
-        if (typeof text === "string") {
-          this._commentTexts.push(text);
-        }
-      }
+      this._commentTexts = this.collectCommentTexts();
     }
     return this._commentTexts.some((text) => text.includes(marker)) || this.inOpenComment(marker);
+  }
+
+  private collectCommentTexts(): string[] {
+    const texts: string[] = [];
+    for (const node of this._nodes()) {
+      if (node?.nodeType !== 8 && node?.constructor?.name !== "CommentNode") {
+        continue;
+      }
+      const text = this._textOf(node);
+      if (typeof text === "string") {
+        texts.push(text);
+      }
+    }
+    return texts;
   }
 
   // A comment never closed reaches no comment node (see applyMarkupFallback); the tokenizer
@@ -3023,11 +3223,10 @@ const ResponseBodyPayloadGenerator = class {
     payloadSet: Set<string>,
     contextSet: Set<string>,
   ): void {
-    const isElement = node?.nodeType === 1 && typeof node?.rawTagName === "string";
-    if (!isElement) {
+    if (!isElementNode(node)) {
       return;
     }
-    const el = node as HTMLElement;
+    const el = node;
     const attrs: Record<string, string> = this._attrsOf(el);
     for (const name in attrs) {
       const decoded = attrs[name];
@@ -3091,14 +3290,7 @@ const ResponseBodyPayloadGenerator = class {
     // &#39; is found there.
     if (raw) {
       const breaker = quote ?? " ";
-      this._flagJsTrap(
-        hit.decoded,
-        hit.reflectedValue,
-        "eventHandler",
-        breaker,
-        payloadSet,
-        contextSet,
-      );
+      this._flagJsTrap(hit.decoded, "eventHandler", breaker, hit);
     }
   }
 
@@ -3154,7 +3346,7 @@ const ResponseBodyPayloadGenerator = class {
     this._addJsUriProbes(payloadSet, quote);
     const src = ResponseBodyPayloadGenerator._jsUriSource(hit.decoded);
     if (hit.raw) {
-      this._flagJsTrap(src, hit.reflectedValue, "jsUri", quote ?? " ", payloadSet, contextSet);
+      this._flagJsTrap(src, "jsUri", quote ?? " ", hit);
     }
   }
 
