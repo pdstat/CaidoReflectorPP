@@ -1,7 +1,4 @@
-// Avoid importing types from '@caido/sdk-workflow' directly (d.ts not a module under NodeNext)
-type HttpInput = any;
-type SDK = any;
-type Data = any;
+import type { CaidoRequest, CaidoResponse, Exchange, PluginSdk } from "#core/caido";
 import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { applyBodyContext } from "#analysis/contentType";
@@ -35,7 +32,7 @@ import { selectReportable } from "#analysis/gadgets";
 import { CONTEXT, prettyPrintContext } from "#analysis/contextMap";
 import { getEncodedSignals } from "#analysis/encodedSignalsStore";
 import { configStore } from "#stores/configStore";
-import { probeLimiter, scanSdk, isScanAborted, type Scan } from "#net/probeLimiter";
+import { probeLimiter, scanSdk, isScanAborted, type Scan, type ScanSdk } from "#net/probeLimiter";
 import { scanRetries } from "#stores/scanRetryStore";
 
 type ReflectedParameter = AnalyzedReflectedParameter;
@@ -50,7 +47,7 @@ function firstHeaderValue(raw: unknown): string | undefined {
 }
 
 // An aborted scan's partial results are discarded; it runs once more when its domain is idle.
-function dropAbortedScan(scan: Scan, sdk: SDK, input: HttpInput, attempt: number): void {
+function dropAbortedScan(scan: Scan, sdk: PluginSdk, input: Exchange, attempt: number): void {
   for (const release of scan.onAbort) {
     release();
   }
@@ -69,7 +66,7 @@ function dropAbortedScan(scan: Scan, sdk: SDK, input: HttpInput, attempt: number
  * event handler is pending, so a timer could not drive these.
  */
 let retrying = false;
-export async function retryDroppedScans(sdk: SDK): Promise<void> {
+export async function retryDroppedScans(sdk: PluginSdk): Promise<void> {
   if (retrying) {
     return;
   }
@@ -83,8 +80,8 @@ export async function retryDroppedScans(sdk: SDK): Promise<void> {
       await Promise.all(
         ready.map((d) => {
           sdk.console.log(`[Reflector++] Retrying dropped scan of ${d.label}`);
-          return run(d.input, sdk, 1).catch((e) => {
-            sdk.console.error(`[Reflector++] Retry failed for ${d.label}: ${e}`);
+          return run(d.input, sdk, 1).catch((e: unknown) => {
+            sdk.console.error(`[Reflector++] Retry failed for ${d.label}: ${String(e)}`);
           });
         }),
       );
@@ -94,18 +91,9 @@ export async function retryDroppedScans(sdk: SDK): Promise<void> {
   }
 }
 
-/**
- * @param {HttpInput} input
- * @param {SDK} sdk
- * @returns {MaybePromise<Data | undefined>}
- */
-export async function run(input: HttpInput, sdk: SDK, attempt = 0): Promise<Data | undefined> {
+/** Scans one exchange; `attempt` is 0 for a first scan, 1 for a retry of a dropped one. */
+export async function run(input: Exchange, sdk: PluginSdk, attempt = 0): Promise<void> {
   const { request, response } = input;
-
-  if (!request || !response) {
-    sdk.console.log("[Reflector++] Skipping scan - request or response is missing");
-    return;
-  }
 
   if (isPathBlocked(request, sdk)) {
     return;
@@ -117,7 +105,9 @@ export async function run(input: HttpInput, sdk: SDK, attempt = 0): Promise<Data
   logScanStart(sdk, shouldLogUnconfirmed);
 
   // Every probe of this scan goes through the per-domain limiter via probeSdk.
-  const scan = probeLimiter.beginScan((msg) => sdk.console.log(msg));
+  const scan = probeLimiter.beginScan((msg) => {
+    sdk.console.log(msg);
+  });
   const probeSdk = scanSdk(sdk, scan);
 
   const results = await awaitScans(
@@ -141,7 +131,7 @@ export async function run(input: HttpInput, sdk: SDK, attempt = 0): Promise<Data
   );
 }
 
-function isPathBlocked(request: HttpInput, sdk: SDK): boolean {
+function isPathBlocked(request: CaidoRequest, sdk: PluginSdk): boolean {
   const pathBlocklist = configStore.get("pathBlocklist");
   if (pathBlocklist.length > 0) {
     const reqPath = request.getPath();
@@ -162,7 +152,11 @@ function isPathBlocked(request: HttpInput, sdk: SDK): boolean {
 }
 
 // A JSONP callback found earlier that this page's CSP lets run (Q20).
-async function reportCspAllowedJsonp(sdk: SDK, request: HttpInput, response: HttpInput) {
+async function reportCspAllowedJsonp(
+  sdk: PluginSdk,
+  request: CaidoRequest,
+  response: CaidoResponse,
+): Promise<void> {
   for (const { entry, origins } of observeCsp(
     originOf(request),
     response.getHeader("Content-Security-Policy"),
@@ -177,7 +171,7 @@ async function reportCspAllowedJsonp(sdk: SDK, request: HttpInput, response: Htt
   }
 }
 
-function logScanStart(sdk: SDK, shouldLogUnconfirmed: boolean): void {
+function logScanStart(sdk: PluginSdk, shouldLogUnconfirmed: boolean): void {
   const noSniffContentTypes = configStore.get("noSniffContentTypes");
   sdk.console.log(
     `[Reflector++] Starting scan (Log unconfirmed findings: ${shouldLogUnconfirmed ? "enabled" : "disabled"})`,
@@ -188,7 +182,7 @@ function logScanStart(sdk: SDK, shouldLogUnconfirmed: boolean): void {
   sdk.console.log("=====================================");
 }
 
-function isBodyScanWanted(request: HttpInput, response: HttpInput): boolean {
+function isBodyScanWanted(request: CaidoRequest, response: CaidoResponse): boolean {
   if (
     !bodyScannable(response.getHeader("Content-Type"), response.getHeader("X-Content-Type-Options"))
   ) {
@@ -224,9 +218,9 @@ interface StartedScans {
 }
 
 function startScans(
-  input: HttpInput,
-  sdk: SDK,
-  probeSdk: SDK,
+  input: Exchange,
+  sdk: PluginSdk,
+  probeSdk: ScanSdk,
   shouldLogUnconfirmed: boolean,
 ): StartedScans {
   const { request, response } = input;
@@ -268,9 +262,9 @@ function startScans(
 // Undefined when a probe aborted the scan.
 async function awaitScans(
   started: StartedScans,
-  request: HttpInput,
-  response: HttpInput,
-  probeSdk: SDK,
+  request: CaidoRequest,
+  response: CaidoResponse,
+  probeSdk: ScanSdk,
 ): Promise<ReflectedParameter[][] | undefined> {
   const { headerEchoed, bodyEchoed } = started;
   try {
@@ -297,9 +291,9 @@ async function awaitScans(
 
 // `encodedSignals` are given only when unconfirmed findings are logged.
 async function reportReflections(
-  sdk: SDK,
-  request: HttpInput,
-  response: HttpInput,
+  sdk: PluginSdk,
+  request: CaidoRequest,
+  response: CaidoResponse,
   results: ReflectedParameter[][],
   encodedSignals: ReturnType<typeof getEncodedSignals>,
 ): Promise<void> {
@@ -355,12 +349,12 @@ function appendEncodedSignals(
 // The report body: the request context line, one section per reflection (most severe
 // first, sorting `reflectedParameters` in place), the encoded signals and the data block.
 function findingDescription(
-  response: HttpInput,
+  response: CaidoResponse,
   target: { method: string; endpoint: string },
   reflectedParameters: ReflectedParameter[],
   encodedSignals: ReturnType<typeof getEncodedSignals> | undefined,
 ): string {
-  const statusCode = response.getCode?.() ?? 0;
+  const statusCode = response.getCode();
   const bodyText = response.getBody()?.toText() || "";
   const ctHeader = response.getHeader("Content-Type");
   const cspHeader = response.getHeader("Content-Security-Policy");
@@ -413,9 +407,9 @@ function dedupeKeyOf(
 // One finding for `reflectedParameters` on this request; `encodedSignals` are added when
 // unconfirmed findings are logged.
 async function createFinding(
-  sdk: SDK,
-  request: HttpInput,
-  response: HttpInput,
+  sdk: PluginSdk,
+  request: CaidoRequest,
+  response: CaidoResponse,
   reflectedParameters: ReflectedParameter[],
   encodedSignals: ReturnType<typeof getEncodedSignals> | undefined,
 ): Promise<void> {
@@ -430,7 +424,7 @@ async function createFinding(
   }
   sdk.console.log(`[Reflector++] Found ${reflectedParameters.length} reflected parameter(s)`);
 
-  const target = { method: request.getMethod?.() || "GET", endpoint: buildEndpoint(request) };
+  const target = { method: request.getMethod() || "GET", endpoint: buildEndpoint(request) };
   const description = findingDescription(response, target, reflectedParameters, encodedSignals);
   const title = buildFindingTitle(reflectedParameters, hasLiteral);
 

@@ -1,5 +1,6 @@
 import { mutateParamValue } from "#utils/query";
 import type { ParamSource, RequestParameter } from "#core/types";
+import { fakeSpec as caidoSpec } from "#fakes/caido";
 
 interface SpecInit {
   query?: string;
@@ -7,13 +8,17 @@ interface SpecInit {
   cookie?: string;
 }
 
+// A spec of `init` whose setters only record their calls.
 function fakeSpec(init: SpecInit) {
+  const spec = caidoSpec({
+    headers: init.cookie ? { Cookie: init.cookie } : {},
+    ...(init.body === undefined ? {} : { body: init.body }),
+  });
+  spec.setQuery(init.query ?? "");
   return {
-    getQuery: () => init.query ?? "",
+    ...spec,
     setQuery: vi.fn<(text: string) => void>(),
-    getBody: () => (init.body === undefined ? undefined : { toText: () => init.body }),
     setBody: vi.fn<(text: string) => void>(),
-    getHeader: (name: string) => (name === "Cookie" && init.cookie ? [init.cookie] : undefined),
     setHeader: vi.fn<(name: string, value: string) => void>(),
   };
 }
@@ -22,7 +27,11 @@ function param(source: ParamSource, extra: Partial<RequestParameter> = {}): Requ
   return { key: "data", value: "1", source, method: "GET", code: 200, ...extra };
 }
 
-function mutate(spec: unknown, target: RequestParameter, value = "NEW") {
+function mutate(
+  spec: Parameters<typeof mutateParamValue>[0],
+  target: RequestParameter,
+  value = "NEW",
+) {
   const log = vi.fn<(msg: string) => void>();
   mutateParamValue(spec, target, value, { console: { log } });
   return log;

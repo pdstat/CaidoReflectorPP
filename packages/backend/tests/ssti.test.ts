@@ -10,6 +10,10 @@ import { CONTEXT, toCanonical } from "#analysis/contextMap";
 import { classifySeverity } from "#analysis/scoring";
 import { gadgetFor } from "#analysis/gadgets";
 import { configStore } from "#stores/configStore";
+import type { Exchange } from "#core/caido";
+import type { RequestParameter } from "#core/types";
+import type { Scan, ScanSdk } from "#net/probeLimiter";
+import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
 
 const ALL = TEMPLATE_SYNTAXES.map((_, i) => i);
 
@@ -144,30 +148,23 @@ describe("labels", () => {
 describe("checkSsti", () => {
   test("probes each param once, and again after the scan that probed it is aborted", async () => {
     configStore.set("extendedProbes", true);
-    const response = {
-      getBody: () => ({ toText: () => "" }),
-      getHeaders: () => ({}),
-      getCode: () => 200,
-    };
-    const request = {
-      getTls: () => false,
-      getHost: () => "ssti.test",
-      getPath: () => "/abort",
-      toSpec: () => ({ getQuery: () => "q=1", setQuery: () => {} }),
-    };
+    const response = fakeResponse({ body: "" });
+    const request = fakeRequest({ url: "http://ssti.test/abort?q=1" });
     let sends = 0;
-    const scan = { onAbort: [] as Array<() => void> };
-    const sdk = {
+    const scan: Scan = { id: 0, startedAt: 0, log: () => {}, onAbort: [] };
+    const sdk: ScanSdk = {
       console: { log: () => {} },
       scan,
       requests: {
-        send: async () => {
+        send: async (): Promise<Exchange> => {
           sends++;
-          return { response };
+          return fakeExchange(response);
         },
       },
     };
-    const params = [{ key: "q", value: "1", source: "URL" }] as any;
+    const params: RequestParameter[] = [
+      { key: "q", value: "1", source: "URL", method: "GET", code: 200 },
+    ];
     await checkSsti(request, response, sdk, params);
     expect(sends).toBe(1);
     await checkSsti(request, response, sdk, params);

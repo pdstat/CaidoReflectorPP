@@ -249,32 +249,11 @@
     }
   },
   "packages/backend/src/analysis/inputSources.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 2
-    },
     "@typescript-eslint/naming-convention": {
       "count": 1
     },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 7
-    },
     "@typescript-eslint/no-magic-numbers": {
       "count": 2
-    },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 6
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 11
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 12
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 1
     },
     "id-length": {
       "count": 5
@@ -301,35 +280,14 @@
     }
   },
   "packages/backend/src/analysis/jsonp.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 5
-    },
     "@typescript-eslint/naming-convention": {
       "count": 1
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 7
     },
     "@typescript-eslint/no-magic-numbers": {
       "count": 2
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 8
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 9
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 9
-    },
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 4
+      "count": 1
     },
     "id-length": {
       "count": 18
@@ -425,32 +383,14 @@
     }
   },
   "packages/backend/src/analysis/ssti.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 3
-    },
     "@typescript-eslint/naming-convention": {
       "count": 1
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 8
     },
     "@typescript-eslint/no-magic-numbers": {
       "count": 11
     },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 6
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 10
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 11
-    },
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 5
+      "count": 4
     },
     "id-length": {
       "count": 16
@@ -649,32 +589,8 @@
     "@typescript-eslint/naming-convention": {
       "count": 1
     },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
-    "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 7
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 12
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 29
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 29
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    },
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 5
-    },
-    "@typescript-eslint/use-unknown-in-catch-callback-variable": {
-      "count": 1
+      "count": 3
     },
     "id-length": {
       "count": 7
@@ -684,9 +600,6 @@
     },
     "sonarjs/no-alphabetical-sort": {
       "count": 1
-    },
-    "sonarjs/redundant-type-aliases": {
-      "count": 3
     }
   },
   "packages/backend/src/stores/baseTrackedParamStore.ts": {
@@ -711,18 +624,6 @@
     }
   },
   "packages/backend/src/stores/scanRetryStore.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
-    },
     "id-length": {
       "count": 3
     }
@@ -761,28 +662,7 @@
     }
   },
   "packages/backend/src/utils/http.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 3
-    },
     "@typescript-eslint/naming-convention": {
-      "count": 2
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 5
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 7
-    },
-    "@typescript-eslint/restrict-plus-operands": {
       "count": 2
     },
     "func-style": {
@@ -799,23 +679,8 @@
     }
   },
   "packages/backend/src/utils/params.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 2
-    },
     "@typescript-eslint/naming-convention": {
       "count": 1
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
@@ -828,14 +693,8 @@
     }
   },
   "packages/backend/src/utils/query.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 4
-    },
     "@typescript-eslint/naming-convention": {
       "count": 3
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 6
     },
     "@typescript-eslint/no-magic-numbers": {
       "count": 1
@@ -843,25 +702,7 @@
     "@typescript-eslint/no-misused-spread": {
       "count": 1
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 8
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 12
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 15
-    },
-    "@typescript-eslint/no-unsafe-return": {
       "count": 1
     },
     "@typescript-eslint/restrict-template-expressions": {
@@ -871,7 +712,7 @@
       "count": 6
     },
     "local/no-literal-comparison": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/backend/src/utils/scheme.ts": {
@@ -923,18 +764,6 @@
   },
   "packages/backend/tests/baseTrackedParamStore.test.ts": {
     "@typescript-eslint/naming-convention": {
-      "count": 2
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unsafe-return": {
       "count": 2
     },
     "@typescript-eslint/no-useless-constructor": {
@@ -1101,9 +930,6 @@
     }
   },
   "packages/backend/tests/delivery.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 13
-    },
     "id-length": {
       "count": 13
     }
@@ -1161,41 +987,17 @@
     }
   },
   "packages/backend/tests/errorPageEcho.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 2
-    },
     "@typescript-eslint/require-await": {
       "count": 2
     },
     "func-style": {
-      "count": 5
+      "count": 4
     },
     "id-length": {
-      "count": 16
+      "count": 10
     }
   },
   "packages/backend/tests/errorStore.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 4
-    },
     "func-style": {
       "count": 1
     },
@@ -1240,28 +1042,7 @@
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 2
     },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 13
-    },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 3
-    },
     "@typescript-eslint/require-await": {
-      "count": 1
-    },
-    "@typescript-eslint/restrict-plus-operands": {
       "count": 1
     },
     "@typescript-eslint/restrict-template-expressions": {
@@ -1271,7 +1052,7 @@
       "count": 5
     },
     "id-length": {
-      "count": 28
+      "count": 22
     }
   },
   "packages/backend/tests/jsQuoteTable.test.ts": {
@@ -1347,20 +1128,14 @@
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 1
     },
-    "@typescript-eslint/no-explicit-any": {
+    "@typescript-eslint/no-unsafe-argument": {
       "count": 3
     },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 4
-    },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 8
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
+      "count": 7
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 19
+      "count": 13
     },
     "@typescript-eslint/require-await": {
       "count": 2
@@ -1372,7 +1147,7 @@
       "count": 8
     },
     "id-length": {
-      "count": 25
+      "count": 21
     }
   },
   "packages/backend/tests/ladderEscalation.test.ts": {
@@ -1412,18 +1187,6 @@
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 1
     },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 5
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 3
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     },
@@ -1434,7 +1197,7 @@
       "count": 11
     },
     "id-length": {
-      "count": 13
+      "count": 9
     },
     "sonarjs/prefer-regexp-exec": {
       "count": 1
@@ -1447,12 +1210,6 @@
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 1
     },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 3
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 5
     },
@@ -1464,15 +1221,6 @@
     }
   },
   "packages/backend/tests/paramsUtil.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 7
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 6
-    },
     "@typescript-eslint/restrict-plus-operands": {
       "count": 1
     },
@@ -1480,7 +1228,7 @@
       "count": 3
     },
     "id-length": {
-      "count": 48
+      "count": 47
     },
     "sonarjs/no-alphabetical-sort": {
       "count": 2
@@ -1544,31 +1292,10 @@
   },
   "packages/backend/tests/queryUtil.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 21
-    },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 7
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 28
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 6
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 83
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 20
+      "count": 2
     },
     "func-style": {
       "count": 1
-    },
-    "id-length": {
-      "count": 54
     }
   },
   "packages/backend/tests/redirectAnalysis.test.ts": {
@@ -1599,15 +1326,6 @@
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 3
     },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 5
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 5
-    },
     "@typescript-eslint/require-await": {
       "count": 5
     },
@@ -1615,7 +1333,7 @@
       "count": 6
     },
     "id-length": {
-      "count": 9
+      "count": 6
     },
     "no-useless-assignment": {
       "count": 4
@@ -1934,18 +1652,6 @@
     }
   },
   "packages/backend/tests/ssti.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     },

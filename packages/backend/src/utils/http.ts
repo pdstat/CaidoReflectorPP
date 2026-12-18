@@ -1,31 +1,44 @@
 import type { PageScheme } from "#analysis/redirectAnalysis";
 import { configStore } from "#stores/configStore";
 
+interface EndpointParts {
+  getTls?: unknown;
+  getHost?: unknown;
+  getPath?: unknown;
+  toSpec?: unknown;
+}
+
+function endpointParts(target: unknown): EndpointParts {
+  if (target === null || target === undefined) {
+    throw new TypeError(`Cannot build an endpoint from ${String(target)}`);
+  }
+  return typeof target === "object" ? target : {};
+}
+
+function callOr(owner: unknown, method: unknown, fallback: unknown): unknown {
+  return typeof method === "function" ? Reflect.apply(method, owner, []) : fallback;
+}
+
 // Build a canonical endpoint string. Some callers may pass a request wrapper that only exposes
 // toSpec(); in that case unwrap before reading connection details.
-export const buildEndpoint = (obj: any) => {
+export const buildEndpoint = (obj: unknown): string => {
   let target = obj;
-  if (isSpecWrapper(target)) {
+  const wrapper = endpointParts(target);
+  if (typeof wrapper.getTls !== "function" && typeof wrapper.toSpec === "function") {
     try {
-      target = target.toSpec();
+      target = callOr(target, wrapper.toSpec, undefined);
     } catch {
       /* ignore */
     }
   }
-  const getTls = typeof target.getTls === "function" ? target.getTls() : false;
-  const host = typeof target.getHost === "function" ? target.getHost() : "";
-  const path = typeof target.getPath === "function" ? target.getPath() : "";
-  return (getTls ? "https://" : "http://") + host + path;
+  const parts = endpointParts(target);
+  const isTls = callOr(target, parts.getTls, false);
+  const host = callOr(target, parts.getHost, "");
+  const path = callOr(target, parts.getPath, "");
+  return (isTls ? "https://" : "http://") + String(host) + String(path);
 };
 
-function isSpecWrapper(target: unknown): boolean {
-  const candidate = target as { getTls?: unknown; toSpec?: unknown } | null | undefined;
-  return (
-    !!candidate && typeof candidate.getTls !== "function" && typeof candidate.toSpec === "function"
-  );
-}
-
-export const pageSchemeOf = (obj: any): PageScheme =>
+export const pageSchemeOf = (obj: unknown): PageScheme =>
   buildEndpoint(obj).startsWith("https://") ? "https" : "http";
 
 // Standalone JavaScript responses. Not HTML-sniffable, so passesContentTypeGating
@@ -62,7 +75,8 @@ const XML_CONTENT_TYPES = new Set<string>([
 
 const baseContentType = (raw: string | string[] | undefined): string => {
   const ct = Array.isArray(raw) ? raw.find((v) => v && v.trim() !== "") : raw;
-  return (ct ?? "").split(";")[0]!.trim().toLowerCase();
+  const [base = ""] = (ct ?? "").split(";");
+  return base.trim().toLowerCase();
 };
 
 // An XML document, read by its own generator (analysis/xmlSse.ts). Whether it is scanned at

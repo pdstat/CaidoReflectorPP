@@ -247,7 +247,7 @@ interface RequestSpec {
   getQuery?: () => string;
   getHeader?: (name: string) => string[] | undefined;
   getHeaders?: () => Record<string, string | string[]>;
-  getBody?: () => RequestBody;
+  getBody?: () => RequestBody | undefined;
   getPath?: () => string;
 }
 
@@ -505,13 +505,12 @@ function createContext(
 // Unified parameter enumeration (URL query, Cookie, body, request headers, path segments)
 // Set track=false to avoid paramStore mutations (e.g., header-only scans)
 export function enumerateRequestParameters(
-  requestOrSpec: any,
-  sdk: any,
+  requestOrSpec: (RequestSpec & { toSpec?: () => RequestSpec }) | undefined,
+  sdk: unknown,
   responseCode?: number,
   track: boolean = true,
 ): RequestParameter[] {
-  const spec: RequestSpec | undefined =
-    typeof requestOrSpec?.toSpec === "function" ? requestOrSpec.toSpec() : requestOrSpec;
+  const spec = typeof requestOrSpec?.toSpec === "function" ? requestOrSpec.toSpec() : requestOrSpec;
   if (!spec) {
     return [];
   }

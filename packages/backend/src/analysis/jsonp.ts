@@ -1,5 +1,6 @@
+import type { CaidoRequest, CaidoResponse } from "#core/caido";
 import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "#core/types";
-import { isScanAborted } from "#net/probeLimiter";
+import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
 import { isJsSpace } from "#payload/tagPositions";
 import { encodeForSource, mutateParamValue } from "#utils/query";
 import { randomValue } from "#utils/text";
@@ -80,8 +81,8 @@ function calledCallback(body: string, first: string, second: string): { dot: boo
 // One request with a fresh dotted name: whether a callback of our choosing is called, and
 // whether its "." survives.
 export async function probeCallback(
-  sdk: any,
-  request: any,
+  sdk: ScanSdk,
+  request: CaidoRequest,
   param: RequestParameter,
 ): Promise<{ dot: boolean } | undefined> {
   const a = randomValue(6);
@@ -90,13 +91,13 @@ export async function probeCallback(
   mutateParamValue(spec, param, encodeForSource(param, `${a}.${b}`), sdk);
   try {
     const probe = await sdk.requests.send(spec);
-    const body: string = probe.response?.getBody?.()?.toText?.() ?? "";
+    const body = probe.response.getBody()?.toText() ?? "";
     return calledCallback(body, a, b);
   } catch (e) {
     if (isScanAborted(e)) {
       throw e;
     }
-    sdk.console.log(`[Reflector++] JSONP callback probe failed for ${param.key}: ${e}`);
+    sdk.console.log(`[Reflector++] JSONP callback probe failed for ${param.key}: ${String(e)}`);
     return undefined;
   }
 }
@@ -145,10 +146,11 @@ export function scriptHosts(csp: string): Source[] {
     const m = /^(?:([a-z][a-z0-9+.-]*):\/\/)?(\*\.[^/:]+|[^/:*']+)(?::(\d+|\*))?(\/.*)?$/i.exec(
       token,
     );
-    if (!m) {
+    const [, scheme, host, port, path] = m ?? [];
+    if (host === undefined) {
       continue;
     }
-    out.push({ scheme: m[1]?.toLowerCase(), host: m[2]!.toLowerCase(), port: m[3], path: m[4] });
+    out.push({ scheme: scheme?.toLowerCase(), host: host.toLowerCase(), port, path });
   }
   return out;
 }
@@ -191,8 +193,8 @@ function allows(src: Source, url: URL): boolean {
 export interface JsonpEntry {
   url: string;
   origin: string;
-  request: any;
-  response: any;
+  request: CaidoRequest;
+  response: CaidoResponse;
   param: AnalyzedReflectedParameter;
   reportedTo: Set<string>;
 }
@@ -200,17 +202,24 @@ export interface JsonpEntry {
 const policies = new Map<string, Source[]>();
 const callbacks = new Map<string, JsonpEntry>();
 
-export function originOf(request: any): string {
-  const tls = request.getTls?.() ?? false;
+// The request members an origin is read from; a member a request lacks takes its default.
+interface OriginRequest {
+  getTls?: () => boolean;
+  getPort?: () => number;
+  getHost?: () => string;
+}
+
+export function originOf(request: OriginRequest): string {
+  const isTls = request.getTls?.() ?? false;
   const port = request.getPort?.();
   const host = request.getHost?.() ?? "";
-  const [scheme, defaultPort] = schemeAndDefaultPort(tls);
+  const [scheme, defaultPort] = schemeAndDefaultPort(isTls);
   const portPart = port && String(port) !== defaultPort ? `:${port}` : "";
   return `${scheme}://${host}${portPart}`;
 }
 
-function schemeAndDefaultPort(tls: unknown): [string, string] {
-  return tls ? ["https", "443"] : ["http", "80"];
+function schemeAndDefaultPort(isTls: boolean): [string, string] {
+  return isTls ? ["https", "443"] : ["http", "80"];
 }
 
 function allowingOrigins(entry: { url: string; origin: string }): string[] {
@@ -269,12 +278,12 @@ function newlyBypassed(origin: string): Array<{ entry: JsonpEntry; origins: stri
 
 // Records a JSONP callback finding; returns it as a CSP bypass when a known policy allows it.
 export function registerJsonp(
-  request: any,
-  response: any,
+  request: CaidoRequest,
+  response: CaidoResponse,
   p: AnalyzedReflectedParameter,
 ): AnalyzedReflectedParameter {
   const origin = originOf(request);
-  const url = `${origin}${request.getPath?.() ?? "/"}`;
+  const url = `${origin}${request.getPath()}`;
   const key = `${url}|${p.name}`;
   const entry: JsonpEntry = callbacks.get(key) ?? {
     url,

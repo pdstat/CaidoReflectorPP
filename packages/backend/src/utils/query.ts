@@ -1,4 +1,4 @@
-import type { ParamSource, RequestParameter } from "#core/types";
+import type { LogSdk, ParamSource, RequestParameter } from "#core/types";
 import { rewrap, unwrap } from "#utils/wrapped";
 import { randomValue } from "#utils/text";
 
@@ -37,21 +37,42 @@ function encodeAsBrowserQuery(raw: string): string {
   return [...raw].map((c) => (RAW_QUERY_CHARS.has(c) ? c : percentEncode(c))).join("");
 }
 
-function isFormPost(spec: any): boolean {
+// The request spec members these helpers call. Caido's specs have every one; a member a
+// spec lacks leaves that part of the request alone.
+interface QuerySpec {
+  getMethod?: () => string;
+  getHeader?: (name: string) => string[] | undefined;
+  setHeader?: (name: string, value: string) => void;
+  getQuery?: () => string;
+  setQuery?: (query: string) => void;
+  getBody?: () => { toText?: () => string } | undefined;
+  setBody?: (body: string) => void;
+  getPath?: () => string;
+  setPath?: (path: string) => void;
+}
+
+const POST = "POST";
+const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
+
+function isFormPost(spec: QuerySpec): boolean {
   const ct = spec.getHeader?.("Content-Type")?.[0] ?? "";
-  return spec.getMethod?.() === "POST" && ct.includes("application/x-www-form-urlencoded");
+  return spec.getMethod?.() === POST && ct.includes(FORM_CONTENT_TYPE);
+}
+
+function bodyTextOf(spec: QuerySpec): string | undefined {
+  return spec.getBody?.()?.toText?.();
 }
 
 // Appends `name=value` to the form body of a form POST, else to the query.
-export function addPair(spec: any, name: string, value: string): void {
+export function addPair(spec: QuerySpec, name: string, value: string): void {
   const pair = `${name}=${value}`;
   if (isFormPost(spec)) {
-    const body: string = spec.getBody?.()?.toText?.() ?? "";
-    spec.setBody(withPair(body, pair));
+    const body = bodyTextOf(spec) ?? "";
+    spec.setBody?.(withPair(body, pair));
     return;
   }
-  const query: string = spec.getQuery?.() ?? "";
-  spec.setQuery(withPair(query, pair));
+  const query = spec.getQuery?.() ?? "";
+  spec.setQuery?.(withPair(query, pair));
 }
 
 function withPair(pairs: string, pair: string): string {
@@ -81,33 +102,28 @@ function rewriteIn(
 // Rewrites the first pair named `name` (raw, not decoded) in the query, else the body,
 // leaving every other pair byte for byte. `bodyOnly` skips the query.
 export function rewritePair(
-  spec: any,
+  spec: QuerySpec,
   name: string,
   rewrite: (value: string | undefined) => string,
   bodyOnly = false,
 ): void {
   const query = bodyOnly ? undefined : rewriteIn(spec.getQuery?.() ?? "", name, rewrite);
   if (query !== undefined) {
-    spec.setQuery(query);
+    spec.setQuery?.(query);
     return;
   }
-  rewriteBodyPair(spec as LooseBodySpec, name, rewrite);
-}
-
-interface LooseBodySpec {
-  getBody?: () => { toText?: () => string } | undefined;
-  setBody: (body: string) => void;
+  rewriteBodyPair(spec, name, rewrite);
 }
 
 function rewriteBodyPair(
-  spec: LooseBodySpec,
+  spec: QuerySpec,
   name: string,
   rewrite: (value: string | undefined) => string,
 ): void {
-  const body = spec.getBody?.()?.toText?.();
+  const body = bodyTextOf(spec);
   const rewritten = body ? rewriteIn(body, name, rewrite) : undefined;
   if (rewritten !== undefined) {
-    spec.setBody(rewritten);
+    spec.setBody?.(rewritten);
   }
 }
 
@@ -136,16 +152,27 @@ function isExemptFromUriEncoding(source: ParamSource): boolean {
   );
 }
 
-function setJsonLeaf(json: any, path: string[], value: string): void {
+function isObject(value: unknown): value is object {
+  return typeof value === "object" && value !== null;
+}
+
+function jsonKey(seg: string): string | number {
+  return /^\d+$/.test(seg) ? parseInt(seg, 10) : seg;
+}
+
+function setJsonLeaf(json: unknown, path: string[], value: string): void {
   let target = json;
   for (const seg of path.slice(0, -1)) {
-    target = target[/^\d+$/.test(seg) ? parseInt(seg, 10) : seg];
+    target = isObject(target) ? Reflect.get(target, jsonKey(seg)) : undefined;
     if (target === null || target === undefined) {
       throw new Error(`JSON path ${path.join(".")} not found`);
     }
   }
-  const last = path[path.length - 1]!;
-  target[/^\d+$/.test(last) ? parseInt(last, 10) : last] = value;
+  const last = path.at(-1);
+  if (last === undefined || !isObject(target)) {
+    throw new TypeError(`JSON path ${path.join(".")} does not end in an object`);
+  }
+  Reflect.set(target, jsonKey(last), value);
 }
 
 // The raw pair value of a wrapped param with `newValue` placed in its text and wrapped again.
@@ -162,7 +189,7 @@ function rewrappedValue(
   }
   let text = newValue;
   if (param.jsonPath?.length) {
-    const json = JSON.parse(found.text);
+    const json: unknown = JSON.parse(found.text);
     setJsonLeaf(json, param.jsonPath, newValue);
     text = JSON.stringify(json);
   }
@@ -171,9 +198,13 @@ function rewrappedValue(
 
 // Puts `text` as it is in place of a Path param's segment (key `path:<index>:...`, counting
 // non-empty segments). Raw, so a "/" in it adds a segment: "/" + marker makes "//marker".
-export function setPathSegment(requestSpec: any, param: RequestParameter, text: string): void {
+export function setPathSegment(
+  requestSpec: QuerySpec,
+  param: RequestParameter,
+  text: string,
+): void {
   const segIdx = parseInt(param.key.split(":")[1] ?? "", 10);
-  const segments = String(requestSpec.getPath?.() || "").split("/");
+  const segments = (requestSpec.getPath?.() ?? "").split("/");
   let realIdx = 0;
   for (let j = 0; j < segments.length; j++) {
     if (segments[j] === "") {
@@ -188,19 +219,9 @@ export function setPathSegment(requestSpec: any, param: RequestParameter, text: 
   requestSpec.setPath?.(segments.join("/"));
 }
 
-// The RequestSpec methods the mutators call. Optional where a spec without the method is tolerated.
-interface MutableRequestSpec {
-  getQuery?: () => string;
-  setQuery: (query: string) => void;
-  getBody: () => { toText: () => string } | undefined;
-  setBody: (body: string) => void;
-  getHeader?: (name: string) => string[] | undefined;
-  setHeader?: (name: string, value: string) => void;
-}
+type Mutator = (spec: QuerySpec, param: RequestParameter, value: string) => void;
 
-type Mutator = (spec: MutableRequestSpec, param: RequestParameter, value: string) => void;
-
-function mutateParamName(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+function mutateParamName(spec: QuerySpec, param: RequestParameter, value: string): void {
   if (param.parentKey) {
     rewritePair(spec, param.parentKey, (pairValue) =>
       pairValue === undefined ? value : `${value}=${pairValue}`,
@@ -208,14 +229,14 @@ function mutateParamName(spec: MutableRequestSpec, param: RequestParameter, valu
   }
 }
 
-function mutateRawUrl(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+function mutateRawUrl(spec: QuerySpec, param: RequestParameter, value: string): void {
   const key = param.parentKey;
   if (key) {
     rewritePair(spec, key, () => `${key}=${value}`);
   }
 }
 
-function mutateWrapped(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+function mutateWrapped(spec: QuerySpec, param: RequestParameter, value: string): void {
   const key = param.parentKey;
   if (!key) {
     return;
@@ -244,7 +265,7 @@ function rewriteCookie(raw: string, name: string, value: string): string | undef
   return parts.map((part) => (isCookieNamed(part, name) ? `${name}=${value}` : part)).join("; ");
 }
 
-function mutateCookie(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+function mutateCookie(spec: QuerySpec, param: RequestParameter, value: string): void {
   const raw = spec.getHeader?.("Cookie")?.join("; ") ?? "";
   if (!raw) {
     return;
@@ -258,10 +279,10 @@ function mutateCookie(spec: MutableRequestSpec, param: RequestParameter, value: 
 // Only the probed pair changes: every other byte of the query or form is sent as it was
 // (a decoded %26 or %20 elsewhere splits a pair or breaks the request). Each pair of a
 // repeated name gets the probe, as a server may read the first or the last.
-function mutateQuery(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+function mutateQuery(spec: QuerySpec, param: RequestParameter, value: string): void {
   const query = rewriteIn(spec.getQuery?.() ?? "", param.key, () => `${param.key}=${value}`, true);
   if (query !== undefined) {
-    spec.setQuery(query);
+    spec.setQuery?.(query);
   }
 }
 
@@ -284,7 +305,7 @@ function withJsonLeaf(
     return undefined;
   }
   try {
-    const json = JSON.parse(decoded);
+    const json: unknown = JSON.parse(decoded);
     setJsonLeaf(json, path, value);
     return `${pair.slice(0, eqIndex)}=${encodeURIComponent(JSON.stringify(json))}`;
   } catch {
@@ -323,62 +344,59 @@ function rewriteJsonPair(
   return undefined;
 }
 
-function mutateUrlJson(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+function mutateUrlJson(spec: QuerySpec, param: RequestParameter, value: string): void {
   if (!param.parentKey || !param.jsonPath?.length) {
     return;
   }
   const query = rewriteJsonPair(spec.getQuery?.() ?? "", param.parentKey, param.jsonPath, value);
   if (query !== undefined) {
-    spec.setQuery(query);
+    spec.setQuery?.(query);
   }
 }
 
-function mutateBodyJson(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+function mutateBodyJson(spec: QuerySpec, param: RequestParameter, value: string): void {
   if (!param.parentKey || !param.jsonPath?.length) {
     return;
   }
-  const bodyText = spec.getBody()?.toText();
+  const bodyText = bodyTextOf(spec);
   if (!bodyText) {
     return;
   }
   const body = rewriteJsonPair(bodyText, param.parentKey, param.jsonPath, value);
   if (body !== undefined) {
-    spec.setBody(body);
+    spec.setBody?.(body);
   }
 }
 
-function mutateBodyJsonRaw(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+function mutateBodyJsonRaw(spec: QuerySpec, param: RequestParameter, value: string): void {
   if (!param.jsonPath?.length) {
     return;
   }
-  const bodyText = spec.getBody()?.toText();
+  const bodyText = bodyTextOf(spec);
   if (!bodyText) {
     return;
   }
   try {
-    const json = JSON.parse(bodyText);
+    const json: unknown = JSON.parse(bodyText);
     setJsonLeaf(json, param.jsonPath, value);
-    spec.setBody(JSON.stringify(json));
+    spec.setBody?.(JSON.stringify(json));
   } catch {
     /* leave body unchanged on malformed JSON / missing path */
   }
 }
 
-function mutateBody(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
-  if (!spec.getBody()) {
-    return;
-  }
-  const bodyText = spec.getBody()?.toText();
+function mutateBody(spec: QuerySpec, param: RequestParameter, value: string): void {
+  const bodyText = bodyTextOf(spec);
   if (!bodyText) {
     return;
   }
   const form = rewriteIn(bodyText, param.key, () => `${param.key}=${value}`, true);
   if (form !== undefined) {
-    spec.setBody(form);
+    spec.setBody?.(form);
   }
 }
 
-function mutateHeader(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+function mutateHeader(spec: QuerySpec, param: RequestParameter, value: string): void {
   spec.setHeader?.(param.key.replace(/^header:/, ""), value);
   const buster = param.cacheBuster;
   if (buster) {
@@ -386,7 +404,7 @@ function mutateHeader(spec: MutableRequestSpec, param: RequestParameter, value: 
   }
 }
 
-function mutatePath(spec: MutableRequestSpec, param: RequestParameter, value: string): void {
+function mutatePath(spec: QuerySpec, param: RequestParameter, value: string): void {
   setPathSegment(spec, param, encodeURIComponent(value));
 }
 
@@ -410,10 +428,10 @@ function mutatorFor(source: ParamSource): Mutator | undefined {
 
 // Mutate a specific parameter value in a RequestSpec (URL query, JSON body, or form body)
 export function mutateParamValue(
-  requestSpec: any,
+  requestSpec: QuerySpec,
   param: RequestParameter,
   newValue: string,
-  sdk: { console: { log: (msg: string) => void } },
+  sdk: LogSdk,
 ): void {
   // A server that takes only values of its own shape gets the probe after that value.
   if (param.valuePrefix) {
