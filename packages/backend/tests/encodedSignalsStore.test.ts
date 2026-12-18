@@ -19,9 +19,9 @@ describe("encodedSignalsStore", () => {
     });
     const signals = getEncodedSignals(holder);
     expect(signals?.length).toBe(2);
-    const p = signals?.find((s) => s.name === "p");
-    expect(p?.contexts.toSorted()).toEqual(["a", "b"]);
-    expect(p?.evidence.toSorted()).toEqual(["%22", "%3C"]);
+    const paramSignal = signals?.find((signal) => signal.name === "p");
+    expect(paramSignal?.contexts.toSorted()).toEqual(["a", "b"]);
+    expect(paramSignal?.evidence.toSorted()).toEqual(["%22", "%3C"]);
   });
 
   test("empty holder returns undefined", () => {

@@ -20,39 +20,40 @@ import { classifySeverity } from "#analysis/scoring";
 const REFERER_ENCODED = new Set(['"', "<", ">", " ", "#", "\t", "\n", "\r"]);
 
 // A char that never arrives raw in a Referer.
-export function refererDrops(c: string): boolean {
-  return REFERER_ENCODED.has(c) || SCHEME_VARIANTS.includes(c);
+export function refererDrops(char: string): boolean {
+  return REFERER_ENCODED.has(char) || SCHEME_VARIANTS.includes(char);
 }
 
-export function isRefererParam(p: { key?: string; source?: string }): boolean {
-  return p.source === "Header" && /^header:referer$/i.test(p.key ?? "");
+export function isRefererParam(param: { key?: string; source?: string }): boolean {
+  return param.source === "Header" && /^header:referer$/i.test(param.key ?? "");
 }
 
-function requestHeaderName(p: AnalyzedReflectedParameter): string | undefined {
-  if (p.source !== "Header") {
+function requestHeaderName(param: AnalyzedReflectedParameter): string | undefined {
+  if (param.source !== "Header") {
     return undefined;
   }
-  return p.name.replace(/^header:/i, "").toLowerCase();
+  return param.name.replace(/^header:/i, "").toLowerCase();
 }
 
-function refererDeliverable(p: AnalyzedReflectedParameter): AnalyzedReflectedParameter {
-  const chars = p.aggressive ?? [];
-  const kept = chars.filter((c) => !refererDrops(c));
-  if (kept.length === chars.length || !p.confirmed) {
-    return p;
+function refererDeliverable(param: AnalyzedReflectedParameter): AnalyzedReflectedParameter {
+  const chars = param.aggressive ?? [];
+  const kept = chars.filter((char) => !refererDrops(char));
+  if (kept.length === chars.length || !param.confirmed) {
+    return param;
   }
   const rescored = classifySeverity({
     confirmed: true,
-    context: p.context,
+    context: param.context,
     allowedChars: kept,
-    isJsResponse: p.isJsResponse,
-    header: (p.headers?.length ?? 0) > 0,
-    headerNames: p.headers,
-    redirectPosition: p.redirectPosition,
+    isJsResponse: param.isJsResponse,
+    header: (param.headers?.length ?? 0) > 0,
+    headerNames: param.headers,
+    redirectPosition: param.redirectPosition,
   });
   // Fewer chars never raise a tier; the lower of the two keeps any cap the body scan applied.
-  const severity = SEVERITY_ORDER[rescored] > SEVERITY_ORDER[p.severity] ? rescored : p.severity;
-  return { ...p, aggressive: kept.length ? kept : undefined, severity };
+  const severity =
+    SEVERITY_ORDER[rescored] > SEVERITY_ORDER[param.severity] ? rescored : param.severity;
+  return { ...param, aggressive: kept.length ? kept : undefined, severity };
 }
 
 function capHeaderSourced(param: AnalyzedReflectedParameter): AnalyzedReflectedParameter {

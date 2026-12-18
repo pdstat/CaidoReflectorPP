@@ -106,11 +106,11 @@ interface JsonSubParam {
 }
 
 function buildJsonPathDisplay(path: string[]): string {
-  return path.reduce((acc, p) => {
-    if (/^\d+$/.test(p)) {
-      return `${acc}[${p}]`;
+  return path.reduce((acc, segment) => {
+    if (/^\d+$/.test(segment)) {
+      return `${acc}[${segment}]`;
     }
-    return acc ? `${acc}.${p}` : p;
+    return acc ? `${acc}.${segment}` : segment;
   }, "");
 }
 
@@ -216,8 +216,8 @@ function collectJsonStringLeaves(parsed: unknown): JsonLeaf[] {
       }
       return;
     }
-    for (const [k, v] of childEntries(obj)) {
-      walk(v, [...path, k], depth + 1);
+    for (const [k, child] of childEntries(obj)) {
+      walk(child, [...path, k], depth + 1);
     }
   }
   walk(parsed, [], 0);
@@ -316,13 +316,13 @@ function addEncodedPairs(ctx: EnumerationContext, text: string, sources: PairSou
     if (!pair) {
       continue;
     }
-    const eq = pair.indexOf("=");
-    if (eq === -1) {
+    const eqIndex = pair.indexOf("=");
+    if (eqIndex === -1) {
       continue;
     }
-    const rawKey = pair.slice(0, eq);
+    const rawKey = pair.slice(0, eqIndex);
     const key = sources.shouldTrimKey ? rawKey.trim() : rawKey;
-    const value = pair.slice(eq + 1);
+    const value = pair.slice(eqIndex + 1);
     addParam(ctx, { key, value, source: sources.plain }, {});
     addWrappedParams(ctx, key, value, sources);
     addJsonParams(ctx, key, value, sources);
@@ -347,12 +347,12 @@ function addCookieParams(ctx: EnumerationContext, spec: ProbeSpec): void {
     return;
   }
   for (const cookie of cookiesHeader.split(";")) {
-    const eq = cookie.indexOf("=");
-    if (eq === -1) {
+    const eqIndex = cookie.indexOf("=");
+    if (eqIndex === -1) {
       continue;
     }
-    const key = cookie.slice(0, eq).trim();
-    const value = cookie.slice(eq + 1).trim();
+    const key = cookie.slice(0, eqIndex).trim();
+    const value = cookie.slice(eqIndex + 1).trim();
     addParam(ctx, { key, value, source: "Cookie" }, {});
   }
 }

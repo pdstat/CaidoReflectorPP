@@ -102,26 +102,26 @@ function valueLowGadget(canonical: string, context: string): GadgetType | undefi
 // Gadget rules from docs/reflection-gap-plan.md. A gadget is a confirmed reflection that is
 // not exploitable on its own but is useful in a chain. The flag is orthogonal to severity:
 // a gadget keeps its standalone severity (often low) and reports through "Log gadget findings".
-export function gadgetFor(p: AnalyzedReflectedParameter): GadgetType | undefined {
-  if (!p.confirmed) {
+export function gadgetFor(param: AnalyzedReflectedParameter): GadgetType | undefined {
+  if (!param.confirmed) {
     return undefined;
   }
   // Set upstream, at any severity: a request header a victim's browser does not send
   // (analysis/delivery.ts), the same on a cacheable response (analysis/cache.ts), and a JWT
   // claim changed without re-signing that still reflected (the body scan).
-  const upstream = upstreamGadget(p.gadget);
+  const upstream = upstreamGadget(param.gadget);
   if (upstream !== undefined) {
     return upstream;
   }
-  const canonical = toCanonical(p.context) ?? p.context;
-  if (p.severity !== "low") {
-    return anySeverityGadget(canonical, p);
+  const canonical = toCanonical(param.context) ?? param.context;
+  if (param.severity !== "low") {
+    return anySeverityGadget(canonical, param);
   }
   return (
-    anySeverityGadget(canonical, p) ??
-    markupLowGadget(canonical, p.context) ??
-    headerLowGadget(canonical, p) ??
-    valueLowGadget(canonical, p.context)
+    anySeverityGadget(canonical, param) ??
+    markupLowGadget(canonical, param.context) ??
+    headerLowGadget(canonical, param) ??
+    valueLowGadget(canonical, param.context)
   );
 }
 
@@ -132,9 +132,9 @@ export function selectReportable(
   opts: { logLow: boolean; logGadgets: boolean },
 ): AnalyzedReflectedParameter[] {
   const out: AnalyzedReflectedParameter[] = [];
-  for (const p of reflections) {
-    const gadget = gadgetFor(p);
-    const annotated = gadget ? { ...p, gadget } : p;
+  for (const param of reflections) {
+    const gadget = gadgetFor(param);
+    const annotated = gadget ? { ...param, gadget } : param;
     if (annotated.severity !== "low" || opts.logLow || (gadget && opts.logGadgets)) {
       out.push(annotated);
     }

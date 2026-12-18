@@ -8,68 +8,77 @@ import {
 } from "#analysis/jsSink";
 import { toCanonical, prettyPrintContext } from "#analysis/contextMap";
 
-const V = "MRK";
-const at = (script: string) => jsSinkAt(script, script.indexOf(V));
+const MARKER = "MRK";
+const sinkAt = (script: string) => jsSinkAt(script, script.indexOf(MARKER));
 
 describe("jsSinkAt: direct sinks", () => {
   test.each([
-    [`el.innerHTML = "${V}";`, "html", "innerHTML", true],
-    [`el.innerHTML += "<b>" + "${V}";`, "html", "innerHTML", false],
-    [`document.getElementById('r').outerHTML = 'x ${V}';`, "html", "outerHTML", false],
-    [`document.write("<p>${V}</p>");`, "html", "document.write", false],
-    [`$('#out').html("${V}");`, "html", "$.html", true],
-    [`$("${V}");`, "html", "$", true],
-    [`el.insertAdjacentHTML("beforeend", "${V}");`, "html", "insertAdjacentHTML", true],
-    [`eval("${V}");`, "code", "eval", true],
-    [`setTimeout("go()" + "${V}", 10);`, "code", "setTimeout", false],
-    [`new Function("${V}")();`, "code", "Function", true],
-    [`location = "${V}";`, "url", "location", true],
-    [`window.location.href = "${V}";`, "url", "window.location.href", true],
-    [`location.assign("/next?u=${V}");`, "url", "location.assign", false],
-    [`window.open("${V}");`, "url", "window.open", true],
-    [`img.src = "${V}";`, "url", "img.src", true],
-    [`$parse("${V}")($scope);`, "code", "$parse", true],
-    [`$scope.$eval("${V}");`, "code", "$scope.$eval", true],
-    [`$scope.$evalAsync("${V}");`, "code", "$scope.$evalAsync", true],
-    [`$rootScope.$apply("${V}");`, "code", "$rootScope.$apply", true],
-    [`$scope.$watch("${V}", function () {});`, "code", "$scope.$watch", true],
-    [`$interpolate("Hi ${V}")($scope);`, "code", "$interpolate", false],
-    [`$compile("<p>${V}</p>")($scope);`, "html", "$compile", false],
+    [`el.innerHTML = "${MARKER}";`, "html", "innerHTML", true],
+    [`el.innerHTML += "<b>" + "${MARKER}";`, "html", "innerHTML", false],
+    [`document.getElementById('r').outerHTML = 'x ${MARKER}';`, "html", "outerHTML", false],
+    [`document.write("<p>${MARKER}</p>");`, "html", "document.write", false],
+    [`$('#out').html("${MARKER}");`, "html", "$.html", true],
+    [`$("${MARKER}");`, "html", "$", true],
+    [`el.insertAdjacentHTML("beforeend", "${MARKER}");`, "html", "insertAdjacentHTML", true],
+    [`eval("${MARKER}");`, "code", "eval", true],
+    [`setTimeout("go()" + "${MARKER}", 10);`, "code", "setTimeout", false],
+    [`new Function("${MARKER}")();`, "code", "Function", true],
+    [`location = "${MARKER}";`, "url", "location", true],
+    [`window.location.href = "${MARKER}";`, "url", "window.location.href", true],
+    [`location.assign("/next?u=${MARKER}");`, "url", "location.assign", false],
+    [`window.open("${MARKER}");`, "url", "window.open", true],
+    [`img.src = "${MARKER}";`, "url", "img.src", true],
+    [`$parse("${MARKER}")($scope);`, "code", "$parse", true],
+    [`$scope.$eval("${MARKER}");`, "code", "$scope.$eval", true],
+    [`$scope.$evalAsync("${MARKER}");`, "code", "$scope.$evalAsync", true],
+    [`$rootScope.$apply("${MARKER}");`, "code", "$rootScope.$apply", true],
+    [`$scope.$watch("${MARKER}", function () {});`, "code", "$scope.$watch", true],
+    [`$interpolate("Hi ${MARKER}")($scope);`, "code", "$interpolate", false],
+    [`$compile("<p>${MARKER}</p>")($scope);`, "html", "$compile", false],
   ])("%s", (script, kind, name, atStart) => {
-    expect(at(script)).toEqual({ kind, name, atStart });
+    expect(sinkAt(script)).toEqual({ kind, name, atStart });
   });
 
   test("a value inside a quoted string of eval'd code carries that quote", () => {
-    expect(at(`setTimeout("search('${V}')", 1);`)).toMatchObject({ kind: "code", quote: "'" });
-    expect(at(`eval("f(\\"${V}\\")");`)).toMatchObject({ kind: "code", quote: '"' });
-    expect(at(`eval("f('a') + ${V}");`)).toEqual({ kind: "code", name: "eval", atStart: false });
+    expect(sinkAt(`setTimeout("search('${MARKER}')", 1);`)).toMatchObject({
+      kind: "code",
+      quote: "'",
+    });
+    expect(sinkAt(`eval("f(\\"${MARKER}\\")");`)).toMatchObject({ kind: "code", quote: '"' });
+    expect(sinkAt(`eval("f('a') + ${MARKER}");`)).toEqual({
+      kind: "code",
+      name: "eval",
+      atStart: false,
+    });
   });
 
   test("a value inside a quoted attribute of innerHTML markup carries that quote", () => {
-    expect(at(`d.innerHTML = "<a href='/u/${V}'>x</a>";`)).toMatchObject({
+    expect(sinkAt(`d.innerHTML = "<a href='/u/${MARKER}'>x</a>";`)).toMatchObject({
       kind: "html",
       quote: "'",
     });
-    expect(at(`d.innerHTML = '<img alt="a" src=\\x22/i/${V}\\x22>';`)).toMatchObject({
+    expect(sinkAt(`d.innerHTML = '<img alt="a" src=\\x22/i/${MARKER}\\x22>';`)).toMatchObject({
       kind: "html",
       quote: '"',
     });
   });
 
   test.each([
-    [`d.innerHTML = "<p>it's ${V}</p>";`],
-    [`d.innerHTML = "<a title='x'>${V}</a>";`],
-    [`d.innerHTML = "<a href=/u/${V}>";`],
-    [`d.innerHTML = "<a data-x='1' b=${V}>";`],
-    [`d.innerHTML = "a = '${V}";`],
+    [`d.innerHTML = "<p>it's ${MARKER}</p>";`],
+    [`d.innerHTML = "<a title='x'>${MARKER}</a>";`],
+    [`d.innerHTML = "<a href=/u/${MARKER}>";`],
+    [`d.innerHTML = "<a data-x='1' b=${MARKER}>";`],
+    [`d.innerHTML = "a = '${MARKER}";`],
   ])("no attribute quote is open before the value: %s", (script) => {
-    expect(at(script)?.quote).toBeUndefined();
+    expect(sinkAt(script)?.quote).toBeUndefined();
   });
 });
 
 describe("jsSinkAt: one hop", () => {
   test("a variable later written to innerHTML", () => {
-    expect(at(`var q = "${V}";\nfunction f(){ document.body.innerHTML = "<h1>" + q; }`)).toEqual({
+    expect(
+      sinkAt(`var q = "${MARKER}";\nfunction f(){ document.body.innerHTML = "<h1>" + q; }`),
+    ).toEqual({
       kind: "html",
       name: "innerHTML",
       atStart: false,
@@ -77,7 +86,7 @@ describe("jsSinkAt: one hop", () => {
   });
 
   test("a property later used as a navigation target keeps atStart", () => {
-    expect(at(`cfg.next = "${V}"; location.href = cfg.next;`)).toEqual({
+    expect(sinkAt(`cfg.next = "${MARKER}"; location.href = cfg.next;`)).toEqual({
       kind: "url",
       name: "location.href",
       atStart: true,
@@ -88,7 +97,7 @@ describe("jsSinkAt: one hop", () => {
     const script = [
       "angular.module('labApp', []).controller('vulnCtrl',function($scope, $parse) {",
       "  $scope.query = {};",
-      `  var key = '${V}';`,
+      `  var key = '${MARKER}';`,
       "  $scope.query[key] = 'val';",
       "  $scope.value = $parse(key)($scope.query);",
       "  var key = 'search';",
@@ -96,11 +105,11 @@ describe("jsSinkAt: one hop", () => {
       "  $scope.value = $parse(key)($scope.query);",
       "});",
     ].join("\n");
-    expect(at(script)).toEqual({ kind: "code", name: "$parse", atStart: true });
+    expect(sinkAt(script)).toEqual({ kind: "code", name: "$parse", atStart: true });
   });
 
   test("a const passed to jQuery append", () => {
-    expect(at(`const msg = 'Hi ${V}'; $(".box").append(msg);`)).toMatchObject({
+    expect(sinkAt(`const msg = 'Hi ${MARKER}'; $(".box").append(msg);`)).toMatchObject({
       kind: "html",
       name: "$.append",
     });
@@ -109,42 +118,42 @@ describe("jsSinkAt: one hop", () => {
 
 describe("jsSinkAt: no sink", () => {
   test.each([
-    [`var q = "${V}"; console.log(q);`],
-    [`var q = "${V}"; q = "other"; el.innerHTML = q.length ? "" : "";`],
-    [`track({ term: "${V}" });`],
-    [`if (x === "${V}") go();`],
-    [`// el.innerHTML = "${V}"`],
-    [`params.append("${V}", 1);`],
-    [`var key = 'k'; $scope.query[key] = '${V}'; $scope.value = $parse(key)($scope.query);`],
-    [`$scope.$watch(expr, "${V}");`],
+    [`var q = "${MARKER}"; console.log(q);`],
+    [`var q = "${MARKER}"; q = "other"; el.innerHTML = q.length ? "" : "";`],
+    [`track({ term: "${MARKER}" });`],
+    [`if (x === "${MARKER}") go();`],
+    [`// el.innerHTML = "${MARKER}"`],
+    [`params.append("${MARKER}", 1);`],
+    [`var key = 'k'; $scope.query[key] = '${MARKER}'; $scope.value = $parse(key)($scope.query);`],
+    [`$scope.$watch(expr, "${MARKER}");`],
   ])("%s", (script) => {
-    expect(at(script)).toBeUndefined();
+    expect(sinkAt(script)).toBeUndefined();
   });
 });
 
 describe("tokenizeJs", () => {
   test("strings keep escaped quotes, comments are skipped", () => {
-    const toks = tokenizeJs(`a = "x\\"y"; /* c */ b // d\n+= 'z'`).map((t) => t.text);
+    const toks = tokenizeJs(`a = "x\\"y"; /* c */ b // d\n+= 'z'`).map((tok) => tok.text);
     expect(toks).toEqual(["a", "=", '"x\\"y"', ";", "b", "+=", "'z'"]);
   });
 });
 
 describe("literalAround", () => {
   test("gives the source text before the value and the whole literal", () => {
-    const script = `go("ab\\x3c${V}cd");`;
-    expect(literalAround(script, script.indexOf(V))).toEqual({
+    const script = `go("ab\\x3c${MARKER}cd");`;
+    expect(literalAround(script, script.indexOf(MARKER))).toEqual({
       before: "ab\\x3c",
-      whole: `ab\\x3c${V}cd`,
+      whole: `ab\\x3c${MARKER}cd`,
     });
   });
 
   test("an unterminated literal runs to the end of the script", () => {
-    const script = `go("ab${V}`;
-    expect(literalAround(script, script.indexOf(V))?.whole).toBe(`ab${V}`);
+    const script = `go("ab${MARKER}`;
+    expect(literalAround(script, script.indexOf(MARKER))?.whole).toBe(`ab${MARKER}`);
   });
 
   test("outside a string there is no literal", () => {
-    expect(literalAround(`go(${V})`, 3)).toBeUndefined();
+    expect(literalAround(`go(${MARKER})`, 3)).toBeUndefined();
   });
 });
 
@@ -173,9 +182,9 @@ describe("labels and severity", () => {
     expect(html).toBe("Script String into HTML Sink (innerHTML)");
     expect(code).toBe("Script String into Code Sink (setTimeout, quoted)");
     expect(host).toBe("Script String into URL Sink, host (location)");
-    for (const l of [html, code, url, host]) {
-      expect(toCanonical(l)).toBe("jsSink");
-      expect(prettyPrintContext(l)).toBe(l);
+    for (const label of [html, code, url, host]) {
+      expect(toCanonical(label)).toBe("jsSink");
+      expect(prettyPrintContext(label)).toBe(label);
     }
   });
 

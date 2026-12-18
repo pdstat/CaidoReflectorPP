@@ -46,8 +46,8 @@ function factor(rand: () => number): number {
   return 1000 + Math.floor(rand() * 9000);
 }
 
-function expression(syntax: TemplateSyntax, a: number, b: number): string {
-  const inner = `${a}*${b}`;
+function expression(syntax: TemplateSyntax, left: number, right: number): string {
+  const inner = `${left}*${right}`;
   return syntax.open === "<%=" ? `<%= ${inner} %>` : `${syntax.open}${inner}${syntax.close}`;
 }
 
@@ -58,14 +58,14 @@ export function buildSstiProbe(indices: number[], rand: () => number = Math.rand
   const products = new Map<number, string>();
   const parts: string[] = [];
   for (const i of indices) {
-    let a = factor(rand);
-    const b = factor(rand);
-    while ([...products.values()].includes(String(a * b))) {
-      a += 1;
+    let left = factor(rand);
+    const right = factor(rand);
+    while ([...products.values()].includes(String(left * right))) {
+      left += 1;
     }
-    products.set(i, String(a * b));
+    products.set(i, String(left * right));
     const syntax = syntaxAt(i);
-    const part = expression(syntax, a, b);
+    const part = expression(syntax, left, right);
     if (syntax.open === "@(") {
       parts.unshift(part);
     } else {
@@ -76,18 +76,18 @@ export function buildSstiProbe(indices: number[], rand: () => number = Math.rand
 }
 
 function isDigitAt(text: string, i: number): boolean {
-  const c = text.charCodeAt(i);
-  return c >= 48 && c <= 57;
+  const code = text.charCodeAt(i);
+  return code >= 48 && code <= 57;
 }
 
-// True when `n` is in `text` with no digit on either side.
-function containsNumber(text: string, n: string): boolean {
-  let at = text.indexOf(n);
-  while (at !== -1) {
-    if (!isDigitAt(text, at - 1) && !isDigitAt(text, at + n.length)) {
+// True when `num` is in `text` with no digit on either side.
+function containsNumber(text: string, num: string): boolean {
+  let pos = text.indexOf(num);
+  while (pos !== -1) {
+    if (!isDigitAt(text, pos - 1) && !isDigitAt(text, pos + num.length)) {
       return true;
     }
-    at = text.indexOf(n, at + 1);
+    pos = text.indexOf(num, pos + 1);
   }
   return false;
 }
@@ -151,7 +151,7 @@ const ENGINE_ERRORS: Array<[RegExp, string, string[]]> = [
 ];
 
 function engineErrorIn(text: string, pattern: RegExp, literals: string[]): boolean {
-  return literals.some((l) => text.includes(l)) && pattern.test(text);
+  return literals.some((literal) => text.includes(literal)) && pattern.test(text);
 }
 
 // The engine named by a template error in the probe response that the baseline lacks.
@@ -167,8 +167,8 @@ export function templateErrorEngine(text: string, baseline: string): string | un
 export const SSTI_LABEL = /^server-side template injection \(.+\)$|^template error \(.+\)$/;
 
 export function sstiLabel(index: number): string {
-  const s = syntaxAt(index);
-  return `Server-Side Template Injection (${s.open} ${s.close}, ${s.engines})`;
+  const syntax = syntaxAt(index);
+  return `Server-Side Template Injection (${syntax.open} ${syntax.close}, ${syntax.engines})`;
 }
 
 export function sstiSeverity(label: string): SeverityTier {
@@ -177,7 +177,7 @@ export function sstiSeverity(label: string): SeverityTier {
 
 // The syntax a finding label names, for the report's follow-up payload.
 export function syntaxOfLabel(label: string): TemplateSyntax | undefined {
-  return TEMPLATE_SYNTAXES.find((s) => label.includes(`(${s.open} ${s.close},`));
+  return TEMPLATE_SYNTAXES.find((syntax) => label.includes(`(${syntax.open} ${syntax.close},`));
 }
 
 interface ProbeOutcome {
@@ -199,18 +199,18 @@ function responseText(response: CaidoResponse): string {
   const headers = response.getHeaders();
   const values = Object.values(headers)
     .flat()
-    .filter((v) => typeof v === "string");
+    .filter((value) => typeof value === "string");
   return `${body}\n${values.join("\n")}`;
 }
 
 function around(text: string, needle: RegExp): string {
-  const m = needle.exec(text);
-  if (!m) {
+  const match = needle.exec(text);
+  if (!match) {
     return "";
   }
-  const lo = Math.max(0, m.index - 40);
+  const from = Math.max(0, match.index - 40);
   return text
-    .slice(lo, m.index + m[0].length + 40)
+    .slice(from, match.index + match[0].length + 40)
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -227,7 +227,7 @@ function outcomeOf(probe: SstiProbe, sent: Baseline, base: Baseline): ProbeOutco
   const hit =
     syntax !== undefined
       ? new RegExp(`(?<!\\d)${probe.products.get(syntax)}(?!\\d)`)
-      : ENGINE_ERRORS.find(([p, , literals]) => engineErrorIn(text, p, literals))?.[0];
+      : ENGINE_ERRORS.find(([pattern, , literals]) => engineErrorIn(text, pattern, literals))?.[0];
   return { syntax, engine, crashed, evidence: hit ? around(text, hit) : "" };
 }
 
@@ -246,11 +246,11 @@ async function sendSstiProbe(
     const res = await sdk.requests.send(spec);
     text = responseText(res.response);
     code = res.response.getCode();
-  } catch (e) {
-    if (isScanAborted(e)) {
-      throw e;
+  } catch (error) {
+    if (isScanAborted(error)) {
+      throw error;
     }
-    sdk.console.log(`[Reflector++] SSTI probe error for ${param.key}: ${String(e)}`);
+    sdk.console.log(`[Reflector++] SSTI probe error for ${param.key}: ${String(error)}`);
     return undefined;
   }
   return outcomeOf(probe, { text, code }, base);
@@ -275,7 +275,7 @@ function finding(
   };
 }
 
-const ALL_SYNTAXES = TEMPLATE_SYNTAXES.map((_, i) => i);
+const ALL_SYNTAXES = TEMPLATE_SYNTAXES.map((syntax, i) => i);
 
 function delimsOf(indices: number[]): string[] {
   return indices.flatMap((i) => [syntaxAt(i).open, syntaxAt(i).close]);

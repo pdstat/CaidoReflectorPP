@@ -394,7 +394,7 @@ describe("classifySeverity", () => {
   });
 
   test("inert generic (non-security) header reflection is low, not medium", () => {
-    for (const h of [
+    for (const header of [
       "Timing-Allow-Origin",
       "Nexturl",
       "Access-Control-Allow-Headers",
@@ -406,7 +406,7 @@ describe("classifySeverity", () => {
           allowedChars: [],
           context: "Response Header",
           header: true,
-          headerNames: [h],
+          headerNames: [header],
         }),
       ).toBe("low");
     }

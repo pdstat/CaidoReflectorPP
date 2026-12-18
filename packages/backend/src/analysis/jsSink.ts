@@ -42,8 +42,8 @@ function scanString(src: string, i: number): number {
 
 function skipComment(src: string, i: number): number {
   if (src[i + 1] === "/") {
-    const nl = src.slice(i).search(/[\n\r\u2028\u2029]/);
-    return nl < 0 ? src.length : i + nl;
+    const lineEnd = src.slice(i).search(/[\n\r\u2028\u2029]/);
+    return lineEnd < 0 ? src.length : i + lineEnd;
   }
   const close = src.indexOf("*/", i + 2);
   return close < 0 ? src.length : close + 2;
@@ -66,8 +66,8 @@ function wordEnd(src: string, i: number): number {
 }
 
 function punctEnd(src: string, i: number): number {
-  const op = PUNCT.find((p) => src.startsWith(p, i));
-  return i + (op?.length ?? 1);
+  const punct = PUNCT.find((candidate) => src.startsWith(candidate, i));
+  return i + (punct?.length ?? 1);
 }
 
 function tokenAt(src: string, i: number): { kind: Tok["kind"]; end: number } {
@@ -99,8 +99,8 @@ export function tokenizeJs(src: string): Tok[] {
   return toks;
 }
 
-const isPunct = (t: Tok | undefined, text: string): boolean =>
-  t?.kind === "punct" && t.text === text;
+const isPunct = (tok: Tok | undefined, text: string): boolean =>
+  tok?.kind === "punct" && tok.text === text;
 
 // Index of the "(" that opens the group closing at `close`, or -1.
 function groupStart(toks: Tok[], close: number): number {
@@ -148,11 +148,11 @@ function chainLeft(toks: Tok[], end: number): { words: string[]; start: number }
       return { words, start: receiver.stop };
     }
     k = receiver.at;
-    const t = toks[k];
-    if (t?.kind !== "word") {
+    const tok = toks[k];
+    if (tok?.kind !== "word") {
       return { words, start: k + 1 };
     }
-    words.unshift(t.text);
+    words.unshift(tok.text);
     if (!isMemberAccess(toks[k - 1])) {
       return { words, start: k };
     }
@@ -162,11 +162,11 @@ function chainLeft(toks: Tok[], end: number): { words: string[]; start: number }
 
 // First token of the operand ending at `end`: a string or a member chain.
 function operandStart(toks: Tok[], end: number): number | undefined {
-  const t = toks[end];
-  if (t?.kind === "str") {
+  const tok = toks[end];
+  if (tok?.kind === "str") {
     return end;
   }
-  if (t?.kind === "word" || isPunct(t, ")")) {
+  if (tok?.kind === "word" || isPunct(tok, ")")) {
     return chainLeft(toks, end).start;
   }
   return undefined;
@@ -174,15 +174,15 @@ function operandStart(toks: Tok[], end: number): number | undefined {
 
 // First token of the "a" + "b" + c chain that the operand starting at `first` belongs to.
 function concatStart(toks: Tok[], first: number): number {
-  let s = first;
-  while (isPunct(toks[s - 1], "+")) {
-    const prev = operandStart(toks, s - 2);
+  let start = first;
+  while (isPunct(toks[start - 1], "+")) {
+    const prev = operandStart(toks, start - 2);
     if (prev === undefined) {
       break;
     }
-    s = prev;
+    start = prev;
   }
-  return s;
+  return start;
 }
 
 const HTML_PROPS = new Set(["innerHTML", "outerHTML", "srcdoc"]);
@@ -209,8 +209,8 @@ export function isAngularSink(name: string): boolean {
 
 type Target = { sink: { kind: JsSinkKind; name: string } } | { hop: string } | undefined;
 
-function assignmentTarget(toks: Tok[], s: number): Target {
-  const lhs = chainLeft(toks, s - 2);
+function assignmentTarget(toks: Tok[], start: number): Target {
+  const lhs = chainLeft(toks, start - 2);
   const last = lhs.words[lhs.words.length - 1];
   if (!last) {
     return undefined;
@@ -222,7 +222,7 @@ function assignmentTarget(toks: Tok[], s: number): Target {
   if (URL_PROPS.has(last)) {
     return { sink: { kind: "url", name } };
   }
-  if (isPunct(toks[s - 1], "+=")) {
+  if (isPunct(toks[start - 1], "+=")) {
     return undefined;
   }
   return { hop: name };
@@ -285,15 +285,15 @@ function callTarget(callee: string[], argIndex: number): Target {
   );
 }
 
-// What the expression starting at token `s` is handed to: a sink, or a variable/property
+// What the expression at token `exprStart` is handed to: a sink, or a variable/property
 // (a hop) whose later uses may reach one.
-function targetOf(toks: Tok[], s: number): Target {
-  const prev = toks[s - 1];
+function targetOf(toks: Tok[], exprStart: number): Target {
+  const prev = toks[exprStart - 1];
   if (isPunct(prev, "=") || isPunct(prev, "+=")) {
-    return assignmentTarget(toks, s);
+    return assignmentTarget(toks, exprStart);
   }
   let argIndex = 0;
-  let k = s - 1;
+  let k = exprStart - 1;
   while (isPunct(toks[k], ",")) {
     argIndex += 1;
     const start = operandStart(toks, k - 1);
@@ -323,16 +323,16 @@ function sinkOfHop(
     const span = parts.length * 2 - 1;
     const text = toks
       .slice(j, j + span)
-      .map((t) => t.text)
+      .map((tok) => tok.text)
       .join("");
     const next = toks[j + span];
-    if (text !== name || ["=", ".", "?.", "[", "("].some((p) => isPunct(next, p))) {
+    if (text !== name || ["=", ".", "?.", "[", "("].some((punct) => isPunct(next, punct))) {
       continue;
     }
-    const s = concatStart(toks, j);
-    const target = targetOf(toks, s);
+    const start = concatStart(toks, j);
+    const target = targetOf(toks, start);
     if (target && "sink" in target) {
-      return { ...target.sink, first: s === j };
+      return { ...target.sink, first: start === j };
     }
   }
   return undefined;
@@ -343,12 +343,12 @@ function nestedQuote(prefix: string): "'" | '"' | undefined {
   const code = decodeJsString(prefix);
   let open: "'" | '"' | undefined;
   for (let i = 0; i < code.length; i += 1) {
-    const ch = code[i];
-    if (ch === "\\") {
+    const char = code[i];
+    if (char === "\\") {
       i += 1;
-    } else if (!open && (ch === "'" || ch === '"')) {
-      open = ch;
-    } else if (ch === open) {
+    } else if (!open && (char === "'" || char === '"')) {
+      open = char;
+    } else if (char === open) {
       open = undefined;
     }
   }
@@ -359,27 +359,27 @@ type MarkupState = "text" | "tag" | "equals" | "'" | '"';
 
 // One step of a minimal HTML tokenizer: text, a tag from `<letter`, `=` then a quote opening
 // an attribute value that the same quote closes.
-function markupStep(state: MarkupState, ch: string, next: string): MarkupState {
+function markupStep(state: MarkupState, char: string, next: string): MarkupState {
   if (state === "'" || state === '"') {
-    return ch === state ? "tag" : state;
+    return char === state ? "tag" : state;
   }
   if (state === "text") {
-    return ch === "<" && /[a-z]/i.test(next) ? "tag" : "text";
+    return char === "<" && /[a-z]/i.test(next) ? "tag" : "text";
   }
-  return tagStep(state, ch);
+  return tagStep(state, char);
 }
 
-function tagStep(state: "tag" | "equals", ch: string): MarkupState {
-  if (ch === ">") {
+function tagStep(state: "tag" | "equals", char: string): MarkupState {
+  if (char === ">") {
     return "text";
   }
-  if (ch === "=") {
+  if (char === "=") {
     return "equals";
   }
-  if (state === "equals" && (ch === "'" || ch === '"')) {
-    return ch;
+  if (state === "equals" && (char === "'" || char === '"')) {
+    return char;
   }
-  return state === "equals" && /\s/.test(ch) ? "equals" : "tag";
+  return state === "equals" && /\s/.test(char) ? "equals" : "tag";
 }
 
 // The quote of the attribute value left open before the value in markup an HTML sink
@@ -425,20 +425,20 @@ export function literalAround(
 // The sink fed by the string literal holding `index` of `script`, if any.
 export function jsSinkAt(script: string, index: number): JsSink | undefined {
   const toks = tokenizeJs(script);
-  const t = literalAt(toks, index);
-  const lit = toks[t];
+  const litIndex = literalAt(toks, index);
+  const lit = toks[litIndex];
   if (!lit) {
     return undefined;
   }
   const prefix = script.slice(lit.start + 1, index);
-  const s = concatStart(toks, t);
-  const target = targetOf(toks, s);
+  const start = concatStart(toks, litIndex);
+  const target = targetOf(toks, start);
   if (!target) {
     return undefined;
   }
-  const atStartHere = prefix === "" && s === t;
+  const atStartHere = prefix === "" && start === litIndex;
   const sink =
-    "sink" in target ? { ...target.sink, first: true } : sinkOfHop(toks, target.hop, t + 1);
+    "sink" in target ? { ...target.sink, first: true } : sinkOfHop(toks, target.hop, litIndex + 1);
   if (!sink) {
     return undefined;
   }
@@ -455,10 +455,10 @@ export function jsSinkAt(script: string, index: number): JsSink | undefined {
 export function decodeJsString(raw: string): string {
   return raw.replace(
     /\\(?:x([0-9a-fA-F]{2})|u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|([0-7]{1,3})|([\s\S]))/g,
-    (m: string, ...groups: [string, string, string, string, string]) => {
-      const [hex, brace, uni, oct, ch] = groups;
+    (match: string, ...groups: [string, string, string, string, string]) => {
+      const [hex, brace, uni, oct, char] = groups;
       if (brace) {
-        return decodeCodePointEscape(m, brace);
+        return decodeCodePointEscape(match, brace);
       }
       const code = hex ?? uni;
       if (code) {
@@ -477,7 +477,7 @@ export function decodeJsString(raw: string): string {
         "\n": "",
         "\r": "",
       };
-      return named[ch] ?? ch;
+      return named[char] ?? char;
     },
   );
 }
@@ -499,8 +499,8 @@ export function jsSinkLabel(sink: JsSink, opts: { host?: boolean } = {}): string
 const LABEL_RE = /^script string into (html|code|url) sink(, host)? \((.+)\)$/i;
 
 // A char as it arrives at runtime: a literal "<" or a JS escape of it ("\\x3c").
-export const arrivesAs = (chars: string[], ch: string): boolean =>
-  chars.some((c) => decodeJsString(c) === ch);
+export const arrivesAs = (chars: string[], char: string): boolean =>
+  chars.some((sent) => decodeJsString(sent) === char);
 
 // A sink that navigates the page: location, location.href, location.assign/replace.
 const NAVIGATION_SINK = /(^|\.)location(\.(href|assign|replace))?$/i;
@@ -559,11 +559,11 @@ function parseSinkLabel(label: string): {
   isHost: boolean;
   isQuoted: boolean;
 } {
-  const m = LABEL_RE.exec(label.trim());
+  const match = LABEL_RE.exec(label.trim());
   return {
-    kind: m?.[1]?.toLowerCase(),
-    name: (m?.[3] ?? "").replace(/, quoted$/i, ""),
-    isHost: Boolean(m?.[2]),
+    kind: match?.[1]?.toLowerCase(),
+    name: (match?.[3] ?? "").replace(/, quoted$/i, ""),
+    isHost: Boolean(match?.[2]),
     isQuoted: /, quoted\)$/i.test(label.trim()),
   };
 }
@@ -582,12 +582,12 @@ function codeSinkSeverity(name: string, chars: string[], isQuoteOk: boolean): Se
   if (isAngularSink(name)) {
     return angularSeverity(name, chars);
   }
-  return chars.some((c) => CALL_CHARS.includes(c)) ? "critical" : "low";
+  return chars.some((char) => CALL_CHARS.includes(char)) ? "critical" : "low";
 }
 
 function urlSinkSeverity(name: string, chars: string[], isHost: boolean): SeverityTier {
   if (isHost) {
     return NAVIGATION_SINK.test(name) ? "high" : "medium";
   }
-  return chars.some((c) => SCHEME_VARIANTS.includes(c)) ? "critical" : "low";
+  return chars.some((char) => SCHEME_VARIANTS.includes(char)) ? "critical" : "low";
 }

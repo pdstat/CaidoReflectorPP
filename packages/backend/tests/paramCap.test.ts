@@ -66,8 +66,8 @@ async function scan(host: string, target: Target, value: string, failSends = fal
   return { probes: sdk.requests.send.mock.calls.length, sdk };
 }
 
-const htmlEscape = (v: string): string =>
-  v
+const htmlEscape = (value: string): string =>
+  value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -75,21 +75,21 @@ const htmlEscape = (v: string): string =>
     .replace(/'/g, "&#39;");
 
 // Reflects safely inside a quoted attribute: reflected, never confirmed.
-const encodedAttr: Target = (v) => ({
-  body: `<html><body><input name="t" value="${htmlEscape(v)}"></body></html>`,
+const encodedAttr: Target = (value) => ({
+  body: `<html><body><input name="t" value="${htmlEscape(value)}"></body></html>`,
 });
 
 // Like encodedAttr, but once `sqlErrors.on`, a value with a quote yields a 200 "SQL error"
 // page echoing it raw. Off while the cap fills, or the first scan's quote-carrying probes
 // would already confirm the param.
 const sqlErrors = { on: false };
-const sqlError200: Target = (v) =>
-  sqlErrors.on && v.includes("'")
-    ? { body: `<html><body><p>SQL syntax error near '${v}'</p></body></html>` }
-    : encodedAttr(v);
+const sqlError200: Target = (value) =>
+  sqlErrors.on && value.includes("'")
+    ? { body: `<html><body><p>SQL syntax error near '${value}'</p></body></html>` }
+    : encodedAttr(value);
 
 const capLogged = (sdk: ReturnType<typeof makeSdk>): boolean =>
-  sdk.console.log.mock.calls.some(([m]) => /capped after/.test(String(m)));
+  sdk.console.log.mock.calls.some(([message]) => /capped after/.test(String(message)));
 
 // Character probing only: the CRLF ladder, the template probe and the parameter-name
 // discovery request would add requests to the counts.
@@ -119,7 +119,7 @@ describe("body: unconfirmed-value cap", () => {
         logged++;
       }
     }
-    expect(counts.slice(0, UNCONFIRMED_VALUE_CAP).every((n) => n > 0)).toBe(true);
+    expect(counts.slice(0, UNCONFIRMED_VALUE_CAP).every((count) => count > 0)).toBe(true);
     expect(counts.slice(UNCONFIRMED_VALUE_CAP)).toEqual([0, 0]);
     expect(logged).toBe(1);
   });
@@ -137,8 +137,10 @@ describe("body: unconfirmed-value cap", () => {
   });
 
   test("values that do not reflect never count towards the cap", async () => {
-    const silentThenEcho: Target = (v) =>
-      v.startsWith("echo") ? encodedAttr(v) : { body: "<html><body><p>nothing</p></body></html>" };
+    const silentThenEcho: Target = (value) =>
+      value.startsWith("echo")
+        ? encodedAttr(value)
+        : { body: "<html><body><p>nothing</p></body></html>" };
     for (let i = 0; i < UNCONFIRMED_VALUE_CAP + 2; i++) {
       expect((await scan("silent.test", silentThenEcho, `quiet${i}xyz`)).probes).toBe(0);
     }
@@ -156,14 +158,14 @@ describe("body: unconfirmed-value cap", () => {
 describe("header check: dedupe and cap", () => {
   // Echoes q into X-Session only when it looks like a session value, never the probe's
   // canary, so the reflection never confirms.
-  const alnumHeader: Target = (v) => ({
+  const alnumHeader: Target = (value) => ({
     body: "<html><body><p>ok</p></body></html>",
-    headers: /^(?:sess|same)\d+abc$/.test(v) ? { "X-Session": `s=${v}` } : {},
+    headers: /^(?:sess|same)\d+abc$/.test(value) ? { "X-Session": `s=${value}` } : {},
   });
   // Echoes anything into X-Echo: confirms on the first probe.
-  const echoHeader: Target = (v) => ({
+  const echoHeader: Target = (value) => ({
     body: "<html><body><p>ok</p></body></html>",
-    headers: { "X-Echo": v },
+    headers: { "X-Echo": value },
   });
 
   test(`a rotating unconfirmed header value is probed ${UNCONFIRMED_VALUE_CAP} times, then capped`, async () => {
@@ -192,12 +194,12 @@ describe("header check: dedupe and cap", () => {
   test("a header confirmed in a scan that is then dropped is retested next time", async () => {
     // The header probe confirms (200); the body probes get a later 429, so the scan is
     // dropped after the header check has already recorded its confirmation.
-    const throttledBody: Target = (v) => {
-      if (v.startsWith("first")) {
-        return { body: `<html><body><p>${v}</p></body></html>`, headers: { "X-Echo": v } };
+    const throttledBody: Target = (value) => {
+      if (value.startsWith("first")) {
+        return { body: `<html><body><p>${value}</p></body></html>`, headers: { "X-Echo": value } };
       }
-      if (v.includes("hdrcanary")) {
-        return { body: "ok", headers: { "X-Echo": v } };
+      if (value.includes("hdrcanary")) {
+        return { body: "ok", headers: { "X-Echo": value } };
       }
       return { body: "busy", headers: { "Retry-After": "0" }, code: 429, delayMs: 20 };
     };

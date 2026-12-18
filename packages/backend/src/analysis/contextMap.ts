@@ -311,9 +311,9 @@ function documentLabelFamily(norm: string): CanonicalContext | undefined {
 // Drops the decoration words "value" and "(quoted)", then matches a canonical name in any case.
 function simplifiedCanonical(norm: string): CanonicalContext | undefined {
   const simplified = norm.replace(/(?<!\s)\s+value$/, "").replace(/(?<!\s)\s*\(quoted\)/, "");
-  for (const c of CANONICAL_SET) {
-    if (c.toLowerCase() === simplified) {
-      return c;
+  for (const canonical of CANONICAL_SET) {
+    if (canonical.toLowerCase() === simplified) {
+      return canonical;
     }
   }
   return undefined;

@@ -18,7 +18,7 @@ function found(
       body: template.replace(/__REFLECT__/g, "refval123"),
     },
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
-  }).then((r) => r.body);
+  }).then((response) => response.body);
 }
 
 const entities: EscapeSpec = {
@@ -28,21 +28,21 @@ const page = (attr: string): string =>
   `<div id=d></div><script>document.getElementById('d').innerHTML = ` +
   `"<a href=${attr}/u/__REFLECT__${attr}>x</a>";</script>`;
 const confirmed = (out: AnalyzedReflectedParameter[]): AnalyzedReflectedParameter | undefined =>
-  out.find((p) => p.confirmed);
+  out.find((param) => param.confirmed);
 
 describe("script string into innerHTML, inside an attribute", () => {
   beforeAll(() => configStore.set("extendedProbes", true));
 
   test("a raw ' ends the single-quoted attribute: high", async () => {
-    const f = confirmed(await found("sq", page("'"), entities));
-    expect(f?.context).toBe("Script String into HTML Sink (innerHTML, quoted)");
-    expect(f?.severity).toBe("high");
-    expect(f?.aggressive).toEqual(["'"]);
+    const finding = confirmed(await found("sq", page("'"), entities));
+    expect(finding?.context).toBe("Script String into HTML Sink (innerHTML, quoted)");
+    expect(finding?.severity).toBe("high");
+    expect(finding?.aggressive).toEqual(["'"]);
   });
 
   test("the attribute's quote escaped too: still a low gadget", async () => {
     const both: EscapeSpec = { map: { ...entities.map, "'": "htmlentity" } };
-    const f = confirmed(await found("sqesc", page("'"), both));
-    expect(f?.severity).toBe("low");
+    const finding = confirmed(await found("sqesc", page("'"), both));
+    expect(finding?.severity).toBe("low");
   });
 });

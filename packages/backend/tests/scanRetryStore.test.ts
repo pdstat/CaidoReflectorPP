@@ -24,10 +24,13 @@ describe("ScanRetryStore", () => {
     store.dropped(input("a.com", "/2"), 0);
     store.dropped(input("b.com", "/1"), 0);
     store.dropped(input("c.com", "/1"), 0);
-    const ready = store.takeReady((h) => h !== "c.com");
-    expect(ready.map((d) => d.label)).toEqual(["GET https://a.com/1", "GET https://b.com/1"]);
+    const ready = store.takeReady((host) => host !== "c.com");
+    expect(ready.map((dropped) => dropped.label)).toEqual([
+      "GET https://a.com/1",
+      "GET https://b.com/1",
+    ]);
     expect(store.stats()).toMatchObject({ pending: 2, retried: 2 });
-    expect(store.takeReady(() => true).map((d) => d.label)).toEqual([
+    expect(store.takeReady(() => true).map((dropped) => dropped.label)).toEqual([
       "GET https://a.com/2",
       "GET https://c.com/1",
     ]);

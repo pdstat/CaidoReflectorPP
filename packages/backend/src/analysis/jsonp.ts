@@ -37,31 +37,31 @@ export function inCallbackPosition(body: string, matches: Array<[number, number]
   );
 }
 
-function skipSpaceFrom(body: string, at: number): number {
-  while (at < body.length && isJsSpace(body.charCodeAt(at))) {
-    at++;
+function skipSpaceFrom(body: string, pos: number): number {
+  while (pos < body.length && isJsSpace(body.charCodeAt(pos))) {
+    pos++;
   }
-  return at;
+  return pos;
 }
 
 function calledAfter(body: string, start: number): boolean {
-  let at = start;
-  while (at > 0 && isJsSpace(body.charCodeAt(at - 1))) {
-    at--;
+  let pos = start;
+  while (pos > 0 && isJsSpace(body.charCodeAt(pos - 1))) {
+    pos--;
   }
-  if (at === 0) {
+  if (pos === 0) {
     return true;
   }
-  if (CALL_AFTER.has(body[at - 1] as string)) {
+  if (CALL_AFTER.has(body[pos - 1] as string)) {
     return true;
   }
-  return at >= 2 && CALL_AFTER_PAIRS.has(body.slice(at - 2, at));
+  return pos >= 2 && CALL_AFTER_PAIRS.has(body.slice(pos - 2, pos));
 }
 
 function calledAt(body: string, name: string): boolean {
-  let at = -1;
-  while ((at = body.indexOf(name, at + 1)) !== -1) {
-    if (inCallbackPosition(body, [[at, at + name.length]])) {
+  let pos = -1;
+  while ((pos = body.indexOf(name, pos + 1)) !== -1) {
+    if (inCallbackPosition(body, [[pos, pos + name.length]])) {
       return true;
     }
   }
@@ -85,19 +85,19 @@ export async function probeCallback(
   request: CaidoRequest,
   param: RequestParameter,
 ): Promise<{ dot: boolean } | undefined> {
-  const a = randomValue(6);
-  const b = randomValue(6);
+  const first = randomValue(6);
+  const second = randomValue(6);
   const spec = request.toSpec();
-  mutateParamValue(spec, param, encodeForSource(param, `${a}.${b}`), sdk);
+  mutateParamValue(spec, param, encodeForSource(param, `${first}.${second}`), sdk);
   try {
     const probe = await sdk.requests.send(spec);
     const body = probe.response.getBody()?.toText() ?? "";
-    return calledCallback(body, a, b);
-  } catch (e) {
-    if (isScanAborted(e)) {
-      throw e;
+    return calledCallback(body, first, second);
+  } catch (error) {
+    if (isScanAborted(error)) {
+      throw error;
     }
-    sdk.console.log(`[Reflector++] JSONP callback probe failed for ${param.key}: ${String(e)}`);
+    sdk.console.log(`[Reflector++] JSONP callback probe failed for ${param.key}: ${String(error)}`);
     return undefined;
   }
 }
@@ -130,23 +130,23 @@ interface Source {
 // policy does not restrict scripts, or when 'strict-dynamic' makes browsers ignore hosts.
 // "*" and bare schemes are left out: they already allow the attacker's own server.
 export function scriptHosts(csp: string): Source[] {
-  const directives = csp.split(";").map((d) => d.trim().split(/\s+/));
+  const directives = csp.split(";").map((directive) => directive.trim().split(/\s+/));
   const found =
-    directives.find((d) => d[0]?.toLowerCase() === "script-src") ??
-    directives.find((d) => d[0]?.toLowerCase() === "default-src");
+    directives.find((directive) => directive[0]?.toLowerCase() === "script-src") ??
+    directives.find((directive) => directive[0]?.toLowerCase() === "default-src");
   if (!found) {
     return [];
   }
   const tokens = found.slice(1);
-  if (tokens.some((t) => t.toLowerCase() === "'strict-dynamic'")) {
+  if (tokens.some((token) => token.toLowerCase() === "'strict-dynamic'")) {
     return [];
   }
   const out: Source[] = [];
   for (const token of tokens) {
-    const m = /^(?:([a-z][a-z0-9+.-]*):\/\/)?(\*\.[^/:]+|[^/:*']+)(?::(\d+|\*))?(\/.*)?$/i.exec(
+    const match = /^(?:([a-z][a-z0-9+.-]*):\/\/)?(\*\.[^/:]+|[^/:*']+)(?::(\d+|\*))?(\/.*)?$/i.exec(
       token,
     );
-    const [, scheme, host, port, path] = m ?? [];
+    const [, scheme, host, port, path] = match ?? [];
     if (host === undefined) {
       continue;
     }
@@ -218,15 +218,18 @@ function schemeAndDefaultPort(isTls: boolean): [string, string] {
 function allowingOrigins(entry: { url: string; origin: string }): string[] {
   const url = new URL(entry.url);
   return [...policies.entries()]
-    .filter(([origin, sources]) => origin !== entry.origin && sources.some((s) => allows(s, url)))
+    .filter(
+      ([origin, sources]) =>
+        origin !== entry.origin && sources.some((source) => allows(source, url)),
+    )
     .map(([origin]) => origin);
 }
 
 export function withCspBypass(
-  p: AnalyzedReflectedParameter,
+  param: AnalyzedReflectedParameter,
   origins: string[],
 ): AnalyzedReflectedParameter {
-  return { ...p, context: JSONP_CSP, severity: "medium", cspBypassFor: origins };
+  return { ...param, context: JSONP_CSP, severity: "medium", cspBypassFor: origins };
 }
 
 // Adds a page's CSP host sources to its origin's (pages of one origin can send different
@@ -250,8 +253,11 @@ export function observeCsp(
 
 function mergePolicy(origin: string, sources: Source[]): void {
   const known = policies.get(origin) ?? [];
-  const seen = new Set(known.map((s) => JSON.stringify(s)));
-  policies.set(origin, [...known, ...sources.filter((s) => !seen.has(JSON.stringify(s)))]);
+  const seen = new Set(known.map((source) => JSON.stringify(source)));
+  policies.set(origin, [
+    ...known,
+    ...sources.filter((source) => !seen.has(JSON.stringify(source))),
+  ]);
 }
 
 function newlyBypassed(origin: string): Array<{ entry: JsonpEntry; origins: string[] }> {
@@ -261,8 +267,8 @@ function newlyBypassed(origin: string): Array<{ entry: JsonpEntry; origins: stri
     if (entry.reportedTo.has(origin) || !origins.includes(origin)) {
       continue;
     }
-    for (const o of origins) {
-      entry.reportedTo.add(o);
+    for (const origin of origins) {
+      entry.reportedTo.add(origin);
     }
     out.push({ entry, origins });
   }
@@ -273,25 +279,25 @@ function newlyBypassed(origin: string): Array<{ entry: JsonpEntry; origins: stri
 export function registerJsonp(
   request: CaidoRequest,
   response: CaidoResponse,
-  p: AnalyzedReflectedParameter,
+  param: AnalyzedReflectedParameter,
 ): AnalyzedReflectedParameter {
   const origin = originOf(request);
   const url = `${origin}${request.getPath()}`;
-  const key = `${url}|${p.name}`;
+  const key = `${url}|${param.name}`;
   const entry: JsonpEntry = callbacks.get(key) ?? {
     url,
     origin,
     request,
     response,
-    param: p,
+    param: param,
     reportedTo: new Set(),
   };
   callbacks.set(key, entry);
   const origins = allowingOrigins(entry);
-  for (const o of origins) {
-    entry.reportedTo.add(o);
+  for (const origin of origins) {
+    entry.reportedTo.add(origin);
   }
-  return origins.length ? withCspBypass(p, origins) : p;
+  return origins.length ? withCspBypass(param, origins) : param;
 }
 
 export function isJsonpCallback(context: string): boolean {

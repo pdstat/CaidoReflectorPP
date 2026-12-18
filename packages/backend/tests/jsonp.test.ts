@@ -25,8 +25,8 @@ describe("callback position", () => {
     ["window.cb1({})", false],
     ["cb1 = {}", false],
   ])("%s → %s", (body, expected) => {
-    const at = body.lastIndexOf("cb1");
-    expect(inCallbackPosition(body, [[at, at + 3]])).toBe(expected);
+    const index = body.lastIndexOf("cb1");
+    expect(inCallbackPosition(body, [[index, index + 3]])).toBe(expected);
   });
 
   // The regex form inCallbackPosition replaced, kept as the reference its answers must match.
@@ -40,7 +40,7 @@ describe("callback position", () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 2 ** 32;
     };
-    for (let n = 0; n < 300; n++) {
+    for (let round = 0; round < 300; round++) {
       let body = "";
       const length = Math.floor(next() * 14);
       for (let i = 0; i < length; i++) {
@@ -63,8 +63,8 @@ describe("callback position", () => {
     const line = "var a = 'xchat';\n";
     const body = line.repeat(400_000);
     const matches: Array<[number, number]> = [];
-    for (let n = 0; n < 400_000; n += 500) {
-      matches.push([n * line.length + 9, n * line.length + 14]);
+    for (let row = 0; row < 400_000; row += 500) {
+      matches.push([row * line.length + 9, row * line.length + 14]);
     }
     const started = Date.now();
     expect(inCallbackPosition(body, matches)).toBe(false);
@@ -85,7 +85,9 @@ describe("scriptHosts", () => {
   });
 
   test("default-src stands in for script-src", () => {
-    expect(scriptHosts("default-src d.com; img-src *").map((h) => h.host)).toEqual(["d.com"]);
+    expect(scriptHosts("default-src d.com; img-src *").map((entry) => entry.host)).toEqual([
+      "d.com",
+    ]);
   });
 
   test.each([["script-src 'strict-dynamic' 'nonce-a' https://cdn.a.com"], ["img-src a.com"], [""]])(
@@ -110,13 +112,13 @@ const gadget = (name = "callback"): AnalyzedReflectedParameter => ({
 describe("CSP correlation", () => {
   test("a CSP seen first makes a later callback a medium bypass", () => {
     observeCsp("https://app1.test", "script-src 'self' https://api1.test");
-    const p = registerJsonp(req("api1.test", "/jsonp"), fakeResponse(), gadget());
-    expect(p.context).toBe("JSONP Callback (CSP bypass)");
-    expect(p.severity).toBe("medium");
-    expect(p.cspBypassFor).toEqual(["https://app1.test"]);
-    expect(gadgetFor(p)).toBeUndefined();
-    expect(buildStructuredDataBlock([p])).toContain('"cspBypassFor":["https://app1.test"]');
-    expect(generateReport(p)).toContain("**Allowed by script-src on:** https://app1.test");
+    const param = registerJsonp(req("api1.test", "/jsonp"), fakeResponse(), gadget());
+    expect(param.context).toBe("JSONP Callback (CSP bypass)");
+    expect(param.severity).toBe("medium");
+    expect(param.cspBypassFor).toEqual(["https://app1.test"]);
+    expect(gadgetFor(param)).toBeUndefined();
+    expect(buildStructuredDataBlock([param])).toContain('"cspBypassFor":["https://app1.test"]');
+    expect(generateReport(param)).toContain("**Allowed by script-src on:** https://app1.test");
   });
 
   test("a CSP seen later returns the callback once, with every origin allowing it", () => {
@@ -124,7 +126,7 @@ describe("CSP correlation", () => {
       "JSONP Callback",
     );
     const hits = observeCsp("https://app2.test", ["script-src *.api2.test api2.test"]);
-    expect(hits.map((h) => [h.entry.url, h.origins])).toEqual([
+    expect(hits.map((hit) => [hit.entry.url, hit.origins])).toEqual([
       ["https://api2.test/cb", ["https://app2.test"]],
     ]);
     expect(observeCsp("https://app2.test", "script-src api2.test")).toEqual([]);
@@ -205,14 +207,14 @@ function fixture(
   name: string,
   filter: (v: string) => string,
   template = '/**/ __REFLECT__({"ok":1});',
-  ct = "application/javascript",
+  contentType = "application/javascript",
 ): ReplayFixture {
   return {
     name,
     request: { host: `${name}.step13.example.com`, path: "/jsonp", query: "callback=cbfn123" },
     baseline: {
       code: 200,
-      headers: { "Content-Type": ct },
+      headers: { "Content-Type": contentType },
       body: template.replace("__REFLECT__", "cbfn123"),
     },
     reflection: {
@@ -224,56 +226,60 @@ function fixture(
   };
 }
 
-const identifier = (v: string) => v.replace(/[^\w.]/g, "");
+const identifier = (value: string) => value.replace(/[^\w.]/g, "");
 
 describe("JSONP callbacks in the body scan", () => {
   beforeAll(() => configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES));
 
   test("a callback filtered to identifier chars and . is a jsonp-callback gadget", async () => {
-    const f = required((await runFixture(fixture("dot", identifier))).body[0]);
-    expect(f.context).toBe("JSONP Callback");
-    expect(f.severity).toBe("low");
-    expect(f.aggressive).toEqual(["."]);
-    expect(gadgetFor(f)).toBe("jsonp-callback");
-    expect(generateReport(f)).toContain("same-origin method execution");
+    const finding = required((await runFixture(fixture("dot", identifier))).body[0]);
+    expect(finding.context).toBe("JSONP Callback");
+    expect(finding.severity).toBe("low");
+    expect(finding.aggressive).toEqual(["."]);
+    expect(gadgetFor(finding)).toBe("jsonp-callback");
+    expect(generateReport(finding)).toContain("same-origin method execution");
   });
 
   test("without . it is still a gadget, with no chars", async () => {
-    const [f] = (await runFixture(fixture("nodot", (v) => v.replace(/[^\w]/g, "")))).body;
-    expect(f?.context).toBe("JSONP Callback");
-    expect(f?.aggressive).toBeUndefined();
+    const [finding] = (await runFixture(fixture("nodot", (value) => value.replace(/[^\w]/g, ""))))
+      .body;
+    expect(finding?.context).toBe("JSONP Callback");
+    expect(finding?.aggressive).toBeUndefined();
   });
 
   test("in a JSON response too", async () => {
-    const [f] = (await runFixture(fixture("json", identifier, undefined, "application/json"))).body;
-    expect(f?.context).toBe("JSONP Callback");
+    const [finding] = (await runFixture(fixture("json", identifier, undefined, "application/json")))
+      .body;
+    expect(finding?.context).toBe("JSONP Callback");
   });
 
   test("a callback called first thing in a try block is a jsonp-callback gadget", async () => {
     const template = 'try{__REFLECT__({"ok":1});}catch(e){}';
-    const f = required((await runFixture(fixture("try", identifier, template))).body[0]);
-    expect(f.context).toBe("JSONP Callback");
-    expect(f.severity).toBe("low");
-    expect(f.aggressive).toEqual(["."]);
-    expect(gadgetFor(f)).toBe("jsonp-callback");
+    const finding = required((await runFixture(fixture("try", identifier, template))).body[0]);
+    expect(finding.context).toBe("JSONP Callback");
+    expect(finding.severity).toBe("low");
+    expect(finding.aggressive).toEqual(["."]);
+    expect(gadgetFor(finding)).toBe("jsonp-callback");
   });
 
   test("an unfiltered callback stays a Script finding", async () => {
-    const [f] = (await runFixture(fixture("raw", (v) => v))).body;
-    expect(f?.context).toBe("Script");
-    expect(f?.severity).toBe("high");
+    const [finding] = (await runFixture(fixture("raw", (value) => value))).body;
+    expect(finding?.context).toBe("Script");
+    expect(finding?.severity).toBe("high");
   });
 
   test("a callback the server replaces is not ours", async () => {
-    const [f] = (await runFixture(fixture("fixed", (v) => (/^\w+$/.test(v) ? v : "callback"))))
-      .body;
-    expect(f?.context).not.toBe("JSONP Callback");
+    const [finding] = (
+      await runFixture(fixture("fixed", (value) => (/^\w+$/.test(value) ? value : "callback")))
+    ).body;
+    expect(finding?.context).not.toBe("JSONP Callback");
   });
 
   test("a value in a string is not a callback", async () => {
-    const [f] = (await runFixture(fixture("string", identifier, 'var cb = "__REFLECT__"; cb();')))
-      .body;
-    expect(f?.context ?? "").not.toBe("JSONP Callback");
+    const [finding] = (
+      await runFixture(fixture("string", identifier, 'var cb = "__REFLECT__"; cb();'))
+    ).body;
+    expect(finding?.context ?? "").not.toBe("JSONP Callback");
   });
 });
 
@@ -292,11 +298,11 @@ describe("run() reports a callback when a CSP allowing it turns up", () => {
     console: { log: vi.fn(), error: vi.fn() },
     requests: {
       send: vi.fn(async (spec: ProbeSpec): Promise<Exchange> => {
-        const cb = identifier(
+        const callbackName = identifier(
           decodeURIComponent(/callback=([^&]*)/.exec(spec.getQuery())?.[1] ?? ""),
         );
         return fakeExchange(
-          response(`${cb}({"a":1})`, { "Content-Type": "application/javascript" }),
+          response(`${callbackName}({"a":1})`, { "Content-Type": "application/javascript" }),
         );
       }),
     },
@@ -304,17 +310,17 @@ describe("run() reports a callback when a CSP allowing it turns up", () => {
   });
 
   test("the JSONP finding first, then a second one when another origin's CSP allows it", async () => {
-    const s = sdk();
+    const sdkStub = sdk();
     const jsonp = request("api8.test", "/jsonp", "callback=cbfn123");
     await run(
       {
         request: jsonp,
         response: response('cbfn123({"a":1})', { "Content-Type": "application/javascript" }),
       },
-      s,
+      sdkStub,
     );
-    expect(s.findings.create).toHaveBeenCalledTimes(1);
-    expect(s.findings.create.mock.calls[0]?.[0].description).toContain(
+    expect(sdkStub.findings.create).toHaveBeenCalledTimes(1);
+    expect(sdkStub.findings.create.mock.calls[0]?.[0].description).toContain(
       '"gadgetType":"jsonp-callback"',
     );
 
@@ -327,10 +333,10 @@ describe("run() reports a callback when a CSP allowing it turns up", () => {
           "Content-Security-Policy": "script-src https://api8.test",
         }),
       },
-      s,
+      sdkStub,
     );
-    expect(s.findings.create).toHaveBeenCalledTimes(2);
-    const second = s.findings.create.mock.calls[1]?.[0];
+    expect(sdkStub.findings.create).toHaveBeenCalledTimes(2);
+    const second = sdkStub.findings.create.mock.calls[1]?.[0];
     expect(second?.request).toBe(jsonp);
     expect(second?.description).toContain("JSONP Callback (CSP bypass)");
     expect(second?.description).toContain('"cspBypassFor":["https://app8.test"]');

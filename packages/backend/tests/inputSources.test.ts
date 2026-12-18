@@ -10,18 +10,18 @@ import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk, fakeSpec } from "
 
 type Render = (query: string, body: string) => string;
 
-const decode = (s: string) => {
+const decode = (text: string) => {
   try {
-    return decodeURIComponent(s.replace(/\+/g, " "));
+    return decodeURIComponent(text.replace(/\+/g, " "));
   } catch {
-    return s;
+    return text;
   }
 };
 const names = (raw: string) =>
   raw
     .split("&")
     .filter(Boolean)
-    .map((p) => decode(p.split("=")[0] ?? ""));
+    .map((param) => decode(param.split("=")[0] ?? ""));
 
 type RequestState = { query: string; body: string; method: string; ct?: string | undefined };
 
@@ -47,9 +47,9 @@ function stateOf(spec: ProbeSpec): RequestState {
 
 function server(render: Render, path: string) {
   let sent = 0;
-  const response = (q: string, b: string) =>
+  const response = (query: string, body: string) =>
     fakeResponse({
-      body: `<html><body>${render(q, b)}</body></html>`,
+      body: `<html><body>${render(query, body)}</body></html>`,
       headers: { "Content-Type": ["text/html"] },
     });
   const requestOf = (state: RequestState): CaidoRequest =>
@@ -98,7 +98,7 @@ describe("pairs", () => {
 
   test("rewriting one pair leaves the others byte for byte", () => {
     const spec = specOf({ query: "a=%2F%20x&n=v&b=c+d", body: "", method: "GET" });
-    rewritePair(spec, "n", (v) => `zz=${v}`);
+    rewritePair(spec, "n", (value) => `zz=${value}`);
     expect(spec.getQuery()).toBe("a=%2F%20x&zz=v&b=c+d");
   });
 
@@ -136,16 +136,26 @@ describe("pairs", () => {
 
 describe("checkInputSources", () => {
   async function run(render: Render, path: string, method = "GET", body = "") {
-    const s = server(render, path);
-    const ct = method === "POST" ? "application/x-www-form-urlencoded" : undefined;
-    const request = s.requestOf({ query: method === "GET" ? "q=hello" : "", body, method, ct });
-    return { found: await checkInputSources(request, s.sdk, true), sent: s.sentCount, request, s };
+    const harness = server(render, path);
+    const contentType = method === "POST" ? "application/x-www-form-urlencoded" : undefined;
+    const request = harness.requestOf({
+      query: method === "GET" ? "q=hello" : "",
+      body,
+      method,
+      ct: contentType,
+    });
+    return {
+      found: await checkInputSources(request, harness.sdk, true),
+      sent: harness.sentCount,
+      request,
+      s: harness,
+    };
   }
 
   test("a decoded parameter name in HTML text is a confirmed ParamName finding", async () => {
-    const all = (await run((q) => `<p>${names(q).join(" ")}</p>`, "/names")).found;
+    const all = (await run((query) => `<p>${names(query).join(" ")}</p>`, "/names")).found;
     // The mock page declares no charset: its charset finding is not the one under test.
-    const found = all.filter((p) => !/charset/i.test(p.context));
+    const found = all.filter((param) => !/charset/i.test(param.context));
     expect(found).toHaveLength(1);
     expect(found[0]?.source).toBe("ParamName");
     expect(found[0]?.name).toBe("(param name)");
@@ -154,16 +164,16 @@ describe("checkInputSources", () => {
   });
 
   test("a raw query in a single-quoted attribute stays sealed: ' arrives encoded", async () => {
-    const { found } = await run((q) => `<a href='/p?${q}'>x</a>`, "/raw-attr");
-    const raw = found.find((p) => p.source === "RawUrl");
+    const { found } = await run((query) => `<a href='/p?${query}'>x</a>`, "/raw-attr");
+    const raw = found.find((param) => param.source === "RawUrl");
     expect(raw?.confirmed).toBe(false);
   });
 
   test("a parameter name decoded into a single-quoted attribute breaks out with '", async () => {
     const { found } = await run(
-      (q) =>
-        names(q)
-          .map((n) => `<input name='${n}'>`)
+      (query) =>
+        names(query)
+          .map((name) => `<input name='${name}'>`)
           .join(""),
       "/name-attr",
     );
@@ -172,23 +182,23 @@ describe("checkInputSources", () => {
   });
 
   test("a raw query in HTML text gets no <, only the { a browser leaves raw", async () => {
-    const { found } = await run((q) => `<p>${q}</p>`, "/raw-text");
-    const raw = found.find((p) => p.source === "RawUrl");
+    const { found } = await run((query) => `<p>${query}</p>`, "/raw-text");
+    const raw = found.find((param) => param.source === "RawUrl");
     expect(raw?.aggressive).not.toContain("<");
     expect(raw?.severity).toBe("low");
     expect(raw && gadgetFor(raw)).toBe("template-delimiter");
   });
 
   test("a decoded query in HTML text delivers <", async () => {
-    const { found } = await run((q) => `<p>${decode(q)}</p>`, "/decoded-text");
-    const raw = found.find((p) => p.source === "RawUrl");
+    const { found } = await run((query) => `<p>${decode(query)}</p>`, "/decoded-text");
+    const raw = found.find((param) => param.source === "RawUrl");
     expect(raw?.confirmed).toBe(true);
     expect(raw?.aggressive).toContain("<");
   });
 
   test("a form POST carries the pair in its body", async () => {
     const { found } = await run(
-      (_q, b) => `<p>${names(b).join(" ")}</p>`,
+      (_query, body) => `<p>${names(body).join(" ")}</p>`,
       "/post-names",
       "POST",
       "a=1",
@@ -197,7 +207,7 @@ describe("checkInputSources", () => {
   });
 
   test("discovery runs once per endpoint", async () => {
-    const { s, request } = await run((q) => `<p>${q}</p>`, "/once");
+    const { s, request } = await run((query) => `<p>${query}</p>`, "/once");
     const before = s.sentCount();
     expect(await checkInputSources(request, s.sdk, true)).toEqual([]);
     expect(s.sentCount()).toBe(before);
@@ -211,13 +221,13 @@ describe("checkInputSources", () => {
 
   test("with Extended probes off nothing is sent", async () => {
     configStore.set("extendedProbes", false);
-    const { found, sent } = await run((q) => `<p>${q}</p>`, "/off");
+    const { found, sent } = await run((query) => `<p>${query}</p>`, "/off");
     expect(found).toEqual([]);
     expect(sent()).toBe(0);
   });
 
   test("the report shows the discovery response, not snippets of the original", async () => {
-    const { found } = await run((q) => `<p>${names(q).join(" ")}</p>`, "/report");
+    const { found } = await run((query) => `<p>${names(query).join(" ")}</p>`, "/report");
     const [first] = found;
     if (!first) {
       throw new Error("expected a finding");

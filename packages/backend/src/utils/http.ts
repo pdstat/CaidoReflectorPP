@@ -48,8 +48,8 @@ const XML_CONTENT_TYPES = new Set<string>([
 ]);
 
 const baseContentType = (raw: string | string[] | undefined): string => {
-  const ct = Array.isArray(raw) ? raw.find((v) => v && v.trim() !== "") : raw;
-  const [base = ""] = (ct ?? "").split(";");
+  const contentType = Array.isArray(raw) ? raw.find((value) => value && value.trim() !== "") : raw;
+  const [base = ""] = (contentType ?? "").split(";");
   return base.trim().toLowerCase();
 };
 

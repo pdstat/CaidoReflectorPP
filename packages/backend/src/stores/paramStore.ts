@@ -19,8 +19,8 @@ class TestedParamStore {
   // nameKey -> context-set key -> values that reflected there without confirming
   private unconfirmed = new Map<string, Map<string, Set<string>>>();
 
-  private nameKey(endpoint: string, p: TrackedParam): string {
-    return [endpoint, p.key, p.source, p.method, p.code].join("\u0000");
+  private nameKey(endpoint: string, param: TrackedParam): string {
+    return [endpoint, param.key, param.source, param.method, param.code].join("\u0000");
   }
 
   private static contextKey(contexts: string[]): string {
@@ -94,9 +94,9 @@ class TestedParamStore {
    * next request carrying them is probed again instead of being deduped.
    */
   release(endpoint: string, params: TrackedParam[]): void {
-    for (const p of params) {
-      const name = this.nameKey(endpoint, p);
-      const value = p.value ?? "";
+    for (const param of params) {
+      const name = this.nameKey(endpoint, param);
+      const value = param.value ?? "";
       this.forgetSeenValue(name, value);
       this.confirmed.delete(name);
       this.forgetUnconfirmedValue(name, value);

@@ -19,12 +19,12 @@ const htmlResponse = (body: string, code = 200, headers: Record<string, string> 
 // Echoes the decoded `q` value into HTML; `status` picks the probe response code.
 function makeSdk(status: () => number = () => 200, headers: Record<string, string> = {}) {
   const send = vi.fn(async (spec: ProbeSpec, _options?: SendOptions): Promise<Exchange> => {
-    const m = spec.getQuery().match(/q=([^&]*)/);
+    const match = spec.getQuery().match(/q=([^&]*)/);
     let value = "";
     try {
-      value = decodeURIComponent(m?.[1] ?? "");
+      value = decodeURIComponent(match?.[1] ?? "");
     } catch {
-      value = m?.[1] ?? "";
+      value = match?.[1] ?? "";
     }
     return fakeExchange(htmlResponse(`<p>${value}</p>`, status(), headers));
   });
@@ -158,12 +158,12 @@ describe("run() low-severity findings toggle", () => {
   function headerEchoSdk() {
     const sdk = makeSdk();
     sdk.requests.send.mockImplementation(async (spec: ProbeSpec) => {
-      const m = spec.getQuery().match(/q=([^&]*)/);
+      const match = spec.getQuery().match(/q=([^&]*)/);
       let value = "";
       try {
-        value = decodeURIComponent(m?.[1] ?? "");
+        value = decodeURIComponent(match?.[1] ?? "");
       } catch {
-        value = m?.[1] ?? "";
+        value = match?.[1] ?? "";
       }
       return fakeExchange(headerEcho(value));
     });
@@ -201,12 +201,12 @@ describe("run() gadget findings toggle", () => {
   function tagNameSdk() {
     const sdk = makeSdk();
     sdk.requests.send.mockImplementation(async (spec: ProbeSpec) => {
-      const m = spec.getQuery().match(/q=([^&]*)/);
+      const match = spec.getQuery().match(/q=([^&]*)/);
       let value = "";
       try {
-        value = decodeURIComponent(m?.[1] ?? "");
+        value = decodeURIComponent(match?.[1] ?? "");
       } catch {
-        value = m?.[1] ?? "";
+        value = match?.[1] ?? "";
       }
       return fakeExchange(tagNamePage(value));
     });
@@ -246,21 +246,21 @@ describe("run() gadget findings toggle", () => {
 
 describe("run() finding dedupe key", () => {
   // Takes a relative path, or an absolute URL starting with its own origin; anything else is reset.
-  const allowed = (v: string) =>
-    (v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\")) ||
-    (v.startsWith("https://shop.example") && !/[\s<>"'\\]/.test(v));
+  const allowed = (value: string) =>
+    (value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\")) ||
+    (value.startsWith("https://shop.example") && !/[\s<>"'\\]/.test(value));
   const redirectTo = (value: string): CaidoResponse =>
     fakeResponse({ code: 302, body: "", headers: { Location: [allowed(value) ? value : "/"] } });
 
   function redirectSdk() {
     const sdk = makeSdk();
     sdk.requests.send.mockImplementation(async (spec: ProbeSpec) => {
-      const m = spec.getQuery().match(/q=([^&]*)/);
+      const match = spec.getQuery().match(/q=([^&]*)/);
       let value = "";
       try {
-        value = decodeURIComponent(m?.[1] ?? "");
+        value = decodeURIComponent(match?.[1] ?? "");
       } catch {
-        value = m?.[1] ?? "";
+        value = match?.[1] ?? "";
       }
       return fakeExchange(redirectTo(value));
     });
@@ -289,7 +289,7 @@ describe("run() finding dedupe key", () => {
       sdk,
     );
     const calls = sdk.findings.create.mock.calls as unknown as [{ dedupeKey: string }][];
-    const keys = calls.map((c) => c[0].dedupeKey);
+    const keys = calls.map((call) => call[0].dedupeKey);
     expect(keys).toHaveLength(2);
     expect(new Set(keys).size).toBe(2);
     expect(keys[1]).toMatch(/#host/);

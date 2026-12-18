@@ -27,23 +27,23 @@ const RAW_QUERY_CHARS = new Set([
 ]);
 
 // encodeURIComponent leaves ' ! ( ) * raw: percent-encode whichever of them a browser does.
-function percentEncode(c: string): string {
-  return encodeURIComponent(c).replace(
+function percentEncode(char: string): string {
+  return encodeURIComponent(char).replace(
     /[!'()*]/g,
-    (m) => `%${m.charCodeAt(0).toString(16).toUpperCase()}`,
+    (match) => `%${match.charCodeAt(0).toString(16).toUpperCase()}`,
   );
 }
 
 function encodeAsBrowserQuery(raw: string): string {
-  return [...raw].map((c) => (RAW_QUERY_CHARS.has(c) ? c : percentEncode(c))).join("");
+  return [...raw].map((char) => (RAW_QUERY_CHARS.has(char) ? char : percentEncode(char))).join("");
 }
 
 const POST = "POST";
 const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
 
 function isFormPost(spec: ProbeSpec): boolean {
-  const ct = spec.getHeader("Content-Type")?.[0] ?? "";
-  return spec.getMethod() === POST && ct.includes(FORM_CONTENT_TYPE);
+  const contentType = spec.getHeader("Content-Type")?.[0] ?? "";
+  return spec.getMethod() === POST && contentType.includes(FORM_CONTENT_TYPE);
 }
 
 // Appends `name=value` to the form body of a form POST, else to the query.
@@ -72,12 +72,12 @@ function rewriteIn(
 ): string | undefined {
   let done = false;
   const pairs = raw.split("&").map((pair) => {
-    const eq = pair.indexOf("=");
-    if ((done && !every) || (eq === -1 ? pair : pair.slice(0, eq)) !== name) {
+    const eqIndex = pair.indexOf("=");
+    if ((done && !every) || (eqIndex === -1 ? pair : pair.slice(0, eqIndex)) !== name) {
       return pair;
     }
     done = true;
-    return rewrite(eq === -1 ? undefined : pair.slice(eq + 1));
+    return rewrite(eqIndex === -1 ? undefined : pair.slice(eqIndex + 1));
   });
   return done ? pairs.join("&") : undefined;
 }
@@ -425,7 +425,7 @@ export function mutateParamValue(
   }
   try {
     mutatorFor(param.source)?.(requestSpec, param, newValue);
-  } catch (e) {
-    sdk.console.log(`[Reflector++] mutateParamValue error: ${String(e)}`);
+  } catch (error) {
+    sdk.console.log(`[Reflector++] mutateParamValue error: ${String(error)}`);
   }
 }

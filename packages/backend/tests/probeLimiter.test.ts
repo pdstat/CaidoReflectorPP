@@ -13,39 +13,39 @@ import { fakeExchange, fakeResponse, fakeSpec } from "#fakes/caido";
 
 // Manual clock: timers fire only when the test advances time.
 class FakeClock implements Clock {
-  private t = 1_000_000;
+  private time = 1_000_000;
   private timers = new Map<number, { at: number; fn: () => void }>();
   private nextId = 1;
 
   now(): number {
-    return this.t;
+    return this.time;
   }
 
-  setTimeout(fn: () => void, ms: number): unknown {
-    const id = this.nextId++;
-    this.timers.set(id, { at: this.t + ms, fn });
-    return id;
+  setTimeout(callback: () => void, delayMs: number): unknown {
+    const timerId = this.nextId++;
+    this.timers.set(timerId, { at: this.time + delayMs, fn: callback });
+    return timerId;
   }
 
   clearTimeout(handle: unknown): void {
     this.timers.delete(handle as number);
   }
 
-  async advance(ms: number): Promise<void> {
-    const end = this.t + ms;
+  async advance(delayMs: number): Promise<void> {
+    const end = this.time + delayMs;
     for (;;) {
       await flush();
       const due = [...this.timers.entries()]
-        .filter(([, v]) => v.at <= end)
-        .sort((a, b) => a[1].at - b[1].at)[0];
+        .filter(([, timer]) => timer.at <= end)
+        .sort((left, right) => left[1].at - right[1].at)[0];
       if (!due) {
         break;
       }
       this.timers.delete(due[0]);
-      this.t = due[1].at;
+      this.time = due[1].at;
       due[1].fn();
     }
-    this.t = end;
+    this.time = end;
     await flush();
   }
 }
@@ -80,9 +80,9 @@ function nth(calls: SendCall[], index: number): SendCall {
 function controllableSend() {
   const calls: SendCall[] = [];
   const send = vi.fn(
-    (s: ProbeSpec, options: SendOptions) =>
+    (probe: ProbeSpec, options: SendOptions) =>
       new Promise<Exchange>((resolve, reject) => {
-        calls.push({ spec: s, options, settle: resolve, fail: reject });
+        calls.push({ spec: probe, options, settle: resolve, fail: reject });
       }),
   );
   return { send, calls };
@@ -101,20 +101,20 @@ describe("ProbeLimiter concurrency and ordering", () => {
     const { limiter, log } = setup({ concurrency: 2, rps: 0 });
     const { send, calls } = controllableSend();
     const scan = limiter.beginScan(log);
-    const results = [1, 2, 3, 4, 5].map((n) =>
-      limiter.send(send, spec("a.example.com", `p${n}`), scan),
+    const results = [1, 2, 3, 4, 5].map((index) =>
+      limiter.send(send, spec("a.example.com", `p${index}`), scan),
     );
     await flush();
     expect(calls).toHaveLength(2);
     nth(calls, 0).settle(response(200));
     await flush();
     expect(calls).toHaveLength(3);
-    for (const c of calls.slice(1)) {
-      c.settle(response(200));
+    for (const call of calls.slice(1)) {
+      call.settle(response(200));
     }
     await flush();
-    for (const c of calls.slice(3)) {
-      c.settle(response(200));
+    for (const call of calls.slice(3)) {
+      call.settle(response(200));
     }
     await Promise.all(results);
     expect(calls).toHaveLength(5);
@@ -128,7 +128,7 @@ describe("ProbeLimiter concurrency and ordering", () => {
     void limiter.send(send, spec("www.example.co.uk"), scan);
     void limiter.send(send, spec("other.org"), scan);
     await flush();
-    expect(calls.map((c) => c.spec.getHost())).toEqual(["api.example.co.uk", "other.org"]);
+    expect(calls.map((call) => call.spec.getHost())).toEqual(["api.example.co.uk", "other.org"]);
   });
 
   test("queued probes run scan-first, not in arrival order", async () => {
@@ -144,7 +144,7 @@ describe("ProbeLimiter concurrency and ordering", () => {
       nth(calls, i).settle(response(200));
       await flush();
     }
-    expect(calls.map((c) => c.spec.getPath())).toEqual(["/first-1", "/first-2", "/second-1"]);
+    expect(calls.map((call) => call.spec.getPath())).toEqual(["/first-1", "/first-2", "/second-1"]);
   });
 
   test("spaces dispatches by the requests-per-second cap", async () => {
@@ -187,14 +187,14 @@ describe("ProbeLimiter concurrency and ordering", () => {
     const { limiter, log } = setup({ concurrency: 1, rps: 0 });
     const { send, calls } = controllableSend();
     const scan = limiter.beginScan(log);
-    const a = limiter.send(send, spec("x.com"), scan);
-    const b = limiter.send(send, spec("x.com"), scan);
+    const first = limiter.send(send, spec("x.com"), scan);
+    const second = limiter.send(send, spec("x.com"), scan);
     await flush();
     nth(calls, 0).fail(new Error("Timeout"));
-    await expect(a).rejects.toThrow("Timeout");
+    await expect(first).rejects.toThrow("Timeout");
     await flush();
     nth(calls, 1).settle(response(200));
-    await expect(b).resolves.toBeDefined();
+    await expect(second).resolves.toBeDefined();
     expect(scan.abortReason).toBeUndefined();
   });
 });
@@ -242,27 +242,27 @@ describe("ProbeLimiter block handling", () => {
     const { limiter, log } = setup();
     const { send, calls } = controllableSend();
     const plain = limiter.beginScan(log);
-    const p = limiter.send(send, spec("x.com"), plain);
+    const pending = limiter.send(send, spec("x.com"), plain);
     await flush();
     nth(calls, 0).settle(response(503));
-    await expect(p).resolves.toBeDefined();
+    await expect(pending).resolves.toBeDefined();
     expect(plain.abortReason).toBeUndefined();
 
     const retry = limiter.beginScan(log);
-    const q = limiter.send(send, spec("x.com"), retry);
+    const retryPending = limiter.send(send, spec("x.com"), retry);
     await flush();
     nth(calls, 1).settle(response(503, { "Retry-After": "2" }));
-    await expect(q).rejects.toBeInstanceOf(ScanAbortedError);
+    await expect(retryPending).rejects.toBeInstanceOf(ScanAbortedError);
   });
 
   test("403 is not a block signal", async () => {
     const { limiter, log } = setup();
     const { send, calls } = controllableSend();
     const scan = limiter.beginScan(log);
-    const p = limiter.send(send, spec("x.com"), scan);
+    const pending = limiter.send(send, spec("x.com"), scan);
     await flush();
     nth(calls, 0).settle(response(403));
-    await expect(p).resolves.toBeDefined();
+    await expect(pending).resolves.toBeDefined();
     expect(limiter.throttledHosts()).toEqual([]);
   });
 
@@ -275,8 +275,8 @@ describe("ProbeLimiter block handling", () => {
     const queuedScan = limiter.beginScan(log);
     const queued = limiter.send(send, spec("x.com"), queuedScan);
     await flush();
-    for (const c of calls) {
-      c.settle(response(429, { "Retry-After": "1" }));
+    for (const call of calls) {
+      call.settle(response(429, { "Retry-After": "1" }));
     }
     await expect(queued).rejects.toBeInstanceOf(ScanAbortedError);
     expect(queuedScan.abortReason).toMatch(/circuit breaker open/);
@@ -328,8 +328,8 @@ describe("ProbeLimiter deadlines", () => {
     const { send } = controllableSend();
     void limiter.send(send, spec("x.com"), limiter.beginScan(log));
     const starved = limiter.beginScan(log);
-    const p = limiter.send(send, spec("x.com"), starved);
-    const assertion = expect(p).rejects.toBeInstanceOf(ScanAbortedError);
+    const pending = limiter.send(send, spec("x.com"), starved);
+    const assertion = expect(pending).rejects.toBeInstanceOf(ScanAbortedError);
     await clock.advance(LIMITS.queueWaitMs);
     await assertion;
     expect(starved.abortReason).toMatch(/deadline/);
@@ -403,10 +403,10 @@ describe("ProbeLimiter backlog and idleness", () => {
     const { clock, limiter, log } = setup({ concurrency: 1, rps: 0 });
     const { send, calls } = controllableSend();
     for (let i = 0; i < LIMITS.breakerThreshold; i++) {
-      const p = limiter.send(send, spec("x.com"), limiter.beginScan(log)).catch(() => {});
+      const pending = limiter.send(send, spec("x.com"), limiter.beginScan(log)).catch(() => {});
       await clock.advance(0);
       nth(calls, i).settle(response(429, { "Retry-After": "0" }));
-      await p;
+      await pending;
     }
     expect(limiter.throttledHosts()[0]?.state).toBe("circuit-open");
     await clock.advance(LIMITS.breakerMs - 1);
