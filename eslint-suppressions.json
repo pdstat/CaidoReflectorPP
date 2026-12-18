@@ -162,7 +162,7 @@
       "count": 10
     },
     "@typescript-eslint/no-explicit-any": {
-      "count": 97
+      "count": 89
     },
     "@typescript-eslint/no-magic-numbers": {
       "count": 28
@@ -191,23 +191,14 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 45
     },
-    "complexity": {
-      "count": 13
-    },
     "func-style": {
       "count": 4
     },
     "id-length": {
-      "count": 89
+      "count": 88
     },
     "local/no-literal-comparison": {
       "count": 23
-    },
-    "max-params": {
-      "count": 4
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
     },
     "sonarjs/no-duplicate-string": {
       "count": 1

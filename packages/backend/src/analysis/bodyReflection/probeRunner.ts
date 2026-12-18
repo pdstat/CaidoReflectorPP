@@ -213,14 +213,23 @@ async function backslashQuoteCombo(
     if (pg instanceof JsResponseBodyPayloadGenerator && body.includes(suf)) {
       await pg.prepare();
     }
-    if (pg.isInScriptOutsideString(suf)) {
-      return "breakout";
-    }
-    return body.includes(pre) && body.includes(suf) ? "sealed" : "inconclusive";
+    return comboVerdict(pg, body, pre, suf);
   } catch (e) {
     sdk.console.log(`[Reflector++] Combo probe error: ${e}`);
     return "inconclusive";
   }
+}
+
+function comboVerdict(
+  pg: InstanceType<typeof ResponseBodyPayloadGenerator | typeof JsResponseBodyPayloadGenerator>,
+  body: string,
+  pre: string,
+  suf: string,
+): ComboOutcome {
+  if (pg.isInScriptOutsideString(suf)) {
+    return "breakout";
+  }
+  return body.includes(pre) && body.includes(suf) ? "sealed" : "inconclusive";
 }
 
 type ScriptCloseForm = (typeof SCRIPT_CLOSE_FORMS)[number];
@@ -326,7 +335,7 @@ async function applySchemeLadder(
   if (!variant) {
     return;
   }
-  const label = target === "clickHidden" ? "JavaScript URI (hidden link)" : "JavaScript URI";
+  const label = schemeLabel(target);
   const rank = SEVERITY_RANK[severityOf(label, new Set([variant]))];
   if (state.confirmed && rank <= SEVERITY_RANK[severityOf(state.bestContext, state.chars)]) {
     return;
@@ -334,10 +343,16 @@ async function applySchemeLadder(
   sdk.console.log(
     `[Reflector++] ${param.key}: ${JSON.stringify(variant)} runs as javascript: (${target})`,
   );
-  state.confirmed = true;
-  state.bestContext = label;
-  state.chars.clear();
-  state.chars.add(variant);
+  adoptFinding(state, label, [variant]);
+  noteSchemeForms(state, hits);
+}
+
+function schemeLabel(target: SchemeTarget): string {
+  return target === "clickHidden" ? "JavaScript URI (hidden link)" : "JavaScript URI";
+}
+
+// Every working variant but the plain scheme, as the forms the finding reports.
+function noteSchemeForms(state: { schemeForms?: EncodingVariant[] }, hits: SchemeHit[]): void {
   const forms: EncodingVariant[] = [];
   for (const { variant: form, layer } of hits) {
     if (form === SCHEME_VARIANTS[0]) {
@@ -348,6 +363,22 @@ async function applySchemeLadder(
   if (forms.length) {
     state.schemeForms = forms;
   }
+}
+
+// A follow-up probe's result becomes the finding, with its chars.
+function adoptFinding(state: Verdict, label: string, chars: Iterable<string>): void {
+  state.confirmed = true;
+  state.bestContext = label;
+  state.chars.clear();
+  for (const c of chars) {
+    state.chars.add(c);
+  }
+}
+
+// The finding stays when a follow-up result ranks below it, or ties with it above low.
+function keepsFinding(state: Verdict, rank: number): boolean {
+  const current = SEVERITY_RANK[severityOf(state.bestContext, state.chars)];
+  return state.confirmed && (rank < current || (rank === current && current > SEVERITY_RANK.low));
 }
 
 // Contexts whose reflection sits in a URL the browser may load or navigate to.
@@ -426,14 +457,23 @@ function passiveUrlHost(
       .filter(({ url }) => hostPositionIn(url, marker))
       .map(({ sink }) => sink),
   );
+  return bestUrlLabel(hostControlIn(baseline, param.value, probed));
+}
+
+// The baseline URLs holding `value` in their authority, in a kind of sink the probe reached.
+function hostControlIn(
+  baseline: Array<{ url: string; sink: UrlSink }>,
+  value: string,
+  probed: Set<UrlSink>,
+): Array<{ position: UrlControlPosition; sink: UrlSink }> {
   const found: Array<{ position: UrlControlPosition; sink: UrlSink }> = [];
   for (const { url, sink } of baseline) {
-    const position = hostPositionIn(url, param.value);
+    const position = hostPositionIn(url, value);
     if (position && probed.has(sink)) {
       found.push({ position, sink });
     }
   }
-  return bestUrlLabel(found);
+  return found;
 }
 
 // A value inside a URL attribute is checked for host control (Q4): passively in the middle
@@ -466,9 +506,7 @@ async function applyUrlControl(
   if (!label) {
     return;
   }
-  const rank = SEVERITY_RANK[urlControlSeverity(label)];
-  const current = SEVERITY_RANK[severityOf(state.bestContext, state.chars)];
-  if (state.confirmed && (rank < current || (rank === current && current > SEVERITY_RANK.low))) {
+  if (keepsFinding(state, SEVERITY_RANK[urlControlSeverity(label)])) {
     return;
   }
   sdk.console.log(`[Reflector++] ${param.key}: ${label}`);
@@ -608,12 +646,11 @@ async function jsSinkFinding(
   sdk: SDK,
   request: any,
   param: any,
-  sink: JsSink,
-  returned: string[],
+  probed: { sink: JsSink; returned: string[] },
   literal: Set<string>,
 ): Promise<{ label: string; chars: string[] }> {
-  const quote = sink.quote;
-  const quotes = quote ? returned.filter((r) => arrivesAs([r], quote)) : [];
+  const { sink, returned } = probed;
+  const quotes = quotesBack(returned, sink.quote);
   if (sink.kind === "html") {
     return {
       label: jsSinkLabel(sink),
@@ -637,6 +674,11 @@ async function jsSinkFinding(
   return { label: jsSinkLabel(sink), chars: url ? [url] : [] };
 }
 
+// The returned chars that arrive as the sink string's own quote.
+function quotesBack(returned: string[], quote: JsSink["quote"]): string[] {
+  return quote ? returned.filter((r) => arrivesAs([r], quote)) : [];
+}
+
 // A script string (Extended probes) is checked for the sink it feeds. A sink result becomes
 // the finding when it outranks the character probes, or ties with them at low: an inert
 // string that reaches a sink is still worth a gadget.
@@ -654,26 +696,12 @@ async function applyJsSink(
   if (!probed) {
     return;
   }
-  const { label, chars } = await jsSinkFinding(
-    sdk,
-    request,
-    param,
-    probed.sink,
-    probed.returned,
-    state.chars,
-  );
-  const rank = SEVERITY_RANK[jsSinkSeverity(label, chars)];
-  const current = SEVERITY_RANK[severityOf(state.bestContext, state.chars)];
-  if (state.confirmed && (rank < current || (rank === current && current > SEVERITY_RANK.low))) {
+  const { label, chars } = await jsSinkFinding(sdk, request, param, probed, state.chars);
+  if (keepsFinding(state, SEVERITY_RANK[jsSinkSeverity(label, chars)])) {
     return;
   }
   sdk.console.log(`[Reflector++] ${param.key}: ${label}`);
-  state.confirmed = true;
-  state.bestContext = label;
-  state.chars.clear();
-  for (const c of chars) {
-    state.chars.add(c);
-  }
+  adoptFinding(state, label, chars);
 }
 
 // Contexts where a framework may read the value as a template: HTML text, attribute
@@ -730,22 +758,22 @@ async function applyCsti(
   if (!found) {
     return;
   }
-  const rank = SEVERITY_RANK[cstiSeverity(found.label)];
-  const current = SEVERITY_RANK[severityOf(state.bestContext, state.chars)];
-  const sealed = SEALED_WITHOUT_BREAKOUT.has(toCanonical(state.bestContext) ?? "");
-  if (
-    state.confirmed &&
-    (rank < current || (rank === current && !(current === SEVERITY_RANK.low && sealed)))
-  ) {
+  if (keepsOverTemplate(state, SEVERITY_RANK[cstiSeverity(found.label)])) {
     return;
   }
   sdk.console.log(`[Reflector++] ${param.key}: ${found.label}`);
-  state.confirmed = true;
-  state.bestContext = found.label;
-  state.chars.clear();
-  for (const c of found.chars) {
-    state.chars.add(c);
-  }
+  adoptFinding(state, found.label, found.chars);
+}
+
+// As keepsFinding, but a tie at low goes to the template result where the finding would
+// otherwise be unconfirmed (sealed HTML text or attribute value).
+function keepsOverTemplate(state: Verdict, rank: number): boolean {
+  const current = SEVERITY_RANK[severityOf(state.bestContext, state.chars)];
+  const sealed = SEALED_WITHOUT_BREAKOUT.has(toCanonical(state.bestContext) ?? "");
+  return (
+    state.confirmed &&
+    (rank < current || (rank === current && !(current === SEVERITY_RANK.low && sealed)))
+  );
 }
 
 export function orderPayloadBreakoutFirst(payload: string[]): string[] {
@@ -974,12 +1002,21 @@ function hitLayer(body: string, m: Marker, foundDecoded: boolean): EncodingVaria
 type Detector = ReturnType<typeof detectorFor>;
 type Detections = ReturnType<typeof liveEncodedDetections>;
 
-// What one probe response is read with, shared by the per-marker steps.
-interface MarkerScan {
+// What the probe responses of a param are read against, and the state they update.
+interface ProbeReader {
   sdk: SDK;
   param: any;
   contextInfo: any;
   state: ProbeState;
+}
+
+// A param's probing once its context is settled: where follow-up probes go, and how read.
+interface ProbeRun extends ProbeReader {
+  request: any;
+}
+
+// What one probe response is read with, shared by the per-marker steps.
+interface MarkerScan extends ProbeReader {
   detectPg: Detector;
   probeBody: string;
   probeStart: string;
@@ -1003,33 +1040,25 @@ function landedInJsonString(state: ProbeState, detectPg: Detector, probeStart: s
   );
 }
 
-function analyseProbe(
-  sdk: SDK,
-  param: any,
-  contextInfo: any,
-  state: ProbeState,
-  markers: Marker[],
-  probe: any,
-): Hit[] {
+function analyseProbe(reader: ProbeReader, markers: Marker[], probe: any): Hit[] {
   const ctHeader = probe.response.getHeader("Content-Type");
   const nosniffHeader = probe.response.getHeader("X-Content-Type-Options");
   if (!bodyScannable(ctHeader, nosniffHeader)) {
-    sdk.console.log("[Reflector++] Probe response content-type gating failed, skipping batch");
+    reader.sdk.console.log(
+      "[Reflector++] Probe response content-type gating failed, skipping batch",
+    );
     return [];
   }
   const probeBody: string = probe.response.getBody()?.toText() || "";
   const detectPg = detectorFor(probe);
   const probeStart = markers[0]!.pre;
   detectPg.probeStart = probeStart;
-  const isSealedInString = landedInJsonString(state, detectPg, probeStart);
+  const isSealedInString = landedInJsonString(reader.state, detectPg, probeStart);
   if (isSealedInString) {
-    sdk.console.log(`[Reflector++] ${param.key} probe landed inside a JSON string`);
+    reader.sdk.console.log(`[Reflector++] ${reader.param.key} probe landed inside a JSON string`);
   }
   const scan: MarkerScan = {
-    sdk,
-    param,
-    contextInfo,
-    state,
+    ...reader,
     detectPg,
     probeBody,
     probeStart,
@@ -1186,18 +1215,12 @@ const JS_TRAP = /^(?:eventHandler|jsUri)(NestedString|LineComment):(.*)$/s;
 function jsTrapLeavesExploitable(ctxArr: string[], successfulChars: Set<string>): boolean {
   let gated = false;
   for (const c of ctxArr) {
-    const trap = typeof c === "string" ? JS_TRAP.exec(c) : null;
-    if (!trap) {
-      continue;
-    }
-    const inString = trap[1] === "NestedString";
-    const escape = inString ? trap[2]![0]! : "\n";
-    const attrBreaker = inString ? trap[2]![1] : trap[2]![0];
-    if (successfulChars.has(escape)) {
+    const trap = jsTrapFlag(c);
+    if (!trap || successfulChars.has(trap.escape)) {
       continue;
     }
     for (const sc of JS_TRAPPED_CHARS) {
-      if (sc !== attrBreaker) {
+      if (sc !== trap.attrBreaker) {
         successfulChars.delete(sc);
       }
     }
@@ -1206,29 +1229,55 @@ function jsTrapLeavesExploitable(ctxArr: string[], successfulChars: Set<string>)
   return !gated || [...successfulChars].some((c) => c !== "");
 }
 
+// The char that frees the value from a trap flag, and the attribute's breaker.
+function jsTrapFlag(flag: string): { escape: string; attrBreaker: string | undefined } | undefined {
+  const trap = typeof flag === "string" ? JS_TRAP.exec(flag) : null;
+  if (!trap) {
+    return undefined;
+  }
+  const inString = trap[1] === "NestedString";
+  const escape = inString ? trap[2]![0]! : "\n";
+  const attrBreaker = inString ? trap[2]![1] : trap[2]![0];
+  return { escape, attrBreaker };
+}
+
 // The trap the generator flagged for the chosen context's kind (handler or javascript: URL).
 function jsTrapOf(ctxArr: string[], bestContext: string): JsTrap | undefined {
-  const canonical = toCanonical(bestContext);
-  let kind: "jsUri" | "eventHandler";
-  if (canonical === CONTEXT.JS_URI) {
-    kind = "jsUri";
-  } else if (canonical === CONTEXT.EVENT_HANDLER) {
-    kind = "eventHandler";
-  } else {
+  const kind = jsTrapKindOf(bestContext);
+  if (kind === undefined) {
     return undefined;
   }
   for (const c of ctxArr) {
-    const trap = typeof c === "string" ? JS_TRAP.exec(c) : null;
-    if (!trap || !c.startsWith(kind)) {
-      continue;
+    const trap = jsTrapOfFlag(c, kind);
+    if (trap) {
+      return trap;
     }
-    if (trap[1] === "LineComment") {
-      return "comment";
-    }
-    const delim = trap[2]![0];
-    if (delim === "'" || delim === '"' || delim === "`") {
-      return delim;
-    }
+  }
+  return undefined;
+}
+
+function jsTrapKindOf(bestContext: string): "jsUri" | "eventHandler" | undefined {
+  const canonical = toCanonical(bestContext);
+  if (canonical === CONTEXT.JS_URI) {
+    return "jsUri";
+  }
+  if (canonical === CONTEXT.EVENT_HANDLER) {
+    return "eventHandler";
+  }
+  return undefined;
+}
+
+function jsTrapOfFlag(flag: string, kind: "jsUri" | "eventHandler"): JsTrap | undefined {
+  const trap = typeof flag === "string" ? JS_TRAP.exec(flag) : null;
+  if (!trap || !flag.startsWith(kind)) {
+    return undefined;
+  }
+  if (trap[1] === "LineComment") {
+    return "comment";
+  }
+  const delim = trap[2]![0];
+  if (delim === "'" || delim === '"' || delim === "`") {
+    return delim;
   }
   return undefined;
 }
@@ -1343,7 +1392,7 @@ async function landedContext(
   param: any,
   state: ProbeState,
 ): Promise<{ label: string; context: string[] } | undefined> {
-  if (!state.confirmed || state.inChosen || state.landed.size === 0) {
+  if (!landedOnlyElsewhere(state)) {
     return undefined;
   }
   const marker = randomValue(COUNT_MARKER_LEN);
@@ -1359,6 +1408,15 @@ async function landedContext(
     sdk.console.log(`[Reflector++] Context probe for ${param.key} failed: ${e}`);
     return undefined;
   }
+  return landedAt(sdk, probe, marker);
+}
+
+// The label and contexts the generator reads around `marker` in a probe response.
+function landedAt(
+  sdk: SDK,
+  probe: any,
+  marker: string,
+): { label: string; context: string[] } | undefined {
   const body = probe.response.getBody()?.toText() || "";
   const matches = findMatches(body, marker, true, sdk);
   if (matches.length === 0) {
@@ -1367,6 +1425,10 @@ async function landedContext(
   const info = detectorFor(probe).generate?.(sdk, marker);
   const label = resolveBestContext(matches, body, getTags(body), info);
   return { label, context: info?.context ?? [] };
+}
+
+function landedOnlyElsewhere(state: ProbeState): boolean {
+  return state.confirmed && !state.inChosen && state.landed.size > 0;
 }
 
 // The probe state before any batch was read, with `bestContext` chosen.
@@ -1387,29 +1449,28 @@ function freshState(bestContext: string): ProbeState {
 // batches again from a fresh state in the context they did come back in. The contextInfo
 // to probe on with: the one given, or with that context's contexts.
 async function relocate(
-  sdk: SDK,
-  request: any,
-  param: any,
+  target: ProbeTarget,
   contextInfo: any,
   probed: { state: ProbeState; batches: SentBatch[] },
 ): Promise<any> {
   const { state, batches } = probed;
-  const landed = await landedContext(sdk, request, param, state);
+  const landed = await landedContext(target.sdk, target.request, target.param, state);
   if (!landed) {
     return contextInfo;
   }
-  sdk.console.log(
-    `[Reflector++] ${param.key} markers came back only in ${landed.label}, ` +
+  target.sdk.console.log(
+    `[Reflector++] ${target.param.key} markers came back only in ${landed.label}, ` +
       `not in ${state.bestContext} (a baseline match where the param never reaches)`,
   );
   Object.assign(state, freshState(landed.label));
   const relocated = { ...contextInfo, context: landed.context };
+  const reader = { ...target, contextInfo: relocated, state };
   for (const { markers, outcome } of batches) {
     const settled = await outcome;
     if ("error" in settled) {
       continue;
     }
-    analyseProbe(sdk, param, relocated, state, markers, settled.probe);
+    analyseProbe(reader, markers, settled.probe);
   }
   return relocated;
 }
@@ -1468,30 +1529,26 @@ const bisected = (group: Marker[]): Marker[][] => {
 // in half and re-sent until groups of three or fewer go one at a time (gap plan E4). Returns
 // the markers that came back live, and those refused on their own.
 async function bisectBlocked(
-  sdk: SDK,
-  request: any,
-  param: any,
-  contextInfo: any,
-  state: ProbeState,
+  run: ProbeRun,
   blocked: Marker[][],
 ): Promise<{ live: Hit[]; refused: Marker[] }> {
   const live: Hit[] = [];
   const refused: Marker[] = [];
   const plain: Marker = { ch: "", pre: randomValue(8), suf: "" };
-  const [check] = sendMarkerBatches(sdk, request, param, [plain]);
+  const [check] = sendMarkerBatches(run.sdk, run.request, run.param, [plain]);
   const settled = await check!.outcome;
   if ("error" in settled || !markersIn(settled.probe, [plain])) {
     return { live, refused };
   }
-  sdk.console.log(
-    `[Reflector++] ${param.key}: a request was refused; splitting it to find what passes`,
+  run.sdk.console.log(
+    `[Reflector++] ${run.param.key}: a request was refused; splitting it to find what passes`,
   );
   let pending = blocked.filter((g) => g.length > 1);
   refused.push(...blocked.filter((g) => g.length === 1).flat());
   while (pending.length) {
     const sent = pending
       .flatMap(bisected)
-      .map((g) => sendMarkerBatches(sdk, request, param, g, g.length)[0]!);
+      .map((g) => sendMarkerBatches(run.sdk, run.request, run.param, g, g.length)[0]!);
     pending = [];
     for (const { markers, outcome } of sent) {
       const one = await outcome;
@@ -1499,7 +1556,7 @@ async function bisectBlocked(
         continue;
       }
       await readyToAnalyse(one.probe, markers);
-      live.push(...analyseProbe(sdk, param, contextInfo, state, markers, one.probe));
+      live.push(...analyseProbe(run, markers, one.probe));
       if (markersIn(one.probe, markers)) {
         continue;
       }
@@ -1590,49 +1647,65 @@ interface AlternatesOutcome {
 // catalogue. Returns, per char that got through, every form that did in catalogue order, and
 // how many forms the server refused.
 async function runAlternates(
-  sdk: SDK,
-  request: any,
-  param: any,
-  contextInfo: any,
-  state: ProbeState,
+  run: ProbeRun,
   payload: string[],
 ): Promise<AlternatesOutcome | undefined> {
-  if (!state.reflected || !configStore.get("extendedProbes") || !takesAlternates(param)) {
+  if (!sweepsAlternates(run.state, run.param)) {
     return undefined;
   }
-  const chars = sweepChars(request, contextInfo, state, payload);
+  const chars = sweepChars(run.request, run.contextInfo, run.state, payload);
   if (chars.length < payload.length) {
-    sdk.console.log(
-      `[Reflector++] ${param.key}: domain backlogged; sweeping only [${chars.join(", ")}]`,
+    run.sdk.console.log(
+      `[Reflector++] ${run.param.key}: domain backlogged; sweeping only [${chars.join(", ")}]`,
     );
   }
-  const markers = alternateMarkers(param, state, chars);
+  const markers = alternateMarkers(run.param, run.state, chars);
   const live = new Map<Marker, Hit["layer"]>();
   const blocked: Marker[][] = [];
   const sent = alternateRequests(markers).map(
-    (g) => sendMarkerBatches(sdk, request, param, g, g.length)[0]!,
+    (g) => sendMarkerBatches(run.sdk, run.request, run.param, g, g.length)[0]!,
   );
   for (const { markers: batch, outcome } of sent) {
     const settled = await outcome;
     if ("error" in settled) {
-      sdk.console.log(`[Reflector++] Alternate probe error for ${param.key}: ${settled.error}`);
+      run.sdk.console.log(
+        `[Reflector++] Alternate probe error for ${run.param.key}: ${settled.error}`,
+      );
       continue;
     }
     await readyToAnalyse(settled.probe, batch);
-    const hits = analyseProbe(sdk, param, contextInfo, state, batch, settled.probe);
-    for (const h of hits) {
-      live.set(h.marker, h.layer);
-    }
+    noteLive(live, analyseProbe(run, batch, settled.probe));
     if (!markersIn(settled.probe, batch)) {
       blocked.push(batch);
     }
   }
-  const split = blocked.length
-    ? await bisectBlocked(sdk, request, param, contextInfo, state, blocked)
-    : { live: [], refused: [] };
-  for (const h of split.live) {
+  const split = blocked.length ? await bisectBlocked(run, blocked) : { live: [], refused: [] };
+  noteLive(live, split.live);
+  const variants = liveVariants(markers, live);
+  if (Object.keys(variants).length) {
+    run.sdk.console.log(`[Reflector++] ${run.param.key} lets through ${JSON.stringify(variants)}`);
+  }
+  return { variants, refused: split.refused.length };
+}
+
+function sweepsAlternates(
+  state: ProbeState,
+  param: Parameters<typeof takesAlternates>[0],
+): boolean {
+  return state.reflected && configStore.get("extendedProbes") && takesAlternates(param);
+}
+
+function noteLive(live: Map<Marker, Hit["layer"]>, hits: Hit[]): void {
+  for (const h of hits) {
     live.set(h.marker, h.layer);
   }
+}
+
+// Per char, every form of it that came back live, in catalogue order.
+function liveVariants(
+  markers: Marker[],
+  live: Map<Marker, Hit["layer"]>,
+): Record<string, EncodingVariant[]> {
   const variants: Record<string, EncodingVariant[]> = {};
   for (const m of markers) {
     const layer = live.get(m);
@@ -1642,10 +1715,7 @@ async function runAlternates(
     const form = alternateText(m.ch, m.via!) ?? m.wire!;
     (variants[m.ch] ??= []).push({ form, via: m.via!, layer });
   }
-  if (Object.keys(variants).length) {
-    sdk.console.log(`[Reflector++] ${param.key} lets through ${JSON.stringify(variants)}`);
-  }
-  return { variants, refused: split.refused.length };
+  return variants;
 }
 
 // Escalate to a live context when the ladder chose a sealed one. Report the worst breakout
@@ -1665,13 +1735,18 @@ function escalateToLive(
     if (rank <= chosenRank) {
       continue;
     }
-    const known = LIVE_PREFERENCE.indexOf(label);
-    const pref = known === -1 ? LIVE_PREFERENCE.length : known;
+    const pref = livePreferenceOf(label);
     if (!best || rank > best.rank || (rank === best.rank && pref < best.pref)) {
       best = { label, chars, rank, pref };
     }
   }
   return best && { label: best.label, chars: best.chars };
+}
+
+// Unlisted labels rank after every listed one.
+function livePreferenceOf(label: string): number {
+  const known = LIVE_PREFERENCE.indexOf(label);
+  return known === -1 ? LIVE_PREFERENCE.length : known;
 }
 
 // The request a param is probed on, as sent for every follow-up probe.
@@ -1705,6 +1780,7 @@ async function readBatches(
   state: ProbeState,
   batches: SentBatch[],
 ): Promise<BatchReadout> {
+  const reader = { ...target, contextInfo, state };
   const readout: BatchReadout = {
     firstBatchCount: undefined,
     firstProbe: undefined,
@@ -1722,7 +1798,7 @@ async function readBatches(
         readout.firstBatchCount = countMarker(settled.probe, markers[0]!.pre, target.sdk);
         readout.firstProbe = settled.probe;
       }
-      analyseProbe(target.sdk, target.param, contextInfo, state, markers, settled.probe);
+      analyseProbe(reader, markers, settled.probe);
       if (markers.length > 1 && !markersIn(settled.probe, markers)) {
         readout.blocked.push(markers);
       }
@@ -1892,17 +1968,16 @@ export async function runProbes(
   const orderedPayload = orderPayloadBreakoutFirst(contextInfo.payload);
   const batches = buildBatches(sdk, request, param, orderedPayload);
   const readout = await readBatches(target, contextInfo, state, batches);
-  contextInfo = await relocate(sdk, request, param, contextInfo, { state, batches });
+  contextInfo = await relocate(target, contextInfo, { state, batches });
+  const run = { ...target, contextInfo, state };
   const { successfulChars, liveElsewhere } = state;
   if (readout.blocked.length) {
-    await bisectBlocked(sdk, request, param, contextInfo, state, readout.blocked);
+    await bisectBlocked(run, readout.blocked);
   }
   const charsetEscapes = takeCharsetEscapes(state, orderedPayload);
   const breakoutPayload = orderedPayload.filter((c) => !CHARSET_ESCAPES.includes(c));
-  const alternates = readout.hasBatchFailed
-    ? undefined
-    : await runAlternates(sdk, request, param, contextInfo, state, breakoutPayload);
-  const variants: Record<string, EncodingVariant[]> = { ...alternates?.variants };
+  const alternates = readout.hasBatchFailed ? undefined : await runAlternates(run, breakoutPayload);
+  const variants = alternateVariantsOf(alternates);
   const verdict: Verdict = {
     confirmed: state.confirmed,
     bestContext: state.bestContext,
@@ -1916,12 +1991,7 @@ export async function runProbes(
   narrowJsContext(ctxArr, verdict);
   dropRefererChars(param, verdict, liveElsewhere);
   escalateVerdict(verdict, liveElsewhere);
-  const urlHost = passiveUrlHost(
-    param,
-    contextInfo,
-    readout.firstProbe,
-    batches[0]?.markers[0]?.pre,
-  );
+  const urlHost = passiveUrlHost(param, contextInfo, readout.firstProbe, firstMarkerOf(batches));
   const scheme: Verdict & { urlHost: typeof urlHost; schemeForms?: EncodingVariant[] } = {
     ...verdict,
     urlHost,
@@ -1931,21 +2001,60 @@ export async function runProbes(
   await applyJsSink(sdk, request, param, ctxArr, scheme);
   await applyCsti(sdk, request, param, ctxArr, scheme);
   const jsTrap = await applyJsTrap(sdk, request, param, ctxArr, scheme);
-  const kept = Object.entries(variants).filter(([c]) => successfulChars.has(c));
+  return probeResult({
+    reflected,
+    successfulChars,
+    literalChars: state.literalChars,
+    scheme,
+    readout,
+    variants,
+    alternates,
+    charsetEscapes,
+    jsTrap,
+  });
+}
+
+// A copy, which the script-close check may add to.
+function alternateVariantsOf(
+  alternates: AlternatesOutcome | undefined,
+): Record<string, EncodingVariant[]> {
+  return { ...alternates?.variants };
+}
+
+function firstMarkerOf(batches: SentBatch[]): string | undefined {
+  return batches[0]?.markers[0]?.pre;
+}
+
+// What runProbes found, as probeResult assembles it.
+interface ProbeFindings {
+  reflected: boolean;
+  successfulChars: Set<string>;
+  literalChars: Set<string>;
+  scheme: Verdict & { schemeForms?: EncodingVariant[] };
+  readout: BatchReadout;
+  variants: Record<string, EncodingVariant[]>;
+  alternates: AlternatesOutcome | undefined;
+  charsetEscapes: boolean | undefined;
+  jsTrap: JsTrap | undefined;
+}
+
+function probeResult(found: ProbeFindings): ProbeResult {
+  const { successfulChars, scheme, readout, alternates, jsTrap } = found;
+  const kept = Object.entries(found.variants).filter(([c]) => successfulChars.has(c));
   if (scheme.schemeForms) {
     kept.push([SCHEME_VARIANTS[0]!, scheme.schemeForms]);
   }
   return {
     confirmed: scheme.confirmed,
-    reflected,
+    reflected: found.reflected,
     successfulChars,
     bestContext: scheme.bestContext,
     firstBatchCount: readout.firstBatchCount,
     batchFailed: readout.hasBatchFailed,
-    literalChars: state.literalChars,
+    literalChars: found.literalChars,
     ...(kept.length ? { variants: Object.fromEntries(kept) } : {}),
     ...(alternates?.refused ? { refusedForms: alternates.refused } : {}),
-    ...(charsetEscapes !== undefined ? { charsetEscapes } : {}),
+    ...(found.charsetEscapes !== undefined ? { charsetEscapes: found.charsetEscapes } : {}),
     ...(jsTrap ? { jsTrap } : {}),
   };
 }
