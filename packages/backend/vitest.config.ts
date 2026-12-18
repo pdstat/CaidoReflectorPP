@@ -7,6 +7,19 @@ export default defineConfig({
     globals: true,
     environment: "node",
     setupFiles: ["tests/contracts/setup.ts", "tests/fastCheckSetup.ts"],
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.ts"],
+      reporter: ["text-summary"],
+      // docs/adr/0020: thresholds sit at measured coverage, rounded down, and rise with it.
+      thresholds: {
+        autoUpdate: (measured: number): number => Math.floor(measured),
+        statements: 94,
+        branches: 88,
+        functions: 98,
+        lines: 94,
+      },
+    },
     projects: [
       {
         extends: true,

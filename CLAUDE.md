@@ -34,7 +34,8 @@ pnpm duplication
 # Test the project's own lint rules (eslint-rules/)
 pnpm test:eslint-rules
 
-# Run all backend tests (committed tests only)
+# Run all backend tests (committed tests only) with coverage; when coverage rises, the
+# thresholds in vitest.config.ts are rewritten to the new floor: commit them (docs/adr/0020)
 cd packages/backend && pnpm test
 
 # Run the gitignored real-traffic replay fixtures
@@ -58,8 +59,8 @@ prek install
 
 Decisions about tooling, structure and conventions are Architecture Decision Records in
 `docs/adr/`; read the relevant one before changing what it covers, and add a new one to change
-a decision. `.github/workflows/ci.yml` runs type checks, the ADR check, the audit, tests, the
-build with its bundle size budget, and actionlint and zizmor.
+a decision. Conventions that a linter, hook or CI job enforces are not repeated here: the CI jobs
+are in `.github/workflows/ci.yml` (docs/adr/0014), the hooks in `.pre-commit-config.yaml`.
 
 ## Architecture
 
@@ -93,7 +94,7 @@ Vue 3 app registered at `/reflector-config` in Caido's sidebar. Every user setti
 
 ## Module System
 
-Source and tests import a package's source through Node subpath imports declared in that package's `package.json` `imports` field, with no extension: `import { toCanonical } from "#analysis/contextMap"` (backend), `import { Reflector } from "#types"` (frontend). TypeScript, Vite, Vitest and esbuild all resolve them. Relative imports are left only for test helpers inside `tests/`. A new top-level source folder needs its own `#<folder>/*` entry. See `docs/adr/0016-subpath-imports.md`.
+Source is imported through each package's `package.json` `imports` field, with no extension: `import { toCanonical } from "#analysis/contextMap"`. A new top-level source folder needs its own `#<folder>/*` entry (`docs/adr/0016-subpath-imports.md`).
 
 ## Plugin Configuration
 
@@ -101,7 +102,7 @@ Source and tests import a package's source through Node subpath imports declared
 
 ## Testing
 
-Vitest, configured in `packages/backend/vitest.config.ts` with two projects: `unit` (every committed test) and `real` (the gitignored fixtures under `tests/replay/fixtures/real/`). `describe`/`it`/`expect`/`vi` are globals. Backend tests live in `packages/backend/tests/`; `packages/shared` and `packages/frontend` have their own `tests/`. Tests cover analysis logic, stores, utilities, and payload generation — no integration tests against Caido SDK (SDK types are mocked or typed as `any`).
+Vitest, configured in `packages/backend/vitest.config.ts` with two projects: `unit` (every committed test) and `real` (the gitignored fixtures under `tests/replay/fixtures/real/`). `describe`/`it`/`expect`/`vi` are globals. Backend tests live in `packages/backend/tests/`; `packages/shared` and `packages/frontend` have their own `tests/`. No test runs against the Caido SDK; vuln-reflector (below) is the integration test.
 
 Property tests (`docs/adr/0010-property-based-testing.md`, `tests/*.property.test.ts`) run with one fixed seed in every run of the `unit` project, set in `tests/fastCheckSetup.ts`; `.github/workflows/properties.yml` runs them weekly with random seeds. A failure prints a seed and path: replay it with `FC_SEED=<seed> FC_PATH=<path> pnpm test:properties`, then keep the shrunk input as an example test next to the fix.
 
@@ -131,45 +132,29 @@ This starts two servers:
 
 Every endpoint accepts any query/body parameter name and reflects the first non-empty value into a specific context (HTML text, attributes, JS, CSS, JSON, headers, etc.). The root endpoint `/` lists all available endpoints.
 
-### Endpoint categories
-
-| Category          | Examples                                                                        | Count  |
-| ----------------- | ------------------------------------------------------------------------------- | ------ |
-| HTML body         | `/html`, `/attr-quoted`, `/js`, `/css`, `/event-handler`, `/template`           | ~25    |
-| JSON response     | `/json-string`, `/json-structure`, `/json-key`, `/json-multi`                   | 10     |
-| Header reflection | `/header-location`, `/header-set-cookie`, `/header-csp`, `/header-cors`         | 7      |
-| Encoded-only      | `/encoded-url`, `/encoded-html`, `/encoded-json-unicode`                        | 3      |
-| Escaped variants  | `/srcset-escaped`, `/srcdoc-escaped`, `/json-script-escaped`                    | 7      |
-| Server decoding   | `/decode[-strict]/<filter>/<decoder>/<context>` (see `docs/encoding-matrix.md`) | family |
-| Browser decoding  | `/jsurl-entity`, `/svg-animate-scheme`, `/data-url-pct`, `/handler-quot-delim`  | 15     |
-| Multi-context     | `/multi` (6 contexts in one response)                                           | 1      |
-| POST variants     | `POST /html`, `POST /js-in-quote`                                               | 2      |
-| Cookie reflection | `/cookie-reflect` (reflects `username` cookie)                                  | 1      |
-| CRLF (port 4445)  | `/header-crlf`, `/header-crlf-location`                                         | 2      |
-
 ### Mandatory testing workflow for new features
 
 When adding new detection capabilities to Reflector++:
 
 1. **Add a test endpoint** to vuln-reflector's `server.js` that exercises the new reflection type
-2. **Build the plugin** (`npx caido-dev build` from project root) and ask the user to update in Caido
-3. **Start vuln-reflector** and send requests via `curl -x http://127.0.0.1:8080` through the Caido proxy
+2. **Build the plugin** (`pnpm build` from the project root) and ask the user to update it in Caido
+3. **Start vuln-reflector** and send requests via `curl -x http://127.0.0.1:8081` through the Caido proxy
 4. **Validate findings** using `caido-mode` — retrieve Caido findings to confirm detection with expected context, severity, and confirmation status
 
 This ensures every detection capability has a corresponding integration test target.
 
 ### Integration testing procedure
 
-Send requests through the Caido proxy (`http://127.0.0.1:8080`) to vuln-reflector (`http://localhost:4444`):
+Send requests through the Caido proxy (`http://127.0.0.1:8081`) to vuln-reflector (`http://localhost:4444`):
 
 ```bash
-curl -s -o /dev/null -x http://127.0.0.1:8080 "http://localhost:4444/html?xss=reflector_test123"
+curl -s -o /dev/null -x http://127.0.0.1:8081 "http://localhost:4444/html?xss=reflector_test123"
 ```
 
 Retrieve findings with caido-mode, then verify:
 
 1. **Response verification** — curl each endpoint directly (no proxy) and confirm the reflected value appears in the expected context (HTML text, script tag, attribute, header, etc.)
-2. **REFLECTOR_DATA validation** — every finding contains a `<!-- REFLECTOR_DATA ... -->` structured data block. Verify each entry has valid `param`, `source` (URL/Body/Cookie), `context`, `severity` (critical/high/medium/low/info), `confirmed` (boolean), `chars` (array), `reflections` (>= 1) and `gadget` (boolean). Gadget entries (`gadget: true`) also carry `gadgetType` from the catalogue in `docs/reflection-gap-plan.md`. An entry whose chars got through only encoded carries `variants`: per char, every form that got through as `{form, via, layer}`, `layer` being `server` or `browser`
+2. **REFLECTOR_DATA validation** — every finding contains a `<!-- REFLECTOR_DATA ... -->` structured data block, valid against `contracts/reflector-data.schema.json`
 3. **Severity rules** — unconfirmed must be `info`; confirmed must not be `info`; unconfirmed must have empty chars; a gadget is always confirmed. Low findings are reported only with "Log low severity findings" on, or as gadgets with "Log gadget findings" on (the default)
 4. **Reflection counts** — curl the endpoint and count literal occurrences of the test value; must match the `reflections` count in REFLECTOR_DATA
 5. **Snippet accuracy** — body reflections should have snippets showing the reflected value in surrounding context; header-only reflections must NOT have body snippets
