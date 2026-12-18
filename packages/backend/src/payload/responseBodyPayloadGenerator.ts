@@ -118,6 +118,111 @@ const VOID_TAGS = [
   "keygen",
 ];
 
+// Script types the browser runs as JS.
+const JS_SCRIPT_TYPES = new Set([
+  "text/javascript",
+  "application/javascript",
+  "module",
+  "application/ecmascript",
+  "text/ecmascript",
+]);
+
+// Upper-case tag names, as rawTagName.toUpperCase() gives them.
+const TAG = {
+  A: "A",
+  ANIMATE: "ANIMATE",
+  AREA: "AREA",
+  BASE: "BASE",
+  BUTTON: "BUTTON",
+  EMBED: "EMBED",
+  FORM: "FORM",
+  FRAME: "FRAME",
+  IFRAME: "IFRAME",
+  IMAGE: "IMAGE",
+  INPUT: "INPUT",
+  LINK: "LINK",
+  META: "META",
+  OBJECT: "OBJECT",
+  PLAINTEXT: "PLAINTEXT",
+  SCRIPT: "SCRIPT",
+  SET: "SET",
+  STYLE: "STYLE",
+  SVG: "SVG",
+  TEMPLATE: "TEMPLATE",
+  USE: "USE",
+} as const;
+
+const LOWER_TAG = { SCRIPT: "script", TEMPLATE: "template" } as const;
+
+// Lower-case attribute names.
+const ATTR = {
+  ACTION: "action",
+  CONTENT: "content",
+  DATA: "data",
+  FORMACTION: "formaction",
+  HREF: "href",
+  ID: "id",
+  NAME: "name",
+  PING: "ping",
+  SRC: "src",
+  SRCDOC: "srcdoc",
+  SRCSET: "srcset",
+  STYLE: "style",
+  XLINK_HREF: "xlink:href",
+} as const;
+
+// The context names generate() and detect() use.
+const CONTEXT_NAME = {
+  ATTRIBUTE_IN_QUOTE: "attributeInQuote",
+  CSS_IN_QUOTE: "cssInQuote",
+  EVENT_HANDLER: "eventHandler",
+  HTML: "html",
+  HTML_COMMENT: "htmlComment",
+  JS_IN_QUOTE: "jsInQuote",
+  JS_IN_QUOTE_ESCAPED: "jsInQuoteEscaped",
+  JSON: "json",
+  JSON_IN_QUOTE: "jsonInQuote",
+  MATH_CONTEXT: "mathContext",
+  NAME_POSITION_ONLY: "namePositionOnly",
+  RAWTEXT_ELEMENT: "rawtextElement",
+  SRCDOC_HTML: "srcdocHtml",
+  SRCDOC_HTML_IN_QUOTE: "srcdocHtmlInQuote",
+  SVG_CONTEXT: "svgContext",
+  TEMPLATE_HTML: "templateHtml",
+} as const;
+
+const CHAR = {
+  AMP: "&",
+  BACKSLASH: "\\",
+  BACKTICK: "`",
+  DOUBLE_QUOTE: '"',
+  GT: ">",
+  LT: "<",
+  PERCENT: "%",
+  SINGLE_QUOTE: "'",
+  SLASH: "/",
+  SPACE: " ",
+} as const;
+
+// constructor.name of node-html-parser's text and comment nodes.
+const NODE_CLASS = { TEXT: "TextNode", COMMENT: "CommentNode" } as const;
+
+const LINK_REL = {
+  IMPORT: "import",
+  MODULEPRELOAD: "modulepreload",
+  STYLESHEET: "stylesheet",
+} as const;
+const INPUT_TYPE = { HIDDEN: "hidden", PASSWORD: "password" } as const;
+// Script src and inline text fragments that show a client-side library is loaded.
+const LIBRARY_MARKER = {
+  HTMX: "htmx",
+  KNOCKOUT: "knockout",
+  KNOCKOUT_INLINE: "ko.applyBindings",
+} as const;
+const IMPORTMAP_TYPE = "importmap";
+const HTTP_EQUIV_REFRESH = "refresh";
+const TRUE_VALUE = "true";
+
 // The span an on*= value covers when no ">" follows its closing quote.
 const HANDLER_SPAN_FALLBACK = 500;
 // The deepest backslash nesting a marker variant is expanded to.
@@ -127,7 +232,7 @@ const MAX_VARIANT_TRIES = 20;
 const MAX_CANDIDATE_TRIES = 32;
 
 function isQuoteChar(char: string | undefined): char is '"' | "'" {
-  return char === '"' || char === "'";
+  return char === CHAR.DOUBLE_QUOTE || char === CHAR.SINGLE_QUOTE;
 }
 
 function isElementNode(node: unknown): node is HTMLElement {
@@ -147,7 +252,7 @@ function isTextNode(node: unknown): boolean {
   }
   return (
     ("nodeType" in node && node.nodeType === NodeType.TEXT_NODE) ||
-    node.constructor.name === "TextNode"
+    node.constructor.name === NODE_CLASS.TEXT
   );
 }
 
@@ -234,7 +339,8 @@ class ResponseBodyPayloadGenerator {
   private collectTextNodes(): Array<{ raw: string | undefined; tag: string }> {
     const out: Array<{ raw: string | undefined; tag: string }> = [];
     for (const node of this.nodes()) {
-      const isText = node.nodeType === NodeType.TEXT_NODE || node.constructor.name === "TextNode";
+      const isText =
+        node.nodeType === NodeType.TEXT_NODE || node.constructor.name === NODE_CLASS.TEXT;
       if (!isText) {
         continue;
       }
@@ -262,7 +368,10 @@ class ResponseBodyPayloadGenerator {
     return this.select("*").filter((element) => {
       const raw: unknown = element.rawAttrs;
       return (
-        typeof raw !== "string" || raw.includes(marker) || raw.includes("&") || raw.includes("%")
+        typeof raw !== "string" ||
+        raw.includes(marker) ||
+        raw.includes(CHAR.AMP) ||
+        raw.includes(CHAR.PERCENT)
       );
     });
   }
@@ -423,7 +532,10 @@ class ResponseBodyPayloadGenerator {
     while ((match = regex.exec(this.body)) !== null) {
       const start = match.index + match[0].length;
       const quote = this.body[start];
-      const close = quote === '"' || quote === "'" ? this.body.indexOf(quote, start + 1) : start;
+      const close =
+        quote === CHAR.DOUBLE_QUOTE || quote === CHAR.SINGLE_QUOTE
+          ? this.body.indexOf(quote, start + 1)
+          : start;
       const tagEnd = close === -1 ? -1 : this.body.indexOf(">", close);
       ResponseBodyPayloadGenerator.pushSpan(
         spans,
@@ -512,7 +624,7 @@ class ResponseBodyPayloadGenerator {
     marker: string,
     exclude: string[] = ["SCRIPT", "STYLE"],
   ): boolean {
-    if (exclude.includes("PLAINTEXT") && this.onlyAfterPlaintext(marker)) {
+    if (exclude.includes(TAG.PLAINTEXT) && this.onlyAfterPlaintext(marker)) {
       return false;
     }
     const skip = new Set([...exclude, ...ResponseBodyPayloadGenerator.NEVER_TEXT]);
@@ -540,7 +652,7 @@ class ResponseBodyPayloadGenerator {
     const markerLC = marker.toLowerCase();
     // Lowercasing can change length for some non-ASCII chars; only then are bodyLC
     // offsets unusable as body offsets for the attribute-value check.
-    const shouldCheckAttrValue = marker.includes("<") && bodyLC.length === this.body.length;
+    const shouldCheckAttrValue = marker.includes(CHAR.LT) && bodyLC.length === this.body.length;
     let pos = bodyLC.indexOf(markerLC);
     while (pos !== -1) {
       const where = shouldCheckAttrValue ? this.tagPositionAt(pos) : "text";
@@ -578,13 +690,7 @@ class ResponseBodyPayloadGenerator {
       return true;
     } // no type => JS by default
     const value = scriptType.toLowerCase().trim();
-    return (
-      value === "text/javascript" ||
-      value === "application/javascript" ||
-      value === "module" ||
-      value === "application/ecmascript" ||
-      value === "text/ecmascript"
-    );
+    return JS_SCRIPT_TYPES.has(value);
   }
 
   // A script element the browser never runs and that no other context covers (not JS,
@@ -594,7 +700,7 @@ class ResponseBodyPayloadGenerator {
       return false;
     }
     const value = (type || "").toLowerCase().trim();
-    return value !== "importmap" && !/(?:application|text)\/(?:json|ld\+json)/.test(value);
+    return value !== IMPORTMAP_TYPE && !/(?:application|text)\/(?:json|ld\+json)/.test(value);
   }
 
   // How a javascript: URL in this element/attribute runs (docs/reflection-gap-plan.md, Q3):
@@ -611,7 +717,7 @@ class ResponseBodyPayloadGenerator {
     if (ResponseBodyPayloadGenerator.submitsTo(tag, attr)) {
       return "click";
     }
-    if ((tag === "ANIMATE" || tag === "SET") && ["values", "to", "from"].includes(attr)) {
+    if ((tag === TAG.ANIMATE || tag === TAG.SET) && ["values", "to", "from"].includes(attr)) {
       return ResponseBodyPayloadGenerator.animatesHref(element) ? "click" : undefined;
     }
     return this.linkSchemeClass(element, tag, attr);
@@ -619,15 +725,15 @@ class ResponseBodyPayloadGenerator {
 
   private static loadsOnRender(tag: string, attr: string): boolean {
     return (
-      ((tag === "IFRAME" || tag === "FRAME" || tag === "EMBED") && attr === "src") ||
-      (tag === "OBJECT" && attr === "data")
+      ((tag === TAG.IFRAME || tag === TAG.FRAME || tag === TAG.EMBED) && attr === ATTR.SRC) ||
+      (tag === TAG.OBJECT && attr === ATTR.DATA)
     );
   }
 
   private static submitsTo(tag: string, attr: string): boolean {
     return (
-      (tag === "FORM" && attr === "action") ||
-      ((tag === "BUTTON" || tag === "INPUT") && attr === "formaction")
+      (tag === TAG.FORM && attr === ATTR.ACTION) ||
+      ((tag === TAG.BUTTON || tag === TAG.INPUT) && attr === ATTR.FORMACTION)
     );
   }
 
@@ -642,7 +748,10 @@ class ResponseBodyPayloadGenerator {
     tag: string,
     attr: string,
   ): "click" | "clickHidden" | undefined {
-    if (!((tag === "A" || tag === "AREA") && (attr === "href" || attr === "xlink:href"))) {
+    if (!(
+      (tag === TAG.A || tag === TAG.AREA) &&
+      (attr === ATTR.HREF || attr === ATTR.XLINK_HREF)
+    )) {
       return undefined;
     }
     return tag === "A" && this.isBlankLink(element) ? "clickHidden" : "click";
@@ -651,7 +760,7 @@ class ResponseBodyPayloadGenerator {
   private isBlankLink(element: HTMLElement): boolean {
     const text = this.textOf(element);
     return (
-      (typeof text === "string" ? text : "").trim() === "" &&
+      (typeof text === "string" ? text : "").trim().length === 0 &&
       !element.childNodes.some((child) => child.nodeType === NodeType.ELEMENT_NODE)
     );
   }
@@ -664,7 +773,7 @@ class ResponseBodyPayloadGenerator {
     beforeRef: string,
     contextSet: Set<string>,
   ): void {
-    if (beforeRef.trim() !== "") {
+    if (beforeRef.trim().length > 0) {
       return;
     }
     const cls = this.schemeExecClass(element, attr);
@@ -720,10 +829,10 @@ class ResponseBodyPayloadGenerator {
   // The single URL inside an attribute value that holds the marker: the url= part of a meta
   // refresh, one srcset candidate, one ping entry, else the whole value.
   private urlCarrying(element: HTMLElement, attr: string, value: string, marker: string): string {
-    if ((element.rawTagName || "").toUpperCase() === "META") {
+    if ((element.rawTagName || "").toUpperCase() === TAG.META) {
       return ResponseBodyPayloadGenerator.refreshUrl(value);
     }
-    if (attr === "srcset" || attr === "ping") {
+    if (attr === ATTR.SRCSET || attr === ATTR.PING) {
       const parts = attr === "srcset" ? value.split(/,\s+/) : value.split(/\s+/);
       const part = parts.find((piece) => piece.includes(marker)) ?? value;
       return part.trim().split(/\s+/)[0] ?? part;
@@ -745,13 +854,13 @@ class ResponseBodyPayloadGenerator {
     if (["srcset", "poster", "ping", "background", "lowsrc"].includes(attr)) {
       return "media";
     }
-    if (tag === "META" && attr === "content") {
+    if (tag === TAG.META && attr === ATTR.CONTENT) {
       return ResponseBodyPayloadGenerator.metaUrlSink(element);
     }
-    if (attr === "src") {
+    if (attr === ATTR.SRC) {
       return this.srcSink(tag);
     }
-    if (tag === "OBJECT" && attr === "data") {
+    if (tag === TAG.OBJECT && attr === ATTR.DATA) {
       return "frame";
     }
     return this.formOrLinkSink(element, tag, attr);
@@ -759,27 +868,27 @@ class ResponseBodyPayloadGenerator {
 
   private static metaUrlSink(element: HTMLElement): UrlSink | undefined {
     const equiv = (element.getAttribute("http-equiv") ?? "").toLowerCase();
-    return equiv === "refresh" ? "meta-refresh" : undefined;
+    return equiv === HTTP_EQUIV_REFRESH ? "meta-refresh" : undefined;
   }
 
   private formOrLinkSink(element: HTMLElement, tag: string, attr: string): UrlSink | undefined {
-    if (tag === "FORM" && attr === "action") {
+    if (tag === TAG.FORM && attr === ATTR.ACTION) {
       return this.formSink(element);
     }
-    if ((tag === "BUTTON" || tag === "INPUT") && attr === "formaction") {
+    if ((tag === TAG.BUTTON || tag === TAG.INPUT) && attr === ATTR.FORMACTION) {
       return this.formSink(this.enclosingForm(element));
     }
-    if (attr === "href" || attr === "xlink:href") {
+    if (attr === ATTR.HREF || attr === ATTR.XLINK_HREF) {
       return this.hrefSink(element, tag);
     }
     return undefined;
   }
 
   private srcSink(tag: string): UrlSink | undefined {
-    if (tag === "SCRIPT") {
+    if (tag === TAG.SCRIPT) {
       return "script";
     }
-    if (tag === "IFRAME" || tag === "FRAME" || tag === "EMBED") {
+    if (tag === TAG.IFRAME || tag === TAG.FRAME || tag === TAG.EMBED) {
       return "frame";
     }
     if (["IMG", "VIDEO", "AUDIO", "SOURCE", "TRACK", "INPUT"].includes(tag)) {
@@ -789,19 +898,19 @@ class ResponseBodyPayloadGenerator {
   }
 
   private hrefSink(element: HTMLElement, tag: string): UrlSink | undefined {
-    if (tag === "SCRIPT") {
+    if (tag === TAG.SCRIPT) {
       return "script";
     }
-    if (tag === "A" || tag === "AREA") {
+    if (tag === TAG.A || tag === TAG.AREA) {
       return "link";
     }
-    if (tag === "IMAGE" || tag === "USE") {
+    if (tag === TAG.IMAGE || tag === TAG.USE) {
       return "media";
     }
-    if (tag === "BASE") {
+    if (tag === TAG.BASE) {
       return this.baseHrefSink();
     }
-    return tag === "LINK" ? ResponseBodyPayloadGenerator.linkHrefSink(element) : undefined;
+    return tag === TAG.LINK ? ResponseBodyPayloadGenerator.linkHrefSink(element) : undefined;
   }
 
   private baseHrefSink(): UrlSink {
@@ -810,10 +919,10 @@ class ResponseBodyPayloadGenerator {
 
   private static linkHrefSink(element: HTMLElement): UrlSink | undefined {
     const rel = (element.getAttribute("rel") ?? "").toLowerCase().split(/\s+/);
-    if (rel.includes("modulepreload")) {
+    if (rel.includes(LINK_REL.MODULEPRELOAD)) {
       return "script";
     }
-    if (rel.includes("stylesheet") || rel.includes("import")) {
+    if (rel.includes(LINK_REL.STYLESHEET) || rel.includes(LINK_REL.IMPORT)) {
       return "stylesheet";
     }
     const fetched = ["icon", "apple-touch-icon", "manifest", "preload", "prefetch"];
@@ -826,7 +935,7 @@ class ResponseBodyPayloadGenerator {
       const src = script.getAttribute("src");
       return (
         typeof src === "string" &&
-        src.trim() !== "" &&
+        src.trim().length > 0 &&
         !/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(src.trim())
       );
     });
@@ -834,7 +943,7 @@ class ResponseBodyPayloadGenerator {
 
   private enclosingForm(element: HTMLElement): HTMLElement | undefined {
     for (let node = element.parentNode; node; node = node.parentNode) {
-      if ((node.rawTagName || "").toUpperCase() === "FORM") {
+      if ((node.rawTagName || "").toUpperCase() === TAG.FORM) {
         return node;
       }
     }
@@ -846,11 +955,13 @@ class ResponseBodyPayloadGenerator {
     const inputs: HTMLElement[] = form?.querySelectorAll("input") ?? [];
     const isSensitive = inputs.some((i) => {
       const type = (i.getAttribute("type") ?? "").toLowerCase();
-      if (type === "password") {
+      if (type === INPUT_TYPE.PASSWORD) {
         return true;
       }
       const name = i.getAttribute("name") ?? i.getAttribute("id") ?? "";
-      return type === "hidden" && /csrf|xsrf|token|nonce|auth|session|secret|key/i.test(name);
+      return (
+        type === INPUT_TYPE.HIDDEN && /csrf|xsrf|token|nonce|auth|session|secret|key/i.test(name)
+      );
     });
     return isSensitive ? "form-sensitive" : "form";
   }
@@ -1055,7 +1166,7 @@ class ResponseBodyPayloadGenerator {
   private addTemplateTextHit(node: Node, probe: TemplateProbe, hits: TemplateHit[]): void {
     const parent = node.parentNode;
     const parentTag = (parent?.rawTagName ?? "").toUpperCase();
-    if (parentTag === "SCRIPT" || parentTag === "STYLE") {
+    if (parentTag === TAG.SCRIPT || parentTag === TAG.STYLE) {
       return;
     }
     const text = this.textOf(node);
@@ -1074,7 +1185,7 @@ class ResponseBodyPayloadGenerator {
       return;
     }
     const tag = node.rawTagName.toUpperCase();
-    if (tag === "SCRIPT") {
+    if (tag === TAG.SCRIPT) {
       this.addTemplateScriptHit(node, probe, hits);
     }
     this.addTemplateAttrHits(node, probe, hits);
@@ -1099,7 +1210,11 @@ class ResponseBodyPayloadGenerator {
 
   private addTemplateAttrHits(node: HTMLElement, probe: TemplateProbe, hits: TemplateHit[]): void {
     const rawAttrs: unknown = node.rawAttrs;
-    if (typeof rawAttrs === "string" && !rawAttrs.includes(probe.p) && !rawAttrs.includes("&")) {
+    if (
+      typeof rawAttrs === "string" &&
+      !rawAttrs.includes(probe.p) &&
+      !rawAttrs.includes(CHAR.AMP)
+    ) {
       return;
     }
     const attrs: Record<string, string> = this.attrsOf(node);
@@ -1128,7 +1243,7 @@ class ResponseBodyPayloadGenerator {
       return { scopes: [], dataHtml: false };
     }
     const isHtml = ["data-html", "data-bs-html"].some(
-      (items) => (element?.getAttribute(items) ?? "").toLowerCase() === "true",
+      (items) => (element?.getAttribute(items) ?? "").toLowerCase() === TRUE_VALUE,
     );
     return { scopes: [...scopes], dataHtml: isHtml };
   }
@@ -1186,9 +1301,10 @@ class ResponseBodyPayloadGenerator {
       vue:
         srcs.some((srcUrl) => /(?:^|[/@.-])vue(?:[@./-]|$)/.test(srcUrl)) ||
         /\b(?:Vue\.createApp|new Vue)\b/.test(inline),
-      htmx: srcs.some((srcUrl) => srcUrl.includes("htmx")),
+      htmx: srcs.some((srcUrl) => srcUrl.includes(LIBRARY_MARKER.HTMX)),
       knockout:
-        srcs.some((srcUrl) => srcUrl.includes("knockout")) || inline.includes("ko.applyBindings"),
+        srcs.some((srcUrl) => srcUrl.includes(LIBRARY_MARKER.KNOCKOUT)) ||
+        inline.includes(LIBRARY_MARKER.KNOCKOUT_INLINE),
     };
   }
 
@@ -1365,7 +1481,8 @@ class ResponseBodyPayloadGenerator {
     isInQuote: boolean,
   ): boolean {
     const lower = tagName.toLowerCase();
-    const nodes: HTMLElement[] = lower === "script" ? this.execScripts() : this.select(tagName);
+    const nodes: HTMLElement[] =
+      lower === LOWER_TAG.SCRIPT ? this.execScripts() : this.select(tagName);
     const variants = ResponseBodyPayloadGenerator.escapedVariants(marker);
     for (const element of nodes) {
       const src = sourceOf(element);
@@ -1376,7 +1493,7 @@ class ResponseBodyPayloadGenerator {
         if (this.variantInJsString(src, variants)) {
           return true;
         }
-      } else if (this.variantInElement(element, src, variants, lower === "template")) {
+      } else if (this.variantInElement(element, src, variants, lower === LOWER_TAG.TEMPLATE)) {
         return true;
       }
     }
@@ -1497,7 +1614,7 @@ class ResponseBodyPayloadGenerator {
     payload: string,
     out: Array<{ char: string; context: string }>,
   ): void {
-    const isNameOnly = ctx.context.includes("namePositionOnly");
+    const isNameOnly = ctx.context.includes(CONTEXT_NAME.NAME_POSITION_ONLY);
     for (const kind of ["tagName", "attributeName"] as const) {
       if (ctx.context.includes(kind) && this.markerInNamePosition(marker, kind, isNameOnly)) {
         out.push({ char: payload, context: kind });
@@ -1533,7 +1650,7 @@ class ResponseBodyPayloadGenerator {
     ];
     if (!(
       quoteAttrContexts.some((quoteContext) => ctx.context.includes(quoteContext)) &&
-      (payload === '"' || payload === "'")
+      (payload === CHAR.DOUBLE_QUOTE || payload === CHAR.SINGLE_QUOTE)
     )) {
       return;
     }
@@ -1599,7 +1716,7 @@ class ResponseBodyPayloadGenerator {
 
   private detectJsInQuote(probe: DetectProbe) {
     const { sdk, ctx, prefix, payload, suffix, out } = probe;
-    if (!ctx.context.includes("jsInQuote")) {
+    if (!ctx.context.includes(CONTEXT_NAME.JS_IN_QUOTE)) {
       return;
     }
     const marker = prefix + payload + suffix;
@@ -1700,7 +1817,7 @@ class ResponseBodyPayloadGenerator {
 
   private detectCssInQuote(probe: DetectProbe) {
     const { sdk, ctx, prefix, payload, suffix, out } = probe;
-    if (!ctx.context.includes("cssInQuote")) {
+    if (!ctx.context.includes(CONTEXT_NAME.CSS_IN_QUOTE)) {
       return;
     }
     const marker = prefix + payload + suffix;
@@ -1720,15 +1837,15 @@ class ResponseBodyPayloadGenerator {
 
   private detectSlashSpaceGt(probe: DetectProbe) {
     const { sdk, ctx, payload } = probe;
-    if (!(payload === "/" || payload === " " || payload === ">")) {
+    if (!(payload === CHAR.SLASH || payload === CHAR.SPACE || payload === CHAR.GT)) {
       return;
     }
     sdk.console.log(`[Reflector++] checking [${payload}] is reflected`);
     const marker = probe.prefix + payload + probe.suffix;
-    if (ctx.context.includes("attributeInQuote")) {
+    if (ctx.context.includes(CONTEXT_NAME.ATTRIBUTE_IN_QUOTE)) {
       this.detectSlashSpaceGtInAttr(probe, marker);
     }
-    if (ctx.context.includes("eventHandler")) {
+    if (ctx.context.includes(CONTEXT_NAME.EVENT_HANDLER)) {
       this.detectSlashSpaceGtInHandler(probe, marker);
     }
     this.detectSlashSpaceGtInElement(probe, marker, "script", ["js", "jsInQuote"]);
@@ -1783,7 +1900,7 @@ class ResponseBodyPayloadGenerator {
     if (!ctx.context.includes(plain) && !ctx.context.includes(quoted)) {
       return;
     }
-    const isInQuote = payload === "/";
+    const isInQuote = payload === CHAR.SLASH;
     if (this.isPayloadInSpecifiedContext(tagName, marker, isInQuote)) {
       out.push({ char: payload, context: isInQuote ? quoted : plain });
     }
@@ -1791,10 +1908,13 @@ class ResponseBodyPayloadGenerator {
 
   private detectSlashSpaceGtInJson(probe: DetectProbe, marker: string): void {
     const { ctx, payload, out } = probe;
-    if (!ctx.context.includes("jsonInQuote") && !ctx.context.includes("json")) {
+    if (
+      !ctx.context.includes(CONTEXT_NAME.JSON_IN_QUOTE) &&
+      !ctx.context.includes(CONTEXT_NAME.JSON)
+    ) {
       return;
     }
-    const isQuoted = ctx.context.includes("jsonInQuote");
+    const isQuoted = ctx.context.includes(CONTEXT_NAME.JSON_IN_QUOTE);
     if (this.markerInJsonScriptBlock(marker, isQuoted)) {
       out.push({ char: payload, context: isQuoted ? "jsonInQuote" : "json" });
     }
@@ -1807,7 +1927,7 @@ class ResponseBodyPayloadGenerator {
     suffix: string,
     out: Array<{ char: string; context: string }>,
   ) {
-    if (payload !== "<") {
+    if (payload !== CHAR.LT) {
       return;
     }
     const markers = this.variantsOf(prefix + payload + suffix);
@@ -1837,49 +1957,50 @@ class ResponseBodyPayloadGenerator {
       },
       {
         context: "srcdocHtmlInQuote",
-        isWanted: contexts.includes("srcdocHtmlInQuote"),
+        isWanted: contexts.includes(CONTEXT_NAME.SRCDOC_HTML_IN_QUOTE),
         holds: (candidate) => this.markerInSrcdoc(candidate, true),
       },
       {
         context: "srcdocHtml",
-        isWanted: contexts.includes("srcdocHtml"),
+        isWanted: contexts.includes(CONTEXT_NAME.SRCDOC_HTML),
         holds: (candidate) => this.markerInSrcdoc(candidate, false),
       },
       {
         context: "templateHtml",
-        isWanted: contexts.includes("templateHtml"),
+        isWanted: contexts.includes(CONTEXT_NAME.TEMPLATE_HTML),
         holds: (candidate) =>
           this.isPayloadInSpecifiedContext("template", candidate, false) ||
           this.markerInTemplateRaw(candidate),
       },
       {
         context: "jsonInQuote",
-        isWanted: contexts.includes("jsonInQuote"),
+        isWanted: contexts.includes(CONTEXT_NAME.JSON_IN_QUOTE),
         holds: (candidate) => this.markerInJsonScriptBlock(candidate, true),
       },
       {
         context: "json",
-        isWanted: contexts.includes("json") && !contexts.includes("jsonInQuote"),
+        isWanted:
+          contexts.includes(CONTEXT_NAME.JSON) && !contexts.includes(CONTEXT_NAME.JSON_IN_QUOTE),
         holds: (candidate) => this.markerInJsonScriptBlock(candidate, false),
       },
       {
         context: "rawtextElement",
-        isWanted: contexts.includes("rawtextElement"),
+        isWanted: contexts.includes(CONTEXT_NAME.RAWTEXT_ELEMENT),
         holds: (candidate) => this.containsTextOutsideTags(candidate, []),
       },
       {
         context: "svgContext",
-        isWanted: contexts.includes("svgContext"),
+        isWanted: contexts.includes(CONTEXT_NAME.SVG_CONTEXT),
         holds: (candidate) => this.containsTextOutsideTags(candidate, []),
       },
       {
         context: "mathContext",
-        isWanted: contexts.includes("mathContext"),
+        isWanted: contexts.includes(CONTEXT_NAME.MATH_CONTEXT),
         holds: (candidate) => this.containsTextOutsideTags(candidate, []),
       },
       {
         context: "htmlComment",
-        isWanted: contexts.includes("htmlComment"),
+        isWanted: contexts.includes(CONTEXT_NAME.HTML_COMMENT),
         holds: (candidate) => this.markerInComment(candidate),
       },
       {
@@ -1897,7 +2018,7 @@ class ResponseBodyPayloadGenerator {
     suffix: string,
     out: Array<{ char: string; context: string }>,
   ) {
-    if (!(payload === "\\" || payload === "")) {
+    if (!(payload === CHAR.BACKSLASH || payload.length === 0)) {
       return;
     }
     const marker = prefix + payload + suffix;
@@ -1912,7 +2033,9 @@ class ResponseBodyPayloadGenerator {
 
   private static hasJsInQuote(out: Array<{ char: string; context: string }>): boolean {
     return out.some(
-      (result) => result.context === "jsInQuote" || result.context === "jsInQuoteEscaped",
+      (result) =>
+        result.context === CONTEXT_NAME.JS_IN_QUOTE ||
+        result.context === CONTEXT_NAME.JS_IN_QUOTE_ESCAPED,
     );
   }
 
@@ -1974,7 +2097,7 @@ class ResponseBodyPayloadGenerator {
     suffix: string,
     out: Array<{ char: string; context: string }>,
   ): void {
-    if (payload === "\\" || payload === "") {
+    if (payload === CHAR.BACKSLASH || payload.length === 0) {
       return;
     }
     const marker = prefix + payload + suffix;
@@ -2017,7 +2140,7 @@ class ResponseBodyPayloadGenerator {
       : contexts.includes(rule.plain) && this.unquotedGtBreakout(payload, marker);
     if (isIn) {
       const context =
-        contexts.includes(rule.inQuote) && payload !== ">" ? rule.inQuote : rule.plain;
+        contexts.includes(rule.inQuote) && payload !== CHAR.GT ? rule.inQuote : rule.plain;
       probe.out.push({ char: payload, context });
     }
   }
@@ -2260,7 +2383,7 @@ class ResponseBodyPayloadGenerator {
     if (pos === -1) {
       return false;
     }
-    if (attrQuote === "" || !marker.includes(attrQuote)) {
+    if (attrQuote.length === 0 || !marker.includes(attrQuote)) {
       return true;
     }
     const { quote, open } = this.jsQuoteOpenAt(decodedValue, pos);
@@ -2494,7 +2617,7 @@ class ResponseBodyPayloadGenerator {
   private markerInMetaRefresh(marker: string): boolean {
     for (const element of this.select("meta")) {
       const httpEquiv = (element.getAttribute("http-equiv") || "").toLowerCase();
-      if (httpEquiv !== "refresh") {
+      if (httpEquiv !== HTTP_EQUIV_REFRESH) {
         continue;
       }
       const raw = this.getRawAttrDetail(element, "content");
@@ -2508,7 +2631,7 @@ class ResponseBodyPayloadGenerator {
   // A ">" whose marker starts in an unquoted attribute value ends the value and its tag.
   // (The tag-span fallback needs the whole marker inside the tag, which this ">" ends.)
   private unquotedGtBreakout(payload: string, marker: string): boolean {
-    if (payload !== ">") {
+    if (payload !== CHAR.GT) {
       return false;
     }
     let pos = this.body.indexOf(marker);
@@ -2536,7 +2659,7 @@ class ResponseBodyPayloadGenerator {
       if (raw.value.includes(marker)) {
         return true;
       }
-      if (marker.includes("<") && this.attrsOf(element)["srcdoc"]?.includes(marker)) {
+      if (marker.includes(CHAR.LT) && this.attrsOf(element)["srcdoc"]?.includes(marker)) {
         return true;
       }
     }
@@ -2583,7 +2706,7 @@ class ResponseBodyPayloadGenerator {
   private markerInImportMap(marker: string, isInQuote: boolean): boolean {
     for (const element of this.select("script")) {
       const type = (element.getAttribute("type") || "").toLowerCase();
-      if (type !== "importmap") {
+      if (type !== IMPORTMAP_TYPE) {
         continue;
       }
       const src = sourceOf(element);
@@ -2950,7 +3073,7 @@ class ResponseBodyPayloadGenerator {
       return undefined;
     }
     const tag = (node.rawTagName || "").toUpperCase();
-    return tag === "SCRIPT" || tag === "STYLE" || tag === "TEMPLATE" ? tag : undefined;
+    return tag === TAG.SCRIPT || tag === TAG.STYLE || tag === TAG.TEMPLATE ? tag : undefined;
   }
 
   private handleScriptText(hit: ScriptHit, node: HTMLElement, sdk: LogSdk): boolean {
@@ -2970,7 +3093,7 @@ class ResponseBodyPayloadGenerator {
       return this.addExecutableScriptProbes(hit, typeAttr);
     }
     const lowerType = (typeAttr || "").toLowerCase();
-    if (lowerType === "importmap") {
+    if (lowerType === IMPORTMAP_TYPE) {
       const { context } = this.addJsonScriptProbes(hit, "importMapString", "importMap");
       return `[Reflector++][gen] SCRIPT hit: type="importmap" ctx=${context}`;
     }
@@ -2999,7 +3122,7 @@ class ResponseBodyPayloadGenerator {
     const quotes = this.getQuoteInfo(hit.text, hit.reflectedValue);
     const quote = quotes[0] || "";
     let ctx = "js";
-    if (quote === "`") {
+    if (quote === CHAR.BACKTICK) {
       ctx = "jsTemplateLiteral";
       payloadSet.add("`");
       payloadSet.add("\\");
@@ -3020,7 +3143,7 @@ class ResponseBodyPayloadGenerator {
       payloadSet.add(quote);
       payloadSet.add("\\");
       ctx = "jsInQuote";
-      contextSet.add(quote === '"' ? "jsInDQuote" : "jsInSQuote");
+      contextSet.add(quote === CHAR.DOUBLE_QUOTE ? "jsInDQuote" : "jsInSQuote");
       for (const quoteMark of ["'", '"', "`"]) {
         if (quoteMark !== quote) {
           payloadSet.add(quoteMark);
@@ -3138,10 +3261,10 @@ class ResponseBodyPayloadGenerator {
       return true;
     }
     const tag = parent.rawTagName.toUpperCase();
-    if (tag === "SCRIPT") {
+    if (tag === TAG.SCRIPT) {
       return this.handleScriptText(hit, parent, sdk);
     }
-    if (tag === "STYLE") {
+    if (tag === TAG.STYLE) {
       return this.handleStyleText(text, reflectedValue, payloadSet, contextSet);
     }
     return this.handleFlowText(parent, tag, hit);
@@ -3158,7 +3281,7 @@ class ResponseBodyPayloadGenerator {
       contextSet.add("rawtextElement");
       // <plaintext> has no end tag: everything after it is text, so there is
       // no closing tag to probe and the reflection stays sealed.
-      const closingTag = tag === "PLAINTEXT" ? undefined : `</${tag.toLowerCase()}>`;
+      const closingTag = tag === TAG.PLAINTEXT ? undefined : `</${tag.toLowerCase()}>`;
       this.addRawtextProbes(payloadSet, closingTag);
       return true;
     }
@@ -3167,7 +3290,7 @@ class ResponseBodyPayloadGenerator {
       ResponseBodyPayloadGenerator.SVG_MATH_ELEMENTS,
     );
     if (svgMathAncestor) {
-      contextSet.add(svgMathAncestor === "SVG" ? "svgContext" : "mathContext");
+      contextSet.add(svgMathAncestor === TAG.SVG ? "svgContext" : "mathContext");
       this.addSvgProbes(payloadSet);
       return true;
     }
@@ -3197,7 +3320,7 @@ class ResponseBodyPayloadGenerator {
   private collectCommentTexts(): string[] {
     const texts: string[] = [];
     for (const node of this.nodes()) {
-      if (node.nodeType !== NodeType.COMMENT_NODE && node.constructor.name !== "CommentNode") {
+      if (node.nodeType !== NodeType.COMMENT_NODE && node.constructor.name !== NODE_CLASS.COMMENT) {
         continue;
       }
       const text = this.textOf(node);
@@ -3229,7 +3352,7 @@ class ResponseBodyPayloadGenerator {
     contextSet: Set<string>,
   ): boolean {
     const isCommentNode =
-      node.nodeType === NodeType.COMMENT_NODE || node.constructor.name === "CommentNode";
+      node.nodeType === NodeType.COMMENT_NODE || node.constructor.name === NODE_CLASS.COMMENT;
     const text = isCommentNode ? this.textOf(node) : undefined;
     if (typeof text !== "string" || !text.includes(reflectedValue)) {
       return false;
@@ -3283,7 +3406,7 @@ class ResponseBodyPayloadGenerator {
       this.addEventHandlerAttrContext(hit);
       return;
     }
-    if (hit.lower === "style") {
+    if (hit.lower === ATTR.STYLE) {
       this.addStyleAttrContext(hit);
       return;
     }
@@ -3291,7 +3414,7 @@ class ResponseBodyPayloadGenerator {
       this.addUrlAttrContext(hit);
       return;
     }
-    if (hit.lower === "srcset") {
+    if (hit.lower === ATTR.SRCSET) {
       ResponseBodyPayloadGenerator.addSrcsetAttrContext(hit);
       return;
     }
@@ -3395,10 +3518,10 @@ class ResponseBodyPayloadGenerator {
 
   // Whether a META refresh or IFRAME srcdoc value took the reflection.
   private addTagAttrContext(hit: AttrHit): boolean {
-    if (hit.tagName === "META" && hit.lower === "content") {
+    if (hit.tagName === TAG.META && hit.lower === ATTR.CONTENT) {
       return ResponseBodyPayloadGenerator.addMetaRefreshContext(hit);
     }
-    if (hit.tagName === "IFRAME" && hit.lower === "srcdoc") {
+    if (hit.tagName === TAG.IFRAME && hit.lower === ATTR.SRCDOC) {
       ResponseBodyPayloadGenerator.addSrcdocAttrContext(hit);
       return true;
     }
@@ -3408,7 +3531,7 @@ class ResponseBodyPayloadGenerator {
   private static addMetaRefreshContext(hit: AttrHit): boolean {
     const { payloadSet, contextSet } = hit;
     const httpEquiv = (hit.el.getAttribute("http-equiv") || "").toLowerCase();
-    if (!(httpEquiv === "refresh" && /url\s*=/.test(hit.decoded))) {
+    if (!(httpEquiv === HTTP_EQUIV_REFRESH && /url\s*=/.test(hit.decoded))) {
       return false;
     }
     contextSet.add("metaRefresh");
@@ -3460,7 +3583,7 @@ class ResponseBodyPayloadGenerator {
   private addPlainAttrContext(hit: AttrHit): void {
     const { raw, lower, reflectedValue, contextSet } = hit;
     this.noteAnimateTarget(hit);
-    if (lower === "id" || lower === "name") {
+    if (lower === ATTR.ID || lower === ATTR.NAME) {
       contextSet.add("domClobber");
     }
     if (!raw) {
@@ -3476,7 +3599,10 @@ class ResponseBodyPayloadGenerator {
 
   private noteAnimateTarget(hit: AttrHit): void {
     const { tagName, lower } = hit;
-    if ((tagName === "ANIMATE" || tagName === "SET") && ["values", "to", "from"].includes(lower)) {
+    if (
+      (tagName === TAG.ANIMATE || tagName === TAG.SET) &&
+      ["values", "to", "from"].includes(lower)
+    ) {
       const attrVal = hit.raw?.value ?? hit.decoded;
       this.noteSchemeTarget(
         hit.el,
@@ -3624,7 +3750,7 @@ class ResponseBodyPayloadGenerator {
       payloadSet.add("<");
     }
     if (
-      (contextSet.has("html") || contextSet.size === 0) &&
+      (contextSet.has(CONTEXT_NAME.HTML) || contextSet.size === 0) &&
       this.isEarlyReflection(reflectedValue)
     ) {
       contextSet.add("htmlBaseInjection");

@@ -518,9 +518,6 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
     },
-    "local/no-literal-comparison": {
-      "count": 140
-    },
     "no-empty": {
       "count": 2
     },
@@ -528,7 +525,7 @@
       "count": 3
     },
     "sonarjs/no-duplicate-string": {
-      "count": 2
+      "count": 1
     },
     "sonarjs/prefer-regexp-exec": {
       "count": 1
