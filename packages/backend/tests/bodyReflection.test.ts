@@ -36,12 +36,12 @@ function echoedPage(spec: ProbeSpec): string {
 // Helper to build a minimal SDK with controllable probe responses
 function makeSdk(probeResponder?: (spec: ProbeSpec) => ProbeReply): ScanSdk {
   return fakeScanSdk(async (spec) => {
-    const r = probeResponder ? probeResponder(spec) : undefined;
-    const bodyText = r?.body ?? echoedPage(spec);
+    const response = probeResponder ? probeResponder(spec) : undefined;
+    const bodyText = response?.body ?? echoedPage(spec);
     return fakeExchange(
       fakeResponse(
-        { code: r?.code ?? 200, body: bodyText },
-        { getHeader: (name) => replyHeader(r, name) },
+        { code: response?.code ?? 200, body: bodyText },
+        { getHeader: (name) => replyHeader(response, name) },
       ),
     );
   }, vi.fn());
@@ -107,11 +107,11 @@ function qsEchoSdk(
 }
 
 function decodedQs(query: string): string {
-  const m = query.match(/qs=([^&]*)/);
+  const found = query.match(/qs=([^&]*)/);
   try {
-    return decodeURIComponent(m?.[1] ?? "");
+    return decodeURIComponent(found?.[1] ?? "");
   } catch {
-    return m?.[1] ?? "";
+    return found?.[1] ?? "";
   }
 }
 
@@ -147,7 +147,7 @@ describe("checkBodyReflections (expanded)", () => {
     expect(out.length).toBe(0);
     const signals = getEncodedSignals(input);
     if (signals) {
-      expect(signals.some((s) => s.name === "p")).toBe(true);
+      expect(signals.some((signal) => signal.name === "p")).toBe(true);
     }
   });
 
@@ -160,7 +160,7 @@ describe("checkBodyReflections (expanded)", () => {
         }),
       };
       await checkBodyReflections(input, makeSdk());
-      return (getEncodedSignals(input) ?? []).map((s) => s.name);
+      return (getEncodedSignals(input) ?? []).map((signal) => signal.name);
     };
     expect(await record("text/html")).toEqual(["p"]);
     expect(await record("application/json")).toEqual([]);
@@ -231,7 +231,7 @@ describe("checkBodyReflections (expanded)", () => {
       sdk,
     );
 
-    const match = out.find((r) => r.name.includes(pathSeg));
+    const match = out.find((reflected) => reflected.name.includes(pathSeg));
     if (match) {
       expect(match.reflectionCount).toBe(1);
     }
@@ -276,7 +276,7 @@ describe("checkBodyReflections (expanded)", () => {
       sdk,
     );
 
-    const match = out.find((r) => r.name.includes(pathSeg));
+    const match = out.find((reflected) => reflected.name.includes(pathSeg));
     expect(match).toBeUndefined();
   });
 
@@ -312,7 +312,7 @@ describe("checkBodyReflections (expanded)", () => {
       true,
     );
 
-    const match = out.find((r) => r.name.includes(pathSeg));
+    const match = out.find((reflected) => reflected.name.includes(pathSeg));
     expect(match).toBeUndefined();
   });
 
@@ -340,7 +340,9 @@ describe("checkBodyReflections (expanded)", () => {
       true,
     );
 
-    const match = out.find((r) => r.name.includes(pathSeg) && r.source === "Path");
+    const match = out.find(
+      (reflected) => reflected.name.includes(pathSeg) && reflected.source === "Path",
+    );
     expect(match).toBeUndefined();
   });
 
@@ -441,22 +443,22 @@ describe("value-sensitive dedup for URL params (error-gated reflections)", () =>
 
   test("once confirmed, a further value of the same param is deduped by name", async () => {
     const sdk = rawEchoSdk();
-    const r1 = await checkBodyReflections(
+    const first = await checkBodyReflections(
       {
         request: baseRequest("qs=reflectA"),
         response: makeResponse("<html><body>reflectA</body></html>"),
       },
       sdk,
     );
-    expect(r1.length).toBeGreaterThan(0); // confirmed -> markConfirmed(qs)
-    const r2 = await checkBodyReflections(
+    expect(first.length).toBeGreaterThan(0); // confirmed -> markConfirmed(qs)
+    const second = await checkBodyReflections(
       {
         request: baseRequest("qs=reflectB"),
         response: makeResponse("<html><body>reflectB</body></html>"),
       },
       sdk,
     );
-    expect(r2.length).toBe(0); // deduped by name, not re-probed
+    expect(second.length).toBe(0); // deduped by name, not re-probed
   });
 });
 
@@ -501,7 +503,7 @@ describe("reflection count from the first probe batch", () => {
   });
 
   test("falls back to a count probe when the first batch changed the status", async () => {
-    const { sdk, countProbeValues } = echoSdk((v) => (/['"\\`]/.test(v) ? 500 : 200));
+    const { sdk, countProbeValues } = echoSdk((value) => (/['"\\`]/.test(value) ? 500 : 200));
     const out = await checkBodyReflections(
       {
         request: baseRequest("qs=reflectD"),
@@ -540,6 +542,6 @@ describe("no declared charset, escapes stripped", () => {
       { request: baseRequest(`a=alpha1&b=bravo2`), response },
       makeSdk(),
     );
-    expect(out.filter((p) => p.context === "No Charset Declared")).toHaveLength(1);
+    expect(out.filter((param) => param.context === "No Charset Declared")).toHaveLength(1);
   });
 });

@@ -37,9 +37,6 @@
     "func-style": {
       "count": 1
     },
-    "id-length": {
-      "count": 16
-    },
     "local/no-literal-comparison": {
       "count": 4
     }
@@ -47,9 +44,6 @@
   "packages/backend/src/analysis/bodyReflection/caseFold.ts": {
     "func-style": {
       "count": 1
-    },
-    "id-length": {
-      "count": 2
     }
   },
   "packages/backend/src/analysis/bodyReflection/context.ts": {
@@ -65,16 +59,8 @@
     "func-style": {
       "count": 4
     },
-    "id-length": {
-      "count": 1
-    },
     "local/no-literal-comparison": {
       "count": 1
-    }
-  },
-  "packages/backend/src/analysis/bodyReflection/encodedSignalDetection.ts": {
-    "id-length": {
-      "count": 3
     }
   },
   "packages/backend/src/analysis/bodyReflection/probeRunner.ts": {
@@ -92,9 +78,6 @@
     },
     "func-style": {
       "count": 4
-    },
-    "id-length": {
-      "count": 88
     },
     "local/no-literal-comparison": {
       "count": 22
@@ -118,9 +101,6 @@
     },
     "func-style": {
       "count": 3
-    },
-    "id-length": {
-      "count": 6
     }
   },
   "packages/backend/src/analysis/cache.ts": {
@@ -343,9 +323,6 @@
     },
     "func-style": {
       "count": 2
-    },
-    "id-length": {
-      "count": 52
     },
     "local/no-literal-comparison": {
       "count": 91
@@ -745,9 +722,6 @@
     "func-style": {
       "count": 1
     },
-    "id-length": {
-      "count": 12
-    },
     "no-useless-escape": {
       "count": 2
     },
@@ -816,9 +790,6 @@
   "packages/backend/tests/contextResolution.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
-    },
-    "id-length": {
-      "count": 2
     }
   },
   "packages/backend/tests/contextUtil.test.ts": {
@@ -890,11 +861,6 @@
       "count": 13
     }
   },
-  "packages/backend/tests/earlyReflection.test.ts": {
-    "id-length": {
-      "count": 3
-    }
-  },
   "packages/backend/tests/encodedSignalDetection.test.ts": {
     "@typescript-eslint/naming-convention": {
       "count": 1
@@ -904,9 +870,6 @@
     },
     "func-style": {
       "count": 2
-    },
-    "id-length": {
-      "count": 4
     }
   },
   "packages/backend/tests/encodedSignalsStore.test.ts": {
@@ -1094,9 +1057,6 @@
   "packages/backend/tests/ladderEscalation.test.ts": {
     "func-style": {
       "count": 1
-    },
-    "id-length": {
-      "count": 8
     }
   },
   "packages/backend/tests/markerContext.test.ts": {
@@ -1212,9 +1172,6 @@
     },
     "func-style": {
       "count": 17
-    },
-    "id-length": {
-      "count": 61
     }
   },
   "packages/backend/tests/probes.test.ts": {
@@ -1223,9 +1180,6 @@
     },
     "@typescript-eslint/require-await": {
       "count": 5
-    },
-    "id-length": {
-      "count": 2
     }
   },
   "packages/backend/tests/queryUtil.test.ts": {
@@ -1468,9 +1422,6 @@
     },
     "func-style": {
       "count": 13
-    },
-    "id-length": {
-      "count": 3
     }
   },
   "packages/backend/tests/responseHeaderPayloadGenerator.test.ts": {
@@ -1531,9 +1482,6 @@
   "packages/backend/tests/scriptCloseCase.test.ts": {
     "func-style": {
       "count": 3
-    },
-    "id-length": {
-      "count": 13
     }
   },
   "packages/backend/tests/serverDecodedBaseline.test.ts": {
@@ -1575,11 +1523,6 @@
     },
     "id-length": {
       "count": 5
-    }
-  },
-  "packages/backend/tests/strayLt.test.ts": {
-    "id-length": {
-      "count": 3
     }
   },
   "packages/backend/tests/svgScriptEntity.test.ts": {

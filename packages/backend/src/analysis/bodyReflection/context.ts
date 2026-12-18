@@ -85,7 +85,7 @@ export const getReflectionContext = (
   };
 
   for (const [start, end] of matches) {
-    const containing = tags.find((t) => t.start < start && t.end > end);
+    const containing = tags.find((tag) => tag.start < start && tag.end > end);
     if (!containing) {
       return CONTEXTS.OUT_OF_TAG;
     }

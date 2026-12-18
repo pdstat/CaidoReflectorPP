@@ -8,12 +8,12 @@ import type { ScanSdk } from "#net/probeLimiter";
 // `target` with `key` replaced by `value`; its other methods stay bound to `target`.
 function withMember<T extends object>(target: T, key: string, value: unknown): T {
   return new Proxy(target, {
-    get(t, k): unknown {
+    get(target, k): unknown {
       if (k === key) {
         return value;
       }
-      const v = Reflect.get(t, k);
-      return typeof v === "function" ? v.bind(t) : v;
+      const member = Reflect.get(target, k);
+      return typeof member === "function" ? member.bind(target) : member;
     },
   });
 }

@@ -123,7 +123,7 @@ export async function checkBodyReflections(
   // If the scan is aborted (throttled host, deadline), these params were never fully
   // tested: release them so the next request carrying them is probed again. Snapshot
   // first -- modifyAmbiguousParameters rewrites short values in place.
-  const enumerated = requestParameters.map((p) => ({ ...p }));
+  const enumerated = requestParameters.map((param) => ({ ...param }));
   sdk.scan.onAbort.push(() => reqParamsStore.get().release(endpoint, enumerated));
   let own: OwnBaseline[];
   [input, requestParameters, own] = await modifyAmbiguousParameters(sdk, input, requestParameters);
@@ -134,18 +134,18 @@ export async function checkBodyReflections(
     checkBodyParams(
       input,
       sdk,
-      requestParameters.filter((p) => !ownKeys.has(paramId(p))),
+      requestParameters.filter((param) => !ownKeys.has(paramId(param))),
       logUnconfirmed,
       { reflectedOut, baseline: { request, response: input.response } },
     ),
-    ...own.map((o) =>
-      checkOwnBaseline(input, sdk, { ...o, request }, logUnconfirmed, reflectedOut),
+    ...own.map((ownParam) =>
+      checkOwnBaseline(input, sdk, { ...ownParam, request }, logUnconfirmed, reflectedOut),
     ),
   ]);
   return [...shared, ...apart.flat()];
 }
 
-const paramId = (p: RequestParameter): string => `${p.source}:${p.key}`;
+const paramId = (param: RequestParameter): string => `${param.source}:${param.key}`;
 
 // A param probed against the response its random value got, with probes sent from `request`:
 // the finding says which response, since its matches index that one, not the one reported.
@@ -162,12 +162,12 @@ async function checkOwnBaseline(
     baseline: { request, response },
   });
   const body: string = response.getBody()?.toText() || "";
-  const at = body.indexOf(param.value ?? "");
+  const foundAt = body.indexOf(param.value ?? "");
   const around = body
-    .slice(Math.max(0, at - 40), at + (param.value ?? "").length + 40)
+    .slice(Math.max(0, foundAt - 40), foundAt + (param.value ?? "").length + 40)
     .replace(/\s+/g, " ");
   const evidence = `${param.key}=${param.value} got a ${response.getCode()}: ...${around}...`;
-  return found.map((p) => ({ ...p, evidence }));
+  return found.map((param) => ({ ...param, evidence }));
 }
 
 function contentTypeBaseOf(rawContentType: string | string[] | undefined): string | undefined {
@@ -229,21 +229,25 @@ export async function checkBodyParams(
   };
   // Params probe concurrently; the probe limiter caps how many requests are in flight.
   const results = await Promise.all(params.map((param) => checkParameter(scan, param)));
-  const found = results.filter((r): r is ReflectedParameter => r !== undefined);
-  return [...found.map((r) => withMetaBody(r, reflectedOut)), ...scan.extra];
+  const found = results.filter((result): result is ReflectedParameter => result !== undefined);
+  return [...found.map((reflected) => withMetaBody(reflected, reflectedOut)), ...scan.extra];
 }
 
 // A meta charset value is high once other text in the body (another reflection of it, or of
 // another param) can be re-read in the charset it sets.
-function withMetaBody(r: ReflectedParameter, reflectedOut: RequestParameter[]): ReflectedParameter {
+function withMetaBody(
+  reflected: ReflectedParameter,
+  reflectedOut: RequestParameter[],
+): ReflectedParameter {
   const other =
-    (r.reflectionCount ?? r.matches.length) > 1 || reflectedOut.some((p) => p.key !== r.name);
-  const context = metaWithBody(r.context, other);
-  if (context === r.context) {
-    return r;
+    (reflected.reflectionCount ?? reflected.matches.length) > 1 ||
+    reflectedOut.some((param) => param.key !== reflected.name);
+  const context = metaWithBody(reflected.context, other);
+  if (context === reflected.context) {
+    return reflected;
   }
   return {
-    ...r,
+    ...reflected,
     context,
     severity: classifySeverity({ confirmed: true, context, allowedChars: [], header: false }),
   };
@@ -783,11 +787,11 @@ function rankOf(scan: BodyScan, probes: ProbeResult): number {
 // The chars a meta finding reports: a raw ";" counts in a CSP even where the attribute
 // detector does not take it as a breakout.
 function metaChars(
-  at: NonNullable<ReturnType<typeof metaTagAt>>,
+  metaTag: NonNullable<ReturnType<typeof metaTagAt>>,
   allowed: string[],
   literal?: Set<string>,
 ): string[] {
-  return at.kind === "csp" && literal?.has(";") && !allowed.includes(";")
+  return metaTag.kind === "csp" && literal?.has(";") && !allowed.includes(";")
     ? [...allowed, ";"]
     : allowed;
 }
@@ -796,7 +800,7 @@ function withExtraPayload(generated: GeneratedPayload, extra: string[]): Generat
   if (extra.length === 0) {
     return generated;
   }
-  const add = extra.filter((c) => !generated.payload.includes(c));
+  const add = extra.filter((char) => !generated.payload.includes(char));
   return add.length ? { ...generated, payload: [...generated.payload, ...add] } : generated;
 }
 
@@ -809,7 +813,7 @@ function noteCharset(
   escapes: boolean,
   resolvedCtx: string,
 ): void {
-  if (!escapes && scan.extra.some((r) => r.context === charsetLabel(false, ""))) {
+  if (!escapes && scan.extra.some((result) => result.context === charsetLabel(false, ""))) {
     return;
   }
   const context = charsetLabel(escapes, resolvedCtx);
@@ -947,7 +951,7 @@ function lacksBreakout(
   allowedChars: string[],
 ): boolean {
   const gateCanonical = toCanonical(resolvedCtx);
-  const noBreakoutChar = !allowedChars.some((c) => c !== "");
+  const noBreakoutChar = !allowedChars.some((char) => char !== "");
   const isInert = severity === "low" || noBreakoutChar;
   if (isInert && gateCanonical && NEEDS_BREAKOUT.has(gateCanonical)) {
     return true;
@@ -961,10 +965,10 @@ function otherContextsOf(
 ): Record<string, number> | undefined {
   const otherContexts: Record<string, number> = {};
   const primaryCanonical = toCanonical(resolvedCtx);
-  for (const c of contextInfo.context) {
-    const cc = toCanonical(c);
-    if (cc && cc !== primaryCanonical) {
-      otherContexts[cc] = (otherContexts[cc] ?? 0) + 1;
+  for (const ctx of contextInfo.context) {
+    const canonical = toCanonical(ctx);
+    if (canonical && canonical !== primaryCanonical) {
+      otherContexts[canonical] = (otherContexts[canonical] ?? 0) + 1;
     }
   }
   return Object.keys(otherContexts).length > 0 ? otherContexts : undefined;

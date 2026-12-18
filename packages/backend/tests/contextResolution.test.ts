@@ -79,13 +79,13 @@ describe("resolveBestContext", () => {
   });
 
   test("names the quote enclosing a srcdoc value", () => {
-    const dq = resolveBestContext(matches, html, undefined, {
+    const doubleQuoted = resolveBestContext(matches, html, undefined, {
       context: ["srcdocHtmlInQuote", "attrInDQuote"],
     });
-    const sq = resolveBestContext(matches, html, undefined, {
+    const singleQuoted = resolveBestContext(matches, html, undefined, {
       context: ["srcdocHtmlInQuote", "attrInSQuote"],
     });
-    expect([dq, sq]).toEqual(['Iframe Srcdoc (")', "Iframe Srcdoc (')"]);
+    expect([doubleQuoted, singleQuoted]).toEqual(['Iframe Srcdoc (")', "Iframe Srcdoc (')"]);
   });
 
   test("maps templateHtml to Template HTML", () => {

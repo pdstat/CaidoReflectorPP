@@ -58,11 +58,11 @@ describe("sendProbe", () => {
     ];
     const sent: Array<{ query: string; cookie: string[] | undefined; body: string | undefined }> =
       [];
-    const sdk = probeSdk(async (s) => {
+    const sdk = probeSdk(async (spec) => {
       sent.push({
-        query: s.getQuery(),
-        cookie: s.getHeader("Cookie"),
-        body: s.getBody()?.toText(),
+        query: spec.getQuery(),
+        cookie: spec.getHeader("Cookie"),
+        body: spec.getBody()?.toText(),
       });
       return fakeExchange(makeResponse("", 200));
     });
@@ -100,9 +100,9 @@ describe("modifyAmbiguousParameters", () => {
     const [updatedInput, newParams] = await modifyAmbiguousParameters(sdk, input, params);
     // Input replaced with bulk probe response (not strictly asserting identity; ensure values changed)
     expect(updatedInput).not.toBe(input);
-    for (const p of newParams) {
-      expect(p.value).toBeDefined();
-      expect((p.value as string).length).toBeGreaterThan(2); // randomized length 8
+    for (const param of newParams) {
+      expect(param.value).toBeDefined();
+      expect((param.value as string).length).toBeGreaterThan(2); // randomized length 8
     }
   });
 

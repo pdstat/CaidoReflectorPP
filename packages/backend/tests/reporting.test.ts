@@ -196,7 +196,7 @@ describe("generateReport", () => {
     };
     const body = " ".repeat(500);
     const out = generateReport(param, body);
-    const snippetLines = out.split("\n").filter((l) => /^\d+\. /.test(l));
+    const snippetLines = out.split("\n").filter((line) => /^\d+\. /.test(line));
     expect(snippetLines.length).toBeLessThanOrEqual(3);
   });
 });
@@ -1150,7 +1150,7 @@ describe("generateReport — new contexts", () => {
 });
 
 describe("generateReport - standalone JS response PoC", () => {
-  const mk = (over: Partial<AnalyzedReflectedParameter>): AnalyzedReflectedParameter => ({
+  const makeParam = (over: Partial<AnalyzedReflectedParameter>): AnalyzedReflectedParameter => ({
     name: "cbName",
     matches: [[10, 14]],
     context: "jsInQuote",
@@ -1163,7 +1163,7 @@ describe("generateReport - standalone JS response PoC", () => {
   });
 
   test("JS-string reflection in a JS response suggests a JS-only breakout, not </script>", () => {
-    const out = generateReport(mk({ isJsResponse: true }));
+    const out = generateReport(makeParam({ isJsResponse: true }));
     expect(out).toContain("String breakout");
     expect(out).not.toContain("</script>");
     expect(out).not.toContain("script escape via `<`");
@@ -1171,14 +1171,14 @@ describe("generateReport - standalone JS response PoC", () => {
   });
 
   test("the same reflection inline (not a JS response) keeps the </script> PoC", () => {
-    const out = generateReport(mk({ isJsResponse: false }));
+    const out = generateReport(makeParam({ isJsResponse: false }));
     expect(out).toContain("script escape via `<`");
     expect(out).toContain('Test: `"</script><svg onload=alert(1)>`');
   });
 
   test("code-position reflection in a JS response suggests direct execution", () => {
     const out = generateReport(
-      mk({ context: "js", aggressive: [";", "(", ")"], isJsResponse: true }),
+      makeParam({ context: "js", aggressive: [";", "(", ")"], isJsResponse: true }),
     );
     expect(out).toContain("executable script position");
     expect(out).toContain("Test: `;alert(1)//`");
@@ -1191,7 +1191,9 @@ describe("generateReport - standalone JS response PoC", () => {
   ])(
     "a comment ended by %j names it and closes it in the payload",
     (chars, assessment, payload) => {
-      const out = generateReport(mk({ context: "js", aggressive: chars, isJsResponse: true }));
+      const out = generateReport(
+        makeParam({ context: "js", aggressive: chars, isJsResponse: true }),
+      );
       expect(out).toContain(assessment);
       expect(out).toContain(`Test: \`${payload}\``);
     },
@@ -1435,7 +1437,7 @@ describe("trapped handler and javascript: URL values", () => {
   test("without a comment, the paren-free call uses a space", () => {
     const out = report(
       "JavaScript URI",
-      PAREN_FREE.filter((c) => c !== "*"),
+      PAREN_FREE.filter((char) => char !== "*"),
       "'",
     );
     expect(out).toContain("`x=x=>{throw onerror=alert,1}`");
