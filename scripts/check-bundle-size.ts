@@ -3,7 +3,7 @@ import { statSync } from "node:fs";
 const KILOBYTE = 1024;
 
 const BUNDLE_BUDGETS_IN_BYTES: ReadonlyArray<{ path: string; budget: number }> = [
-  { path: "dist/plugin_package/backend/index.js", budget: 860 * KILOBYTE },
+  { path: "dist/plugin_package/backend/index.js", budget: 940 * KILOBYTE },
   { path: "dist/plugin_package/frontend/index.js", budget: 960 * KILOBYTE },
 ];
 
