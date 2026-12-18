@@ -43,7 +43,7 @@ function variantsFor(param: RequestParameter): CrlfVariant[] {
   if (param.source !== "Header") {
     return CRLF_VARIANTS;
   }
-  return CRLF_VARIANTS.filter((v) => !/[\r\n]/.test(v.decoded));
+  return CRLF_VARIANTS.filter((variant) => !/[\r\n]/.test(variant.decoded));
 }
 
 async function send(
@@ -56,11 +56,11 @@ async function send(
   mutateParamValue(spec, param, encodeForSource(param, value), sdk);
   try {
     return (await sdk.requests.send(spec)).response;
-  } catch (e) {
-    if (isScanAborted(e)) {
-      throw e;
+  } catch (error) {
+    if (isScanAborted(error)) {
+      throw error;
     }
-    sdk.console.log(`[Reflector++] CRLF probe error for ${param.key}: ${e}`);
+    sdk.console.log(`[Reflector++] CRLF probe error for ${param.key}: ${error}`);
     return undefined;
   }
 }

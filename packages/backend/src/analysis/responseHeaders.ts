@@ -12,16 +12,16 @@ export function dispositionPosition(
   header: string,
   value: string,
 ): DispositionPosition | undefined {
-  const h = header.toLowerCase();
-  const v = value.toLowerCase();
-  if (!v || !h.includes(v)) {
+  const lowerHeader = header.toLowerCase();
+  const lowerValue = value.toLowerCase();
+  if (!lowerValue || !lowerHeader.includes(lowerValue)) {
     return undefined;
   }
-  if (h.trimStart().startsWith(v)) {
+  if (lowerHeader.trimStart().startsWith(lowerValue)) {
     return "type";
   }
-  const name = /filename\*?\s*=\s*(?:utf-8'[^']*')?"?/.exec(h);
-  return name && h.indexOf(v, name.index) !== -1 ? "filename" : undefined;
+  const name = /filename\*?\s*=\s*(?:utf-8'[^']*')?"?/.exec(lowerHeader);
+  return name && lowerHeader.indexOf(lowerValue, name.index) !== -1 ? "filename" : undefined;
 }
 
 const LABEL = {
@@ -107,13 +107,13 @@ const HEADER_GADGETS: Array<[string[], GadgetType]> = [
 // The gadget for a low response-header reflection, by the headers it lands in. The CORS
 // allow lists count only alongside a reflected Access-Control-Allow-Origin.
 export function responseHeaderGadget(headers: string[]): GadgetType | undefined {
-  const names = new Set(headers.map((h) => h.toLowerCase()));
+  const names = new Set(headers.map((header) => header.toLowerCase()));
   for (const [list, gadget] of HEADER_GADGETS) {
-    if (list.some((h) => names.has(h))) {
+    if (list.some((header) => names.has(header))) {
       return gadget;
     }
   }
-  if (names.has("access-control-allow-origin") && CORS_LISTS.some((h) => names.has(h))) {
+  if (names.has("access-control-allow-origin") && CORS_LISTS.some((header) => names.has(header))) {
     return "cors-allow-list";
   }
   return undefined;

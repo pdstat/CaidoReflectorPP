@@ -31,8 +31,8 @@ function startsTarget(
   name: string,
   scheme: PageScheme,
 ): boolean {
-  const at = target.value.toLowerCase().indexOf(name.toLowerCase());
-  if (at < 0 || !NAME_END.test(target.value.slice(at + name.length))) {
+  const offset = target.value.toLowerCase().indexOf(name.toLowerCase());
+  if (offset < 0 || !NAME_END.test(target.value.slice(offset + name.length))) {
     return false;
   }
   return LEAVES_SITE.has(detectRedirectPosition(target.value, name, target.header, scheme));
@@ -62,13 +62,13 @@ function targetStartingNames(
 ): string[] {
   const names: string[] = [];
   for (const pair of query.split("&")) {
-    const eq = pair.indexOf("=");
-    const name = eq === -1 ? pair : pair.slice(0, eq);
+    const equalsAt = pair.indexOf("=");
+    const name = equalsAt === -1 ? pair : pair.slice(0, equalsAt);
     if (name.length < MIN_NAME_LEN || names.includes(name)) {
       continue;
     }
     const decoded = safeDecodeURIComponent(name.replace(/\+/g, " "));
-    if (targets.some((t) => startsTarget(t, decoded, scheme))) {
+    if (targets.some((target) => startsTarget(target, decoded, scheme))) {
       names.push(name);
     }
   }

@@ -13,7 +13,7 @@ import {
 } from "./replay/replayHarness.js";
 
 describe("XML lexer", () => {
-  const at = (body: string) =>
+  const offset = (body: string) =>
     new XmlResponseBodyPayloadGenerator(body).contextAt(body.indexOf("VAL"));
   test.each([
     ['<?xml version="1.0"?><r><i>VAL</i></r>', "xmlText"],
@@ -28,7 +28,7 @@ describe("XML lexer", () => {
     ['<!DOCTYPE r SYSTEM "VAL"><r/>', undefined],
     ['<r a="x>y">VAL</r>', "xmlText"],
   ])("%s → %s", (body, expected) => {
-    expect(at(body)).toBe(expected);
+    expect(offset(body)).toBe(expected);
   });
 });
 
@@ -54,13 +54,13 @@ describe("xmlSeverity", () => {
 describe("content types", () => {
   beforeAll(() => configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES));
   test("XML types are read as XML; SVG and XHTML stay HTML", () => {
-    for (const ct of [
+    for (const contentType of [
       "application/xml",
       "text/xml; charset=utf-8",
       "application/rss+xml",
       "application/atom+xml",
     ]) {
-      expect(isXmlContentType(ct)).toBe(true);
+      expect(isXmlContentType(contentType)).toBe(true);
     }
     expect(isXmlContentType("image/svg+xml")).toBe(false);
     expect(isXmlContentType("application/xhtml+xml")).toBe(false);
@@ -76,22 +76,24 @@ function fixture(
   name: string,
   template: string,
   escape: EscapeSpec = {},
-  ct = "application/xml",
+  contentType = "application/xml",
 ): ReplayFixture {
   return {
     name,
     request: { host: `${name}.step12.example.com`, path: "/p", query: "q=refval123" },
     baseline: {
       code: 200,
-      headers: { "Content-Type": ct },
+      headers: { "Content-Type": contentType },
       body: template.replace(/__REFLECT__/g, "refval123"),
     },
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
   };
 }
 
-async function finding(f: ReplayFixture): Promise<AnalyzedReflectedParameter | undefined> {
-  return (await runFixture(f)).body[0];
+async function finding(
+  fixtureCase: ReplayFixture,
+): Promise<AnalyzedReflectedParameter | undefined> {
+  return (await runFixture(fixtureCase)).body[0];
 }
 
 async function definiteFinding(replay: ReplayFixture): Promise<AnalyzedReflectedParameter> {
@@ -104,7 +106,7 @@ async function definiteFinding(replay: ReplayFixture): Promise<AnalyzedReflected
 
 const doc = (inner: string) => `<?xml version="1.0"?><feed>${inner}</feed>`;
 const encode = (...chars: string[]): EscapeSpec => ({
-  map: Object.fromEntries(chars.map((c) => [c, "htmlentity"])),
+  map: Object.fromEntries(chars.map((char) => [char, "htmlentity"])),
 });
 
 describe("XML responses", () => {
@@ -120,17 +122,17 @@ describe("XML responses", () => {
       "?><x:script",
     ],
   ])("%s: everything raw is high", async (name, template, label, payload) => {
-    const f = await definiteFinding(fixture(`raw-${name}`, template));
-    expect(f.context).toBe(label);
-    expect(f.severity).toBe("high");
-    expect(generateReport(f)).toContain(payload);
+    const finding = await definiteFinding(fixture(`raw-${name}`, template));
+    expect(finding.context).toBe(label);
+    expect(finding.severity).toBe("high");
+    expect(generateReport(finding)).toContain(payload);
   });
 
   test("RSS is read as XML", async () => {
-    const f = await finding(
+    const result = await finding(
       fixture("rss", doc("<title>__REFLECT__</title>"), {}, "application/rss+xml"),
     );
-    expect(f?.context).toBe("XML Text");
+    expect(result?.context).toBe("XML Text");
   });
 
   test.each([
@@ -140,19 +142,19 @@ describe("XML responses", () => {
     ["cdata, ] dropped", doc("<![CDATA[__REFLECT__]]>"), { map: { "]": "drop" } } as EscapeSpec],
     ["comment, - dropped", doc("<!-- __REFLECT__ -->"), { map: { "-": "drop" } } as EscapeSpec],
   ])("%s: no confirmed finding", async (name, template, escape) => {
-    const f = await finding(fixture(`sealed-${name.split(",")[0]}`, template, escape));
-    expect(f?.confirmed ?? false).toBe(false);
+    const result = await finding(fixture(`sealed-${name.split(",")[0]}`, template, escape));
+    expect(result?.confirmed ?? false).toBe(false);
   });
 
   test("an xml-stylesheet host is host control", async () => {
-    const f = await finding(
+    const result = await finding(
       fixture(
         "sheethost",
         '<?xml version="1.0"?><?xml-stylesheet type="text/xsl" href="https://__REFLECT__/s.xsl"?><feed/>',
       ),
     );
-    expect(f?.context).toBe("XML Stylesheet Host Control");
-    expect(f?.severity).toBe("high");
+    expect(result?.context).toBe("XML Stylesheet Host Control");
+    expect(result?.severity).toBe("high");
   });
 
   test("an xml-stylesheet href needs a raw / to set the host", async () => {
@@ -166,10 +168,10 @@ describe("XML responses", () => {
   });
 
   test("an HTML page is still read as HTML", async () => {
-    const f = await finding(
+    const result = await finding(
       fixture("html", "<html><body><p>__REFLECT__</p></body></html>", {}, "text/html"),
     );
-    expect(f?.context).toBe("html");
+    expect(result?.context).toBe("html");
   });
 });
 
@@ -177,25 +179,25 @@ describe("event streams", () => {
   const stream = 'event: update\ndata: {"q":"__REFLECT__"}\n\n';
 
   test("a raw line break is an sse-injection gadget", async () => {
-    const f = await definiteFinding(fixture("sse", stream, {}, "text/event-stream"));
-    expect(f.context).toBe("Event Stream");
-    expect(f.severity).toBe("low");
-    expect(f.aggressive).toEqual(expect.arrayContaining(["\n", "\r"]));
-    expect(gadgetFor(f)).toBe("sse-injection");
-    expect(generateReport(f)).toContain("%0Aevent: x");
+    const finding = await definiteFinding(fixture("sse", stream, {}, "text/event-stream"));
+    expect(finding.context).toBe("Event Stream");
+    expect(finding.severity).toBe("low");
+    expect(finding.aggressive).toEqual(expect.arrayContaining(["\n", "\r"]));
+    expect(gadgetFor(finding)).toBe("sse-injection");
+    expect(generateReport(finding)).toContain("%0Aevent: x");
   });
 
   test("CR alone is enough", async () => {
-    const f = await definiteFinding(
+    const finding = await definiteFinding(
       fixture("sse-cr", stream, { map: { "\n": "drop" } }, "text/event-stream"),
     );
-    expect(gadgetFor(f)).toBe("sse-injection");
+    expect(gadgetFor(finding)).toBe("sse-injection");
   });
 
   test("no raw line break: no confirmed finding", async () => {
-    const f = await finding(
+    const result = await finding(
       fixture("sse-sealed", stream, { map: { "\n": "drop", "\r": "drop" } }, "text/event-stream"),
     );
-    expect(f?.confirmed ?? false).toBe(false);
+    expect(result?.confirmed ?? false).toBe(false);
   });
 });

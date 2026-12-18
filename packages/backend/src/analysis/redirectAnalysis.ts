@@ -3,7 +3,7 @@ import type { RedirectPosition, SeverityTier } from "#core/types";
 const SUBDOMAIN_BREAKOUT_CHARS = ["?", "/", "#", "\\"];
 
 export function getSubdomainBreakoutChars(allowedChars: string[]): string[] {
-  return allowedChars.filter((c) => SUBDOMAIN_BREAKOUT_CHARS.includes(c));
+  return allowedChars.filter((char) => SUBDOMAIN_BREAKOUT_CHARS.includes(char));
 }
 
 function extractUrl(headerValue: string, headerName: string): string {

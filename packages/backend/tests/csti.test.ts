@@ -36,27 +36,29 @@ describe("cstiFinding", () => {
   });
 
   test("htmx hx-on needs htmx on the page", () => {
-    const h = hit({ where: "attr", name: "hx-on:click" });
-    expect(cstiFinding([h], NONE)?.label).toBe("Library Data Attribute (hx-on:click)");
-    expect(cstiFinding([h], { ...NONE, htmx: true })?.label).toBe(
+    const templateHit = hit({ where: "attr", name: "hx-on:click" });
+    expect(cstiFinding([templateHit], NONE)?.label).toBe("Library Data Attribute (hx-on:click)");
+    expect(cstiFinding([templateHit], { ...NONE, htmx: true })?.label).toBe(
       "Framework Directive (hx-on:click, htmx)",
     );
   });
 
   test("Vue shorthand directives need Vue or petite-vue", () => {
-    const h = hit({ where: "attr", name: "@click" });
-    expect(cstiFinding([h], { ...NONE, vue: true })?.label).toBe(
+    const templateHit = hit({ where: "attr", name: "@click" });
+    expect(cstiFinding([templateHit], { ...NONE, vue: true })?.label).toBe(
       "Framework Directive (@click, Vue)",
     );
-    expect(cstiFinding([{ ...h, scopes: ["Alpine"] }], NONE)?.label).toBe(
+    expect(cstiFinding([{ ...templateHit, scopes: ["Alpine"] }], NONE)?.label).toBe(
       "Framework Directive (@click, Alpine)",
     );
   });
 
   test("ng-template needs an AngularJS scope", () => {
-    const h = hit({ where: "script", name: "text/ng-template", erb: false });
-    expect(cstiFinding([h], NONE)?.label).toBe("Template Delimiters (no framework scope)");
-    expect(cstiFinding([{ ...h, scopes: ["AngularJS"] }], NONE)?.label).toBe(
+    const templateHit = hit({ where: "script", name: "text/ng-template", erb: false });
+    expect(cstiFinding([templateHit], NONE)?.label).toBe(
+      "Template Delimiters (no framework scope)",
+    );
+    expect(cstiFinding([{ ...templateHit, scopes: ["AngularJS"] }], NONE)?.label).toBe(
       "Client-Side Template Injection (AngularJS ng-template)",
     );
   });
@@ -83,13 +85,13 @@ describe("CSTI labels", () => {
 });
 
 describe("templateProbeHits", () => {
-  const m = { p: "PPP", a: "AAA", b: "BBB", c: "CCC", s: "SSS" };
+  const marks = { p: "PPP", a: "AAA", b: "BBB", c: "CCC", s: "SSS" };
   const probe = "PPP{{AAA}}BBB(CCC<%SSS";
 
   test("reads text entity-decoded, with the scope roots above it", () => {
     const html = `<div ng-app><p>PPP&#123;&#123;AAA&#125;&#125;BBB(CCC&lt;%SSS</p></div>`;
-    const [h] = new ResponseBodyPayloadGenerator(html).templateProbeHits(m);
-    expect(h).toMatchObject({
+    const [hit] = new ResponseBodyPayloadGenerator(html).templateProbeHits(marks);
+    expect(hit).toMatchObject({
       where: "text",
       braces: true,
       lt: true,
@@ -100,14 +102,14 @@ describe("templateProbeHits", () => {
 
   test("v-pre above the text clears the scopes", () => {
     const html = `<div v-scope><p v-pre>${probe}</p></div>`;
-    expect(new ResponseBodyPayloadGenerator(html).templateProbeHits(m)[0]?.scopes).toEqual([]);
+    expect(new ResponseBodyPayloadGenerator(html).templateProbeHits(marks)[0]?.scopes).toEqual([]);
   });
 
   test("reports attributes with Bootstrap's data-html and template scripts raw", () => {
     const html =
       `<a data-html="true" data-content="${probe.replace("<", "&lt;")}">x</a>` +
       `<script type="text/template">${probe}</script>`;
-    const hits = new ResponseBodyPayloadGenerator(html).templateProbeHits(m);
+    const hits = new ResponseBodyPayloadGenerator(html).templateProbeHits(marks);
     expect(hits).toEqual([
       expect.objectContaining({ where: "attr", name: "data-content", dataHtml: true, lt: true }),
       expect.objectContaining({ where: "script", name: "text/template", erb: true }),
@@ -116,7 +118,7 @@ describe("templateProbeHits", () => {
 
   test("style text is not a template position", () => {
     expect(
-      new ResponseBodyPayloadGenerator(`<style>${probe}</style>`).templateProbeHits(m),
+      new ResponseBodyPayloadGenerator(`<style>${probe}</style>`).templateProbeHits(marks),
     ).toEqual([]);
   });
 });
@@ -135,7 +137,7 @@ describe("pageLibraries", () => {
 });
 
 describe("templateProbeHits scopes", () => {
-  const m = { p: "pmark", a: "amark", b: "bmark", c: "cmark", s: "smark" };
+  const marks = { p: "pmark", a: "amark", b: "bmark", c: "cmark", s: "smark" };
   const ATTRS = [
     "",
     "ng-app",
@@ -156,7 +158,7 @@ describe("templateProbeHits scopes", () => {
       if (names.includes("ng-non-bindable") || names.includes("v-pre")) {
         return [];
       }
-      if (names.some((n) => ["ng-app", "data-ng-app"].includes(n))) {
+      if (names.some((name) => ["ng-app", "data-ng-app"].includes(name))) {
         scopes.push("AngularJS");
       }
       if (names.includes("v-scope")) {
@@ -170,10 +172,10 @@ describe("templateProbeHits scopes", () => {
   }
 
   function rng(seed: number): () => number {
-    let s = seed >>> 0;
+    let state = seed >>> 0;
     return () => {
-      s = (s * 1664525 + 1013904223) >>> 0;
-      return s / 2 ** 32;
+      state = (state * 1664525 + 1013904223) >>> 0;
+      return state / 2 ** 32;
     };
   }
 
@@ -182,24 +184,27 @@ describe("templateProbeHits scopes", () => {
     function pick(): string {
       return ATTRS[Math.floor(next() * ATTRS.length)] ?? "";
     }
-    for (let n = 0; n < 200; n++) {
+    for (let run = 0; run < 200; run++) {
       // Several leaves under one shared chain, so later hits reuse cached ancestors.
       const shared = Array.from({ length: Math.floor(next() * 4) }, pick);
       const leaves = Array.from({ length: 1 + Math.floor(next() * 3) }, () =>
         Array.from({ length: Math.floor(next() * 3) }, pick),
       );
-      const open = (attrs: string[]) => attrs.map((a) => `<div ${a}>`).join("");
+      const open = (attrs: string[]) => attrs.map((attr) => `<div ${attr}>`).join("");
       const close = (attrs: string[]) => "</div>".repeat(attrs.length);
       const html =
         open(shared) +
         leaves
-          .map((l, i) => `<span>${open(l)}${m.p}{{${m.a}}}${m.b}#${i}${close(l)}</span>`)
+          .map(
+            (leaf, i) =>
+              `<span>${open(leaf)}${marks.p}{{${marks.a}}}${marks.b}#${i}${close(leaf)}</span>`,
+          )
           .join("") +
         close(shared);
-      const hits = new ResponseBodyPayloadGenerator(html).templateProbeHits(m);
-      expect([html, hits.map((h) => h.scopes)]).toEqual([
+      const hits = new ResponseBodyPayloadGenerator(html).templateProbeHits(marks);
+      expect([html, hits.map((hit) => hit.scopes)]).toEqual([
         html,
-        leaves.map((l) => referenceScopes([...shared, ...l])),
+        leaves.map((leaf) => referenceScopes([...shared, ...leaf])),
       ]);
     }
   });

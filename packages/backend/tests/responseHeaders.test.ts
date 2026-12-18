@@ -75,7 +75,7 @@ describe("responseHeaderGadget", () => {
   });
 
   test("a low Response Header finding gets its header's gadget", () => {
-    const p = {
+    const reflection = {
       name: "q",
       matches: [[0, 0]] as Array<[number, number]>,
       context: "Response Header",
@@ -83,15 +83,15 @@ describe("responseHeaderGadget", () => {
       severity: "low" as const,
       headers: ["Vary"],
     };
-    expect(gadgetFor(p)).toBe("cache-control");
+    expect(gadgetFor(reflection)).toBe("cache-control");
   });
 });
 
 describe("Content-Disposition through checkHeaderReflections", () => {
   function server(header: (v: string) => string) {
-    const respond = (v: string) =>
+    const respond = (value: string) =>
       fakeResponse({
-        headers: { "Content-Type": "text/html", "Content-Disposition": header(v) },
+        headers: { "Content-Type": "text/html", "Content-Disposition": header(value) },
         body: "<html></html>",
       });
     const sdk = fakeScanSdk((spec) => {
@@ -103,16 +103,16 @@ describe("Content-Disposition through checkHeaderReflections", () => {
   const request = (host: string) => fakeRequest({ url: `http://${host}/p?q=report1` });
 
   test("a filename is an rfd gadget", async () => {
-    const { sdk, baseline } = server((v) => `attachment; filename="${v}.csv"`);
-    const [f] = await checkHeaderReflections(request("cd1.test"), baseline, sdk);
-    expect(f?.context).toBe("Content-Disposition Control (filename)");
-    expect(f && gadgetFor(f)).toBe("rfd");
+    const { sdk, baseline } = server((value) => `attachment; filename="${value}.csv"`);
+    const [finding] = await checkHeaderReflections(request("cd1.test"), baseline, sdk);
+    expect(finding?.context).toBe("Content-Disposition Control (filename)");
+    expect(finding && gadgetFor(finding)).toBe("rfd");
   });
 
   test("the type is a content-disposition gadget", async () => {
-    const { sdk, baseline } = server((v) => `${v}; filename="x.txt"`);
-    const [f] = await checkHeaderReflections(request("cd2.test"), baseline, sdk);
-    expect(f?.context).toBe("Content-Disposition Control (type)");
+    const { sdk, baseline } = server((value) => `${value}; filename="x.txt"`);
+    const [finding] = await checkHeaderReflections(request("cd2.test"), baseline, sdk);
+    expect(finding?.context).toBe("Content-Disposition Control (type)");
   });
 });
 
@@ -133,7 +133,7 @@ describe("applyBodyContext for Content-Disposition", () => {
     severity: "high" as const,
     aggressive: chars,
   });
-  const p = (key: string): RequestParameter => ({
+  const param = (key: string): RequestParameter => ({
     key,
     value: "v",
     source: "URL",
@@ -144,38 +144,38 @@ describe("applyBodyContext for Content-Disposition", () => {
   const request = fakeRequest();
 
   test("type control with a body reflection delivering < is high", async () => {
-    const [h] = await applyBodyContext(
+    const [finding] = await applyBodyContext(
       sdk,
       request,
       [header("Content-Disposition Control (type)")],
-      { header: [p("q")], body: [p("b")] },
+      { header: [param("q")], body: [param("b")] },
       [body(["<", ">"])],
     );
-    expect(h?.context).toBe("Content-Disposition Control (type, body markup)");
-    expect(h?.severity).toBe("high");
+    expect(finding?.context).toBe("Content-Disposition Control (type, body markup)");
+    expect(finding?.severity).toBe("high");
   });
 
   test("a filename with any body echo is medium", async () => {
-    const [h] = await applyBodyContext(
+    const [finding] = await applyBodyContext(
       sdk,
       request,
       [header("Content-Disposition Control (filename)")],
-      { header: [p("q")], body: [p("q")] },
+      { header: [param("q")], body: [param("q")] },
       [],
     );
-    expect(h?.context).toBe("Content-Disposition Control (filename, body reflection)");
-    expect(h?.severity).toBe("medium");
+    expect(finding?.context).toBe("Content-Disposition Control (filename, body reflection)");
+    expect(finding?.severity).toBe("medium");
   });
 
   test("a filename with nothing in the body stays a gadget", async () => {
-    const [h] = await applyBodyContext(
+    const [finding] = await applyBodyContext(
       sdk,
       request,
       [header("Content-Disposition Control (filename)")],
-      { header: [p("q")], body: [] },
+      { header: [param("q")], body: [] },
       [],
     );
-    expect(h?.context).toBe("Content-Disposition Control (filename)");
+    expect(finding?.context).toBe("Content-Disposition Control (filename)");
   });
 
   test("the report explains a filename with a body echo", () => {

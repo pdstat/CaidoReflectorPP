@@ -107,7 +107,9 @@ function interpolation(hit: TemplateHit): CstiFinding | undefined {
   if (!hit.braces) {
     return undefined;
   }
-  const scope = hit.scopes.find((s) => s === "AngularJS" || s === "petite-vue");
+  const scope = hit.scopes.find(
+    (candidate) => candidate === "AngularJS" || candidate === "petite-vue",
+  );
   if (scope) {
     return {
       label: `Client-Side Template Injection (${scope})`,
@@ -180,16 +182,19 @@ const RANK: Record<SeverityTier, number> = {
   high: 3,
   critical: 4,
 };
-const rank = (s: SeverityTier): number => RANK[s];
+const rank = (tier: SeverityTier): number => RANK[tier];
 
 // Template injection and a live directive run code (critical); Bootstrap's data-html
 // attributes inject HTML (high); bare delimiters and library attributes are gadgets (low).
 export function cstiSeverity(label: string): SeverityTier {
-  const l = label.trim().toLowerCase();
-  if (l.startsWith("client-side template injection") || l.startsWith("framework directive")) {
+  const lower = label.trim().toLowerCase();
+  if (
+    lower.startsWith("client-side template injection") ||
+    lower.startsWith("framework directive")
+  ) {
     return "critical";
   }
-  if (l.startsWith("bootstrap html data attribute")) {
+  if (lower.startsWith("bootstrap html data attribute")) {
     return "high";
   }
   return "low";

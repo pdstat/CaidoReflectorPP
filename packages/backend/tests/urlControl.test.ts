@@ -10,8 +10,8 @@ import { gadgetFor } from "#analysis/gadgets";
 import { toCanonical, prettyPrintContext } from "#analysis/contextMap";
 import type { UrlSink } from "#core/types";
 
-const M = "mk7ab9cd";
-const probe = `//${M}.invalid/?`;
+const MARK = "mk7ab9cd";
+const probe = `//${MARK}.invalid/?`;
 
 describe("urlControlPosition", () => {
   test.each([
@@ -21,20 +21,20 @@ describe("urlControlPosition", () => {
     ["leading space and tab are ignored like a browser", ` \t${probe}`, "host"],
     [
       "subdomain position, / encoded",
-      `https://%2F%2F${M}.invalid%2F%3F.cdn.example.com/x`,
+      `https://%2F%2F${MARK}.invalid%2F%3F.cdn.example.com/x`,
       "subdomain",
     ],
     ["path on a fixed host", `https://cdn.example.com/js/${probe}`, "path"],
     ["same-origin path", `/static/${probe}`, "path"],
-    ["slashes stripped: a relative path", `${M}.invalid/?`, "path"],
+    ["slashes stripped: a relative path", `${MARK}.invalid/?`, "path"],
     ["query", `/app.js?v=${probe}`, undefined],
     ["fragment", `/page#${probe}`, undefined],
   ])("%s", (_name, url, expected) => {
-    expect(urlControlPosition(url, M)).toBe(expected);
+    expect(urlControlPosition(url, MARK)).toBe(expected);
   });
 
   test("the marker host matches case-insensitively", () => {
-    expect(urlControlPosition(`//${M.toUpperCase()}.INVALID/`, M)).toBe("host");
+    expect(urlControlPosition(`//${MARK.toUpperCase()}.INVALID/`, MARK)).toBe("host");
   });
 });
 
@@ -120,7 +120,7 @@ describe("URL control labels and severity", () => {
 });
 
 describe("external-resource-host gadget", () => {
-  const p = (context: string, severity: "low" | "medium") => ({
+  const expected = (context: string, severity: "low" | "medium") => ({
     name: "q",
     matches: [] as Array<[number, number]>,
     context,
@@ -129,11 +129,13 @@ describe("external-resource-host gadget", () => {
   });
 
   test("host control of a media URL is a gadget", () => {
-    expect(gadgetFor(p(urlControlLabel("host", "media"), "low"))).toBe("external-resource-host");
+    expect(gadgetFor(expected(urlControlLabel("host", "media"), "low"))).toBe(
+      "external-resource-host",
+    );
   });
 
   test("a media path or another sink is not", () => {
-    expect(gadgetFor(p(urlControlLabel("path", "media"), "low"))).toBeUndefined();
-    expect(gadgetFor(p(urlControlLabel("host", "link"), "medium"))).toBeUndefined();
+    expect(gadgetFor(expected(urlControlLabel("path", "media"), "low"))).toBeUndefined();
+    expect(gadgetFor(expected(urlControlLabel("host", "link"), "medium"))).toBeUndefined();
   });
 });

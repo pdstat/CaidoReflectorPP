@@ -72,8 +72,8 @@ function echoCanary(
   prefix: string,
 ): void {
   if (/(hdrcanary)/.test(text)) {
-    for (const h of headerNames || []) {
-      headers[h] = `${prefix}${text}`;
+    for (const header of headerNames || []) {
+      headers[header] = `${prefix}${text}`;
     }
   }
 }
@@ -109,22 +109,22 @@ function urlParam(key: string, value: string): RequestParameter {
 }
 
 function expectHeaderFinding(
-  f: ReflectedParameter | undefined,
+  finding: ReflectedParameter | undefined,
   name: string,
   headerNames: string[],
 ) {
-  if (f === undefined) {
+  if (finding === undefined) {
     throw new Error(`expected a finding for ${name}`);
   }
-  expect(f.name).toBe(name);
-  expect(f.context).toBe("Response Header");
-  expect(f.source).toBeDefined();
-  expect(Array.isArray(f.matches)).toBe(true);
-  expect(f.matches.length).toBe(headerNames.length);
-  expect(f.headers).toEqual(headerNames);
-  expect(typeof f.confirmed).toBe("boolean");
-  expect(f.confirmed).toBe(true);
-  expect(["critical", "high", "medium", "low", "info"]).toContain(f.severity);
+  expect(finding.name).toBe(name);
+  expect(finding.context).toBe("Response Header");
+  expect(finding.source).toBeDefined();
+  expect(Array.isArray(finding.matches)).toBe(true);
+  expect(finding.matches.length).toBe(headerNames.length);
+  expect(finding.headers).toEqual(headerNames);
+  expect(typeof finding.confirmed).toBe("boolean");
+  expect(finding.confirmed).toBe(true);
+  expect(["critical", "high", "medium", "low", "info"]).toContain(finding.severity);
 }
 
 describe("checkHeaderReflections", () => {
@@ -152,11 +152,11 @@ describe("checkHeaderReflections", () => {
     });
     const base = makeSdk({ reflectQuery: ["Access-Control-Allow-Origin"] });
     const sdk = fakeScanSdk(async (spec) => {
-      const { response: r } = await base.requests.send(spec);
-      return fakeExchange({ ...r, getBody: () => fakeBody('{"user":"v"}') });
+      const { response: res } = await base.requests.send(spec);
+      return fakeExchange({ ...res, getBody: () => fakeBody('{"user":"v"}') });
     });
     const out = await checkHeaderReflections(req, response, sdk);
-    expect(out.map((f) => [f.headers, f.severity])).toEqual([
+    expect(out.map((finding) => [finding.headers, finding.severity])).toEqual([
       [["Access-Control-Allow-Origin"], "critical"],
     ]);
   });
@@ -183,7 +183,7 @@ describe("checkHeaderReflections", () => {
       body,
     );
     const out = await checkHeaderReflections(req, response, sdk);
-    expect(out.map((f) => f.severity)).toEqual([severity]);
+    expect(out.map((finding) => finding.severity)).toEqual([severity]);
   });
 
   test.each([
@@ -211,7 +211,7 @@ describe("checkHeaderReflections", () => {
       body,
     );
     const out = await checkHeaderReflections(req, response, sdk);
-    expect(out.map((f) => f.severity)).toEqual(["low"]);
+    expect(out.map((finding) => finding.severity)).toEqual(["low"]);
   });
 
   // A reflected Origin on a request that returns JSON; `host` and `cookies` vary per case.
@@ -247,7 +247,7 @@ describe("checkHeaderReflections", () => {
       body,
     );
     const out = await checkHeaderReflections(request, response, sdk);
-    return out.map((f) => [f.severity, f.corsExposure]);
+    return out.map((finding) => [finding.severity, finding.corsExposure]);
   };
 
   test("credentials allowed but none sent is medium, not confirmed", async () => {
@@ -311,7 +311,7 @@ describe("checkHeaderReflections", () => {
     const response = makeResponse({ "Access-Control-Allow-Origin": "https://val.example" });
     const sdk = makeSdk({ reflectQuery: ["Access-Control-Allow-Origin"] });
     const out = await checkHeaderReflections(req, response, sdk);
-    expect(out.map((f) => f.severity)).toEqual(["low"]);
+    expect(out.map((finding) => finding.severity)).toEqual(["low"]);
   });
 
   test("body parameter confirmed across multiple headers", async () => {
@@ -323,7 +323,7 @@ describe("checkHeaderReflections", () => {
     // become reflected incidentally after token is rewritten with CANARY. Accept 1 or 2 findings but require
     // that the primary 'token' param is present and correctly confirmed across both headers.
     expect(out.length === 1 || out.length === 2).toBe(true);
-    const tokenFinding = out.find((f) => f.name === "token");
+    const tokenFinding = out.find((finding) => finding.name === "token");
     expect(tokenFinding).toBeDefined();
     expectHeaderFinding(tokenFinding, "token", ["X-Token", "Location"]);
     expect(tokenFinding?.source).toBe("Body");
@@ -400,15 +400,15 @@ describe("checkHeaderReflections", () => {
   test("a URL-encoded redirect target the server decodes into Location is probed (full control)", async () => {
     // A redirect endpoint that URL-decodes its target param into Location.
     const location = (query: string) => {
-      const m = /(?:^|&)red=([^&]*)/.exec(query)?.[1];
-      return m === undefined ? "" : decodeURIComponent(m.replace(/\+/g, " "));
+      const match = /(?:^|&)red=([^&]*)/.exec(query)?.[1];
+      return match === undefined ? "" : decodeURIComponent(match.replace(/\+/g, " "));
     };
     const query = "type=host&red=https%3A%2F%2Fads.example.net%2Fs%2Fecm3%3Fid%3D44f7a9%26ex%3Dsc";
     const req = makeRequest({ query });
     const response = makeResponse({ Location: location(query) });
     const sdk = respondingTo((probe) => ({ Location: location(probe) }), 302);
     const out = await checkHeaderReflections(req, response, sdk);
-    const red = out.find((f) => f.name === "red");
+    const red = out.find((finding) => finding.name === "red");
     expect(red).toMatchObject({ headers: ["Location"], confirmed: true, severity: "high" });
     expect(red?.redirectPosition).toBe("full-url");
   });
@@ -454,17 +454,17 @@ describe("checkHeaderReflections", () => {
     const response = makeResponse({ Location: "https://abc123.cdn.example.com/u?z=1&p=abc123" });
     const out = await checkHeaderReflections(req, response, sdk);
     expect(out.length).toBe(1);
-    const f = out[0];
-    expect(f?.name).toBe("p");
-    expect(f?.headers).toEqual(["Location"]);
+    const finding = out[0];
+    expect(finding?.name).toBe("p");
+    expect(finding?.headers).toEqual(["Location"]);
     // Resolved from the canary's true position, not the incidental host match.
-    expect(f?.redirectPosition).toBe("query");
+    expect(finding?.redirectPosition).toBe("query");
     // Confirmed with surviving chars, yet still low: a query-position redirect reflection
     // is unconditionally low (see classifyRedirectSeverity in redirectAnalysis.test.ts),
     // so the rating is driven by position rather than the pre-fix host misclassification.
-    expect(f?.confirmed).toBe(true);
-    expect(f?.aggressive?.length).toBeTruthy();
-    expect(f?.severity).toBe("low");
+    expect(finding?.confirmed).toBe(true);
+    expect(finding?.aggressive?.length).toBeTruthy();
+    expect(finding?.severity).toBe("low");
   });
 });
 
@@ -477,8 +477,8 @@ function makeSdkConfirm(reflectHeaders: string[], transform?: (query: string) =>
   return respondingTo((query) => {
     const reflected = transform ? transform(query) : query;
     const headers: Record<string, string> = {};
-    for (const h of reflectHeaders) {
-      headers[h] = `echo:${reflected}`;
+    for (const header of reflectHeaders) {
+      headers[header] = `echo:${reflected}`;
     }
     return headers;
   });

@@ -5,7 +5,8 @@ import type { AnalyzedReflectedParameter } from "#core/types";
 import { fakeRequest, fakeResponse } from "#fakes/caido";
 import { runFixture, type ReplayFixture, type EscapeSpec } from "./replay/replayHarness.js";
 
-const response = (ct: string) => fakeResponse({ headers: { "Content-Type": ct } });
+const response = (contentType: string) =>
+  fakeResponse({ headers: { "Content-Type": contentType } });
 
 describe("lacksCharset", () => {
   test.each([
@@ -15,13 +16,13 @@ describe("lacksCharset", () => {
     ["text/html", '<meta http-equiv="Content-Type" content="text/html; charset=shift_jis">', false],
     ["text/html", "﻿<p>x</p>", false],
     ["application/json", "{}", false],
-  ])("%s %j → %s", (ct, body, expected) => {
-    expect(lacksCharset(response(ct), body)).toBe(expected);
+  ])("%s %j → %s", (contentType, body, expected) => {
+    expect(lacksCharset(response(contentType), body)).toBe(expected);
   });
 });
 
 describe("metaTagAt", () => {
-  const at = (body: string, value: string) =>
+  const offset = (body: string, value: string) =>
     metaTagAt(body, value, [[body.indexOf(value), body.indexOf(value) + value.length]]);
 
   test.each([
@@ -42,7 +43,7 @@ describe("metaTagAt", () => {
     ['<meta property="og:title" content="VALUE1">', undefined],
     ['<p>VALUE1</p><meta name="referrer" content="origin">', undefined],
   ])("%s", (body, expected) => {
-    expect(at(body, "VALUE1")).toEqual(expected);
+    expect(offset(body, "VALUE1")).toEqual(expected);
   });
 
   test("a CSP value is a report-uri when ; lets it add the directive", () => {
@@ -55,14 +56,14 @@ function fixture(
   name: string,
   template: string,
   escape: EscapeSpec,
-  ct = "text/html",
+  contentType = "text/html",
 ): ReplayFixture {
   return {
     name,
     request: { host: `${name}.step10b.example.com`, path: "/p", query: "q=refval123" },
     baseline: {
       code: 200,
-      headers: { "Content-Type": ct },
+      headers: { "Content-Type": contentType },
       body: template.replace(/__REFLECT__/g, "refval123"),
     },
     reflection: { source: "URL", param: "q", bodyTemplate: template, escape },
@@ -73,7 +74,7 @@ const htmlEscape: EscapeSpec = {
   map: { "<": "htmlentity", ">": "htmlentity", '"': "htmlentity", "'": "htmlentity" },
 };
 // eslint-disable-next-line no-control-regex -- strips exactly the C0 controls U+0000-U+001F
-const stripControls = (v: string) => v.replace(/[\u0000-\u001f]/g, "");
+const stripControls = (value: string) => value.replace(/[\u0000-\u001f]/g, "");
 
 function defined<T>(value: T | undefined): T {
   if (value === undefined) {
@@ -82,8 +83,8 @@ function defined<T>(value: T | undefined): T {
   return value;
 }
 
-async function body(f: ReplayFixture): Promise<AnalyzedReflectedParameter[]> {
-  return (await runFixture(f)).body;
+async function body(fixtureCase: ReplayFixture): Promise<AnalyzedReflectedParameter[]> {
+  return (await runFixture(fixtureCase)).body;
 }
 
 describe("no declared charset (Q13)", () => {
@@ -91,15 +92,15 @@ describe("no declared charset (Q13)", () => {
     const found = await body(
       fixture("quoted", '<html><body><input value="__REFLECT__"></body></html>', htmlEscape),
     );
-    const f = found.find((p) => /charset/i.test(p.context));
-    expect(f?.context).toBe("Charset Sniffing (ISO-2022-JP, quoted)");
-    expect(f?.severity).toBe("high");
+    const finding = found.find((result) => /charset/i.test(result.context));
+    expect(finding?.context).toBe("Charset Sniffing (ISO-2022-JP, quoted)");
+    expect(finding?.severity).toBe("high");
   });
 
   test("raw in HTML text they are medium, beside the param's own finding", async () => {
     const found = await body(fixture("text", "<html><body><p>__REFLECT__</p></body></html>", {}));
-    expect(found.find((p) => /charset/i.test(p.context))?.severity).toBe("medium");
-    expect(found.find((p) => p.context === "html")?.severity).toBe("high");
+    expect(found.find((finding) => /charset/i.test(finding.context))?.severity).toBe("medium");
+    expect(found.find((finding) => finding.context === "html")?.severity).toBe("high");
   });
 
   test("stripped escapes leave a no-charset gadget", async () => {
@@ -109,27 +110,29 @@ describe("no declared charset (Q13)", () => {
         custom: stripControls,
       }),
     );
-    const f = defined(found.find((p) => /charset/i.test(p.context)));
-    expect(f.context).toBe("No Charset Declared");
-    expect(gadgetFor(f)).toBe("no-charset");
-    expect(generateReport(f)).toContain("No charset is declared");
+    const finding = defined(found.find((result) => /charset/i.test(result.context)));
+    expect(finding.context).toBe("No Charset Declared");
+    expect(gadgetFor(finding)).toBe("no-charset");
+    expect(generateReport(finding)).toContain("No charset is declared");
   });
 
   test("a page with a charset gets no charset finding and no escapes", async () => {
     const sent: string[] = [];
-    const f = fixture(
+    const fixtureCase = fixture(
       "declared",
       "<html><body><p>__REFLECT__</p></body></html>",
       {
-        custom: (v) => {
-          sent.push(v);
-          return v;
+        custom: (value) => {
+          sent.push(value);
+          return value;
         },
       },
       "text/html; charset=utf-8",
     );
-    expect((await body(f)).some((p) => /charset/i.test(p.context))).toBe(false);
-    expect(sent.some((v) => v.includes("\u001b"))).toBe(false);
+    expect((await body(fixtureCase)).some((finding) => /charset/i.test(finding.context))).toBe(
+      false,
+    );
+    expect(sent.some((value) => value.includes("\u001b"))).toBe(false);
   });
 
   // fetch and XHR read a page with no charset as UTF-8 (checked in Chromium): only a response
@@ -138,34 +141,39 @@ describe("no declared charset (Q13)", () => {
   const posted = (name: string, contentType: string, sent: string[]): ReplayFixture => {
     const recording = {
       ...htmlEscape,
-      custom: (v: string) => {
-        sent.push(v);
-        return v;
+      custom: (value: string) => {
+        sent.push(value);
+        return value;
       },
     };
-    const f = fixture(name, quotedPage, recording);
-    return { ...f, request: { ...f.request, method: "POST", contentType } };
+    const fixtureCase = fixture(name, quotedPage, recording);
+    return { ...fixtureCase, request: { ...fixtureCase.request, method: "POST", contentType } };
   };
 
   test("a JSON POST never loads as a page: no escapes sent, a no-charset gadget", async () => {
     const sent: string[] = [];
     const found = await body(posted("jsonpost", "application/json", sent));
-    const charset = found.filter((p) => /charset/i.test(p.context));
-    expect(charset.map((p) => [p.context, p.severity])).toEqual([["No Charset Declared", "low"]]);
-    expect(sent.some((v) => v.includes("\u001b"))).toBe(false);
+    const charset = found.filter((finding) => /charset/i.test(finding.context));
+    expect(charset.map((finding) => [finding.context, finding.severity])).toEqual([
+      ["No Charset Declared", "low"],
+    ]);
+    expect(sent.some((value) => value.includes("\u001b"))).toBe(false);
   });
 
   test("a POST a form can send loads as a page: the escapes are still a finding", async () => {
     const sent: string[] = [];
     const found = await body(posted("formpost", "text/plain", sent));
-    const f = found.find((p) => /charset/i.test(p.context));
-    expect([f?.context, f?.severity]).toEqual(["Charset Sniffing (ISO-2022-JP, quoted)", "high"]);
+    const finding = found.find((result) => /charset/i.test(result.context));
+    expect([finding?.context, finding?.severity]).toEqual([
+      "Charset Sniffing (ISO-2022-JP, quoted)",
+      "high",
+    ]);
   });
 
   test("the escapes are not reported as reflected chars", async () => {
     const found = await body(fixture("chars", "<html><body><p>__REFLECT__</p></body></html>", {}));
-    for (const p of found) {
-      expect(p.aggressive ?? []).not.toContain("\u001b$B");
+    for (const finding of found) {
+      expect(finding.aggressive ?? []).not.toContain("\u001b$B");
     }
   });
 });
@@ -175,35 +183,35 @@ describe("meta tags (Q22)", () => {
     `<html><head><meta charset="utf-8">${meta}</head><body></body></html>`;
 
   test("a referrer policy value is a referrer-policy gadget", async () => {
-    const [f] = await body(
+    const [finding] = await body(
       fixture("referrer", head('<meta name="referrer" content="__REFLECT__">'), htmlEscape),
     );
-    expect(f?.context).toBe("Meta Referrer Policy");
-    expect(gadgetFor(defined(f))).toBe("referrer-policy");
+    expect(finding?.context).toBe("Meta Referrer Policy");
+    expect(gadgetFor(defined(finding))).toBe("referrer-policy");
   });
 
   test("a CSP value where ; arrives can add a report-uri: medium", async () => {
-    const [f] = await body(
+    const [finding] = await body(
       fixture(
         "csp",
         head('<meta http-equiv="Content-Security-Policy" content="img-src __REFLECT__">'),
         htmlEscape,
       ),
     );
-    expect(f?.context).toBe("Meta CSP (report-uri)");
-    expect(f?.severity).toBe("medium");
+    expect(finding?.context).toBe("Meta CSP (report-uri)");
+    expect(finding?.severity).toBe("medium");
   });
 
   test("a CSP value with ; stripped is a meta-csp gadget", async () => {
-    const [f] = await body(
+    const [finding] = await body(
       fixture(
         "csp2",
         head('<meta http-equiv="Content-Security-Policy" content="img-src __REFLECT__">'),
         { ...htmlEscape, map: { ...htmlEscape.map, ";": "drop" } },
       ),
     );
-    expect(f?.context).toBe("Meta CSP");
-    expect(gadgetFor(defined(f))).toBe("meta-csp");
+    expect(finding?.context).toBe("Meta CSP");
+    expect(gadgetFor(defined(finding))).toBe("meta-csp");
   });
 
   test("a meta charset is a charset-control gadget alone, high with another reflection", async () => {
@@ -228,11 +236,11 @@ describe("meta tags (Q22)", () => {
   });
 
   test("a quote that breaks out of the meta keeps the attribute finding", async () => {
-    const [f] = await body(
+    const [finding] = await body(
       fixture("metaxss", head('<meta name="referrer" content="__REFLECT__">'), {}),
     );
-    expect(f?.context).not.toMatch(/^Meta/);
-    expect(["high", "critical"]).toContain(f?.severity);
+    expect(finding?.context).not.toMatch(/^Meta/);
+    expect(["high", "critical"]).toContain(finding?.severity);
   });
 });
 

@@ -25,11 +25,11 @@ function contentTypeOf(message: CaidoResponse | ProbeSpec): string {
 // An HTML response that declares no charset in its Content-Type, a <meta> or a BOM: the
 // browser guesses one, and escape sequences in reflected text can make it pick ISO-2022-JP.
 export function lacksCharset(response: CaidoResponse, body: string): boolean {
-  const ct = contentTypeOf(response).toLowerCase();
-  if (!ct.startsWith("text/html")) {
+  const contentType = contentTypeOf(response).toLowerCase();
+  if (!contentType.startsWith("text/html")) {
     return false;
   }
-  if (/charset\s*=/.test(ct) || body.startsWith("\uFEFF")) {
+  if (/charset\s*=/.test(contentType) || body.startsWith("\uFEFF")) {
     return false;
   }
   return !/<meta\b[^>]*charset\s*=/i.test(body);
@@ -102,8 +102,8 @@ export const META_LABEL =
 export type MetaKind = "charset" | "referrer" | "csp";
 
 function attr(tag: string, name: string): string | undefined {
-  const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]*))`, "i").exec(tag);
-  return m ? (m[1] ?? m[2] ?? m[3] ?? "") : undefined;
+  const match = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]*))`, "i").exec(tag);
+  return match ? (match[1] ?? match[2] ?? match[3] ?? "") : undefined;
 }
 
 const META_TAG = /<meta\b[^>]*>/iy;
@@ -116,7 +116,7 @@ function declaresCharset(tag: string, value: string, equiv: string | undefined):
 }
 
 function cspMeta(content: string, value: string): { kind: MetaKind; reportUri: boolean } {
-  const directive = content.split(";").find((d) => d.includes(value)) ?? "";
+  const directive = content.split(";").find((part) => part.includes(value)) ?? "";
   return { kind: "csp", reportUri: /^\s*report-(?:uri|to)\b/i.test(directive) };
 }
 
@@ -143,13 +143,13 @@ export function metaTagAt(
   value: string,
   matches: Array<[number, number]>,
 ): { kind: MetaKind; reportUri: boolean } | undefined {
-  for (const m of matchTags(body, "meta", META_TAG)) {
-    const start = m.index ?? 0;
-    const end = start + m[0].length;
-    if (!matches.some(([s]) => s >= start && s < end)) {
+  for (const match of matchTags(body, "meta", META_TAG)) {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    if (!matches.some(([matchStart]) => matchStart >= start && matchStart < end)) {
       continue;
     }
-    const found = metaKindOf(m[0], value);
+    const found = metaKindOf(match[0], value);
     if (found) {
       return found;
     }

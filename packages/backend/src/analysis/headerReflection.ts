@@ -129,9 +129,12 @@ function hostNameOf(host: string): string {
 // A host only a browser inside the network reaches: a private or loopback address, or an
 // internal name. Names that resolve to private addresses are not seen (no DNS here).
 export function isPrivateHost(host: string): boolean {
-  const h = hostNameOf(host).toLowerCase();
+  const hostName = hostNameOf(host).toLowerCase();
   return (
-    PRIVATE_NAME.test(h) || PRIVATE_IPV4.test(h) || h === "::1" || /^f[cd][0-9a-f]{2}:/.test(h)
+    PRIVATE_NAME.test(hostName) ||
+    PRIVATE_IPV4.test(hostName) ||
+    hostName === "::1" ||
+    /^f[cd][0-9a-f]{2}:/.test(hostName)
   );
 }
 
@@ -205,11 +208,11 @@ function headersCarrying(
 ): string[] {
   const canaryLower = canary.toLowerCase();
   const confirmed: string[] = [];
-  for (const h of headerNames) {
-    const v = headers[h];
-    const values = Array.isArray(v) ? v : [v];
+  for (const headerName of headerNames) {
+    const headerValue = headers[headerName];
+    const values = Array.isArray(headerValue) ? headerValue : [headerValue];
     if (values.some((val) => typeof val === "string" && val.toLowerCase().includes(canaryLower))) {
-      confirmed.push(h);
+      confirmed.push(headerName);
     }
   }
   return confirmed;
@@ -258,14 +261,14 @@ export async function confirmHeaderReflection(
       probeHeaders = newHeaders;
       confirmed = headersCarrying(newHeaders, headerNames, CANARY);
       allowedChars = confirmedChars(newHeaders, plan.markers, confirmed);
-    } catch (e) {
+    } catch (error) {
       failed = true;
-      sdk.console.log(`[Reflector++] Error reading headers for confirmation: ${e}`);
+      sdk.console.log(`[Reflector++] Error reading headers for confirmation: ${error}`);
     }
     const probeServed = servedOf(result.response);
     return { confirmed, allowedChars, canary: CANARY, valueEnd, probeHeaders, failed, probeServed };
-  } catch (e) {
-    sdk.console.log(`[Reflector++] Error confirming header reflection: ${e}`);
+  } catch (error) {
+    sdk.console.log(`[Reflector++] Error confirming header reflection: ${error}`);
     return {
       confirmed: [],
       allowedChars: [],
@@ -291,18 +294,18 @@ async function headerControlLabels(
 ): Promise<string[]> {
   const { hdrs } = scan;
   const { param, probe } = hit;
-  const names = new Set(probe.confirmed.map((h) => h.toLowerCase()));
+  const names = new Set(probe.confirmed.map((header) => header.toLowerCase()));
   const labels: string[] = [];
   if (names.has("content-type")) {
-    const ct = await contentTypeControl(
+    const contentType = await contentTypeControl(
       scan.track.sdk,
       request,
       param,
       baselineHeader(hdrs, "content-type"),
       probe.allowedChars,
     );
-    if (ct) {
-      labels.push(ct);
+    if (contentType) {
+      labels.push(contentType);
     }
   }
   if (names.has("content-disposition")) {
@@ -420,27 +423,32 @@ function redirectPositionOf(
   needles: string[],
   scheme: PageScheme,
 ): RedirectPosition | undefined {
-  const h = confirmedHeaders.find((name) => REDIRECT_HEADER.test(name));
-  if (!h) {
+  const header = confirmedHeaders.find((name) => REDIRECT_HEADER.test(name));
+  if (!header) {
     return undefined;
   }
-  const probeVals = probe.headers[h];
+  const probeVals = probe.headers[header];
   const probeValue = Array.isArray(probeVals) ? probeVals[0] : probeVals;
   const { canary, valueEnd } = probe;
   if (typeof probeValue === "string" && probeValue.toLowerCase().includes(canary.toLowerCase())) {
-    return detectRedirectPosition(probeValue, probedSpan(probeValue, canary, valueEnd), h, scheme);
+    return detectRedirectPosition(
+      probeValue,
+      probedSpan(probeValue, canary, valueEnd),
+      header,
+      scheme,
+    );
   }
-  const value = hdrs.get(h)?.[0];
+  const value = hdrs.get(header)?.[0];
   if (value === undefined) {
     return undefined;
   }
-  return detectRedirectPosition(value, needleIn(value, needles), h, scheme);
+  return detectRedirectPosition(value, needleIn(value, needles), header, scheme);
 }
 
 // The first needle `value` holds, else the value as sent.
 function needleIn(value: string, needles: string[]): string {
   const lower = value.toLowerCase();
-  return needles.find((n) => lower.includes(n.toLowerCase())) ?? needles[0] ?? "";
+  return needles.find((needle) => lower.includes(needle.toLowerCase())) ?? needles[0] ?? "";
 }
 
 // One probe of a redirect with a shaped target (analysis/redirectShapes.ts) in place of the
@@ -474,11 +482,11 @@ async function sendRedirectShape(
       probeServed,
       redirectTest: shape.test,
     };
-  } catch (e) {
-    if (isScanAborted(e)) {
-      throw e;
+  } catch (error) {
+    if (isScanAborted(error)) {
+      throw error;
     }
-    sdk.console.log(`[Reflector++] Redirect probe for "${param.key}" failed: ${e}`);
+    sdk.console.log(`[Reflector++] Redirect probe for "${param.key}" failed: ${error}`);
     return {
       confirmed: [],
       allowedChars: [],
@@ -495,21 +503,21 @@ type RedirectContext = { needles: string[]; hdrs: Map<string, string[]>; scheme:
 // How far a probe's canary took the redirect: its severity rank (lower is stronger) and
 // position. Undefined when no redirect header carried it.
 function redirectReach(
-  p: HeaderProbe,
+  probe: HeaderProbe,
   ctx: RedirectContext,
 ): { rank: number; position: RedirectPosition | undefined } | undefined {
-  if (!p.confirmed.some((h) => REDIRECT_HEADER.test(h))) {
+  if (!probe.confirmed.some((header) => REDIRECT_HEADER.test(header))) {
     return undefined;
   }
-  const headers = { canary: p.canary, valueEnd: p.valueEnd, headers: p.probeHeaders };
-  const position = redirectPositionOf(p.confirmed, headers, ctx.hdrs, ctx.needles, ctx.scheme);
-  return { rank: SEVERITY_ORDER[classifyRedirectSeverity(position, p.allowedChars)], position };
+  const headers = { canary: probe.canary, valueEnd: probe.valueEnd, headers: probe.probeHeaders };
+  const position = redirectPositionOf(probe.confirmed, headers, ctx.hdrs, ctx.needles, ctx.scheme);
+  return { rank: SEVERITY_ORDER[classifyRedirectSeverity(position, probe.allowedChars)], position };
 }
 
 // Between probes of the same reach, one with more chars, or the first to confirm, wins.
-function isFuller(p: HeaderProbe, best: HeaderProbe): boolean {
-  const hasMoreChars = p.allowedChars.length > best.allowedChars.length;
-  const isFirstConfirmed = best.confirmed.length === 0 && p.confirmed.length > 0;
+function isFuller(probe: HeaderProbe, best: HeaderProbe): boolean {
+  const hasMoreChars = probe.allowedChars.length > best.allowedChars.length;
+  const isFirstConfirmed = best.confirmed.length === 0 && probe.confirmed.length > 0;
   return hasMoreChars || isFirstConfirmed;
 }
 
@@ -529,14 +537,14 @@ async function probeRedirectTarget(
   sdk: ScanSdk,
   ctx: RedirectContext & { plain: HeaderProbe },
 ): Promise<HeaderProbe> {
-  const redirects = potential.filter((h) => REDIRECT_HEADER.test(h));
+  const redirects = potential.filter((header) => REDIRECT_HEADER.test(header));
   const original = decodedNeedle(ctx.needles);
   let best = ctx.plain;
   let bestRank = redirectReach(ctx.plain, ctx)?.rank ?? Infinity;
-  function consider(p: HeaderProbe): boolean {
-    const rank = redirectReach(p, ctx)?.rank ?? Infinity;
-    if (rank < bestRank || (rank === bestRank && isFuller(p, best))) {
-      [best, bestRank] = [p, rank];
+  function consider(probe: HeaderProbe): boolean {
+    const rank = redirectReach(probe, ctx)?.rank ?? Infinity;
+    if (rank < bestRank || (rank === bestRank && isFuller(probe, best))) {
+      [best, bestRank] = [probe, rank];
     }
     return bestRank === SEVERITY_ORDER.high;
   }
@@ -574,16 +582,16 @@ async function proveFullUrl(
   sdk: ScanSdk,
   ctx: RedirectContext & { plain: HeaderProbe },
 ): Promise<HeaderProbe> {
-  const redirects = potential.filter((h) => REDIRECT_HEADER.test(h));
+  const redirects = potential.filter((header) => REDIRECT_HEADER.test(header));
   const original = decodedNeedle(ctx.needles);
   const canary = `hdrcanary${randomValue(8)}`;
   for (const shape of redirectShapes(param, original, canary, siteOf(request))) {
     if (sdk.scan.abortReason) {
       break;
     }
-    const p = await sendRedirectShape(request, param, redirects, sdk, { shape, canary });
-    if (redirectReach(p, ctx)?.rank === SEVERITY_ORDER.high) {
-      return { ...ctx.plain, redirectTest: p.redirectTest };
+    const probe = await sendRedirectShape(request, param, redirects, sdk, { shape, canary });
+    if (redirectReach(probe, ctx)?.rank === SEVERITY_ORDER.high) {
+      return { ...ctx.plain, redirectTest: probe.redirectTest };
     }
   }
   return ctx.plain;
@@ -604,7 +612,7 @@ async function probeHeaderValue(
   if (probe.failed || Boolean(sdk.scan.abortReason)) {
     return probe;
   }
-  if (!potential.some((h) => REDIRECT_HEADER.test(h))) {
+  if (!potential.some((header) => REDIRECT_HEADER.test(header))) {
     return probe;
   }
   const reach = redirectReach(probe, ctx);
@@ -724,7 +732,7 @@ function headerCandidate(
 }
 
 function findingBase(param: RequestParameter, confirmedHeaders: string[]) {
-  const syntheticMatches: Array<[number, number]> = confirmedHeaders.map((_, index) => [
+  const syntheticMatches: Array<[number, number]> = confirmedHeaders.map((unusedHeader, index) => [
     index,
     index,
   ]);

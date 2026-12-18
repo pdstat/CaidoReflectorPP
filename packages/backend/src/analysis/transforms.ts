@@ -25,7 +25,9 @@ export const SCRIPT_CLOSE_FORMS = [
   { form: "</script/>", via: "script-close-slash" },
 ] as const;
 
-export const SCRIPT_CLOSE_VIAS: ReadonlySet<string> = new Set(SCRIPT_CLOSE_FORMS.map((f) => f.via));
+export const SCRIPT_CLOSE_VIAS: ReadonlySet<string> = new Set(
+  SCRIPT_CLOSE_FORMS.map((form) => form.via),
+);
 
 // Forms a strict decoder rejects, failing the whole value: each is sent in a request of its own.
 export const PARSER_UNSAFE_FORMS = ["percent-u", "overlong-utf8"] as const;
@@ -64,7 +66,7 @@ const NAMED_ENTITY: Record<string, string> = {
 // Named references the HTML parser also decodes without the ";".
 const LEGACY_NAMED = new Set(["lt", "gt", "quot", "amp"]);
 
-const hex = (n: number) => n.toString(16).toUpperCase().padStart(2, "0");
+const hex = (code: number) => code.toString(16).toUpperCase().padStart(2, "0");
 
 const encoded = (via: string, value: string): Alternate => ({
   via,
@@ -77,8 +79,8 @@ const unterminated = (via: string, value: string): Alternate => ({
 });
 
 // Chars with forms: printable ASCII, the space, tab and line breaks.
-function hasForms(ch: string): boolean {
-  const code = ch.length === 1 ? ch.charCodeAt(0) : -1;
+function hasForms(char: string): boolean {
+  const code = char.length === 1 ? char.charCodeAt(0) : -1;
   return (code >= 0x20 && code <= 0x7e) || code === 0x09 || code === 0x0a || code === 0x0d;
 }
 
@@ -99,51 +101,54 @@ function urlForms(code: number): Alternate[] {
   return out;
 }
 
-function entityForms(ch: string, code: number): Alternate[] {
+function entityForms(char: string, code: number): Alternate[] {
   const out: Alternate[] = [encoded("html-entity", `&#${code};`)];
-  const named = NAMED_ENTITY[ch];
+  const named = NAMED_ENTITY[char];
   if (named) {
     out.push(encoded("html-entity-named", `&${named};`));
   }
   if (named && LEGACY_NAMED.has(named)) {
     out.push(unterminated("html-entity-named-nosemi", `&${named}`));
   }
-  const h = code.toString(16);
+  const hexCode = code.toString(16);
   out.push(
     encoded("html-entity-padded", `&#${String(code).padStart(4, "0")};`),
     unterminated("html-entity-nosemi", `&#${code}`),
-    encoded("html-entity-hex", `&#x${h};`),
-    encoded("html-entity-hex-upper", `&#X${h.toUpperCase()};`),
-    encoded("html-entity-hex-padded", `&#x${h.padStart(4, "0")};`),
-    unterminated("html-entity-hex-nosemi", `&#x${h}`),
+    encoded("html-entity-hex", `&#x${hexCode};`),
+    encoded("html-entity-hex-upper", `&#X${hexCode.toUpperCase()};`),
+    encoded("html-entity-hex-padded", `&#x${hexCode.padStart(4, "0")};`),
+    unterminated("html-entity-hex-nosemi", `&#x${hexCode}`),
     encoded("html-entity-percent", `&#37;${hex(code)}`),
   );
   return out;
 }
 
 function escapeForms(code: number): Alternate[] {
-  const h = code.toString(16);
+  const hexCode = code.toString(16);
   const oct = code.toString(8);
   const out = [
-    encoded("js-hex", `\\x${h.padStart(2, "0")}`),
-    encoded("js-unicode", `\\u${h.padStart(4, "0")}`),
-    encoded("js-unicode-braced", `\\u{${h}}`),
+    encoded("js-hex", `\\x${hexCode.padStart(2, "0")}`),
+    encoded("js-unicode", `\\u${hexCode.padStart(4, "0")}`),
+    encoded("js-unicode-braced", `\\u{${hexCode}}`),
   ];
   if (oct.length < 3) {
     out.push(unterminated("js-octal", `\\${oct}`));
   }
-  out.push(encoded("js-octal3", `\\${oct.padStart(3, "0")}`), encoded("css-escape", `\\${h} `));
+  out.push(
+    encoded("js-octal3", `\\${oct.padStart(3, "0")}`),
+    encoded("css-escape", `\\${hexCode} `),
+  );
   return out;
 }
 
 // The alternates for one printable ASCII char, space, tab or line break; none for anything else.
-export function alternatesFor(ch: string): Alternate[] {
-  if (!hasForms(ch)) {
+export function alternatesFor(char: string): Alternate[] {
+  if (!hasForms(char)) {
     return [];
   }
-  const code = ch.charCodeAt(0);
-  const out = [...urlForms(code), ...entityForms(ch, code), ...escapeForms(code)];
-  if (ch === " ") {
+  const code = char.charCodeAt(0);
+  const out = [...urlForms(code), ...entityForms(char, code), ...escapeForms(code)];
+  if (char === " ") {
     out.push({ via: "plus", wire: "+" });
   }
   out.push(
@@ -158,8 +163,8 @@ export function alternatesFor(ch: string): Alternate[] {
 }
 
 // How `ch` is written in the form named `via`: the decoded value, else the wire bytes.
-export function alternateText(ch: string, via: string): string | undefined {
-  const alt = alternatesFor(ch).find((a) => a.via === via);
+export function alternateText(char: string, via: string): string | undefined {
+  const alt = alternatesFor(char).find((alternate) => alternate.via === via);
   return alt && (alt.value ?? alt.wire);
 }
 

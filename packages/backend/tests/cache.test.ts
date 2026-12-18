@@ -65,28 +65,32 @@ describe("cacheable reflections (passive)", () => {
   });
 
   test("a request header on a cacheable page is a candidate, with the severity it was capped from", () => {
-    const [p] = applyCacheability(applyRequestHeaderDelivery([finding()]), get, cached);
-    expect(p?.severity).toBe("low");
-    expect(gadgetFor(defined(p))).toBe("cache-poison-candidate");
-    expect(generateReport(defined(p))).toContain(
+    const [reflection] = applyCacheability(applyRequestHeaderDelivery([finding()]), get, cached);
+    expect(reflection?.severity).toBe("low");
+    expect(gadgetFor(defined(reflection))).toBe("cache-poison-candidate");
+    expect(generateReport(defined(reflection))).toContain(
       "one request serves the reflection to every visitor (critical if an attacker sets it)",
     );
   });
 
   test("a value in Timing-Allow-Origin and another header is still a candidate", () => {
-    const p = finding({
+    const reflection = finding({
       name: "header:Origin",
       context: "Response Header",
       headers: ["Timing-Allow-Origin", "Access-Control-Allow-Origin"],
     });
-    expect(applyCacheability([p], get, cached)[0]?.gadget).toBe("cache-poison-candidate");
+    expect(applyCacheability([reflection], get, cached)[0]?.gadget).toBe("cache-poison-candidate");
   });
 
   test("a cookie keeps its severity and gains the flag", () => {
-    const [p] = applyCacheability([finding({ name: "session", source: "Cookie" })], get, cached);
-    expect(p?.severity).toBe("critical");
-    expect(gadgetFor(defined(p))).toBe("cache-poison-candidate");
-    expect(generateReport(defined(p))).toContain("from a cookie not listed in `Vary`");
+    const [reflection] = applyCacheability(
+      [finding({ name: "session", source: "Cookie" })],
+      get,
+      cached,
+    );
+    expect(reflection?.severity).toBe("critical");
+    expect(gadgetFor(defined(reflection))).toBe("cache-poison-candidate");
+    expect(generateReport(defined(reflection))).toContain("from a cookie not listed in `Vary`");
   });
 
   test.each([
@@ -122,8 +126,8 @@ describe("cacheable reflections (passive)", () => {
       get,
       responseOf({ "Cache-Control": "private, no-store", "X-Cache": "HIT, MISS" }),
     ],
-  ])("no candidate when %s", (_why, p, request, response) => {
-    expect(defined(applyCacheability([p], request, response)[0]).gadget).toBeUndefined();
+  ])("no candidate when %s", (_why, reflection, request, response) => {
+    expect(defined(applyCacheability([reflection], request, response)[0]).gadget).toBeUndefined();
   });
 });
 
@@ -143,7 +147,7 @@ function server(render: Render, path: string) {
     fakeRequest({ url: `http://cache.test${path}?${state.query}`, headers: state.headers });
   const respond = (state: { headers: Headers; query: string }) => {
     const lower = Object.fromEntries(
-      Object.entries(state.headers).map(([k, v]) => [k.toLowerCase(), v]),
+      Object.entries(state.headers).map(([k, value]) => [k.toLowerCase(), value]),
     );
     const out = render(lower, state.query);
     return responseOf(
@@ -152,9 +156,9 @@ function server(render: Render, path: string) {
     );
   };
   const sdk = fakeScanSdk((spec) => {
-    const s = snapshot(spec);
-    sent.push(s);
-    return Promise.resolve({ request: requestOf(s), response: respond(s) });
+    const snap = snapshot(spec);
+    sent.push(snap);
+    return Promise.resolve({ request: requestOf(snap), response: respond(snap) });
   });
   return { sdk, sent, request: requestOf({ headers: {}, query: "a=1" }) };
 }
@@ -171,79 +175,93 @@ beforeEach(() => {
 describe("forwarding headers (active)", () => {
   test("X-Forwarded-Host in a script src is a Header source, probed with a fresh cache-buster", async () => {
     const srv = server(
-      (h) => ({
-        body: `<script src="//${h["x-forwarded-host"] ?? "cache.test"}/app.js"></script>`,
+      (headers) => ({
+        body: `<script src="//${headers["x-forwarded-host"] ?? "cache.test"}/app.js"></script>`,
       }),
       "/xfh",
     );
     const found = await run(srv);
-    const p = found.find((f) => f.name === "header:X-Forwarded-Host");
-    expect(p?.source).toBe("Header");
-    expect(p?.confirmed).toBe(true);
-    expect(["high", "critical"]).toContain(p?.severity);
-    expect(p?.evidence).toMatch(
+    const hostFinding = found.find((finding) => finding.name === "header:X-Forwarded-Host");
+    expect(hostFinding?.source).toBe("Header");
+    expect(hostFinding?.confirmed).toBe(true);
+    expect(["high", "critical"]).toContain(hostFinding?.severity);
+    expect(hostFinding?.evidence).toMatch(
       /^sent X-Forwarded-Host: \w+: \.\.\..*<script src="\/\/\w+\/app\.js">/,
     );
-    const busters = srv.sent.map((s) => s.query.split("&")[1]);
+    const busters = srv.sent.map((sent) => sent.query.split("&")[1]);
     expect(srv.sent.length).toBeGreaterThan(3);
     expect(new Set(busters).size).toBe(srv.sent.length);
-    expect(srv.sent.every((s) => s.query.startsWith("a=1&"))).toBe(true);
+    expect(srv.sent.every((sent) => sent.query.startsWith("a=1&"))).toBe(true);
   });
 
   test("Forwarded keeps its host= prefix on every probe", async () => {
-    const host = (h: Headers) => /host=([^;]*)/.exec(h["forwarded"] ?? "")?.[1] ?? "";
-    const srv = server((h) => ({ body: `<p>Served for ${host(h)}</p>` }), "/fwd");
-    const p = (await run(srv)).find((f) => f.name === "header:Forwarded");
-    expect(p?.aggressive).toContain("<");
+    const host = (headers: Headers) => /host=([^;]*)/.exec(headers["forwarded"] ?? "")?.[1] ?? "";
+    const srv = server((headers) => ({ body: `<p>Served for ${host(headers)}</p>` }), "/fwd");
+    const forwarded = (await run(srv)).find((finding) => finding.name === "header:Forwarded");
+    expect(forwarded?.aggressive).toContain("<");
     expect(
       srv.sent
-        .filter((s) => s.headers["Forwarded"])
-        .every((s) => s.headers["Forwarded"]?.startsWith("host=") === true),
+        .filter((sent) => sent.headers["Forwarded"])
+        .every((sent) => sent.headers["Forwarded"]?.startsWith("host=") === true),
     ).toBe(true);
   });
 
   test("X-Original-URL is sent apart from the host headers, with a leading slash", async () => {
     const srv = server(
-      (h) => ({
-        body: h["x-original-url"] ? `<p>No route for ${h["x-original-url"]}</p>` : "home",
+      (headers) => ({
+        body: headers["x-original-url"]
+          ? `<p>No route for ${headers["x-original-url"]}</p>`
+          : "home",
       }),
       "/rewrite",
     );
-    const p = (await run(srv)).find((f) => f.name === "header:X-Original-URL");
-    expect(p?.confirmed).toBe(true);
-    expect(p?.evidence).toMatch(/^sent X-Original-URL: \/\w+:/);
-    expect(srv.sent.some((s) => s.headers["X-Original-URL"] && s.headers["X-Forwarded-Host"])).toBe(
-      false,
+    const originalUrl = (await run(srv)).find(
+      (finding) => finding.name === "header:X-Original-URL",
     );
+    expect(originalUrl?.confirmed).toBe(true);
+    expect(originalUrl?.evidence).toMatch(/^sent X-Original-URL: \/\w+:/);
+    expect(
+      srv.sent.some((sent) => sent.headers["X-Original-URL"] && sent.headers["X-Forwarded-Host"]),
+    ).toBe(false);
   });
 
   test("a marker in a response header goes through the header check", async () => {
     const srv = server(
-      (h) => ({ headers: { Location: `http://${h["x-forwarded-host"] ?? "cache.test"}/login` } }),
+      (reqHeaders) => ({
+        headers: { Location: `http://${reqHeaders["x-forwarded-host"] ?? "cache.test"}/login` },
+      }),
       "/redir",
     );
-    const p = (await run(srv)).find((f) => f.name === "header:X-Forwarded-Host");
-    expect(p?.headers).toEqual(["Location"]);
-    expect(p?.evidence).toMatch(/^sent X-Forwarded-Host: \w+: Location: http:\/\/\w+\/login$/);
-    expect(new Set(srv.sent.map((s) => s.query)).size).toBe(srv.sent.length);
+    const hostFinding = (await run(srv)).find(
+      (finding) => finding.name === "header:X-Forwarded-Host",
+    );
+    expect(hostFinding?.headers).toEqual(["Location"]);
+    expect(hostFinding?.evidence).toMatch(
+      /^sent X-Forwarded-Host: \w+: Location: http:\/\/\w+\/login$/,
+    );
+    expect(new Set(srv.sent.map((sent) => sent.query)).size).toBe(srv.sent.length);
   });
 
   test("each finding's evidence is from where it was found", async () => {
-    const srv = server((h) => {
-      const host = h["x-forwarded-host"] ?? "cache.test";
+    const srv = server((reqHeaders) => {
+      const host = reqHeaders["x-forwarded-host"] ?? "cache.test";
       return {
         body: `<a href="http://${host}/login">login</a>`,
         headers: { Link: `<http://${host}/a.css>; rel=preload` },
       };
     }, "/both");
-    const found = (await run(srv)).filter((f) => f.name === "header:X-Forwarded-Host");
-    expect(found.find((f) => f.headers?.length)?.evidence).toMatch(/: Link: </);
-    expect(found.find((f) => !f.headers?.length)?.evidence).toMatch(/: \.\.\..*<a href=/);
+    const found = (await run(srv)).filter((finding) => finding.name === "header:X-Forwarded-Host");
+    expect(found.find((finding) => finding.headers?.length)?.evidence).toMatch(/: Link: </);
+    expect(found.find((finding) => !finding.headers?.length)?.evidence).toMatch(
+      /: \.\.\..*<a href=/,
+    );
   });
 
   test("a response header is not probed when response headers are not checked", async () => {
     const srv = server(
-      (h) => ({ headers: { Location: `http://${h["x-forwarded-host"] ?? "x"}/login` } }),
+      (reqHeaders) => ({
+        headers: { Location: `http://${reqHeaders["x-forwarded-host"] ?? "x"}/login` },
+      }),
       "/redir-off",
     );
     expect(await run(srv, { body: true, headers: false })).toEqual([]);
@@ -258,7 +276,7 @@ describe("forwarding headers (active)", () => {
   });
 
   test("a header the request already carries is left to the normal scan", async () => {
-    const srv = server((h) => ({ body: h["x-forwarded-host"] ?? "" }), "/carried");
+    const srv = server((headers) => ({ body: headers["x-forwarded-host"] ?? "" }), "/carried");
     const request = { ...srv.request, getHeaders: () => ({ "X-Forwarded-Host": ["cache.test"] }) };
     await checkCacheHeaders(request, srv.sdk, false, { body: true, headers: true });
     expect(defined(srv.sent[0]).headers["X-Forwarded-Host"]).toBeUndefined();
@@ -273,13 +291,13 @@ describe("forwarding headers (active)", () => {
     ],
   ])("no requests when %s", async (_why, setup, path) => {
     setup();
-    const srv = server((h) => ({ body: h["x-forwarded-host"] ?? "" }), path);
+    const srv = server((headers) => ({ body: headers["x-forwarded-host"] ?? "" }), path);
     expect(await run(srv)).toEqual([]);
     expect(srv.sent).toHaveLength(0);
   });
 
   test("no requests for a POST", async () => {
-    const srv = server((h) => ({ body: h["x-forwarded-host"] ?? "" }), "/post");
+    const srv = server((headers) => ({ body: headers["x-forwarded-host"] ?? "" }), "/post");
     const request = { ...srv.request, getMethod: () => "POST" };
     expect(await checkCacheHeaders(request, srv.sdk, false, { body: true, headers: true })).toEqual(
       [],
@@ -290,13 +308,13 @@ describe("forwarding headers (active)", () => {
 
 describe("containsIgnoringCase", () => {
   const reference = (body: string, needles: string[]) =>
-    needles.map((n) => body.toLowerCase().includes(n));
+    needles.map((needle) => body.toLowerCase().includes(needle));
 
   test("finds a needle in any case across every lowercased-slice boundary", async () => {
     const slice = 1 << 20;
     const filler = "x".repeat(3 * slice);
-    for (const at of [0, slice - 7, slice - 3, slice, 2 * slice - 1, 3 * slice - 8]) {
-      const body = filler.slice(0, at) + "AbCd1234" + filler.slice(at);
+    for (const offset of [0, slice - 7, slice - 3, slice, 2 * slice - 1, 3 * slice - 8]) {
+      const body = filler.slice(0, offset) + "AbCd1234" + filler.slice(offset);
       const needles = ["abcd1234", "zzzz9999"];
       expect(await containsIgnoringCase(body, needles)).toEqual(reference(body, needles));
     }

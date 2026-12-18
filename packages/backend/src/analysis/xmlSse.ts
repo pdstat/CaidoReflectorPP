@@ -32,7 +32,7 @@ const PRIORITY: XmlContext[] = [
 ];
 
 export function xmlLabel(contexts: string[]): string {
-  const best = PRIORITY.find((c) => contexts.includes(c)) ?? "xmlText";
+  const best = PRIORITY.find((context) => contexts.includes(context)) ?? "xmlText";
   return XML[best];
 }
 
@@ -42,13 +42,13 @@ export function xmlSeverity(label: string, chars: string[]): SeverityTier {
   if (label === STYLESHEET) {
     return "high";
   }
-  const ctx = (Object.keys(XML) as XmlContext[]).find((c) => XML[c] === label);
+  const ctx = (Object.keys(XML) as XmlContext[]).find((context) => XML[context] === label);
   if (!ctx) {
     return "low";
   }
   const needed = ["<", ">", "=", ...XML_CLOSERS[ctx]];
   const quote = chars.includes('"') || chars.includes("'");
-  return quote && needed.every((c) => chars.includes(c)) ? "high" : "low";
+  return quote && needed.every((char) => chars.includes(char)) ? "high" : "low";
 }
 
 function hrefLoadsFrom(
@@ -73,12 +73,14 @@ export function stylesheetControl(
   matches: Array<[number, number]>,
   page: { chars: string[]; scheme: PageScheme },
 ): string | undefined {
-  for (const m of body.matchAll(/<\?xml-stylesheet\b[^?]*\?>/gi)) {
-    const start = m.index ?? 0;
-    if (!matches.some(([s]) => s >= start && s < start + m[0].length)) {
+  for (const match of body.matchAll(/<\?xml-stylesheet\b[^?]*\?>/gi)) {
+    const start = match.index ?? 0;
+    if (
+      !matches.some(([matchStart]) => matchStart >= start && matchStart < start + match[0].length)
+    ) {
       continue;
     }
-    if (hrefLoadsFrom(m[0], value, page)) {
+    if (hrefLoadsFrom(match[0], value, page)) {
       return STYLESHEET;
     }
   }

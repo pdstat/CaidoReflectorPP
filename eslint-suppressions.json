@@ -87,9 +87,6 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
     },
-    "id-length": {
-      "count": 29
-    },
     "local/no-literal-comparison": {
       "count": 2
     }
@@ -100,9 +97,6 @@
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
-    },
-    "id-length": {
-      "count": 5
     },
     "local/no-literal-comparison": {
       "count": 9
@@ -120,9 +114,6 @@
     },
     "func-style": {
       "count": 1
-    },
-    "id-length": {
-      "count": 12
     },
     "local/no-literal-comparison": {
       "count": 5
@@ -143,9 +134,6 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
     },
-    "id-length": {
-      "count": 2
-    },
     "local/no-literal-comparison": {
       "count": 2
     }
@@ -153,9 +141,6 @@
   "packages/backend/src/analysis/csti.ts": {
     "func-style": {
       "count": 1
-    },
-    "id-length": {
-      "count": 3
     },
     "local/no-literal-comparison": {
       "count": 7
@@ -191,9 +176,6 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 6
-    },
-    "id-length": {
-      "count": 19
     },
     "local/no-literal-comparison": {
       "count": 10
@@ -256,19 +238,11 @@
     }
   },
   "packages/backend/src/analysis/redirectAnalysis.ts": {
-    "id-length": {
-      "count": 1
-    },
     "local/no-literal-comparison": {
       "count": 12
     },
     "sonarjs/prefer-regexp-exec": {
       "count": 2
-    }
-  },
-  "packages/backend/src/analysis/redirectNames.ts": {
-    "id-length": {
-      "count": 3
     }
   },
   "packages/backend/src/analysis/redirectShapes.ts": {
@@ -309,9 +283,6 @@
     "@typescript-eslint/naming-convention": {
       "count": 2
     },
-    "id-length": {
-      "count": 5
-    },
     "local/no-literal-comparison": {
       "count": 1
     }
@@ -351,16 +322,8 @@
     "func-style": {
       "count": 3
     },
-    "id-length": {
-      "count": 9
-    },
     "local/no-literal-comparison": {
       "count": 1
-    }
-  },
-  "packages/backend/src/analysis/urlControl.ts": {
-    "id-length": {
-      "count": 3
     }
   },
   "packages/backend/src/analysis/xmlSse.ts": {
@@ -369,9 +332,6 @@
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
-    },
-    "id-length": {
-      "count": 5
     },
     "local/no-literal-comparison": {
       "count": 5
@@ -687,9 +647,6 @@
     },
     "func-style": {
       "count": 8
-    },
-    "id-length": {
-      "count": 35
     }
   },
   "packages/backend/tests/charsetMeta.test.ts": {
@@ -698,9 +655,6 @@
     },
     "func-style": {
       "count": 6
-    },
-    "id-length": {
-      "count": 28
     }
   },
   "packages/backend/tests/configStore.test.ts": {
@@ -717,9 +671,6 @@
     },
     "func-style": {
       "count": 8
-    },
-    "id-length": {
-      "count": 17
     }
   },
   "packages/backend/tests/contextResolution.test.ts": {
@@ -766,9 +717,6 @@
     },
     "func-style": {
       "count": 6
-    },
-    "id-length": {
-      "count": 36
     }
   },
   "packages/backend/tests/csti.test.ts": {
@@ -780,9 +728,6 @@
     },
     "func-style": {
       "count": 3
-    },
-    "id-length": {
-      "count": 13
     }
   },
   "packages/backend/tests/delivery.test.ts": {
@@ -878,9 +823,6 @@
     },
     "func-style": {
       "count": 2
-    },
-    "id-length": {
-      "count": 13
     }
   },
   "packages/backend/tests/inputSources.test.ts": {
@@ -1101,9 +1043,6 @@
   "packages/backend/tests/redirectNames.test.ts": {
     "func-style": {
       "count": 4
-    },
-    "id-length": {
-      "count": 3
     }
   },
   "packages/backend/tests/redirectProbes.test.ts": {
@@ -1112,9 +1051,6 @@
     },
     "func-style": {
       "count": 19
-    },
-    "id-length": {
-      "count": 53
     }
   },
   "packages/backend/tests/reflectorRun.test.ts": {
@@ -1338,9 +1274,6 @@
     },
     "func-style": {
       "count": 7
-    },
-    "id-length": {
-      "count": 10
     }
   },
   "packages/backend/tests/responseLexerTables.test.ts": {
@@ -1442,10 +1375,7 @@
       "count": 1
     },
     "func-style": {
-      "count": 4
-    },
-    "id-length": {
-      "count": 50
+      "count": 2
     }
   },
   "packages/backend/tests/unquotedAttrGt.test.ts": {
@@ -1462,9 +1392,6 @@
     },
     "func-style": {
       "count": 1
-    },
-    "id-length": {
-      "count": 2
     }
   },
   "packages/backend/tests/wrapped.test.ts": {
@@ -1496,9 +1423,6 @@
     },
     "func-style": {
       "count": 3
-    },
-    "id-length": {
-      "count": 13
     }
   },
   "packages/frontend/src/index.ts": {
