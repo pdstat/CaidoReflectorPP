@@ -154,7 +154,7 @@ packages/
       core/                    Types and constants
   frontend/          Caido frontend plugin (Vue 3 + PrimeVue + Tailwind)
     src/
-      views/Settings.vue       Settings page
+      views/SettingsPage.vue   Settings page
       settings.ts              Settings persistence via Caido Storage SDK
 ```
 
