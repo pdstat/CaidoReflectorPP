@@ -23,7 +23,7 @@ import { UNCONFIRMED_VALUE_CAP } from "#core/constants";
 import { configStore } from "#stores/configStore";
 import { contentTypeControl } from "#analysis/contentType";
 import { dispositionLabel, dispositionPosition } from "#analysis/responseHeaders";
-import { crlfLabel, runCrlfLadder } from "#analysis/crlf";
+import { type CrlfResult, crlfLabel, runCrlfLadder } from "#analysis/crlf";
 import { randomValue } from "#utils/text";
 import { safeDecodeURIComponent } from "#utils/decode";
 import { encodeForSource, mutateParamValue, setPathSegment } from "#utils/query";
@@ -579,6 +579,234 @@ async function probeHeaderValue(
   };
 }
 
+type ScanArgs = Parameters<typeof checkHeaderReflections>;
+
+type HeaderScan = {
+  track: HeaderTracking;
+  hdrs: Map<string, string[]>;
+  scheme: PageScheme;
+};
+
+type HeaderCandidate = {
+  needles: string[];
+  potential: string[];
+  headerContexts: string[];
+  kindKey: RequestParameter;
+};
+
+type HeaderHit = { param: RequestParameter; candidate: HeaderCandidate; probe: HeaderProbe };
+
+function responseHeaderMap(response: ScanArgs[1]): Map<string, string[]> {
+  const hdrsRaw: Record<string, string | string[]> = response.getHeaders
+    ? response.getHeaders()
+    : {};
+  const hdrs = new Map<string, string[]>();
+  for (const [name, value] of Object.entries(hdrsRaw)) {
+    const values = Array.isArray(value) ? value : [value];
+    hdrs.set(
+      name,
+      values.filter((item): item is string => typeof item === "string"),
+    );
+  }
+  return hdrs;
+}
+
+function joinedLowerHeaders(hdrs: Map<string, string[]>): Map<string, string> {
+  const joinedLower = new Map<string, string>();
+  for (const [name, values] of hdrs.entries()) {
+    joinedLower.set(name, values.join("\n").toLowerCase());
+  }
+  return joinedLower;
+}
+
+function headersHoldingNeedles(joinedLower: Map<string, string>, needles: string[]): string[] {
+  const potential: string[] = [];
+  for (const [name, joined] of joinedLower.entries()) {
+    if (SKIP_RESPONSE_HEADERS.has(name.toLowerCase())) {
+      continue;
+    }
+    if (needles.some((needle) => joined.includes(needle.toLowerCase()))) {
+      potential.push(name);
+    }
+  }
+  return potential;
+}
+
+// The headers a param's value shows up in, unless the param is already tested or capped there.
+function headerCandidate(
+  track: HeaderTracking,
+  joinedLower: Map<string, string>,
+  param: RequestParameter,
+): HeaderCandidate | undefined {
+  if (!param.value) {
+    return undefined;
+  }
+  const needles = headerNeedles(param);
+  const potential = headersHoldingNeedles(joinedLower, needles);
+  if (potential.length === 0) {
+    return undefined;
+  }
+  const headerContexts = potential.map((name) => name.toLowerCase());
+  const tested = headerParamsStore.get();
+  const kindKey = redirectKindKey(param, needles);
+  if (
+    tested.paramTested(track.endpoint, param) ||
+    tested.paramTested(track.endpoint, kindKey) ||
+    tested.capped(track.endpoint, param, headerContexts)
+  ) {
+    return undefined;
+  }
+  return { needles, potential, headerContexts, kindKey };
+}
+
+function findingBase(param: RequestParameter, confirmedHeaders: string[]) {
+  const syntheticMatches: Array<[number, number]> = confirmedHeaders.map((_, index) => [
+    index,
+    index,
+  ]);
+  return {
+    name: param.key,
+    matches: syntheticMatches,
+    source: param.source,
+    headers: confirmedHeaders,
+    value: param.value,
+    confirmed: true as const,
+  };
+}
+
+type HeaderVerdict = {
+  label: string;
+  severity: SeverityTier;
+  redirectPosition: RedirectPosition | undefined;
+  corsExposure: CorsExposure | undefined;
+  isLowRedirect: boolean;
+};
+
+async function headerVerdict(
+  scan: HeaderScan,
+  request: ScanArgs[0],
+  response: ScanArgs[1],
+  hit: HeaderHit,
+): Promise<HeaderVerdict> {
+  const { hdrs } = scan;
+  const { param, candidate, probe } = hit;
+  const isAcaoReflected = probe.confirmed.some(
+    (name) => name.toLowerCase() === "access-control-allow-origin",
+  );
+  const corsExposure = isAcaoReflected
+    ? corsExposureOf(request, response, hdrs, probe.probeServed)
+    : undefined;
+  const redirectPosition = redirectPositionOf(
+    probe.confirmed,
+    { canary: probe.canary, valueEnd: probe.valueEnd, headers: probe.probeHeaders },
+    hdrs,
+    candidate.needles,
+    scan.scheme,
+  );
+  let label = "Response Header";
+  let severity = classifySeverity({
+    confirmed: true,
+    allowedChars: probe.allowedChars,
+    context: label,
+    header: true,
+    headerNames: probe.confirmed,
+    redirectPosition,
+    corsExposure,
+  });
+  const control = await headerControlOverride(
+    scan.track.sdk,
+    request,
+    param,
+    hdrs,
+    probe.confirmed,
+    probe.allowedChars,
+    severity,
+  );
+  if (control) {
+    ({ label, severity } = control);
+  }
+  const isLowRedirect =
+    redirectPosition !== undefined && SEVERITY_ORDER[severity] > SEVERITY_ORDER.high;
+  return { label, severity, redirectPosition, corsExposure, isLowRedirect };
+}
+
+function plainHeaderFinding(
+  base: ReturnType<typeof findingBase>,
+  probe: HeaderProbe,
+  verdict: HeaderVerdict,
+): ReflectedParameter {
+  const { redirectPosition, corsExposure } = verdict;
+  const headerChars = probe.allowedChars;
+  return {
+    ...base,
+    context: verdict.label,
+    aggressive: headerChars.length ? headerChars : undefined,
+    severity: verdict.severity,
+    redirectPosition,
+    ...(corsExposure ? { corsExposure } : {}),
+    // A shaped target is the test only where it proved the redirect leaves the site.
+    ...(redirectPosition && probe.redirectTest && !verdict.isLowRedirect
+      ? { redirectTest: probe.redirectTest }
+      : {}),
+  };
+}
+
+function crlfFindings(
+  base: ReturnType<typeof findingBase>,
+  split: CrlfResult,
+  verdict: HeaderVerdict,
+  headerFinding: ReflectedParameter,
+): ReflectedParameter[] {
+  const crlfContext = crlfLabel(split);
+  const findings: ReflectedParameter[] = [
+    {
+      ...base,
+      context: crlfContext,
+      aggressive: [split.variant.label],
+      severity: classifySeverity({
+        confirmed: true,
+        allowedChars: [split.variant.label],
+        context: crlfContext,
+        header: false,
+        headerNames: base.headers,
+        corsExposure: verdict.corsExposure,
+      }),
+    },
+  ];
+  // The splitting finding says all a plain header reflection would; an open redirect or a
+  // header the value controls (Content-Type, Content-Disposition) is a finding of its own.
+  if (verdict.redirectPosition || verdict.label !== "Response Header") {
+    findings.push(headerFinding);
+  }
+  return findings;
+}
+
+async function confirmedHeaderFindings(
+  scan: HeaderScan,
+  request: ScanArgs[0],
+  response: ScanArgs[1],
+  hit: HeaderHit,
+): Promise<ReflectedParameter[]> {
+  const { param, candidate, probe } = hit;
+  const base = findingBase(param, probe.confirmed);
+  const verdict = await headerVerdict(scan, request, response, hit);
+  recordHeaderOutcome(
+    scan.track,
+    param,
+    candidate.headerContexts,
+    verdict.isLowRedirect ? candidate.kindKey : param,
+  );
+  const headerFinding = plainHeaderFinding(base, probe, verdict);
+  // A line break that injects a header of its own (Extended probes, Q12).
+  const split = configStore.get("extendedProbes")
+    ? await runCrlfLadder(scan.track.sdk, request, param)
+    : undefined;
+  if (!split) {
+    return [headerFinding];
+  }
+  return crlfFindings(base, split, verdict, headerFinding);
+}
+
 export async function checkHeaderReflections(
   request: any,
   response: any,
@@ -598,153 +826,30 @@ export async function checkHeaderReflections(
   const track: HeaderTracking = { sdk, endpoint: buildEndpoint(request), probed: [] };
   sdk.scan?.onAbort.push(() => headerParamsStore.get().release(track.endpoint, track.probed));
   const scheme = pageSchemeOf(request);
-
-  const hdrsRaw: Record<string, string | string[]> = response.getHeaders
-    ? response.getHeaders()
-    : {};
-  const hdrs = new Map<string, string[]>();
-  for (const [k, v] of Object.entries(hdrsRaw)) {
-    const arr = Array.isArray(v) ? v : [v];
-    hdrs.set(
-      k,
-      arr.filter((s): s is string => typeof s === "string"),
-    );
-  }
-  const hdrsJoinedLower = new Map<string, string>();
-  for (const [k, arr] of hdrs.entries()) {
-    hdrsJoinedLower.set(k, arr.join("\n").toLowerCase());
-  }
+  const hdrs = responseHeaderMap(response);
+  const scan: HeaderScan = { track, hdrs, scheme };
+  const joinedLower = joinedLowerHeaders(hdrs);
 
   for (const param of params) {
-    if (!param.value) {
+    const candidate = headerCandidate(track, joinedLower, param);
+    if (!candidate) {
       continue;
     }
-    const needles = headerNeedles(param);
-    const potential: string[] = [];
-    for (const [name, joined] of hdrsJoinedLower.entries()) {
-      if (SKIP_RESPONSE_HEADERS.has(name.toLowerCase())) {
-        continue;
-      }
-      if (needles.some((n) => joined.includes(n.toLowerCase()))) {
-        potential.push(name);
-      }
-    }
-    if (potential.length === 0) {
+    const probe = await probeHeaderValue(request, param, candidate.potential, sdk, {
+      needles: candidate.needles,
+      hdrs,
+      scheme,
+    });
+    if (probe.failed || sdk.scan?.abortReason) {
       continue;
     }
-    const headerContexts = potential.map((h) => h.toLowerCase());
-    const tested = headerParamsStore.get();
-    const kindKey = redirectKindKey(param, needles);
-    if (
-      tested.paramTested(track.endpoint, param) ||
-      tested.paramTested(track.endpoint, kindKey) ||
-      tested.capped(track.endpoint, param, headerContexts)
-    ) {
+    if (probe.confirmed.length === 0) {
+      recordHeaderOutcome(track, param, candidate.headerContexts);
       continue;
     }
-    const {
-      confirmed: confirmedHeaders,
-      allowedChars: headerChars,
-      canary,
-      valueEnd,
-      probeHeaders,
-      failed,
-      probeServed,
-      redirectTest,
-    } = await probeHeaderValue(request, param, potential, sdk, { needles, hdrs, scheme });
-    if (failed || sdk.scan?.abortReason) {
-      continue;
-    }
-    if (confirmedHeaders.length === 0) {
-      recordHeaderOutcome(track, param, headerContexts);
-    }
-    if (confirmedHeaders.length > 0) {
-      reflectedOut.push(param);
-      const syntheticMatches: Array<[number, number]> = confirmedHeaders.map((_, i) => [i, i]);
-      const base = {
-        name: param.key,
-        matches: syntheticMatches,
-        source: param.source,
-        headers: confirmedHeaders,
-        value: param.value,
-        confirmed: true as const,
-      };
-      const reflectsAcao = confirmedHeaders.some(
-        (h) => h.toLowerCase() === "access-control-allow-origin",
-      );
-      const corsExposure = reflectsAcao
-        ? corsExposureOf(request, response, hdrs, probeServed)
-        : undefined;
-      const redirectPosition = redirectPositionOf(
-        confirmedHeaders,
-        { canary, valueEnd, headers: probeHeaders },
-        hdrs,
-        needles,
-        scheme,
-      );
-      let label = "Response Header";
-      let severity = classifySeverity({
-        confirmed: true,
-        allowedChars: headerChars,
-        context: label,
-        header: true,
-        headerNames: confirmedHeaders,
-        redirectPosition,
-        corsExposure,
-      });
-      const control = await headerControlOverride(
-        sdk,
-        request,
-        param,
-        hdrs,
-        confirmedHeaders,
-        headerChars,
-        severity,
-      );
-      if (control) {
-        ({ label, severity } = control);
-      }
-      const lowRedirect =
-        redirectPosition !== undefined && SEVERITY_ORDER[severity] > SEVERITY_ORDER.high;
-      recordHeaderOutcome(track, param, headerContexts, lowRedirect ? kindKey : param);
-      const headerFinding: ReflectedParameter = {
-        ...base,
-        context: label,
-        aggressive: headerChars.length ? headerChars : undefined,
-        severity,
-        redirectPosition,
-        ...(corsExposure ? { corsExposure } : {}),
-        // A shaped target is the test only where it proved the redirect leaves the site.
-        ...(redirectPosition && redirectTest && !lowRedirect ? { redirectTest } : {}),
-      };
-      // A line break that injects a header of its own (Extended probes, Q12).
-      const split = configStore.get("extendedProbes")
-        ? await runCrlfLadder(sdk, request, param)
-        : undefined;
-      if (!split) {
-        confirmed.push(headerFinding);
-        continue;
-      }
-      const crlfContext = crlfLabel(split);
-      confirmed.push({
-        ...base,
-        context: crlfContext,
-        aggressive: [split.variant.label],
-        severity: classifySeverity({
-          confirmed: true,
-          allowedChars: [split.variant.label],
-          context: crlfContext,
-          header: false,
-          headerNames: confirmedHeaders,
-          corsExposure,
-        }),
-      });
-      // The splitting finding says all a plain header reflection would; an open redirect or a
-      // header the value controls (Content-Type, Content-Disposition) is a finding of its own.
-      if (redirectPosition || label !== "Response Header") {
-        confirmed.push(headerFinding);
-      }
-    }
+    reflectedOut.push(param);
+    const hit: HeaderHit = { param, candidate, probe };
+    confirmed.push(...(await confirmedHeaderFindings(scan, request, response, hit)));
   }
   return confirmed;
 }

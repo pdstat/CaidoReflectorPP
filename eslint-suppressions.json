@@ -541,7 +541,7 @@
       "count": 5
     },
     "@typescript-eslint/naming-convention": {
-      "count": 8
+      "count": 5
     },
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 1
@@ -580,18 +580,12 @@
       "count": 2
     },
     "id-length": {
-      "count": 26
+      "count": 21
     },
     "local/no-literal-comparison": {
       "count": 10
     },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "max-params": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
       "count": 1
     },
     "sonarjs/no-nested-template-literals": {
