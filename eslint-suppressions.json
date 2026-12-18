@@ -268,23 +268,14 @@
     "@typescript-eslint/no-unsafe-return": {
       "count": 2
     },
-    "@typescript-eslint/only-throw-error": {
-      "count": 1
-    },
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 3
-    },
-    "complexity": {
       "count": 2
     },
     "func-style": {
-      "count": 4
+      "count": 3
     },
     "id-length": {
       "count": 6
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
     }
   },
   "packages/backend/src/analysis/cache.ts": {
@@ -1388,7 +1379,7 @@
       "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 33
+      "count": 32
     },
     "@typescript-eslint/no-unsafe-call": {
       "count": 18
@@ -1399,9 +1390,6 @@
     "@typescript-eslint/no-unsafe-return": {
       "count": 3
     },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
     "@typescript-eslint/no-useless-constructor": {
       "count": 1
     },
@@ -1411,14 +1399,11 @@
     "@typescript-eslint/restrict-template-expressions": {
       "count": 5
     },
-    "complexity": {
-      "count": 2
-    },
     "func-style": {
       "count": 6
     },
     "id-length": {
-      "count": 21
+      "count": 19
     },
     "no-useless-assignment": {
       "count": 2
@@ -2275,9 +2260,6 @@
     "@typescript-eslint/no-unsafe-return": {
       "count": 3
     },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 16
-    },
     "@typescript-eslint/require-await": {
       "count": 31
     },
@@ -2285,7 +2267,7 @@
       "count": 17
     },
     "id-length": {
-      "count": 72
+      "count": 68
     }
   },
   "packages/backend/tests/probes.test.ts": {

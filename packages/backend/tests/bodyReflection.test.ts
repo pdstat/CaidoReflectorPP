@@ -2,33 +2,39 @@ import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
 import { reqParamsStore } from "#stores/paramStore";
 import { getEncodedSignals } from "#analysis/encodedSignalsStore";
 
+interface ProbeReply {
+  code?: number;
+  body?: string;
+  headers?: Record<string, string | string[]>;
+}
+
+function replyHeader(reply: ProbeReply | undefined, name: string): string[] | undefined {
+  const header = reply?.headers?.[name];
+  if (!header) {
+    return undefined;
+  }
+  return Array.isArray(header) ? header : [header];
+}
+
+function echoedPage(spec: any): string {
+  const injectedQuery = spec.getQuery?.() || "";
+  const injectedBody = spec.getBody?.()?.toText?.() || "";
+  return injectedBody || `<html>${injectedQuery}</html>`;
+}
+
 // Helper to build a minimal SDK with controllable probe responses
-const makeSdk = (
-  probeResponder?: (spec: any) => {
-    code?: number;
-    body?: string;
-    headers?: Record<string, string | string[]>;
-  },
-) => {
+const makeSdk = (probeResponder?: (spec: any) => ProbeReply) => {
   return {
     console: { log: vi.fn() },
     requests: {
       send: async (spec: any) => {
         const r = probeResponder ? probeResponder(spec) : undefined;
-        const injectedQuery = spec.getQuery?.() || "";
-        const injectedBody = spec.getBody?.()?.toText?.() || "";
-        const bodyText = r?.body ?? (injectedBody || `<html>${injectedQuery}</html>`);
+        const bodyText = r?.body ?? echoedPage(spec);
         return {
           response: {
             getCode: () => r?.code ?? 200,
             getBody: () => ({ toText: () => bodyText }),
-            getHeader: (name: string) => {
-              const h = r?.headers?.[name];
-              if (!h) {
-                return undefined;
-              }
-              return Array.isArray(h) ? h : [h];
-            },
+            getHeader: (name: string) => replyHeader(r, name),
           },
         };
       },
@@ -335,7 +341,7 @@ describe("checkBodyReflections (expanded)", () => {
   });
 
   test("JSON body reflections run through the JSON generator", async () => {
-    const generateMock = vi.fn((sdk: any, value: string) => ({
+    const generateMock = vi.fn((_sdk: unknown, _value: string) => ({
       context: ["jsonString"],
       payload: ['"'],
     }));
@@ -453,6 +459,15 @@ describe("reflection count from the first probe batch", () => {
     (reqParamsStore as any)._store = undefined;
   });
 
+  function decodedQs(query: string): string {
+    const m = query.match(/qs=([^&]*)/);
+    try {
+      return decodeURIComponent(m?.[1] ?? "");
+    } catch {
+      return m?.[1] ?? "";
+    }
+  }
+
   // Echoes the decoded qs value raw. A count probe is the only probe whose value is a
   // bare 12-char alphanumeric marker, so those sends are recorded separately.
   const echoSdk = (statusFor: (value: string) => number) => {
@@ -461,14 +476,8 @@ describe("reflection count from the first probe batch", () => {
       console: { log: () => {} },
       requests: {
         send: async (spec: any) => {
-          const q: string = spec.getQuery?.() || "";
-          const m = q.match(/qs=([^&]*)/);
-          let decoded = "";
-          try {
-            decoded = decodeURIComponent(m?.[1] ?? "");
-          } catch {
-            decoded = m?.[1] ?? "";
-          }
+          const query: string = spec.getQuery?.() || "";
+          const decoded = decodedQs(query);
           if (/^[a-z0-9]{12}$/.test(decoded)) {
             countProbeValues.push(decoded);
           }
