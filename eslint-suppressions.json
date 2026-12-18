@@ -125,16 +125,10 @@
       "count": 1
     },
     "@typescript-eslint/no-unsafe-call": {
-      "count": 43
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 45
-    },
-    "complexity": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
+      "count": 3
     }
   },
   "packages/backend/src/analysis/bodyReflection/encodedSignalDetection.ts": {

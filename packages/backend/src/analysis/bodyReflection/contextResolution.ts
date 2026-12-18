@@ -36,6 +36,61 @@ function quotedAttributeLabel(context: unknown): string {
   return "Tag Attribute (quoted) Value";
 }
 
+type FlagLabel = [flag: string, label: string];
+
+// The labels in priority order: the first flag the context holds names it.
+function flagLabels(
+  context: unknown,
+  hasFlag: (flag: string) => boolean,
+  quoteSuffix: QuoteSuffix,
+): FlagLabel[] {
+  return [
+    ["jsTemplateLiteral", "JS Template Literal"],
+    ["jsUri", "JavaScript URI"],
+    ["jsInQuote", hasFlag("jsInSQuote") ? "Script String (')" : 'Script String (")'],
+    ["js", "Script"],
+    [
+      "scriptDataBlock",
+      hasFlag("scriptDataBlockTemplate") ? "Script Data Block (template)" : "Script Data Block",
+    ],
+    ["importMapString", "Import Map String"],
+    ["importMap", "Import Map"],
+    ["jsonString", "JSON String"],
+    ["cssInQuote", 'Style String (")'],
+    ["css", "Style"],
+    ["jsonStructure", "JSON Structure"],
+    ["eventHandlerAttrInQuote", "Event Handler Attribute (quoted)"],
+    ["eventHandlerAttr", "Event Handler Attribute (unquoted)"],
+    ["eventHandler", "Event Handler Attribute"],
+    ["tagName", "Tag Name"],
+    ["attributeName", hasFlag("attrNamePartial") ? "Attribute Name (partial)" : "Attribute Name"],
+    ["dataUri", "Data URI"],
+    ["urlAttrInQuote", "URL Attribute" + quoteSuffix],
+    ["urlAttr", "URL Attribute (unquoted)"],
+    ["cssUrl", "CSS url()"],
+    ["styleAttrInQuote", "Style Attribute" + quoteSuffix],
+    ["styleAttr", "Style Attribute (unquoted)"],
+    ["srcsetUrlInQuote", "Srcset Attribute" + quoteSuffix],
+    ["srcsetUrl", "Srcset Attribute (unquoted)"],
+    ["metaRefresh", "Meta Refresh URL" + (quoteSuffix === " (quoted)" ? "" : quoteSuffix)],
+    ["srcdocHtmlInQuote", "Iframe Srcdoc" + quoteSuffix],
+    ["srcdocHtml", "Iframe Srcdoc (unquoted)"],
+    ["templateHtml", "Template HTML"],
+    ["jsonInQuote", "JSON Script Block (string)"],
+    ["json", "JSON Script Block"],
+    ["attributeInQuote", quotedAttributeLabel(context)],
+    ["attribute", "Tag Attribute (unquoted) Value"],
+    ["domClobber", "DOM Clobbering (id/name)"],
+    ["attributeEscaped", "Tag Attribute (encoded)"],
+    ["svgContext", "SVG Context"],
+    ["mathContext", "MathML Context"],
+    ["rawtextElement", "RAWTEXT/RCDATA Element"],
+    ["htmlBaseInjection", "HTML (Base Tag Injection)"],
+    ["htmlComment", "HTML Comment"],
+    ["html", "HTML"],
+  ];
+}
+
 /** @public param-repeater's scripts/reflector-parity imports this. */
 export function resolveBestContext(
   baselineMatches: Array<[number, number]>,
@@ -43,96 +98,20 @@ export function resolveBestContext(
   tags: any,
   contextInfo: any,
 ): string {
-  let bestContext = getReflectionContext(baselineMatches, bodyText, tags);
-  if (contextInfo && contextInfo.context) {
-    const ctxArr = contextInfo?.context ?? [];
-    // The real enclosing quote of a quoted attribute, so scoring rejects a
-    // non-enclosing quote (inert) and credits the enclosing one (a breakout).
-    const quoteSuffix = quoteSuffixOf(ctxArr);
-    if (ctxArr.includes("jsTemplateLiteral")) {
-      bestContext = "JS Template Literal";
-    } else if (ctxArr.includes("jsUri")) {
-      bestContext = "JavaScript URI";
-    } else if (ctxArr.includes("jsInQuote")) {
-      bestContext = ctxArr.includes("jsInSQuote") ? "Script String (')" : 'Script String (")';
-    } else if (ctxArr.includes("js")) {
-      bestContext = "Script";
-    } else if (ctxArr.includes("scriptDataBlock")) {
-      bestContext = ctxArr.includes("scriptDataBlockTemplate")
-        ? "Script Data Block (template)"
-        : "Script Data Block";
-    } else if (ctxArr.includes("importMapString")) {
-      bestContext = "Import Map String";
-    } else if (ctxArr.includes("importMap")) {
-      bestContext = "Import Map";
-    } else if (ctxArr.includes("jsonString")) {
-      bestContext = "JSON String";
-    } else if (ctxArr.includes("cssInQuote")) {
-      bestContext = 'Style String (")';
-    } else if (ctxArr.includes("css")) {
-      bestContext = "Style";
-    } else if (ctxArr.includes("jsonStructure")) {
-      bestContext = "JSON Structure";
-    } else if (ctxArr.includes("eventHandlerAttrInQuote")) {
-      bestContext = "Event Handler Attribute (quoted)";
-    } else if (ctxArr.includes("eventHandlerAttr")) {
-      bestContext = "Event Handler Attribute (unquoted)";
-    } else if (ctxArr.includes("eventHandler")) {
-      bestContext = "Event Handler Attribute";
-    } else if (ctxArr.includes("tagName")) {
-      bestContext = "Tag Name";
-    } else if (ctxArr.includes("attributeName")) {
-      bestContext = ctxArr.includes("attrNamePartial")
-        ? "Attribute Name (partial)"
-        : "Attribute Name";
-    } else if (ctxArr.includes("dataUri")) {
-      bestContext = "Data URI";
-    } else if (ctxArr.includes("urlAttrInQuote")) {
-      bestContext = "URL Attribute" + quoteSuffix;
-    } else if (ctxArr.includes("urlAttr")) {
-      bestContext = "URL Attribute (unquoted)";
-    } else if (ctxArr.includes("cssUrl")) {
-      bestContext = "CSS url()";
-    } else if (ctxArr.includes("styleAttrInQuote")) {
-      bestContext = "Style Attribute" + quoteSuffix;
-    } else if (ctxArr.includes("styleAttr")) {
-      bestContext = "Style Attribute (unquoted)";
-    } else if (ctxArr.includes("srcsetUrlInQuote")) {
-      bestContext = "Srcset Attribute" + quoteSuffix;
-    } else if (ctxArr.includes("srcsetUrl")) {
-      bestContext = "Srcset Attribute (unquoted)";
-    } else if (ctxArr.includes("metaRefresh")) {
-      bestContext = "Meta Refresh URL" + (quoteSuffix === " (quoted)" ? "" : quoteSuffix);
-    } else if (ctxArr.includes("srcdocHtmlInQuote")) {
-      bestContext = "Iframe Srcdoc" + quoteSuffix;
-    } else if (ctxArr.includes("srcdocHtml")) {
-      bestContext = "Iframe Srcdoc (unquoted)";
-    } else if (ctxArr.includes("templateHtml")) {
-      bestContext = "Template HTML";
-    } else if (ctxArr.includes("jsonInQuote")) {
-      bestContext = "JSON Script Block (string)";
-    } else if (ctxArr.includes("json")) {
-      bestContext = "JSON Script Block";
-    } else if (ctxArr.includes("attributeInQuote")) {
-      bestContext = quotedAttributeLabel(ctxArr);
-    } else if (ctxArr.includes("attribute")) {
-      bestContext = "Tag Attribute (unquoted) Value";
-    } else if (ctxArr.includes("domClobber")) {
-      bestContext = "DOM Clobbering (id/name)";
-    } else if (ctxArr.includes("attributeEscaped")) {
-      bestContext = "Tag Attribute (encoded)";
-    } else if (ctxArr.includes("svgContext")) {
-      bestContext = "SVG Context";
-    } else if (ctxArr.includes("mathContext")) {
-      bestContext = "MathML Context";
-    } else if (ctxArr.includes("rawtextElement")) {
-      bestContext = "RAWTEXT/RCDATA Element";
-    } else if (ctxArr.includes("htmlBaseInjection")) {
-      bestContext = "HTML (Base Tag Injection)";
-    } else if (ctxArr.includes("htmlComment")) {
-      bestContext = "HTML Comment";
-    } else if (ctxArr.includes("html")) {
-      bestContext = "HTML";
+  const bestContext = getReflectionContext(baselineMatches, bodyText, tags);
+  if (!contextInfo?.context) {
+    return bestContext;
+  }
+  const ctxArr = contextInfo?.context ?? [];
+  function hasFlag(flag: string): boolean {
+    return Boolean(ctxArr.includes(flag));
+  }
+  // The real enclosing quote of a quoted attribute, so scoring rejects a
+  // non-enclosing quote (inert) and credits the enclosing one (a breakout).
+  const quoteSuffix = quoteSuffixOf(ctxArr);
+  for (const [flag, label] of flagLabels(ctxArr, hasFlag, quoteSuffix)) {
+    if (hasFlag(flag)) {
+      return label;
     }
   }
   return bestContext;
