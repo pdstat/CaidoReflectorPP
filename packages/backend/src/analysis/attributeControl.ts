@@ -91,7 +91,7 @@ function rowFor(attr: string, tag?: string) {
 
 const TAG =
   /<([a-zA-Z][\w-]*)((?:\s+[^\s"'=<>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/g;
-const ATTR = /\s+([^\s"'=<>\/]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
+const ATTR = /(?<!\s)\s+([^\s"'=<>\/]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
 
 const GADGET_ATTRS = new Set(ROWS.flatMap((r) => r.attrs));
 
@@ -110,6 +110,32 @@ function anyIn(sorted: number[], from: number, to: number): boolean {
   return lo < sorted.length && (sorted[lo] as number) < to;
 }
 
+function gadgetAttrInTag(
+  tagMatch: RegExpExecArray,
+  tagAt: number,
+  starts: number[],
+): string | undefined {
+  const tag = tagMatch[1]!.toLowerCase();
+  const attrsAt = tagAt + 1 + tagMatch[1]!.length;
+  for (const a of tagMatch[2]!.matchAll(ATTR)) {
+    if (a[2] === undefined) {
+      continue;
+    }
+    const attr = a[1]!.toLowerCase();
+    if (!GADGET_ATTRS.has(attr)) {
+      continue;
+    }
+    const valueEnd = attrsAt + (a.index ?? 0) + a[0].length;
+    if (!anyIn(starts, valueEnd - a[2].length, valueEnd)) {
+      continue;
+    }
+    if (rowFor(attr, tag)) {
+      return attr;
+    }
+  }
+  return undefined;
+}
+
 // The gadget attribute a reflection sits in the value of, if any. Only tags holding a
 // reflection have their attributes read: a large page has tens of thousands of tags.
 export function attributeControlAt(
@@ -125,23 +151,9 @@ export function attributeControlAt(
     if (!anyIn(starts, tagAt, tagAt + m[0].length)) {
       continue;
     }
-    const tag = m[1]!.toLowerCase();
-    const attrsAt = tagAt + 1 + m[1]!.length;
-    for (const a of m[2]!.matchAll(ATTR)) {
-      if (a[2] === undefined) {
-        continue;
-      }
-      const attr = a[1]!.toLowerCase();
-      if (!GADGET_ATTRS.has(attr)) {
-        continue;
-      }
-      const valueEnd = attrsAt + (a.index ?? 0) + a[0].length;
-      if (!anyIn(starts, valueEnd - a[2].length, valueEnd)) {
-        continue;
-      }
-      if (rowFor(attr, tag)) {
-        return attr;
-      }
+    const attr = gadgetAttrInTag(m, tagAt, starts);
+    if (attr) {
+      return attr;
     }
   }
   return undefined;

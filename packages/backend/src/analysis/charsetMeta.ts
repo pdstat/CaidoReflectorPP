@@ -50,17 +50,21 @@ const FORM_BODY_TYPES = new Set([
 export function loadableAsPage(request: any): boolean {
   const spec = typeof request?.toSpec === "function" ? request.toSpec() : request;
   const method = String(spec?.getMethod?.() ?? "GET").toUpperCase();
-  if (method === "GET" || method === "HEAD") {
+  if (isSafeMethod(method)) {
     return true;
   }
   if (method !== "POST") {
     return false;
   }
-  const ct = spec?.getHeader?.("Content-Type");
-  const base = String((Array.isArray(ct) ? ct[0] : ct) ?? "")
-    .split(";")[0]!
-    .trim()
-    .toLowerCase();
+  return isFormBodyType(contentTypeOf(spec));
+}
+
+function isSafeMethod(method: string): boolean {
+  return method === "GET" || method === "HEAD";
+}
+
+function isFormBodyType(contentType: string): boolean {
+  const base = contentType.split(";")[0]!.trim().toLowerCase();
   return !base || FORM_BODY_TYPES.has(base);
 }
 
@@ -103,6 +107,35 @@ function attr(tag: string, name: string): string | undefined {
 
 const META_TAG = /<meta\b[^>]*>/iy;
 
+function declaresCharset(tag: string, value: string, equiv: string | undefined): boolean {
+  if (attr(tag, "charset")?.includes(value)) {
+    return true;
+  }
+  return equiv === "content-type" && /charset\s*=/i.test(attr(tag, "content") ?? "");
+}
+
+function cspMeta(content: string, value: string): { kind: MetaKind; reportUri: boolean } {
+  const directive = content.split(";").find((d) => d.includes(value)) ?? "";
+  return { kind: "csp", reportUri: /^\s*report-(?:uri|to)\b/i.test(directive) };
+}
+
+function metaKindOf(
+  tag: string,
+  value: string,
+): { kind: MetaKind; reportUri: boolean } | undefined {
+  const equiv = attr(tag, "http-equiv")?.toLowerCase();
+  if (declaresCharset(tag, value, equiv)) {
+    return { kind: "charset", reportUri: false };
+  }
+  if (attr(tag, "name")?.toLowerCase() === "referrer") {
+    return { kind: "referrer", reportUri: false };
+  }
+  if (equiv === "content-security-policy") {
+    return cspMeta(attr(tag, "content") ?? "", value);
+  }
+  return undefined;
+}
+
 // The meta tag a reflection of `value` sits in, and for a CSP whether it lands in report-uri.
 export function metaTagAt(
   body: string,
@@ -115,21 +148,9 @@ export function metaTagAt(
     if (!matches.some(([s]) => s >= start && s < end)) {
       continue;
     }
-    const tag = m[0];
-    const equiv = attr(tag, "http-equiv")?.toLowerCase();
-    const content = attr(tag, "content") ?? "";
-    if (attr(tag, "charset")?.includes(value)) {
-      return { kind: "charset", reportUri: false };
-    }
-    if (equiv === "content-type" && /charset\s*=/i.test(content)) {
-      return { kind: "charset", reportUri: false };
-    }
-    if (attr(tag, "name")?.toLowerCase() === "referrer") {
-      return { kind: "referrer", reportUri: false };
-    }
-    if (equiv === "content-security-policy") {
-      const directive = content.split(";").find((d) => d.includes(value)) ?? "";
-      return { kind: "csp", reportUri: /^\s*report-(?:uri|to)\b/i.test(directive) };
+    const found = metaKindOf(m[0], value);
+    if (found) {
+      return found;
     }
   }
   return undefined;

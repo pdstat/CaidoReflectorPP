@@ -55,24 +55,30 @@ function refererDeliverable(p: AnalyzedReflectedParameter): AnalyzedReflectedPar
   return { ...p, aggressive: kept.length ? kept : undefined, severity };
 }
 
+function capHeaderSourced(param: AnalyzedReflectedParameter): AnalyzedReflectedParameter {
+  const canonical = toCanonical(param.context) ?? param.context;
+  if (!param.confirmed || param.severity === "low" || param.severity === "info") {
+    return param;
+  }
+  if (canonical === CONTEXT.SSTI) {
+    return param;
+  }
+  return { ...param, severity: "low", gadget: "header-source", uncapped: param.severity };
+}
+
+function requestHeaderDeliverable(param: AnalyzedReflectedParameter): AnalyzedReflectedParameter {
+  const header = requestHeaderName(param);
+  if (!header || header === "origin") {
+    return param;
+  }
+  if (header === "referer") {
+    return refererDeliverable(param);
+  }
+  return capHeaderSourced(param);
+}
+
 export function applyRequestHeaderDelivery(
   reflections: AnalyzedReflectedParameter[],
 ): AnalyzedReflectedParameter[] {
-  return reflections.map((p) => {
-    const header = requestHeaderName(p);
-    if (!header || header === "origin") {
-      return p;
-    }
-    if (header === "referer") {
-      return refererDeliverable(p);
-    }
-    const canonical = toCanonical(p.context) ?? p.context;
-    if (!p.confirmed || p.severity === "low" || p.severity === "info") {
-      return p;
-    }
-    if (canonical === CONTEXT.SSTI) {
-      return p;
-    }
-    return { ...p, severity: "low", gadget: "header-source", uncapped: p.severity };
-  });
+  return reflections.map((param) => requestHeaderDeliverable(param));
 }

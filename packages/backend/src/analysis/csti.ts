@@ -21,13 +21,17 @@ const ERB_TEMPLATES = new Set([
   "text/x-tmpl",
 ]);
 
-// Directive attributes whose value a framework evaluates as an expression, with what has
-// to be on the page for that to happen.
-function directiveFramework(
-  name: string,
-  hit: TemplateHit,
-  libs: PageLibraries,
-): string | undefined {
+function vueOrAlpine(name: string, scopes: TemplateHit["scopes"], libs: PageLibraries): string {
+  if (scopes.includes("petite-vue") || libs.vue) {
+    return "Vue";
+  }
+  if (/^[@:]/.test(name) && scopes.includes("Alpine")) {
+    return "Alpine";
+  }
+  return "";
+}
+
+function scopedFramework(name: string, hit: TemplateHit, libs: PageLibraries): string | undefined {
   const scopes = hit.scopes;
   if (/^(?:data-|x-)?ng-/.test(name) && name !== "ng-non-bindable") {
     return scopes.includes("AngularJS") ? "AngularJS" : "";
@@ -36,14 +40,12 @@ function directiveFramework(
     return scopes.includes("Alpine") ? "Alpine" : "";
   }
   if (/^(?:v-|@|:)/.test(name)) {
-    if (scopes.includes("petite-vue") || libs.vue) {
-      return "Vue";
-    }
-    if (/^[@:]/.test(name) && scopes.includes("Alpine")) {
-      return "Alpine";
-    }
-    return "";
+    return vueOrAlpine(name, scopes, libs);
   }
+  return undefined;
+}
+
+function libraryFramework(name: string, libs: PageLibraries): string | undefined {
   if (/^hx-on/.test(name) || name === "hx-vals") {
     return libs.htmx ? "htmx" : "";
   }
@@ -51,6 +53,16 @@ function directiveFramework(
     return libs.knockout ? "Knockout" : "";
   }
   return undefined;
+}
+
+// Directive attributes whose value a framework evaluates as an expression, with what has
+// to be on the page for that to happen.
+function directiveFramework(
+  name: string,
+  hit: TemplateHit,
+  libs: PageLibraries,
+): string | undefined {
+  return scopedFramework(name, hit, libs) ?? libraryFramework(name, libs);
 }
 
 const BOOTSTRAP_HTML_ATTRS = /^data-(?:bs-)?(?:content|title|template)$/;

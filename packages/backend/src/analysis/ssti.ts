@@ -218,6 +218,18 @@ function around(text: string, needle: RegExp): string {
 // how the server handled the value.
 const UNAVAILABLE = new Set([502, 503, 504]);
 
+function outcomeOf(probe: SstiProbe, sent: Baseline, base: Baseline): ProbeOutcome {
+  const { text, code } = sent;
+  const syntax = evaluatedSyntax(probe, text, base.text);
+  const engine = templateErrorEngine(text, base.text);
+  const crashed = code >= 500 && !UNAVAILABLE.has(code) && base.code < 500;
+  const hit =
+    syntax !== undefined
+      ? new RegExp(`(?<!\\d)${probe.products.get(syntax)}(?!\\d)`)
+      : ENGINE_ERRORS.find(([p, , literals]) => engineErrorIn(text, p, literals))?.[0];
+  return { syntax, engine, crashed, evidence: hit ? around(text, hit) : "" };
+}
+
 async function sendSstiProbe(
   sdk: any,
   request: any,
@@ -240,14 +252,7 @@ async function sendSstiProbe(
     sdk.console.log(`[Reflector++] SSTI probe error for ${param.key}: ${e}`);
     return undefined;
   }
-  const syntax = evaluatedSyntax(probe, text, base.text);
-  const engine = templateErrorEngine(text, base.text);
-  const crashed = code >= 500 && !UNAVAILABLE.has(code) && base.code < 500;
-  const hit =
-    syntax !== undefined
-      ? new RegExp(`(?<!\\d)${probe.products.get(syntax)}(?!\\d)`)
-      : ENGINE_ERRORS.find(([p, , literals]) => engineErrorIn(text, p, literals))?.[0];
-  return { syntax, engine, crashed, evidence: hit ? around(text, hit) : "" };
+  return outcomeOf(probe, { text, code }, base);
 }
 
 function finding(
@@ -296,11 +301,19 @@ async function probeParam(
     return undefined;
   }
   sdk.console.log(`[Reflector++] SSTI polyglot errored for ${param.key}; probing each syntax`);
+  return probeEachSyntax(param, first, (probe) => sendSstiProbe(sdk, request, param, probe, base));
+}
+
+async function probeEachSyntax(
+  param: RequestParameter,
+  first: ProbeOutcome,
+  send: (probe: SstiProbe) => Promise<ProbeOutcome | undefined>,
+): Promise<AnalyzedReflectedParameter | undefined> {
   let engine = first.engine;
   let evidence = first.evidence;
   const failing: number[] = [];
   for (const i of ALL_SYNTAXES) {
-    const one = await sendSstiProbe(sdk, request, param, buildSstiProbe([i]), base);
+    const one = await send(buildSstiProbe([i]));
     if (!one) {
       return undefined;
     }
@@ -316,8 +329,16 @@ async function probeParam(
       evidence = one.evidence;
     }
   }
-  if (engine) {
-    return finding(param, `Template Error (${engine})`, delimsOf(failing), evidence);
+  return templateErrorFinding(param, { engine, evidence }, failing);
+}
+
+function templateErrorFinding(
+  param: RequestParameter,
+  error: { engine: string | undefined; evidence: string },
+  failing: number[],
+): AnalyzedReflectedParameter | undefined {
+  if (error.engine) {
+    return finding(param, `Template Error (${error.engine})`, delimsOf(failing), error.evidence);
   }
   if (failing.length > 0 && failing.length < ALL_SYNTAXES.length) {
     const syntaxes = failing.map((i) => `${syntaxAt(i).open} ${syntaxAt(i).close}`);
@@ -352,15 +373,25 @@ export async function checkSsti(
       probed.delete(k);
     }
   });
+  return probeUnprobed(reflected, { endpoint, mine }, (param) =>
+    probeParam(sdk, request, param, base),
+  );
+}
+
+async function probeUnprobed(
+  reflected: RequestParameter[],
+  scan: { endpoint: string; mine: string[] },
+  probe: (param: RequestParameter) => Promise<AnalyzedReflectedParameter | undefined>,
+): Promise<AnalyzedReflectedParameter[]> {
   const out: AnalyzedReflectedParameter[] = [];
   for (const param of reflected) {
-    const key = `${endpoint}|${param.source}|${param.key}`;
+    const key = `${scan.endpoint}|${param.source}|${param.key}`;
     if (probed.has(key)) {
       continue;
     }
     probed.add(key);
-    mine.push(key);
-    const found = await probeParam(sdk, request, param, base);
+    scan.mine.push(key);
+    const found = await probe(param);
     if (found) {
       out.push(found);
     }
