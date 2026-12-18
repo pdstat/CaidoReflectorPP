@@ -105,6 +105,9 @@ importers:
       '@caido/sdk-backend':
         specifier: 0.59.0
         version: 0.59.0
+      '@caido/sdk-shared':
+        specifier: 0.2.2
+        version: 0.2.2
       '@fast-check/vitest':
         specifier: 0.6.2
         version: 0.6.2(vitest@5.1.2)

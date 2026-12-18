@@ -803,9 +803,6 @@
     "@typescript-eslint/explicit-module-boundary-types": {
       "count": 1
     },
-    "@typescript-eslint/no-deprecated": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 3
     },
@@ -817,9 +814,6 @@
     },
     "id-length": {
       "count": 1
-    },
-    "sonarjs/deprecation": {
-      "count": 2
     }
   },
   "packages/backend/src/net/probeLimiter.ts": {
