@@ -13,9 +13,9 @@ the full suite would take hours.
 
 StrykerJS with the Vitest runner and per-test coverage, over the deterministic core: scoring,
 context mapping and resolution, the payload generators, the JS quote table, encoded signal merging,
-transforms and the utilities. Code bound to Caido I/O is excluded. Pull requests touching that code
-run incrementally against a cached baseline; a weekly run tests every mutant and refreshes the
-baseline. Each file's break threshold is set just under its first measured score and only rises.
+transforms and the utilities. Code bound to Caido I/O is excluded. A weekly run, which can also be
+started by hand, tests every mutant; pull requests do not run it, so a pull request's mutants are
+checked by the next weekly run. Each file's break threshold is set just under its first measured score and only rises.
 More files join as they meet a threshold.
 
 One CI job cannot test every mutant within GitHub's six-hour limit: the first full run took about
@@ -23,7 +23,7 @@ One CI job cannot test every mutant within GitHub's six-hour limit: the first fu
 shards, which `scripts/mutation-shards.ts` plans from `packages/backend/mutation-shards.json`: that
 file is cut into line ranges before named class members, since Stryker only puts a mutant in a range
 that wholly contains it and no mutant spans two members; listed groups of files and one shard for
-the rest of the scope follow. Each shard caches its own baseline, and a final job merges the shard
+the rest of the scope follow. A final job merges the shard
 reports before checking thresholds, so thresholds stay per file.
 
 ## Alternatives considered
@@ -32,6 +32,8 @@ reports before checking thresholds, so thresholds stay per file.
 - One CI job over the whole scope: about six hours on a four-core runner.
 - Fewer property-test cases and a shorter timeout per mutant: no faster in a measured run, and the
   shorter timeout counted slow surviving mutants as killed.
+- Incremental runs on pull requests against a cached weekly baseline: until a weekly run had
+  cached one, every backend pull request held six runners for over an hour.
 
 ## Consequences
 
