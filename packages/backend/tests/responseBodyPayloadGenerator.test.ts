@@ -323,7 +323,7 @@ describe("PayloadGenerator.generate()", () => {
       expect(payload).toContain("\\");
     });
 
-    test("Single-quoted string → jsInQuote + '\'' + '\\\\' payloads", () => {
+    test("Single-quoted string → jsInQuote + ''' + '\\\\' payloads", () => {
       const { context, payload } = gen(`<script>const s = '...REF...';</script>`);
       expect(context).toContain("jsInQuote");
       expect(payload).toContain("'");
@@ -880,7 +880,7 @@ describe("detect() — specialized context handlers", () => {
 describe("generate() — expanded payload coverage", () => {
   test("js unquoted: probes all critical chars", () => {
     const { payload } = gen(`<script>const x = REF;</script>`);
-    for (const char of ["<", ">", "/", ";", "'", '"', "\\", "\`"]) {
+    for (const char of ["<", ">", "/", ";", "'", '"', "\\", "`"]) {
       expect(payload).toContain(char);
     }
   });
@@ -1160,7 +1160,7 @@ describe("Feature 4: JS template literal expression holes", () => {
   });
 
   test("detect $ in jsTemplateLiteral", () => {
-    const markup = `<script>var x = \`PRE\$SUF\`;</script>`;
+    const markup = `<script>var x = \`PRE$SUF\`;</script>`;
     const res = det(markup, ["jsTemplateLiteral"], "PRE", "$", "SUF");
     expect(res.map((entry) => entry.context)).toContain("jsTemplateLiteral");
   });

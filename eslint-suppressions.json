@@ -514,20 +514,6 @@
       "count": 3
     }
   },
-  "packages/backend/src/payload/responseBodyPayloadGenerator.ts": {
-    "no-empty": {
-      "count": 2
-    },
-    "no-useless-escape": {
-      "count": 3
-    },
-    "sonarjs/no-duplicate-string": {
-      "count": 1
-    },
-    "sonarjs/prefer-regexp-exec": {
-      "count": 1
-    }
-  },
   "packages/backend/src/payload/responseHeaderPayloadGenerator.ts": {
     "@typescript-eslint/no-extraneous-class": {
       "count": 1
@@ -1484,11 +1470,6 @@
       "count": 13
     },
     "id-length": {
-      "count": 3
-    }
-  },
-  "packages/backend/tests/responseBodyPayloadGenerator.test.ts": {
-    "no-useless-escape": {
       "count": 3
     }
   },

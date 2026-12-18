@@ -161,6 +161,7 @@ const ATTR = {
   DATA: "data",
   FORMACTION: "formaction",
   HREF: "href",
+  HTTP_EQUIV: "http-equiv",
   ID: "id",
   NAME: "name",
   PING: "ping",
@@ -867,7 +868,7 @@ class ResponseBodyPayloadGenerator {
   }
 
   private static metaUrlSink(element: HTMLElement): UrlSink | undefined {
-    const equiv = (element.getAttribute("http-equiv") ?? "").toLowerCase();
+    const equiv = (element.getAttribute(ATTR.HTTP_EQUIV) ?? "").toLowerCase();
     return equiv === HTTP_EQUIV_REFRESH ? "meta-refresh" : undefined;
   }
 
@@ -1105,7 +1106,7 @@ class ResponseBodyPayloadGenerator {
       );
       this.rawAttrRegexes.set(name, regex);
     }
-    const found = raw.match(regex);
+    const found = regex.exec(raw);
     if (!found) {
       return null;
     }
@@ -1243,7 +1244,7 @@ class ResponseBodyPayloadGenerator {
       return { scopes: [], dataHtml: false };
     }
     const isHtml = ["data-html", "data-bs-html"].some(
-      (items) => (element?.getAttribute(items) ?? "").toLowerCase() === TRUE_VALUE,
+      (attrName) => (element?.getAttribute(attrName) ?? "").toLowerCase() === TRUE_VALUE,
     );
     return { scopes: [...scopes], dataHtml: isHtml };
   }
@@ -1654,7 +1655,7 @@ class ResponseBodyPayloadGenerator {
     )) {
       return;
     }
-    sdk.console.log(`\[Reflector++] checking [${payload}] is reflected in quoted attribute`);
+    sdk.console.log(`[Reflector++] checking [${payload}] is reflected in quoted attribute`);
     const marker = probe.prefix + payload + probe.suffix;
     for (const element of this.elsMaybeHolding(marker)) {
       if (this.quotedAttrHolds(element, marker, probe)) {
@@ -1683,7 +1684,7 @@ class ResponseBodyPayloadGenerator {
         // reflects inertly inside the value and must not count as a breakout.
         if (payload === raw.quote) {
           sdk.console.log(
-            `\[Reflector++] found enclosing-quote [${payload}] breakout in quoted attribute`,
+            `[Reflector++] found enclosing-quote [${payload}] breakout in quoted attribute`,
           );
           out.push({ char: payload, context: "attributeInQuote" });
         }
@@ -1726,7 +1727,9 @@ class ResponseBodyPayloadGenerator {
           prefix,
         )} suffix=${JSON.stringify(suffix)} marker=${JSON.stringify(marker)}`,
       );
-    } catch {}
+    } catch {
+      // A failing logger must not stop detection.
+    }
     const { literalCandidates, escapedCandidates } =
       ResponseBodyPayloadGenerator.jsQuoteCandidates(marker);
     const scriptSrcs = this.execScripts()
@@ -1855,7 +1858,7 @@ class ResponseBodyPayloadGenerator {
 
   private detectSlashSpaceGtInAttr(probe: DetectProbe, marker: string): void {
     const { payload, out } = probe;
-    probe.sdk.console.log(`\[Reflector++] checking [${payload}] is reflected in quoted attribute`);
+    probe.sdk.console.log(`[Reflector++] checking [${payload}] is reflected in quoted attribute`);
     if (this.markerInAnyAttr(marker)) {
       out.push({ char: payload, context: "attributeInQuote" });
     } else if (this.decodedAttrHolds(marker, false)) {
@@ -2616,7 +2619,7 @@ class ResponseBodyPayloadGenerator {
 
   private markerInMetaRefresh(marker: string): boolean {
     for (const element of this.select("meta")) {
-      const httpEquiv = (element.getAttribute("http-equiv") || "").toLowerCase();
+      const httpEquiv = (element.getAttribute(ATTR.HTTP_EQUIV) || "").toLowerCase();
       if (httpEquiv !== HTTP_EQUIV_REFRESH) {
         continue;
       }
@@ -3082,7 +3085,9 @@ class ResponseBodyPayloadGenerator {
     if (logLine !== undefined) {
       try {
         sdk.console.log(logLine);
-      } catch {}
+      } catch {
+        // A failing logger must not stop detection.
+      }
     }
     return true;
   }
@@ -3530,7 +3535,7 @@ class ResponseBodyPayloadGenerator {
 
   private static addMetaRefreshContext(hit: AttrHit): boolean {
     const { payloadSet, contextSet } = hit;
-    const httpEquiv = (hit.el.getAttribute("http-equiv") || "").toLowerCase();
+    const httpEquiv = (hit.el.getAttribute(ATTR.HTTP_EQUIV) || "").toLowerCase();
     if (!(httpEquiv === HTTP_EQUIV_REFRESH && /url\s*=/.test(hit.decoded))) {
       return false;
     }
