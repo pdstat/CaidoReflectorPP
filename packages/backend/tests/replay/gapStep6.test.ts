@@ -28,7 +28,7 @@ const ENCODED: EscapeSpec = {
 };
 // Braces encoded as well: the DOM still holds "{{" once the entities are decoded.
 const BRACES_ENCODED: EscapeSpec = {
-  custom: (value) => value.replace(/[{}"'<>]/g, (char) => `&#${char.charCodeAt(0)};`),
+  custom: (value) => value.replace(/[{}"'<>]/g, (char) => `&#${String(char.charCodeAt(0))};`),
 };
 // Inside a script block only "</" is neutralised.
 const NO_CLOSE: EscapeSpec = { custom: (value) => value.replace(/<\//g, "<\\/") };

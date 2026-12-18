@@ -24,7 +24,7 @@ async function refresh() {
     drops.value = await Reflector.sdk.backend.getScanDrops();
     error.value = "";
   } catch (caught) {
-    error.value = `Could not load throttled hosts: ${caught}`;
+    error.value = `Could not load throttled hosts: ${String(caught)}`;
   }
 }
 
@@ -32,7 +32,7 @@ async function reset(host: string) {
   try {
     await Reflector.sdk.backend.resetThrottledHost(host);
   } catch (caught) {
-    error.value = `Could not reset ${host}: ${caught}`;
+    error.value = `Could not reset ${host}: ${String(caught)}`;
   }
   await refresh();
 }
@@ -40,8 +40,8 @@ async function reset(host: string) {
 function remaining(millis: number) {
   const seconds = Math.ceil(millis / MILLIS_PER_SECOND);
   return seconds >= SECONDS_PER_MINUTE
-    ? `${Math.floor(seconds / SECONDS_PER_MINUTE)}m ${seconds % SECONDS_PER_MINUTE}s`
-    : `${seconds}s`;
+    ? `${String(Math.floor(seconds / SECONDS_PER_MINUTE))}m ${String(seconds % SECONDS_PER_MINUTE)}s`
+    : `${String(seconds)}s`;
 }
 
 onMounted(async () => {

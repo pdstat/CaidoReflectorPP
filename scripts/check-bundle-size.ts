@@ -24,7 +24,7 @@ let overBudgetCount = 0;
 for (const { path, budget } of BUNDLE_BUDGETS_IN_BYTES) {
   const size = bundleSizeInBytes(path);
   const verdict = size > budget ? "OVER BUDGET" : "ok";
-  console.log(`${verdict}: ${path} is ${size} bytes, budget ${budget}`);
+  console.log(`${verdict}: ${path} is ${String(size)} bytes, budget ${String(budget)}`);
   if (size > budget) {
     overBudgetCount += 1;
   }

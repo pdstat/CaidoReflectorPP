@@ -37,7 +37,7 @@ function evaluate(open: string, close: string): (v: string) => string {
 }
 
 function autoescape(value: string) {
-  return value.replace(/[<>"'&]/g, (char) => `&#${char.charCodeAt(0)};`);
+  return value.replace(/[<>"'&]/g, (char) => `&#${String(char.charCodeAt(0))};`);
 }
 
 async function ssti(replay: ReplayFixture) {
@@ -152,7 +152,7 @@ describe("errors split the polyglot", () => {
     "a %i on some syntaxes is a gateway or rate limit, not a template",
     async (code) => {
       const finding = await ssti(
-        fixture(`unavailable-${code}`, { default: "raw" }, (value) =>
+        fixture(`unavailable-${String(code)}`, { default: "raw" }, (value) =>
           /\$\{|#\{|@\(/.test(value) ? code : 200,
         ),
       );

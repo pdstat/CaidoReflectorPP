@@ -21,7 +21,7 @@ function framePage(src: (v: string) => string, value: string, isEscaped: boolean
     name: `frameset-${value}`,
     request: {
       query: `w=${encodeURIComponent(value)}`,
-      host: `frames-${isEscaped}.example`,
+      host: `frames-${String(isEscaped)}.example`,
       path: "/frame",
     },
     baseline: { code: 200, headers: { "Content-Type": "text/html" }, body: page(value) },

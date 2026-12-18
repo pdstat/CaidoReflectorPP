@@ -33,7 +33,7 @@ let host = 0;
 function fixture(page: (v: string) => string, escape: EscapeSpec): ReplayFixture {
   return {
     name: "marker-context",
-    request: { host: `h${host++}.marker.example.com`, path: "/create", query: "name=test" },
+    request: { host: `h${String(host++)}.marker.example.com`, path: "/create", query: "name=test" },
     baseline: {
       code: 200,
       headers: { "Content-Type": "text/html; charset=utf-8" },
