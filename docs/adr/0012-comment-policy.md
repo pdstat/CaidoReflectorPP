@@ -19,9 +19,11 @@ relies on; some carried history that belongs in git.
 | Browser or specification facts      | A test named for the fact, or a comment of one or two lines citing its source |
 | Public API documentation            | Google-style docstrings                                                       |
 
-A check on added lines fails on history markers, pull request numbers, dates and comment blocks
-longer than three lines. `eslint-comments/require-description` requires a reason on every disable
-directive, and `no-warning-comments` requires an issue link on TODO and FIXME.
+`scripts/check-comments.ts` checks the lines a change adds, in a git hook and on pull requests: it
+fails on history markers ("used to", "previously", "no longer"), pull request numbers, dates and
+comment blocks longer than three lines. `eslint-comments/require-description` requires a reason on
+every disable directive. sonarjs's `todo-tag` and `fixme-tag` reject TODO and FIXME: the work goes
+in an issue.
 
 ## Alternatives considered
 

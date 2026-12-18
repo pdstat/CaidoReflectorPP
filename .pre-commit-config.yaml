@@ -26,6 +26,12 @@ repos:
         language: system
         pass_filenames: false
         files: \.(ts|vue)$
+      - id: check-comments
+        name: no history or long comments added
+        entry: node scripts/check-comments.ts --staged
+        language: system
+        pass_filenames: false
+        files: \.(ts|vue)$
       - id: check-no-js
         name: no committed JavaScript
         entry: node scripts/check-no-js.ts
