@@ -7,6 +7,7 @@ import {
   type ServerDecoder,
   type CaseFold,
   type JsTrap,
+  type RawQueryCache,
 } from "#core/types";
 import { SCHEME_VARIANTS } from "#utils/scheme";
 
@@ -1572,6 +1573,33 @@ function corsNote(param: AnalyzedReflectedParameter): string {
   return "";
 }
 
+const RAW_QUERY_CACHE_NOTES: Record<RawQueryCache, string> = {
+  unkeyed:
+    "The cache ignores the query: a response stored for one query was served for another, " +
+    "so a request carrying the payload sets the page every visitor to this path is served.",
+  "decoded-key":
+    "The cache decodes the query before keying it: a query with a percent-encoded letter " +
+    "was served the copy stored for the plain one, so a victim who opens the payload link " +
+    "after the attacker sent it raw gets the raw markup.",
+  "raw-key":
+    "The cache keys the query as sent, so a browser-encoded request never gets the copy " +
+    "stored for the raw one here; another cache that decodes or ignores the query would " +
+    "serve it.",
+};
+
+// A browser percent-encodes " ' < > in a query: only a client that is not a browser sends a
+// payload raw, so a victim gets it only through a cache.
+function rawQueryCacheNote(param: AnalyzedReflectedParameter): string {
+  if (!param.rawQueryCache) {
+    return "";
+  }
+  return (
+    `> The raw query is echoed undecoded: send the payload unencoded (\`curl --path-as-is\`, ` +
+    `Burp). ${RAW_QUERY_CACHE_NOTES[param.rawQueryCache]} Raw chars were not sent (Caido ` +
+    `encodes them): check that they come back raw.\n`
+  );
+}
+
 function exploitNotes(param: AnalyzedReflectedParameter): string {
   let out = "";
   if (param.probedAfterValue !== undefined) {
@@ -1584,7 +1612,8 @@ function exploitNotes(param: AnalyzedReflectedParameter): string {
       `> A victim's browser does not send a chosen value in this request header: ` +
       `exploiting it needs a cache or another way to set the header${uncappedNote(param)}.\n`;
   }
-  if (param.gadget === "cache-poison-candidate") {
+  out += rawQueryCacheNote(param);
+  if (param.gadget === "cache-poison-candidate" && !param.rawQueryCache) {
     const from = param.source === "Cookie" ? "a cookie" : "a request header";
     out +=
       `> The response is cacheable and the value comes from ${from} not listed in \`Vary\`: ` +
@@ -1721,6 +1750,7 @@ export function buildStructuredDataBlock(params: AnalyzedReflectedParameter[]): 
     ...(reflected.variants ? { variants: reflected.variants } : {}),
     ...(reflected.cspBypassFor ? { cspBypassFor: reflected.cspBypassFor } : {}),
     ...(reflected.serverDecodes ? { serverDecodes: reflected.serverDecodes } : {}),
+    ...(reflected.rawQueryCache ? { rawQueryCache: reflected.rawQueryCache } : {}),
   }));
   return `<!-- REFLECTOR_DATA\n${JSON.stringify(data)}\n-->`;
 }
