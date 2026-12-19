@@ -75,6 +75,11 @@ const GADGET_TYPES = {
   "form-control": true,
   "invoker-control": true,
   "accesskey-control": true,
+  "csp-report-only": true,
+  "connection-allowlist": true,
+  "content-encoding": true,
+  "nosniff-control": true,
+  "speculation-rules": true,
 } as const satisfies Record<GadgetType, true>;
 
 interface SchemaProperty {

@@ -22,6 +22,7 @@ const HEADER_CHARSETS: Record<string, string[]> = {
   location: [":", "/", "?", "#", "&", "=", "%", " ", "<", '"', "'", "\\"],
   "set-cookie": [";", ",", "=", " ", '"', "'"],
   "content-security-policy": [";", ",", "'", " ", "*", ":", "/", ".", "(", ")"],
+  "content-security-policy-report-only": [";", ",", "'", " ", ":", "/"],
   "access-control-allow-origin": ["*", " ", "/", ":", ".", "-", "_"],
   "access-control-allow-credentials": ["t", "r", "u", "e"], // limited; mainly detect full literal echo
   "content-type": [";", " ", "=", "/", "+", "-"],

@@ -100,10 +100,23 @@ const HEADER_GADGETS: Array<[string[], GadgetType]> = [
     "isolation-weaken",
   ],
   [["clear-site-data"], "clear-site-data"],
-  [["cache-control", "vary", "surrogate-control"], "cache-control"],
+  // No-Vary-Search: a cached response serves every query string of its path, so a
+  // reflected XSS there is served to later visitors.
+  [["cache-control", "vary", "surrogate-control", "no-vary-search"], "cache-control"],
   [["sourcemap", "x-sourcemap"], "sourcemap"],
   [["timing-allow-origin"], "timing-allow-origin"],
   [["link"], "link-header"],
+  // Without ";" or "," (scored medium) a report-only policy still names where reports go.
+  [["content-security-policy-report-only"], "csp-report-only"],
+  // Chrome reports every connection the page makes, with its full URL, to a report-to group.
+  [["connection-allowlist", "connection-allowlist-report-only"], "connection-allowlist"],
+  // gzip, br or deflate: the server escapes the compressed bytes, not what the browser decodes.
+  [["content-encoding"], "content-encoding"],
+  [["referrer-policy"], "referrer-policy"],
+  // Without nosniff a browser may sniff an echoed body as HTML.
+  [["x-content-type-options"], "nosniff-control"],
+  // Prefetches or prerenders the URLs in the rules file the header names.
+  [["speculation-rules"], "speculation-rules"],
 ];
 
 // The gadget for a low response-header reflection, by the headers it lands in. The CORS

@@ -94,7 +94,12 @@
             "iframe-policy",
             "form-control",
             "invoker-control",
-            "accesskey-control"
+            "accesskey-control",
+            "csp-report-only",
+            "connection-allowlist",
+            "content-encoding",
+            "nosniff-control",
+            "speculation-rules"
           ]
         },
         "variants": {

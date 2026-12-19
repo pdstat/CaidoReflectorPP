@@ -1,4 +1,5 @@
 import type { CaidoRequest, CaidoResponse } from "#core/caido";
+import { CONTENT_TYPE_OVERRIDE_LABEL } from "#analysis/contextMap";
 import type { RequestParameter } from "#core/types";
 import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
 import { randomValue } from "#utils/text";
@@ -38,6 +39,10 @@ export interface CrlfResult {
   // A second line break ends the headers and the probe's markup becomes a response body a
   // browser renders.
   body: boolean;
+  // The body cannot be reached, but it echoes the value with a raw "<" and an injected
+  // Content-Type comes after the server's: Chrome uses the last one, so the body renders as
+  // HTML.
+  isContentTypeOverride?: boolean;
 }
 
 // A request header cannot carry a raw line break: the request itself would split.
@@ -105,14 +110,56 @@ async function bodyRendered(
 ): Promise<"rendered" | "redirect" | "absent"> {
   const marker = randomValue(MARKER_LENGTH);
   const res = await send(sdk, request, param, `${prefix}${lineBreak}${lineBreak}<b>${marker}</b>`);
+  // A split body starts with the markup; a body that echoes the value holds it mid-text.
   const bodyText = res?.getBody()?.toText() ?? "";
-  if (!res || !bodyText.includes(`<b>${marker}</b>`)) {
+  if (!res || !bodyText.trimStart().startsWith(`<b>${marker}</b>`)) {
     return "absent";
   }
   return isFollowedRedirect(res) ? "redirect" : "rendered";
 }
 
-// The first variant that injects a header, then whether a doubled variant reaches the body.
+const CONTENT_TYPE_HEADER = "content-type";
+
+function isHtmlType(contentType: string): boolean {
+  return /^\s*(?:text\/html|application\/xhtml\+xml)\b/i.test(contentType);
+}
+
+// Whether an injected Content-Type turns a non-HTML body that echoes the value into HTML.
+// The value carries markup and a Content-Type line: the body must echo the markup raw, and
+// the injected type must be the response's last Content-Type, the one Chrome uses.
+async function contentTypeOverrides(
+  sdk: ScanSdk,
+  request: CaidoRequest,
+  param: RequestParameter,
+  lineBreak: string,
+): Promise<boolean> {
+  const marker = randomValue(MARKER_LENGTH);
+  const prefix = param.value ?? "";
+  const injected = `${prefix}<b>${marker}</b>${lineBreak}Content-Type: text/html;rfl=${marker}`;
+  const res = await send(sdk, request, param, injected);
+  return res !== undefined && isOverridingResponse(res, marker);
+}
+
+function isOverridingResponse(res: CaidoResponse, marker: string): boolean {
+  if (isFollowedRedirect(res)) {
+    return false;
+  }
+  const bodyText = res.getBody()?.toText() ?? "";
+  return (
+    isLastTypeInjected(res.getHeader(CONTENT_TYPE_HEADER), marker) &&
+    bodyText.includes(`<b>${marker}</b>`)
+  );
+}
+
+// The injected type comes last, after a served type that is not already HTML.
+function isLastTypeInjected(types: string[] | undefined, marker: string): boolean {
+  const served = types?.slice(0, -1) ?? [];
+  const last = types?.at(-1) ?? "";
+  return served.length > 0 && !served.some(isHtmlType) && last.includes(marker);
+}
+
+// The first variant that injects a header, then whether a doubled variant reaches the body
+// or, failing that, whether an injected Content-Type makes the echoed body HTML.
 // A send error stops the ladder: an inconclusive probe is not a filtered variant.
 export async function runCrlfLadder(
   sdk: ScanSdk,
@@ -130,16 +177,37 @@ export async function runCrlfLadder(
     if (!hasHeader(res, name)) {
       continue;
     }
-    let body = await bodyRendered(sdk, request, param, prefix, variant.decoded);
-    // A redirect may still be emptied when the value opens its Location: try without the value.
-    if (body === "redirect" && prefix) {
-      body = await bodyRendered(sdk, request, param, "", variant.decoded);
-    }
-    return { variant, body: body === "rendered" };
+    return splitResult(sdk, request, param, variant);
   }
   return undefined;
 }
 
+// What a variant that injects a header reaches: the body, a Content-Type override, or only
+// headers.
+async function splitResult(
+  sdk: ScanSdk,
+  request: CaidoRequest,
+  param: RequestParameter,
+  variant: CrlfVariant,
+): Promise<CrlfResult> {
+  const prefix = param.value ?? "";
+  let body = await bodyRendered(sdk, request, param, prefix, variant.decoded);
+  // A redirect may still be emptied when the value opens its Location: try without the value.
+  if (body === "redirect" && prefix) {
+    body = await bodyRendered(sdk, request, param, "", variant.decoded);
+  }
+  if (body === "rendered") {
+    return { variant, body: true };
+  }
+  const isContentTypeOverride = await contentTypeOverrides(sdk, request, param, variant.decoded);
+  return { variant, body: false, ...(isContentTypeOverride ? { isContentTypeOverride } : {}) };
+}
+
 export function crlfLabel(result: CrlfResult): string {
-  return result.body ? "Response Splitting (CRLF)" : "Response Splitting (CRLF, headers only)";
+  if (result.body) {
+    return "Response Splitting (CRLF)";
+  }
+  return result.isContentTypeOverride
+    ? CONTENT_TYPE_OVERRIDE_LABEL
+    : "Response Splitting (CRLF, headers only)";
 }

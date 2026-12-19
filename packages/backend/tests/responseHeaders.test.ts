@@ -49,6 +49,12 @@ describe("response header severities", () => {
     expect(sev(["NEL"])).toBe("medium");
   });
 
+  test("a report-only CSP is medium when ; or , survive, else low", () => {
+    expect(sev(["Content-Security-Policy-Report-Only"], [";"])).toBe("medium");
+    expect(sev(["Content-Security-Policy-Report-Only"], [","])).toBe("medium");
+    expect(sev(["Content-Security-Policy-Report-Only"], ["'", " "])).toBe("low");
+  });
+
   test("a disposition type is a gadget, a filename an rfd gadget", () => {
     function low(context: string) {
       return {
@@ -74,6 +80,14 @@ describe("responseHeaderGadget", () => {
     [["X-SourceMap"], "sourcemap"],
     [["Timing-Allow-Origin"], "timing-allow-origin"],
     [["Link"], "link-header"],
+    [["No-Vary-Search"], "cache-control"],
+    [["Content-Security-Policy-Report-Only"], "csp-report-only"],
+    [["Connection-Allowlist"], "connection-allowlist"],
+    [["Connection-Allowlist-Report-Only"], "connection-allowlist"],
+    [["Content-Encoding"], "content-encoding"],
+    [["Referrer-Policy"], "referrer-policy"],
+    [["X-Content-Type-Options"], "nosniff-control"],
+    [["Speculation-Rules"], "speculation-rules"],
     [["Access-Control-Allow-Headers", "Access-Control-Allow-Origin"], "cors-allow-list"],
     [["Access-Control-Allow-Headers"], undefined],
     [["X-Custom"], undefined],
