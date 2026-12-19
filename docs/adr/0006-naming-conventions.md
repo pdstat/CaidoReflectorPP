@@ -19,10 +19,12 @@ Enforced by `@typescript-eslint/naming-convention` and `id-length`:
 | Types, interfaces, classes, enums                     | PascalCase, no `I` prefix                                        |
 | Module-level constants of primitives or frozen tables | UPPER_SNAKE_CASE                                                 |
 | Booleans                                              | prefixed `is`, `has`, `can`, `should` or `was`                   |
-| Leading underscore                                    | only on deliberately unused parameters                           |
+| Leading underscore                                    | only on unused parameters; never on functions, members or keys   |
 | Length                                                | at least three characters; loop indices and coordinates excepted |
 
-Privacy is expressed with the TypeScript `private` modifier.
+Privacy is expressed with the TypeScript `private` modifier, or a closure. `no-unused-vars` with
+`reportUsedIgnorePattern` reports a `_` parameter that is used. Property names another program
+fixes are exempt: `__esModule` in a `vi.mock` factory and `__NAME__` placeholders.
 
 ## Alternatives considered
 

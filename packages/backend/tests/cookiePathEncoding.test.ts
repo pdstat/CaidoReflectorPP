@@ -58,18 +58,28 @@ beforeEach(() => {
 describe.each([
   ["Cookie", cookieSource],
   ["Path", pathSource],
-] as const)("a %s value", (_name, source) => {
+] as const)("a %s value", (sourceName, source) => {
   test("with < stripped and entities decoded is high via an entity", async () => {
-    const finding = await found(`sweep${_name}`, source("refval123"), "refval123", stripThenDecode);
+    const finding = await found(
+      `sweep${sourceName}`,
+      source("refval123"),
+      "refval123",
+      stripThenDecode,
+    );
     expect(finding).toMatchObject({ confirmed: true, severity: "high" });
     expect(finding?.aggressive).toContain("<");
     expect(firstVia(finding, "<")).toBe("html-entity");
   });
 
   test("sent entity-encoded and reflected decoded is found by the decoded baseline", async () => {
-    const value = _name === "Cookie" ? "refval123%26lt%3Bx" : "refval123&lt;x";
-    const wire = _name === "Cookie" ? value : encodeURIComponent(value);
-    const finding = await found(`decoded${_name}`, source(wire), "refval123<x", stripThenDecode);
+    const value = sourceName === "Cookie" ? "refval123%26lt%3Bx" : "refval123&lt;x";
+    const wire = sourceName === "Cookie" ? value : encodeURIComponent(value);
+    const finding = await found(
+      `decoded${sourceName}`,
+      source(wire),
+      "refval123<x",
+      stripThenDecode,
+    );
     expect(finding).toMatchObject({ confirmed: true, serverDecodes: "entity" });
   });
 });

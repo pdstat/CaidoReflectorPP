@@ -10,7 +10,7 @@ import { headerParamsStore } from "#stores/paramStore";
 // that the server reflects decoded shows its chars; encoding them twice hid every one.
 
 beforeEach(() => {
-  headerParamsStore._store = undefined;
+  headerParamsStore.reset();
 });
 
 test("a path segment after the leading / shows '/', so it can leave the site", async () => {

@@ -115,8 +115,8 @@ afterAll(() => {
 });
 
 beforeEach(() => {
-  reqParamsStore._store = undefined;
-  headerParamsStore._store = undefined;
+  reqParamsStore.reset();
+  headerParamsStore.reset();
 });
 
 describe("body: unconfirmed-value cap", () => {

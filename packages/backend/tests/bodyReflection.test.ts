@@ -411,7 +411,7 @@ describe("checkBodyReflections (expanded)", () => {
 
 describe("value-sensitive dedup for URL params (error-gated reflections)", () => {
   beforeEach(() => {
-    reqParamsStore._store = undefined;
+    reqParamsStore.reset();
   });
 
   // Probe server that echoes the DECODED qs value raw into HTML (so a probed
@@ -471,7 +471,7 @@ describe("value-sensitive dedup for URL params (error-gated reflections)", () =>
 
 describe("reflection count from the first probe batch", () => {
   beforeEach(() => {
-    reqParamsStore._store = undefined;
+    reqParamsStore.reset();
   });
 
   // Echoes the decoded qs value raw. A count probe is the only probe whose value is a

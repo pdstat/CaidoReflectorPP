@@ -47,7 +47,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  reqParamsStore._store = undefined;
+  reqParamsStore.reset();
 });
 
 describe("run() probe routing", () => {

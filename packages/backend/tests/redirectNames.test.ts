@@ -65,7 +65,7 @@ describe("redirectNameParams", () => {
 
 describe("a redirect target taken from a pair name", () => {
   beforeEach(() => {
-    headerParamsStore._store = undefined;
+    headerParamsStore.reset();
   });
 
   test("the first pair's name is reported as a high open redirect", async () => {

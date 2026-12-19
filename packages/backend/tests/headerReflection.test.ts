@@ -129,7 +129,7 @@ function expectHeaderFinding(
 
 describe("checkHeaderReflections", () => {
   beforeEach(() => {
-    headerParamsStore._store = undefined;
+    headerParamsStore.reset();
   });
   test("query parameter confirmed in single header", async () => {
     const req = makeRequest({ query: "q=val123" });
