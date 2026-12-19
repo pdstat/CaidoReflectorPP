@@ -2727,6 +2727,8 @@ class ResponseBodyPayloadGenerator {
         continue;
       }
       const src = sourceOf(element);
+      // Other chars in the probe batch can break the JSON's quoting, so a marker anywhere
+      // in the block counts even when isInQuote asks for one inside a string.
       if (src && (this.markerInSource(src, marker, isInQuote) || src.includes(marker))) {
         return true;
       }

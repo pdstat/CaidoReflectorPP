@@ -110,6 +110,13 @@ describe("contextMap.toCanonical", () => {
   test("unknown returns undefined", () => {
     expect(toCanonical("someWeirdContextXYZ")).toBeUndefined();
   });
+
+  test.each(["constructor", "__proto__", " Constructor "])(
+    "an Object.prototype member name %j is not a context",
+    (label) => {
+      expect(toCanonical(label)).toBeUndefined();
+    },
+  );
 });
 
 describe("contextMap.prettyPrintContext", () => {
