@@ -325,9 +325,8 @@ export function toCanonical(raw?: string): CanonicalContext | undefined {
     return undefined;
   }
   const norm = raw.trim().toLowerCase();
-  const alias = ALIASES[norm];
-  if (alias) {
-    return alias;
+  if (Object.hasOwn(ALIASES, norm)) {
+    return ALIASES[norm];
   }
   return markupLabelFamily(norm) ?? documentLabelFamily(norm) ?? simplifiedCanonical(norm);
 }
