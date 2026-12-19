@@ -16,12 +16,19 @@ const ENDPOINT = "http://ex/page";
 
 describe("reqParamsStore", () => {
   beforeEach(() => {
-    reqParamsStore._store = undefined;
-    headerParamsStore._store = undefined;
+    reqParamsStore.reset();
+    headerParamsStore.reset();
   });
 
   test("get() returns same singleton instance", () => {
     expect(reqParamsStore.get()).toBe(reqParamsStore.get());
+  });
+
+  test("reset() forgets every tested param", () => {
+    const param = makeParam({ key: "t1", value: "v" });
+    reqParamsStore.get().addParam(ENDPOINT, param);
+    reqParamsStore.reset();
+    expect(reqParamsStore.get().paramTested(ENDPOINT, param)).toBe(false);
   });
 
   test("paramTested false before add then true after", () => {
@@ -93,7 +100,7 @@ describe("reqParamsStore", () => {
 
 describe("unconfirmed-value cap", () => {
   beforeEach(() => {
-    reqParamsStore._store = undefined;
+    reqParamsStore.reset();
   });
 
   function fill(contexts: string[], count = UNCONFIRMED_VALUE_CAP): boolean[] {

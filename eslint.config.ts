@@ -57,6 +57,8 @@ function asError(entry: Linter.RuleEntry): Linter.RuleEntry {
   return [severity, ...options];
 }
 
+const PROTOCOL_UNDERSCORE_NAME = "^(__esModule|__[A-Z][A-Z_]*__)$";
+
 // docs/adr/0006-naming-conventions.md
 const namingConvention: Linter.RuleEntry = [
   "error",
@@ -110,6 +112,15 @@ const namingConvention: Linter.RuleEntry = [
   },
   {
     selector: ["objectLiteralProperty", "typeProperty", "objectLiteralMethod"],
+    format: null,
+    leadingUnderscore: "forbid",
+    filter: { regex: PROTOCOL_UNDERSCORE_NAME, match: false },
+  },
+  // Names other programs fix: `__esModule` in a vi.mock factory, the replay harness's
+  // `__REFLECT_*__` placeholders.
+  {
+    selector: ["objectLiteralProperty", "typeProperty"],
+    filter: { regex: PROTOCOL_UNDERSCORE_NAME, match: true },
     format: null,
   },
 ];
@@ -198,7 +209,7 @@ export default defineConfig(
       "@typescript-eslint/explicit-module-boundary-types": "error",
       "@typescript-eslint/no-unused-vars": [
         "error",
-        { argsIgnorePattern: "^_", caughtErrors: "all" },
+        { argsIgnorePattern: "^_", caughtErrors: "all", reportUsedIgnorePattern: true },
       ],
       "import-x/no-cycle": "error",
 

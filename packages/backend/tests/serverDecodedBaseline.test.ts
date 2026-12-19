@@ -67,7 +67,7 @@ beforeAll(() => {
   configStore.set("probeRatePerSecond", 0);
 });
 beforeEach(() => {
-  reqParamsStore._store = undefined;
+  reqParamsStore.reset();
 });
 
 describe("a value the server decodes before reflecting (gap plan E6)", () => {

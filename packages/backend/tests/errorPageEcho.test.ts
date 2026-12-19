@@ -65,7 +65,7 @@ beforeAll(() => {
   configStore.set("probeRatePerSecond", 0);
 });
 beforeEach(() => {
-  reqParamsStore._store = undefined;
+  reqParamsStore.reset();
 });
 
 describe("a short value that reflects only in the error page another value gets", () => {

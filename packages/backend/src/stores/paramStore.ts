@@ -120,16 +120,17 @@ class TestedParamStore {
   }
 }
 
-type StoreHolder = { _store: TestedParamStore | undefined; get(): TestedParamStore };
+type StoreHolder = { get(): TestedParamStore; reset(): void };
 
 function holder(): StoreHolder {
+  let store: TestedParamStore | undefined;
   return {
-    _store: undefined,
     get() {
-      if (!this._store) {
-        this._store = new TestedParamStore();
-      }
-      return this._store;
+      store ??= new TestedParamStore();
+      return store;
+    },
+    reset() {
+      store = undefined;
     },
   };
 }

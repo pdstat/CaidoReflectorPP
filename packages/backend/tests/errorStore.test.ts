@@ -19,14 +19,19 @@ function trackedAt(store: object, endpoint: string): TrackedParam[] {
 
 describe("errorParamsStore", () => {
   beforeEach(() => {
-    // Reset singleton between tests to ensure isolation
-    Reflect.set(errorParamsStore, "_store", undefined);
+    errorParamsStore.reset();
   });
 
   test("get() returns singleton instance", () => {
     const first = errorParamsStore.get();
     const second = errorParamsStore.get();
     expect(first).toBe(second);
+  });
+
+  test("reset() drops the instance", () => {
+    const first = errorParamsStore.get();
+    errorParamsStore.reset();
+    expect(errorParamsStore.get()).not.toBe(first);
   });
 
   test("paramErrored false before add then true after", () => {

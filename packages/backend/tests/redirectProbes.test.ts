@@ -48,7 +48,7 @@ function isUrl(value: string) {
 }
 
 beforeEach(() => {
-  headerParamsStore._store = undefined;
+  headerParamsStore.reset();
 });
 
 describe("a redirect that refuses the plain probe", () => {

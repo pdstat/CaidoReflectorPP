@@ -15,6 +15,10 @@ const errorParamsStore = class ErrorParamsStore extends BaseTrackedParamStore {
     return this.instance;
   }
 
+  static reset(): void {
+    this.instance = undefined;
+  }
+
   // Value-insensitive: once a param errors during probing, skip it regardless
   // of value, so a flaky or probe-rejecting endpoint is not retried on every
   // new value.
