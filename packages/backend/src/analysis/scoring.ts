@@ -32,7 +32,23 @@ export interface SeverityInputs {
 // The chars, label markers and header names the rules test for: the compiler checks each
 // literal against these unions.
 type RuleChar =
-  '"' | "'" | "\\" | "`" | ";" | "\r" | "\n" | "*" | "<" | ">" | "/" | "$" | "{" | " " | "=" | "-";
+  | '"'
+  | "'"
+  | "\\"
+  | "`"
+  | ";"
+  | ","
+  | "\r"
+  | "\n"
+  | "*"
+  | "<"
+  | ">"
+  | "/"
+  | "$"
+  | "{"
+  | " "
+  | "="
+  | "-";
 type LabelMarker =
   "(')" | '(")' | "(unquoted)" | "headers only" | "(hidden link)" | "(partial)" | "(template)";
 type LabelPrefix = "iframe srcdoc" | "style attribute";
@@ -42,7 +58,8 @@ type ScoredHeader =
   | "location"
   | "refresh"
   | "set-cookie"
-  | "content-security-policy";
+  | "content-security-policy"
+  | "content-security-policy-report-only";
 
 function allows(chars: string[], char: RuleChar): boolean {
   return chars.includes(char);
@@ -394,6 +411,12 @@ function policyHeaderSeverity(
   // Reporting endpoints send the page's CSP, crash and network reports to the URL (Q11).
   if (REPORTING_HEADERS.some((header) => names.has(header))) {
     return "medium";
+  }
+  // A report-only policy blocks nothing, but ";" or "," adds 'report-sample' and a report
+  // URL: the first 40 chars of every inline script and handler (CSRF tokens) are sent there.
+  // Without them the reflection is a gadget.
+  if (hasHeader(names, "content-security-policy-report-only")) {
+    return allows(inp.allowedChars, ";") || allows(inp.allowedChars, ",") ? "medium" : undefined;
   }
   return undefined;
 }

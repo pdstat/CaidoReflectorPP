@@ -81,6 +81,7 @@ describe("contextMap.toCanonical", () => {
     ["Import Map String", "importMapString"],
     ["responseSplitting", "responseSplitting"],
     ["Response Splitting (CRLF)", "responseSplitting"],
+    ["Response Splitting (CRLF, Content-Type override)", "responseSplitting"],
   ];
   test.each(newContextCases)("new context: %s → %s", (input, expected) => {
     expect(toCanonical(input)).toBe(expected);
@@ -147,6 +148,10 @@ describe("contextMap.prettyPrintContext", () => {
     ["jsonStructure", "JSON Structure"],
     ["responseHeader", "Response Header"],
     ["responseSplitting", "Response Splitting (CRLF)"],
+    [
+      "Response Splitting (CRLF, Content-Type override)",
+      "Response Splitting (CRLF, Content-Type override)",
+    ],
   ];
   test.each(prettyPairs)("%s → %s", (raw, expected) => {
     expect(prettyPrintContext(raw)).toBe(expected);

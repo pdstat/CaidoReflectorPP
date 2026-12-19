@@ -175,6 +175,7 @@ const ALIASES: Record<string, CanonicalContext> = {
   "response splitting": "responseSplitting",
   "response splitting (crlf)": "responseSplitting",
   "response splitting (crlf, headers only)": "responseSplitting",
+  "response splitting (crlf, content-type override)": "responseSplitting",
   "script data block": "scriptDataBlock",
   "script data block (template)": "scriptDataBlock",
   "tag name": "tagName",
@@ -362,8 +363,14 @@ function fixedLabel(canonical: string): string | undefined {
   return labels.get(canonical);
 }
 
+export const CONTENT_TYPE_OVERRIDE_LABEL = "Response Splitting (CRLF, Content-Type override)";
+const CONTENT_TYPE_OVERRIDE_MARK = "content-type override";
+
 // A context whose label carries a marker: [marker, label with it, label without it].
 function markedLabel(canonical: string, lower: string): string | undefined {
+  if (canonical === CONTEXT.RESPONSE_SPLITTING && lower.includes(CONTENT_TYPE_OVERRIDE_MARK)) {
+    return CONTENT_TYPE_OVERRIDE_LABEL;
+  }
   const variants = new Map<string, [string, string, string]>([
     ["jsUri", ["(hidden link)", "JavaScript URI (hidden link)", "JavaScript URI"]],
     [

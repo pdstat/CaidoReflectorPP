@@ -44,6 +44,7 @@ const LINE_SEPARATOR = "\u2028";
 const CLOSE_PAREN = ")";
 const PARTIAL_MARK = "(partial)";
 const HEADERS_ONLY_MARK = "headers only";
+const CONTENT_TYPE_OVERRIDE_MARK = "content-type override";
 const LOCATION_HEADER = "location";
 const REFRESH_HEADER = "refresh";
 const SET_COOKIE_HEADER = "set-cookie";
@@ -241,6 +242,13 @@ function hasQuoteChar(chars: string[]): boolean {
 
 function responseSplittingAssessment(context: string, chars: string[]): string {
   const via = chars.length ? ` via \`${String(chars[0])}\`` : "";
+  if (context.toLowerCase().includes(CONTENT_TYPE_OVERRIDE_MARK)) {
+    return (
+      `CRLF injection${via}: the body cannot be replaced, but it echoes the value with a raw ` +
+      "`<`, and an injected `Content-Type: text/html` comes after the server's: Chrome uses " +
+      "the last Content-Type, so the echoed markup renders as HTML"
+    );
+  }
   return context.toLowerCase().includes(HEADERS_ONLY_MARK)
     ? `CRLF injection${via}: headers can be added, but not a body a browser renders ` +
         "(a second line break does not reach it, or the response redirects)"
@@ -992,6 +1000,9 @@ interface PayloadMatch {
 
 function responseSplittingPayload(context: string, chars: string[]): string {
   const lineBreak = chars[0] ?? "%0D%0A";
+  if (context.toLowerCase().includes(CONTENT_TYPE_OVERRIDE_MARK)) {
+    return `<img src=x onerror=alert(1)>${lineBreak}Content-Type: text/html`;
+  }
   return context.toLowerCase().includes(HEADERS_ONLY_MARK)
     ? `${lineBreak}Set-Cookie: injected=1`
     : `${lineBreak}Content-Type: text/html${lineBreak}${lineBreak}<script>alert(1)</script>`;

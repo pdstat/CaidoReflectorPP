@@ -107,20 +107,26 @@ old-vs-new suite diff (`validation/tools/fullsuite.sh`).
 
 ### Other response headers (Q11)
 
-| Header                                                    | Severity                                                     |
-| --------------------------------------------------------- | ------------------------------------------------------------ |
-| `Content-Disposition` type (`inline`)                     | high if body reflects `<`, else gadget `content-disposition` |
-| `Content-Disposition` `filename`                          | medium if body reflects, else gadget `rfd`                   |
-| `Link`                                                    | medium if `<`/`>`/`,` survive, else gadget `link-header`     |
-| `Reporting-Endpoints`, `Report-To`, `NEL`                 | medium                                                       |
-| `Service-Worker-Allowed`                                  | gadget `sw-scope`                                            |
-| `X-Frame-Options`, COOP, CORP, COEP, `Permissions-Policy` | gadget `isolation-weaken`                                    |
-| `Clear-Site-Data`                                         | gadget `clear-site-data`                                     |
-| `Cache-Control`, `Vary`, `Surrogate-Control`              | gadget `cache-control`                                       |
-| `SourceMap`, `X-SourceMap`                                | gadget `sourcemap`                                           |
-| `Timing-Allow-Origin`                                     | gadget `timing-allow-origin`                                 |
-| `Access-Control-Allow-Headers/Methods/Expose-Headers`     | low; gadget `cors-allow-list` if ACAO also reflects          |
-| other                                                     | low (unchanged)                                              |
+| Header                                                         | Severity                                                     |
+| -------------------------------------------------------------- | ------------------------------------------------------------ |
+| `Content-Disposition` type (`inline`)                          | high if body reflects `<`, else gadget `content-disposition` |
+| `Content-Disposition` `filename`                               | medium if body reflects, else gadget `rfd`                   |
+| `Link`                                                         | medium if `<`/`>`/`,` survive, else gadget `link-header`     |
+| `Reporting-Endpoints`, `Report-To`, `NEL`                      | medium                                                       |
+| `Service-Worker-Allowed`                                       | gadget `sw-scope`                                            |
+| `X-Frame-Options`, COOP, CORP, COEP, `Permissions-Policy`      | gadget `isolation-weaken`                                    |
+| `Clear-Site-Data`                                              | gadget `clear-site-data`                                     |
+| `Cache-Control`, `Vary`, `Surrogate-Control`, `No-Vary-Search` | gadget `cache-control`                                       |
+| `Content-Security-Policy-Report-Only`                          | medium if `;`/`,` survive, else gadget `csp-report-only`     |
+| `Connection-Allowlist`, `Connection-Allowlist-Report-Only`     | gadget `connection-allowlist`                                |
+| `Content-Encoding`                                             | gadget `content-encoding`                                    |
+| `Referrer-Policy`                                              | gadget `referrer-policy`                                     |
+| `X-Content-Type-Options`                                       | gadget `nosniff-control`                                     |
+| `Speculation-Rules`                                            | gadget `speculation-rules`                                   |
+| `SourceMap`, `X-SourceMap`                                     | gadget `sourcemap`                                           |
+| `Timing-Allow-Origin`                                          | gadget `timing-allow-origin`                                 |
+| `Access-Control-Allow-Headers/Methods/Expose-Headers`          | low; gadget `cors-allow-list` if ACAO also reflects          |
+| other                                                          | low (unchanged)                                              |
 
 ### Request-header sources (step 8)
 
@@ -142,6 +148,12 @@ victim's browser send:
   `%E5%98%8A%E5%98%8D`, `%C4%8A`, `%250D%250A`, literal `\r\n`.
 - Follow-up body probe `<v><v><b>marker</b>`: body injection → **critical**; header-only →
   **high** (replaces today's flat critical).
+- Header-only, on a response that is not a followed redirect: a probe
+  `<v><b>marker</b><v>Content-Type: text/html;rfl=marker`. When the body echoes the markup raw
+  and the injected type is the last Content-Type, after a non-HTML one, Chrome renders the body
+  as HTML: `Response Splitting (CRLF, Content-Type override)`, **critical**. An injected type
+  before the server's is not enough: Chrome took the server's `application/json` over
+  `text/html;x="` (checked in headless Chromium, 2026-12-19).
 
 ### Missing charset (Q13)
 

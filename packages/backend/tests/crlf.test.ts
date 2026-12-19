@@ -10,19 +10,27 @@ import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/cai
 // result as a real client would: each line break starts a new header line, an empty line
 // starts the body. `noBody` models a server that drops anything after the headers end.
 // `code`, `header` and `headerPrefix` model a redirect that writes the value into Location.
+// `type` is the served Content-Type, sent before the reflected header or, with `typeLast`,
+// after it; `echo` writes the value into the body as well.
 interface ServerOpts {
   noBody?: boolean;
   code?: number;
   header?: string;
   headerPrefix?: string;
+  type?: string;
+  typeLast?: boolean;
+  echo?: (value: string) => string;
 }
-// Header lines as a client parses them, after the probe's Content-Type.
-function headerFields(lines: string[]): Record<string, string> {
-  const headers: Record<string, string> = { "Content-Type": "text/html" };
-  for (const line of lines) {
+// Header lines as a client parses them, every value of a repeated header kept in order.
+function headerFields(lines: string[], opts: ServerOpts): Record<string, string[]> {
+  const typeLine = `Content-Type: ${opts.type ?? "text/html"}`;
+  const all = opts.typeLast ? [...lines, typeLine] : [typeLine, ...lines];
+  const headers: Record<string, string[]> = {};
+  for (const line of all) {
     const colon = line.indexOf(":");
     if (colon > 0) {
-      headers[line.slice(0, colon)] = line.slice(colon + 1).trim();
+      const name = line.slice(0, colon).toLowerCase();
+      headers[name] = [...(headers[name] ?? []), line.slice(colon + 1).trim()];
     }
   }
   return headers;
@@ -34,8 +42,8 @@ function server(filter: (v: string) => string, opts: ServerOpts = {}) {
     const head = `${opts.header ?? "X-Custom"}: ${opts.headerPrefix ?? ""}`;
     const lines = `${head}${filter(value)}`.split(/\r\n|\n|\r/);
     const end = lines.indexOf("");
-    const headers = headerFields(end === -1 ? lines : lines.slice(0, end));
-    let body = "<html><body>static</body></html>";
+    const headers = headerFields(end === -1 ? lines : lines.slice(0, end), opts);
+    let body = opts.echo ? `{"q":"${opts.echo(value)}"}` : "<html><body>static</body></html>";
     if (end !== -1 && !opts.noBody) {
       body = lines.slice(end + 1).join("\n") + body;
     }
@@ -130,7 +138,30 @@ describe("runCrlfLadder", () => {
       headerPrefix: "https://x.test/?g=",
     });
     expect((await runCrlfLadder(sdk, request("f2.test"), param))?.body).toBe(false);
-    expect(sent.at(-1)?.startsWith("\r\n\r\n<b>")).toBe(true);
+    expect(sent.some((value) => value.startsWith("\r\n\r\n<b>"))).toBe(true);
+  });
+
+  describe("Content-Type override", () => {
+    const json = { noBody: true, type: "application/json", echo: (value: string) => value };
+
+    test("a JSON body that echoes the value raw renders as HTML", async () => {
+      const { sdk } = server((value) => value, json);
+      const result = await runCrlfLadder(sdk, request("ct1.test"), param);
+      expect(result?.body).toBe(false);
+      expect(result?.isContentTypeOverride).toBe(true);
+    });
+
+    test.each<[string, Partial<ServerOpts>]>([
+      ["the served type is already HTML", { type: "text/html" }],
+      ["the body escapes the markup", { echo: (value) => value.replaceAll("<", "&lt;") }],
+      ["the body does not echo the value", { echo: () => "static" }],
+      ["the served Content-Type comes after the injected one", { typeLast: true }],
+      ["the response is a followed redirect", { code: 302, header: "Location" }],
+    ])("no override when %s", async (_name, opts) => {
+      const { sdk } = server((value) => value, { ...json, ...opts });
+      const result = await runCrlfLadder(sdk, request("ct2.test"), param);
+      expect(result?.isContentTypeOverride).toBeUndefined();
+    });
   });
 
   test("a value that opens Location: emptied without the value, the body renders", async () => {
@@ -206,6 +237,20 @@ describe("checkHeaderReflections with CRLF", () => {
     expect(out.map((finding) => finding.context)).toEqual([
       "Response Splitting (CRLF, headers only)",
     ]);
+  });
+
+  test("a headers-only split whose JSON body echoes the value is critical", async () => {
+    const { sdk, baseline } = server((value) => value, {
+      noBody: true,
+      type: "application/json",
+      echo: (value) => value,
+    });
+    const finding = first(await checkHeaderReflections(request("j5.test"), baseline, sdk));
+    expect(finding.context).toBe("Response Splitting (CRLF, Content-Type override)");
+    expect(finding.severity).toBe("critical");
+    const report = generateReport(finding);
+    expect(report).toContain("Chrome uses the last Content-Type");
+    expect(report).toContain("Test: `<img src=x onerror=alert(1)>%0D%0AContent-Type: text/html`");
   });
 
   test("Extended probes off: a plain header reflection, no ladder", async () => {

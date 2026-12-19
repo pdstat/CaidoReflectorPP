@@ -73,7 +73,12 @@ export type GadgetType =
   | "iframe-policy"
   | "form-control"
   | "invoker-control"
-  | "accesskey-control";
+  | "accesskey-control"
+  | "csp-report-only"
+  | "connection-allowlist"
+  | "content-encoding"
+  | "nosniff-control"
+  | "speculation-rules";
 
 // Where a client-side template probe landed and what arrived in the DOM there
 // (docs/reflection-gap-plan.md, Q6/Q8/Q21). Text and attribute values are entity-decoded,
