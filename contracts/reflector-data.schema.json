@@ -130,6 +130,10 @@
         "serverDecodes": {
           "enum": ["plus", "url3", "entity", "js", "nfkc", "css", "percentU", "upper", "lower"],
           "description": "The decoding (or case) the server applied before the value reflected."
+        },
+        "rawQueryCache": {
+          "enum": ["unkeyed", "decoded-key", "raw-key"],
+          "description": "How a cache in front of an undecoded raw query reflection keys the query."
         }
       },
       "allOf": [

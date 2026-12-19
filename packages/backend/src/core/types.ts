@@ -2,6 +2,8 @@
 export type CaseFold = "upper" | "lower";
 // A decoding the server applied to a param value before reflecting it (gap plan E6), or the
 // case it forced the value into.
+export type RawQueryCache = "unkeyed" | "decoded-key" | "raw-key";
+
 export type ServerDecoder =
   "plus" | "url3" | "entity" | "js" | "nfkc" | "css" | "percentU" | CaseFold;
 
@@ -183,6 +185,8 @@ export interface ReflectedParameter {
   serverDecodes?: ServerDecoder;
   // The string or comment trapping the value in a handler or javascript: URL.
   jsTrap?: JsTrap;
+  // How a cache in front of a raw query reflection keys the query (analysis/rawQueryCache.ts).
+  rawQueryCache?: RawQueryCache;
 }
 
 export interface AnalyzedReflectedParameter extends ReflectedParameter {

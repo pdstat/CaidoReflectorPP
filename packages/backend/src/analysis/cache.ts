@@ -72,7 +72,7 @@ function freshFor(cacheControl: string): boolean | undefined {
 
 // The cache nearest the client served this response from storage: the last entry of each
 // status header (Fastly lists shield then edge: "HIT, MISS" is an edge miss) or a non-zero Age.
-function servedFromCache(response: CaidoResponse): boolean {
+export function servedFromCache(response: CaidoResponse): boolean {
   if (Number(headerText(response, "age")) > 0) {
     return true;
   }

@@ -295,6 +295,29 @@ Labels `Meta Charset Control` (`(body reflection)` when the body reflects other 
 param's own unless that is more severe (a quote breaking out of the tag). For a CSP value `;`
 is added to the probe; a raw `;` lets the value add its own report-uri.
 
+### Raw query through a cache (Q25)
+
+A browser percent-encodes `"` `'` `<` `>` in a query, so a page that echoes its raw query
+undecoded is safe from a link: the probes come back encoded. A client that is not a browser
+sends them raw, and a cache can then serve that copy to a browser. For a raw query finding the
+probes leave at info or low, on a cacheable GET:
+
+| What the cache does                                            | Outcome                                    |
+| -------------------------------------------------------------- | ------------------------------------------ |
+| Serves a request the copy stored for another query             | `unkeyed`, medium                          |
+| Serves a plain-letter query the copy stored for an encoded one | `decoded-key`, medium                      |
+| Keys the query as sent, and serves a repeat from storage       | `raw-key`, gadget `cache-poison-candidate` |
+
+No probe sends raw chars: Caido percent-encodes `"` `'` `<` `>` in every request it sends, and
+on a cache that ignores the query a raw probe would become the page every visitor is served.
+An `x%22x` marker shows the echo is undecoded; the report asks for a manual check that raw chars
+come back raw. `unkeyed` is proven when discovery is served a copy echoing the request's own
+query and not the added pair, when the first cache probe is served discovery's copy, or when a
+second query is served the first's copy. On a keyed cache, a query with `%41` is sent, then the
+same query with `A`: served the `%41` copy, the cache decodes the query. Otherwise a repeat of the
+`%41` query served from storage (`Age`, `X-Cache` and the like) shows a cache keying the query
+as sent. REFLECTOR_DATA carries `rawQueryCache`.
+
 ## Delivery order (Q24)
 
 - [x] 1. False-negative fixes: Q8 `</script>` row, A9 rawtext, Q9 name contexts
