@@ -1,12 +1,9 @@
 import type { TrackedParam } from "#stores/trackedParam";
 
-// A small reusable singleton-style store builder to track TrackedParam arrays per endpoint.
-// Each logical store supplies its semantic predicate name (e.g. errored) via wrapping
-// methods.
-export class BaseTrackedParamStore {
+// A base for stores that track TrackedParam arrays per endpoint. Each store names its
+// predicate (e.g. errored) in methods wrapping has() and add().
+export abstract class BaseTrackedParamStore {
   protected reqParams: Map<string, TrackedParam[]> = new Map();
-
-  protected constructor() {}
 
   // valueSensitive: when true, the value is part of the identity, so a new
   // value for the same (key, source, method, code) is a distinct entry. The

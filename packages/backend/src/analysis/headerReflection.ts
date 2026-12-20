@@ -19,7 +19,6 @@ import {
 import { type RedirectShape, type RedirectSite, redirectShapes } from "#analysis/redirectShapes";
 import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
 import { buildEndpoint, pageSchemeOf } from "#utils/http";
-import { headerParamsStore } from "#stores/paramStore";
 import { UNCONFIRMED_VALUE_CAP } from "#core/constants";
 import { contentTypeControl } from "#analysis/contentType";
 import { dispositionLabel, dispositionPosition } from "#analysis/responseHeaders";
@@ -375,7 +374,7 @@ function recordHeaderOutcome(
   headerContexts: string[],
   confirmedAs?: RequestParameter,
 ): void {
-  const tested = headerParamsStore.get();
+  const tested = track.sdk.state.headerParams;
   track.probed.push(param);
   tested.addParam(track.endpoint, param);
   if (confirmedAs) {
@@ -741,7 +740,7 @@ function headerCandidate(
     return undefined;
   }
   const headerContexts = potential.map((name) => name.toLowerCase());
-  const tested = headerParamsStore.get();
+  const tested = track.sdk.state.headerParams;
   const kindKey = redirectKindKey(param, needles);
   if (
     tested.paramTested(track.endpoint, param) ||
@@ -924,7 +923,7 @@ function headerScan(request: HttpRequest, response: HttpResponse, sdk: ScanSdk):
   // are released so the next request retests them.
   const track: HeaderTracking = { sdk, endpoint: buildEndpoint(request), probed: [] };
   sdk.scan.onAbort.push(() => {
-    headerParamsStore.get().release(track.endpoint, track.probed);
+    track.sdk.state.headerParams.release(track.endpoint, track.probed);
   });
   const scheme = pageSchemeOf(request);
   const hdrs = responseHeaderMap(response);

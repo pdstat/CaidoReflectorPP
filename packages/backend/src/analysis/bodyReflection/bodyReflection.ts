@@ -26,8 +26,6 @@ import { inCallbackPosition, jsonpFinding, probeCallback } from "#analysis/jsonp
 import { attributeControlAt, attributeControlLabel } from "#analysis/attributeControl";
 import { getTags } from "#analysis/bodyReflection/context";
 import { modifyAmbiguousParameters, type OwnBaseline } from "#analysis/bodyReflection/probes";
-import { errorParamsStore } from "#stores/errorStore";
-import { reqParamsStore } from "#stores/paramStore";
 import { UNCONFIRMED_VALUE_CAP } from "#core/constants";
 import { runProbes, runCountProbe, type ProbeResult } from "#analysis/bodyReflection/probeRunner";
 import { safeDecodeURIComponent } from "#utils/decode";
@@ -134,7 +132,7 @@ export async function checkBodyReflections(
   // first -- modifyAmbiguousParameters rewrites short values in place.
   const enumerated = requestParameters.map((param) => ({ ...param }));
   sdk.scan.onAbort.push(() => {
-    reqParamsStore.get().release(endpoint, enumerated);
+    sdk.state.bodyParams.release(endpoint, enumerated);
   });
   let own: OwnBaseline[];
   [input, requestParameters, own] = await modifyAmbiguousParameters(sdk, input, requestParameters);
@@ -277,7 +275,7 @@ async function checkParameter(
   if (!param.value) {
     return undefined;
   }
-  if (errorParamsStore.get().paramErrored(endpoint, param)) {
+  if (sdk.state.erroredParams.paramErrored(endpoint, param)) {
     sdk.hooks.log(`[Reflector++] Skipping parameter "${param.key}" due to previous error tracking`);
     return undefined;
   }
@@ -393,7 +391,7 @@ async function probeReflection(
   const analysis = await analyseBaseline(scan, baseline, param.source === "Header");
   // Reflected without confirming for several values in these same contexts already:
   // a rotating value (token, nonce) that is safely encoded. Not worth re-probing.
-  if (reqParamsStore.get().capped(scan.endpoint, param, analysis.reflectedIn)) {
+  if (scan.sdk.state.bodyParams.capped(scan.endpoint, param, analysis.reflectedIn)) {
     return undefined;
   }
   const run = await probeOrRetry(
@@ -546,7 +544,7 @@ async function overridingFindingOf(
     ? metaOverride(outcome, graded, metaAt)
     : await attributeOverride(outcome, graded);
   if (override) {
-    reqParamsStore.get().markConfirmed(scan.endpoint, outcome.param);
+    scan.sdk.state.bodyParams.markConfirmed(scan.endpoint, outcome.param);
   }
   return override;
 }
@@ -607,7 +605,7 @@ async function confirmedFinding(
   }
   // Reflection confirmed here: dedupe this param by name from now on, so
   // later values are not re-probed now that a finding exists for it.
-  reqParamsStore.get().markConfirmed(scan.endpoint, outcome.param);
+  scan.sdk.state.bodyParams.markConfirmed(scan.endpoint, outcome.param);
   return {
     name: outcome.param.key,
     matches: baseline.matches,
@@ -668,7 +666,7 @@ function unverifiedJwtFinding(
   if (!outcome.run.probes.reflected || !isJwt || scan.sdk.scan.abortReason) {
     return undefined;
   }
-  reqParamsStore.get().markConfirmed(scan.endpoint, outcome.param);
+  scan.sdk.state.bodyParams.markConfirmed(scan.endpoint, outcome.param);
   return {
     name: outcome.param.key,
     matches: baseline.matches,
@@ -695,7 +693,7 @@ async function callbackFinding(outcome: ProbeOutcome): Promise<ReflectedParamete
   if (!callback || sdk.scan.abortReason) {
     return undefined;
   }
-  reqParamsStore.get().markConfirmed(scan.endpoint, outcome.param);
+  scan.sdk.state.bodyParams.markConfirmed(scan.endpoint, outcome.param);
   return jsonpFinding(outcome.param, baseline.matches, callback.dot);
 }
 
@@ -909,7 +907,7 @@ function noteUnconfirmed(
   if (hasBatchFailed || scan.sdk.scan.abortReason) {
     return;
   }
-  if (reqParamsStore.get().recordUnconfirmed(scan.endpoint, param, reflectedIn)) {
+  if (scan.sdk.state.bodyParams.recordUnconfirmed(scan.endpoint, param, reflectedIn)) {
     scan.sdk.hooks.log(
       `[Reflector++] "${param.key}" on ${scan.endpoint} capped after ` +
         `${String(UNCONFIRMED_VALUE_CAP)} unconfirmed values in {${reflectedIn.join(", ")}}; ` +

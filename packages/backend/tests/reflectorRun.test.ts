@@ -1,7 +1,7 @@
 import { retryDroppedScans, run } from "#reflector++";
 import { scanRetries } from "#stores/scanRetryStore";
 import { configStore } from "#stores/configStore";
-import { reqParamsStore } from "#stores/paramStore";
+import { engineStateStore } from "#stores/engineStateStore";
 import { SEND_TIMEOUTS } from "#net/probeLimiter";
 import type { FindingSpec, SendOptions } from "#core/caido";
 import type { HttpResponse, Exchange, ProbeSpec } from "#core/http";
@@ -48,7 +48,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  reqParamsStore.reset();
+  engineStateStore.reset();
 });
 
 describe("run() probe routing", () => {

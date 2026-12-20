@@ -2,6 +2,7 @@ import { standardHooks } from "#core/hooks";
 import type { HttpBody, HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
 import type { Scan, ScanSdk } from "#net/probeLimiter";
 import { configStore } from "#stores/configStore";
+import { engineStateStore } from "#stores/engineStateStore";
 
 // Test stand-ins for Caido's SDK objects (docs/adr/0021). Each is a full implementation of
 // its interface; pass overrides to replace single members.
@@ -146,6 +147,9 @@ export function fakeScanSdk(
     // Read live, so a test that changes configStore mid-way scans with the change.
     get options() {
       return configStore.engineOptions();
+    },
+    get state() {
+      return engineStateStore.get();
     },
   };
 }

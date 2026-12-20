@@ -2,7 +2,8 @@ import type { HttpRequest, ProbeSpec } from "#core/http";
 import type { EngineOptions, OptionsSdk } from "#core/options";
 import type { ParamSource, RequestParameter, Wrapping } from "#core/types";
 import { buildEndpoint } from "#utils/http";
-import { reqParamsStore } from "#stores/paramStore";
+import type { StateSdk } from "#core/state";
+import type { TestedParamStore } from "#stores/paramStore";
 import type { TrackedParam } from "#stores/trackedParam";
 import { unwrap } from "#utils/wrapped";
 
@@ -244,7 +245,7 @@ function childEntries(obj: unknown): Array<[string, unknown]> {
 interface EnumerationContext {
   endpoint: string;
   respCode: number;
-  store: ReturnType<typeof reqParamsStore.get>;
+  store: TestedParamStore;
   method: string;
   isTracking: boolean;
   params: RequestParameter[];
@@ -481,13 +482,13 @@ function createContext(
   spec: ProbeSpec,
   responseCode: number | undefined,
   isTracking: boolean,
-  options: EngineOptions,
+  sdk: OptionsSdk & StateSdk,
 ): EnumerationContext {
   return {
-    options,
+    options: sdk.options,
     endpoint: buildEndpoint(spec),
     respCode: typeof responseCode === "number" ? responseCode : 0,
-    store: reqParamsStore.get(),
+    store: sdk.state.bodyParams,
     method: spec.getMethod() || "GET",
     isTracking,
     params: [],
@@ -498,12 +499,12 @@ function createContext(
 // Set track=false to avoid paramStore mutations (e.g., header-only scans)
 export function enumerateRequestParameters(
   requestOrSpec: HttpRequest | ProbeSpec,
-  sdk: OptionsSdk,
+  sdk: OptionsSdk & StateSdk,
   responseCode?: number,
   shouldTrack: boolean = true,
 ): RequestParameter[] {
   const spec = "toSpec" in requestOrSpec ? requestOrSpec.toSpec() : requestOrSpec;
-  const ctx = createContext(spec, responseCode, shouldTrack, sdk.options);
+  const ctx = createContext(spec, responseCode, shouldTrack, sdk);
   addQueryParams(ctx, spec);
   addCookieParams(ctx, spec);
   addBodyParams(ctx, spec);

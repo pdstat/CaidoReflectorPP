@@ -13,7 +13,7 @@ import { TESTED_VALUE_WINDOW, UNCONFIRMED_VALUE_CAP } from "#core/constants";
  *   the same set of contexts is capped: new values landing in those contexts are not
  *   probed (rotating tokens, nonces). A value reflecting in a new context still is.
  */
-class TestedParamStore {
+export class TestedParamStore {
   private values = new Map<string, Set<string>>();
   private confirmed = new Set<string>();
   // nameKey -> context-set key -> values that reflected there without confirming
@@ -119,24 +119,3 @@ class TestedParamStore {
     }
   }
 }
-
-type StoreHolder = { get(): TestedParamStore; reset(): void };
-
-function holder(): StoreHolder {
-  let store: TestedParamStore | undefined;
-  return {
-    get() {
-      store ??= new TestedParamStore();
-      return store;
-    },
-    reset() {
-      store = undefined;
-    },
-  };
-}
-
-/** Params probed by the body reflection check. */
-export const reqParamsStore = holder();
-
-/** Params probed by the response-header reflection check (tracked separately). */
-export const headerParamsStore = holder();

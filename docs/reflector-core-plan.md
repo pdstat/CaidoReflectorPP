@@ -29,8 +29,11 @@ with a suite diff.
 - [x] 5. Hooks (`core/hooks.ts`, `EngineHooks` on the scan SDK): logger (in place of
       `console.log`), yield (`yieldToHost`), random (every probe marker and SSTI factor) and
       clock. The plugin builds them with `standardHooks`
-- [ ] 6. Engine context, part 1: param and error stores, the caches of `cache.ts`, `ssti.ts`,
-      `inputSources.ts`, the `probeRunner` WeakMaps
+- [x] 6. Engine context, part 1: `EngineState` (`core/state.ts`) on the scan SDK holds the
+      param and error stores and the endpoints `cache.ts`, `ssti.ts` and `inputSources.ts`
+      probed; the plugin keeps one. The `probeRunner` WeakMaps stay in the module: they
+      memoise parsing per response object, so no engine reads another's entries. The engine
+      list gains `core/state`, the param stores and `utils/params`
 - [ ] 7. Engine context, part 2: probe limiter, JSONP and CSP correlation maps
 - [ ] 8. `AbortSignal` replaces `scan.onAbort` and `abortReason`; the plugin turns its 90 s
       deadline into a signal; scan retries stay in the plugin

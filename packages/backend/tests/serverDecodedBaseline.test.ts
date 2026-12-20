@@ -1,6 +1,6 @@
 import { run } from "#reflector++";
 import { configStore } from "#stores/configStore";
-import { reqParamsStore } from "#stores/paramStore";
+import { engineStateStore } from "#stores/engineStateStore";
 import type { FindingSpec } from "#core/caido";
 import type { ProbeSpec } from "#core/http";
 import { fakeExchange, fakeRequest, fakeResponse, fakeSpec } from "#fakes/caido";
@@ -68,7 +68,7 @@ beforeAll(() => {
   configStore.set("probeRatePerSecond", 0);
 });
 beforeEach(() => {
-  reqParamsStore.reset();
+  engineStateStore.reset();
 });
 
 describe("a value the server decodes before reflecting (gap plan E6)", () => {

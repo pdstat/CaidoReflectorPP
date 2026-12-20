@@ -17,8 +17,6 @@ import { isCacheable } from "#analysis/cache";
 const PARAM_NAME_KEY = "(param name)";
 const RAW_QUERY_KEY = "(raw query)";
 
-const discovered = new Set<string>();
-
 export function sourcesIn(
   text: string,
   name: string,
@@ -164,6 +162,7 @@ export async function checkInputSources(
     return [];
   }
   const endpoint = buildEndpoint(request);
+  const discovered = sdk.state.inputSourceEndpoints;
   if (discovered.has(endpoint)) {
     return [];
   }

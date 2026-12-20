@@ -1,3 +1,4 @@
+import { engineStateStore } from "#stores/engineStateStore";
 import { standardHooks } from "#core/hooks";
 import { enumerateRequestParameters } from "#utils/params";
 import { DEFAULT_ENGINE_OPTIONS } from "#core/options";
@@ -43,7 +44,11 @@ function makeSpec(opts: Partial<SpecOptions> = {}): ProbeSpec {
 
 // Minimal SDK mock capturing console logs
 function makeSdk() {
-  return { hooks: standardHooks(vi.fn()), options: { ...DEFAULT_ENGINE_OPTIONS } };
+  return {
+    hooks: standardHooks(vi.fn()),
+    options: { ...DEFAULT_ENGINE_OPTIONS },
+    state: engineStateStore.get(),
+  };
 }
 
 // Utility: create new endpoint variation to avoid store collision when desired

@@ -161,8 +161,6 @@ export function applyCacheability(
   });
 }
 
-const probed = new Set<string>();
-
 interface Hit {
   param: RequestParameter;
   inBody: boolean;
@@ -337,6 +335,7 @@ export async function checkCacheHeaders(
     return [];
   }
   const endpoint = buildEndpoint(request);
+  const probed = sdk.state.cacheEndpoints;
   if (probed.has(endpoint)) {
     return [];
   }
