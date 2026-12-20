@@ -1,5 +1,5 @@
 import { standardHooks } from "#core/hooks";
-import { headerParamsStore } from "#stores/paramStore";
+import { engineStateStore } from "#stores/engineStateStore";
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { redirectNameParams } from "#analysis/redirectNames";
 import { mutateParamValue } from "#utils/query";
@@ -66,7 +66,7 @@ describe("redirectNameParams", () => {
 
 describe("a redirect target taken from a pair name", () => {
   beforeEach(() => {
-    headerParamsStore.reset();
+    engineStateStore.reset();
   });
 
   test("the first pair's name is reported as a high open redirect", async () => {

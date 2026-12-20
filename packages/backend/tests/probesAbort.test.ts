@@ -5,7 +5,7 @@ import {
 } from "#analysis/bodyReflection/probes";
 import type { RequestParameter } from "#core/types";
 import { ScanAbortedError, isScanAborted } from "#net/probeLimiter";
-import { errorParamsStore } from "#stores/errorStore";
+import { engineStateStore } from "#stores/engineStateStore";
 import type { Exchange, ProbeSpec } from "#core/http";
 import type { ScanSdk } from "#net/probeLimiter";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk, fakeSpec } from "#fakes/caido";
@@ -62,7 +62,9 @@ describe("modifyAmbiguousParameters on a failing probe", () => {
     const input = ambiguousInput("c.test");
     const run = modifyAmbiguousParameters(failingSdk(abort), input, [pageParam()]);
     await expect(run).rejects.toBe(abort);
-    expect(errorParamsStore.get().paramErrored("http://c.test/list", pageParam())).toBe(false);
+    expect(
+      engineStateStore.get().erroredParams.paramErrored("http://c.test/list", pageParam()),
+    ).toBe(false);
   });
 
   test("a failed probe that was not aborted blocklists the param", async () => {
@@ -73,6 +75,8 @@ describe("modifyAmbiguousParameters on a failing probe", () => {
     const [, params, own] = result;
     expect(params[0]?.value).toBe("1");
     expect(own).toHaveLength(0);
-    expect(errorParamsStore.get().paramErrored("http://d.test/list", pageParam())).toBe(true);
+    expect(
+      engineStateStore.get().erroredParams.paramErrored("http://d.test/list", pageParam()),
+    ).toBe(true);
   });
 });

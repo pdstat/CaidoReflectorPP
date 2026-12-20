@@ -1,3 +1,4 @@
+import { createEngineState } from "#core/state";
 import { standardHooks } from "#core/hooks";
 import { decodeBase64, decodeUtf8, encodeBase64, encodeUtf8 } from "#utils/base64";
 import { rewrap, unwrap } from "#utils/wrapped";
@@ -145,7 +146,11 @@ describe("enumeration and probing", () => {
   });
 
   function optionsSdk() {
-    return { hooks: standardHooks(() => undefined), options: configStore.engineOptions() };
+    return {
+      hooks: standardHooks(() => undefined),
+      options: configStore.engineOptions(),
+      state: createEngineState(),
+    };
   }
 
   function wrapped(probeSpec: ProbeSpec) {

@@ -36,6 +36,7 @@ import { configStore } from "#stores/configStore";
 import type { EngineOptions } from "#core/options";
 import { probeLimiter, scanSdk, isScanAborted, type Scan, type ScanSdk } from "#net/probeLimiter";
 import { scanRetries } from "#stores/scanRetryStore";
+import { engineStateStore } from "#stores/engineStateStore";
 
 type ReflectedParameter = AnalyzedReflectedParameter;
 
@@ -111,7 +112,7 @@ export async function run(input: Exchange, sdk: PluginSdk, attempt = 0): Promise
   const scan = probeLimiter.beginScan((msg) => {
     sdk.console.log(msg);
   });
-  const probeSdk = scanSdk(sdk, scan, options);
+  const probeSdk = scanSdk(sdk, scan, options, engineStateStore.get());
 
   const results = await awaitScans(
     startScans(input, sdk, probeSdk, shouldLogUnconfirmed),

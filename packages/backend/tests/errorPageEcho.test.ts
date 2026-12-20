@@ -1,6 +1,6 @@
 import { run } from "#reflector++";
 import { configStore } from "#stores/configStore";
-import { reqParamsStore } from "#stores/paramStore";
+import { engineStateStore } from "#stores/engineStateStore";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 import type { FindingSpec, SendOptions } from "#core/caido";
 import type { Exchange, ProbeSpec } from "#core/http";
@@ -66,7 +66,7 @@ beforeAll(() => {
   configStore.set("probeRatePerSecond", 0);
 });
 beforeEach(() => {
-  reqParamsStore.reset();
+  engineStateStore.reset();
 });
 
 describe("a short value that reflects only in the error page another value gets", () => {

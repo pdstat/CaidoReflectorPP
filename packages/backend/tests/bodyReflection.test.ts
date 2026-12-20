@@ -1,5 +1,5 @@
 import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
-import { reqParamsStore } from "#stores/paramStore";
+import { engineStateStore } from "#stores/engineStateStore";
 import { getEncodedSignals } from "#analysis/encodedSignalsStore";
 import type { HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
 import type { ScanSdk } from "#net/probeLimiter";
@@ -411,7 +411,7 @@ describe("checkBodyReflections (expanded)", () => {
 
 describe("value-sensitive dedup for URL params (error-gated reflections)", () => {
   beforeEach(() => {
-    reqParamsStore.reset();
+    engineStateStore.reset();
   });
 
   // Probe server that echoes the DECODED qs value raw into HTML (so a probed
@@ -471,7 +471,7 @@ describe("value-sensitive dedup for URL params (error-gated reflections)", () =>
 
 describe("reflection count from the first probe batch", () => {
   beforeEach(() => {
-    reqParamsStore.reset();
+    engineStateStore.reset();
   });
 
   // Echoes the decoded qs value raw. A count probe is the only probe whose value is a

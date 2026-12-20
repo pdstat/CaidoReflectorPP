@@ -2,6 +2,7 @@ import { type EngineHooks, standardHooks } from "#core/hooks";
 import { type PluginSdk, type SendOptions, sendSpec } from "#core/caido";
 import { type HttpResponse, type Exchange, type ProbeSpec } from "#core/http";
 import type { EngineOptions } from "#core/options";
+import type { EngineState } from "#core/state";
 import { hostKey } from "#net/hostKey";
 import { configStore } from "#stores/configStore";
 
@@ -463,6 +464,7 @@ export const probeLimiter = new ProbeLimiter();
 export interface ScanSdk {
   hooks: EngineHooks;
   options: EngineOptions;
+  state: EngineState;
   requests: { send: (spec: ProbeSpec) => Promise<Exchange> };
   scan: Scan;
 }
@@ -475,6 +477,7 @@ export function scanSdk(
   sdk: PluginSdk,
   scan: Scan,
   options: EngineOptions,
+  state: EngineState,
   limiter: ProbeLimiter = probeLimiter,
 ): ScanSdk {
   function rawSend(spec: ProbeSpec, sendOptions: SendOptions): Promise<Exchange> {
@@ -485,6 +488,7 @@ export function scanSdk(
       sdk.console.log(message);
     }),
     options,
+    state,
     requests: { send: (spec) => limiter.send(rawSend, spec, scan) },
     scan,
   };

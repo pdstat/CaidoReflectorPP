@@ -1,6 +1,6 @@
 import { run } from "#reflector++";
 import { configStore } from "#stores/configStore";
-import { reqParamsStore, headerParamsStore } from "#stores/paramStore";
+import { engineStateStore } from "#stores/engineStateStore";
 import { UNCONFIRMED_VALUE_CAP } from "#core/constants";
 import type { FindingSpec, SendOptions } from "#core/caido";
 import type { HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
@@ -109,8 +109,7 @@ afterAll(() => {
 });
 
 beforeEach(() => {
-  reqParamsStore.reset();
-  headerParamsStore.reset();
+  engineStateStore.reset();
 });
 
 describe("body: unconfirmed-value cap", () => {
@@ -219,7 +218,7 @@ describe("header check: dedupe and cap", () => {
       expect.stringMatching(/dropped .*HTTP 429/),
     );
     expect(
-      headerParamsStore.get().paramTested("http://hdrdrop.test/page", {
+      engineStateStore.get().headerParams.paramTested("http://hdrdrop.test/page", {
         key: "q",
         value: "first1",
         source: "URL",

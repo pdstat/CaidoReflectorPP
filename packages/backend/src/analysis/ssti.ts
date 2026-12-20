@@ -371,9 +371,6 @@ function templateErrorFinding(
   return undefined;
 }
 
-// (endpoint, source, param) already probed, so repeat traffic does not re-send the polyglot.
-const probed = new Set<string>();
-
 // Probes each reflected param once for template evaluation (Extended probes).
 export async function checkSsti(
   request: HttpRequest,
@@ -387,28 +384,29 @@ export async function checkSsti(
   const endpoint = buildEndpoint(request);
   const base: Baseline = { text: responseText(response), code: response.getCode() };
   const mine: string[] = [];
+  const probed = sdk.state.sstiParams;
   sdk.scan.onAbort.push(() => {
     for (const k of mine) {
       probed.delete(k);
     }
   });
-  return probeUnprobed(reflected, { endpoint, mine }, (param) =>
+  return probeUnprobed(reflected, { endpoint, mine, probed }, (param) =>
     probeParam(sdk, request, param, base),
   );
 }
 
 async function probeUnprobed(
   reflected: RequestParameter[],
-  scan: { endpoint: string; mine: string[] },
+  scan: { endpoint: string; mine: string[]; probed: Set<string> },
   probe: (param: RequestParameter) => Promise<AnalyzedReflectedParameter | undefined>,
 ): Promise<AnalyzedReflectedParameter[]> {
   const out: AnalyzedReflectedParameter[] = [];
   for (const param of reflected) {
     const key = `${scan.endpoint}|${param.source}|${param.key}`;
-    if (probed.has(key)) {
+    if (scan.probed.has(key)) {
       continue;
     }
-    probed.add(key);
+    scan.probed.add(key);
     scan.mine.push(key);
     const found = await probe(param);
     if (found) {

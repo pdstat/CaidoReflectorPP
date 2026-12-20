@@ -3,7 +3,7 @@ import type { HttpResponse, Exchange, ProbeSpec } from "#core/http";
 import type { RequestParameter } from "#core/types";
 import { randomValue, computeKeywordCounts } from "#utils/text";
 import { buildEndpoint, bodyScannable, type ContentTypeOptions } from "#utils/http";
-import { errorParamsStore } from "#stores/errorStore";
+import type { StateSdk } from "#core/state";
 import { mutateParamValue } from "#utils/query";
 import { KEY_WORDS } from "#core/constants";
 import { isScanAborted } from "#net/probeLimiter";
@@ -15,7 +15,7 @@ interface SDKLike {
 }
 
 // A scan's SDK as ambiguity refinement uses it: probing, and which bodies are scanned.
-type RefineSdk = SDKLike & { options: ContentTypeOptions };
+type RefineSdk = SDKLike & StateSdk & { options: ContentTypeOptions };
 
 /** The failure of a probe send that was not a scan abort; `cause` holds what was thrown. */
 export class ProbeSendError extends Error {
@@ -145,7 +145,7 @@ async function tryBulkStabilise(run: AmbiguousRun): Promise<boolean> {
 
 async function refineEachAmbiguous(run: AmbiguousRun): Promise<void> {
   const { sdk, params, own } = run;
-  const errStore = errorParamsStore.get();
+  const errStore = sdk.state.erroredParams;
   const endpoint = buildEndpoint(run.input.request);
 
   for (const [i, param] of params.entries()) {

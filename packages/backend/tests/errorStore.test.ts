@@ -1,4 +1,5 @@
-import { errorParamsStore } from "#stores/errorStore";
+import { ErrorParamsStore } from "#stores/errorStore";
+import { engineStateStore } from "#stores/engineStateStore";
 import type { TrackedParam } from "#stores/trackedParam";
 
 function makeParam(over: Partial<TrackedParam> = {}): TrackedParam {
@@ -17,25 +18,20 @@ function trackedAt(store: object, endpoint: string): TrackedParam[] {
   return map.get(endpoint) ?? [];
 }
 
-describe("errorParamsStore", () => {
+describe("ErrorParamsStore", () => {
+  let store = new ErrorParamsStore();
   beforeEach(() => {
-    errorParamsStore.reset();
+    store = new ErrorParamsStore();
   });
 
-  test("get() returns singleton instance", () => {
-    const first = errorParamsStore.get();
-    const second = errorParamsStore.get();
-    expect(first).toBe(second);
-  });
-
-  test("reset() drops the instance", () => {
-    const first = errorParamsStore.get();
-    errorParamsStore.reset();
-    expect(errorParamsStore.get()).not.toBe(first);
+  test("the plugin's engine state forgets errored params on reset()", () => {
+    const param = makeParam({ key: "err" });
+    engineStateStore.get().erroredParams.addParam("http://e/x", param);
+    engineStateStore.reset();
+    expect(engineStateStore.get().erroredParams.paramErrored("http://e/x", param)).toBe(false);
   });
 
   test("paramErrored false before add then true after", () => {
-    const store = errorParamsStore.get();
     const endpoint = "http://e/x";
     const param = makeParam({ key: "err" });
     expect(store.paramErrored(endpoint, param)).toBe(false);
@@ -44,7 +40,6 @@ describe("errorParamsStore", () => {
   });
 
   test("value differences do not affect identity (dedup)", () => {
-    const store = errorParamsStore.get();
     const endpoint = "http://e/y";
     const first = makeParam({ key: "dup", value: "one" });
     const second = makeParam({ key: "dup", value: "two" });
@@ -56,7 +51,6 @@ describe("errorParamsStore", () => {
   });
 
   test("different code creates distinct tracked entries", () => {
-    const store = errorParamsStore.get();
     const endpoint = "http://e/z";
     const p200 = makeParam({ key: "c", code: 200 });
     const p404 = makeParam({ key: "c", code: 404 });
@@ -69,7 +63,6 @@ describe("errorParamsStore", () => {
   });
 
   test("different method and source create distinct entries", () => {
-    const store = errorParamsStore.get();
     const endpoint = "http://e/w";
     store.addParam(endpoint, makeParam({ key: "m", method: "GET", source: "URL" }));
     store.addParam(endpoint, makeParam({ key: "m", method: "POST", source: "URL" }));
