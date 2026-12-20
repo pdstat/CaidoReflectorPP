@@ -9,7 +9,7 @@ import {
 import { isCacheable, servedFromCache } from "#analysis/cache";
 import { resolveBestContext } from "#analysis/bodyReflection/contextResolution";
 import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
-import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
+import { isScanAborted, type ScanSdk } from "#core/scan";
 import { addPair } from "#utils/query";
 import { randomValue } from "#utils/text";
 

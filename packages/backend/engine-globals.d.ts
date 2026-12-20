@@ -4,6 +4,11 @@
 declare class URL {
   constructor(url: string, base?: string);
   readonly hostname: string;
+  readonly pathname: string;
+  readonly port: string;
+  readonly protocol: string;
 }
 
 declare function setTimeout(handler: () => void, timeout?: number): unknown;
+
+declare function clearTimeout(handle: unknown): void;

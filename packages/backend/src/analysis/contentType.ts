@@ -1,6 +1,6 @@
 import type { HttpRequest, HttpResponse } from "#core/http";
 import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "#core/types";
-import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
+import { isScanAborted, type ScanSdk } from "#core/scan";
 import { encodeForSource, mutateParamValue } from "#utils/query";
 import { randomValue } from "#utils/text";
 import {

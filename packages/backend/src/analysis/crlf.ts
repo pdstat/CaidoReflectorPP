@@ -1,7 +1,7 @@
 import type { HttpRequest, HttpResponse } from "#core/http";
 import { CONTENT_TYPE_OVERRIDE_LABEL } from "#analysis/contextMap";
 import type { RequestParameter } from "#core/types";
-import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
+import { isScanAborted, type ScanSdk } from "#core/scan";
 import { randomValue } from "#utils/text";
 import { encodeForSource, mutateParamValue } from "#utils/query";
 

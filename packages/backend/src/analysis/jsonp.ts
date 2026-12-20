@@ -1,6 +1,7 @@
 import type { HttpRequest, HttpResponse } from "#core/http";
 import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "#core/types";
-import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
+import { isScanAborted, type ScanSdk } from "#core/scan";
+import type { EngineState } from "#core/state";
 import { isJsSpace } from "#payload/tagPositions";
 import { encodeForSource, mutateParamValue } from "#utils/query";
 import { randomValue } from "#utils/text";
@@ -123,7 +124,7 @@ export function jsonpFinding(
   };
 }
 
-interface Source {
+export interface CspSource {
   scheme?: string | undefined;
   host: string;
   port?: string | undefined;
@@ -146,7 +147,7 @@ const CSP_SOURCE = new RegExp(
   "i",
 );
 
-export function scriptHosts(csp: string): Source[] {
+export function scriptHosts(csp: string): CspSource[] {
   const directives = csp.split(";").map((directive) => directive.trim().split(/\s+/));
   const found =
     directives.find((directive) => directive[0]?.toLowerCase() === SCRIPT_SRC) ??
@@ -158,7 +159,7 @@ export function scriptHosts(csp: string): Source[] {
   if (tokens.some((token) => token.toLowerCase() === STRICT_DYNAMIC)) {
     return [];
   }
-  const out: Source[] = [];
+  const out: CspSource[] = [];
   for (const token of tokens) {
     const match = CSP_SOURCE.exec(token);
     const [, scheme, host, port, path] = match ?? [];
@@ -177,7 +178,7 @@ const HTTPS_PROTOCOL = "https:";
 const ANY_PORT = "*";
 const SLASH = "/";
 
-function hostAllows(src: Source, url: URL): boolean {
+function hostAllows(src: CspSource, url: URL): boolean {
   const host = url.hostname.toLowerCase();
   return src.host.startsWith(WILDCARD_HOST_PREFIX)
     ? host.endsWith(src.host.slice(1))
@@ -185,7 +186,7 @@ function hostAllows(src: Source, url: URL): boolean {
 }
 
 // An http: source also allows https: (CSP's scheme upgrade).
-function schemeAllows(src: Source, url: URL): boolean {
+function schemeAllows(src: CspSource, url: URL): boolean {
   return !(
     src.scheme &&
     src.scheme !== url.protocol.slice(0, -1) &&
@@ -194,19 +195,19 @@ function schemeAllows(src: Source, url: URL): boolean {
 }
 
 // A source with no port allows only the URL scheme's default port.
-function portAllows(src: Source, url: URL): boolean {
+function portAllows(src: CspSource, url: URL): boolean {
   const port = url.port || DEFAULT_PORT[url.protocol];
   return src.port === ANY_PORT || (src.port ?? DEFAULT_PORT[url.protocol]) === port;
 }
 
-function pathAllows(src: Source, url: URL): boolean {
+function pathAllows(src: CspSource, url: URL): boolean {
   if (!src.path) {
     return true;
   }
   return src.path.endsWith(SLASH) ? url.pathname.startsWith(src.path) : url.pathname === src.path;
 }
 
-function allows(src: Source, url: URL): boolean {
+function allows(src: CspSource, url: URL): boolean {
   return (
     hostAllows(src, url) && schemeAllows(src, url) && portAllows(src, url) && pathAllows(src, url)
   );
@@ -221,8 +222,8 @@ export interface JsonpEntry {
   reportedTo: Set<string>;
 }
 
-const policies = new Map<string, Source[]>();
-const callbacks = new Map<string, JsonpEntry>();
+// What the correlation reads and records: every origin's policy, every callback found.
+type Correlation = Pick<EngineState, "cspPolicies" | "jsonpCallbacks">;
 
 export function originOf(request: HttpRequest): string {
   const isTls = request.getTls();
@@ -237,9 +238,9 @@ function schemeAndDefaultPort(isTls: boolean): [string, string] {
   return isTls ? ["https", "443"] : ["http", "80"];
 }
 
-function allowingOrigins(entry: { url: string; origin: string }): string[] {
+function allowingOrigins(state: Correlation, entry: { url: string; origin: string }): string[] {
   const url = new URL(entry.url);
-  return [...policies.entries()]
+  return [...state.cspPolicies.entries()]
     .filter(
       ([origin, sources]) =>
         origin !== entry.origin && sources.some((source) => allows(source, url)),
@@ -258,6 +259,7 @@ export function withCspBypass(
 // policies); returns the callbacks it newly makes a bypass for, each with every origin that
 // allows it.
 export function observeCsp(
+  state: Correlation,
   origin: string,
   header: string | string[] | undefined,
 ): Array<{ entry: JsonpEntry; origins: string[] }> {
@@ -269,23 +271,26 @@ export function observeCsp(
   if (!sources.length) {
     return [];
   }
-  mergePolicy(origin, sources);
-  return newlyBypassed(origin);
+  mergePolicy(state, origin, sources);
+  return newlyBypassed(state, origin);
 }
 
-function mergePolicy(origin: string, sources: Source[]): void {
-  const known = policies.get(origin) ?? [];
+function mergePolicy(state: Correlation, origin: string, sources: CspSource[]): void {
+  const known = state.cspPolicies.get(origin) ?? [];
   const seen = new Set(known.map((source) => JSON.stringify(source)));
-  policies.set(origin, [
+  state.cspPolicies.set(origin, [
     ...known,
     ...sources.filter((source) => !seen.has(JSON.stringify(source))),
   ]);
 }
 
-function newlyBypassed(origin: string): Array<{ entry: JsonpEntry; origins: string[] }> {
+function newlyBypassed(
+  state: Correlation,
+  origin: string,
+): Array<{ entry: JsonpEntry; origins: string[] }> {
   const out: Array<{ entry: JsonpEntry; origins: string[] }> = [];
-  for (const entry of callbacks.values()) {
-    const origins = allowingOrigins(entry);
+  for (const entry of state.jsonpCallbacks.values()) {
+    const origins = allowingOrigins(state, entry);
     if (entry.reportedTo.has(origin) || !origins.includes(origin)) {
       continue;
     }
@@ -299,6 +304,7 @@ function newlyBypassed(origin: string): Array<{ entry: JsonpEntry; origins: stri
 
 // Records a JSONP callback finding; returns it as a CSP bypass when a known policy allows it.
 export function registerJsonp(
+  state: Correlation,
   request: HttpRequest,
   response: HttpResponse,
   param: AnalyzedReflectedParameter,
@@ -306,7 +312,7 @@ export function registerJsonp(
   const origin = originOf(request);
   const url = `${origin}${request.getPath()}`;
   const key = `${url}|${param.name}`;
-  const entry: JsonpEntry = callbacks.get(key) ?? {
+  const entry: JsonpEntry = state.jsonpCallbacks.get(key) ?? {
     url,
     origin,
     request,
@@ -314,8 +320,8 @@ export function registerJsonp(
     param: param,
     reportedTo: new Set(),
   };
-  callbacks.set(key, entry);
-  const origins = allowingOrigins(entry);
+  state.jsonpCallbacks.set(key, entry);
+  const origins = allowingOrigins(state, entry);
   for (const origin of origins) {
     entry.reportedTo.add(origin);
   }

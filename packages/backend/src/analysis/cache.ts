@@ -1,7 +1,7 @@
 import type { HttpRequest, HttpResponse, Exchange } from "#core/http";
 import type { AnalyzedReflectedParameter, RequestParameter } from "#core/types";
 import type { EngineOptions } from "#core/options";
-import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
+import { isScanAborted, type ScanSdk } from "#core/scan";
 import { buildEndpoint } from "#utils/http";
 import { addPair } from "#utils/query";
 import { randomValue } from "#utils/text";

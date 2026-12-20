@@ -1,3 +1,4 @@
+import type { ProbeLimiter } from "#net/probeLimiter";
 import type { EngineHooks } from "#core/hooks";
 // Probe execution logic extracted from bodyReflection.ts for clarity and testability.
 // Handles batching, stability assessment, detection, and successful character harvesting.
@@ -53,7 +54,7 @@ import {
 import { CHARSET_ESCAPES } from "#analysis/charsetMeta";
 import { getTags } from "#analysis/bodyReflection/context";
 import { resolveBestContext } from "#analysis/bodyReflection/contextResolution";
-import { isScanAborted, probeLimiter, type ScanSdk } from "#net/probeLimiter";
+import { isScanAborted, type ScanSdk } from "#core/scan";
 
 const LESS_THAN = "<";
 const CONTENT_TYPE_HEADER = "Content-Type";
@@ -72,7 +73,7 @@ const ESCAPED_OUTCOME = "escaped";
 const JSON_IN_QUOTE = "jsonInQuote";
 
 // The SDK surface the probe runner uses: logging, and probes sent through the limiter.
-type ProbeSdk = Pick<ScanSdk, "hooks" | "options" | "requests">;
+type ProbeSdk = Pick<ScanSdk, "hooks" | "options" | "requests" | "state">;
 
 type HtmlPage = InstanceType<typeof ResponseBodyPayloadGenerator>;
 
@@ -1743,12 +1744,13 @@ function trapEscapes(ctxArr: string[]): Set<string> {
 // one that would raise the severity, or one that frees a trapped value. The rest only add
 // forms to the inventory, and would delay the scans queued behind this one.
 function sweepChars(
+  limiter: ProbeLimiter,
   request: HttpRequest,
   contextInfo: ProbeContextInfo,
   state: ProbeState,
   payload: string[],
 ): string[] {
-  if (!probeLimiter.isBacklogged(request.getHost())) {
+  if (!limiter.isBacklogged(request.getHost())) {
     return payload;
   }
   const escapes = trapEscapes(contextInfo.context);
@@ -1809,7 +1811,8 @@ async function runAlternates(
   if (!sweepsAlternates(run)) {
     return undefined;
   }
-  const chars = sweepChars(run.request, run.contextInfo, run.state, payload);
+  const limiter = run.sdk.state.limiter;
+  const chars = sweepChars(limiter, run.request, run.contextInfo, run.state, payload);
   if (chars.length < payload.length) {
     run.sdk.hooks.log(
       `[Reflector++] ${run.param.key}: domain backlogged; sweeping only [${chars.join(", ")}]`,

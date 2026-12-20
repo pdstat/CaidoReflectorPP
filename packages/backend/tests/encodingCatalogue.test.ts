@@ -1,7 +1,7 @@
 import type { AnalyzedReflectedParameter } from "#core/types";
 import { configStore } from "#stores/configStore";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
-import { probeLimiter } from "#net/probeLimiter";
+import { engineStateStore } from "#stores/engineStateStore";
 import { generateReport } from "#analysis/reporting";
 function firstVia(
   finding: AnalyzedReflectedParameter | undefined,
@@ -195,7 +195,7 @@ describe("request layout", () => {
 describe("on a backlogged domain", () => {
   afterEach(() => vi.restoreAllMocks());
   function backlogged() {
-    return vi.spyOn(probeLimiter, "isBacklogged").mockReturnValue(true);
+    return vi.spyOn(engineStateStore.get().limiter, "isBacklogged").mockReturnValue(true);
   }
 
   test("a char that raises the severity is still tried; one that raises nothing is not", async () => {

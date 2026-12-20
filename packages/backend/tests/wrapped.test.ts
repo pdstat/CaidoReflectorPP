@@ -14,6 +14,10 @@ import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk, fakeSpec } from "
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
 // This @types/node predates the "base64url" encoding name: convert through standard base64.
+function testLimits() {
+  return { concurrency: 2, rps: 0 };
+}
+
 function toUrl(base64: string) {
   return base64
     .replace(/\+/g, "-")
@@ -149,7 +153,7 @@ describe("enumeration and probing", () => {
     return {
       hooks: standardHooks(() => undefined),
       options: configStore.engineOptions(),
-      state: createEngineState(),
+      state: createEngineState(testLimits),
     };
   }
 

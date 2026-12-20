@@ -1,4 +1,4 @@
-import type { PluginSdk } from "#core/caido";
+import { scanSdk, type PluginSdk } from "#core/caido";
 import type { HttpRequest, HttpResponse, Exchange } from "#core/http";
 import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
 import { checkHeaderReflections } from "#analysis/headerReflection";
@@ -34,7 +34,7 @@ import { CONTEXT, prettyPrintContext } from "#analysis/contextMap";
 import { getEncodedSignals } from "#analysis/encodedSignalsStore";
 import { configStore } from "#stores/configStore";
 import type { EngineOptions } from "#core/options";
-import { probeLimiter, scanSdk, isScanAborted, type Scan, type ScanSdk } from "#net/probeLimiter";
+import { isScanAborted, type Scan, type ScanSdk } from "#core/scan";
 import { scanRetries } from "#stores/scanRetryStore";
 import { engineStateStore } from "#stores/engineStateStore";
 
@@ -76,7 +76,7 @@ export async function retryDroppedScans(sdk: PluginSdk): Promise<void> {
   isRetrying = true;
   try {
     for (;;) {
-      const ready = scanRetries.takeReady((host) => probeLimiter.isIdle(host));
+      const ready = scanRetries.takeReady((host) => engineStateStore.get().limiter.isIdle(host));
       if (ready.length === 0) {
         return;
       }
@@ -109,10 +109,11 @@ export async function run(input: Exchange, sdk: PluginSdk, attempt = 0): Promise
   logScanStart(sdk, shouldLogUnconfirmed, options);
 
   // Every probe of this scan goes through the per-domain limiter via probeSdk.
-  const scan = probeLimiter.beginScan((msg) => {
+  const state = engineStateStore.get();
+  const scan = state.limiter.beginScan((msg) => {
     sdk.console.log(msg);
   });
-  const probeSdk = scanSdk(sdk, scan, options, engineStateStore.get());
+  const probeSdk = scanSdk(sdk, scan, options, state);
 
   const results = await awaitScans(
     startScans(input, sdk, probeSdk, shouldLogUnconfirmed),
@@ -162,6 +163,7 @@ async function reportCspAllowedJsonp(
   response: HttpResponse,
 ): Promise<void> {
   for (const { entry, origins } of observeCsp(
+    engineStateStore.get(),
     originOf(request),
     response.getHeader("Content-Security-Policy"),
   )) {
@@ -311,7 +313,9 @@ async function reportReflections(
     response,
     Date.now(),
   ).map((param) =>
-    isJsonpCallback(param.context) ? registerJsonp(request, response, param) : param,
+    isJsonpCallback(param.context)
+      ? registerJsonp(engineStateStore.get(), request, response, param)
+      : param,
   );
   const reflectedParameters = selectReportable(allReflections, {
     logLow: configStore.get("logLowFindings"),

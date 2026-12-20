@@ -4,10 +4,10 @@ import {
   sendProbe,
 } from "#analysis/bodyReflection/probes";
 import type { RequestParameter } from "#core/types";
-import { ScanAbortedError, isScanAborted } from "#net/probeLimiter";
+import { ScanAbortedError, isScanAborted } from "#core/scan";
 import { engineStateStore } from "#stores/engineStateStore";
 import type { Exchange, ProbeSpec } from "#core/http";
-import type { ScanSdk } from "#net/probeLimiter";
+import type { ScanSdk } from "#core/scan";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk, fakeSpec } from "#fakes/caido";
 
 function listUrl(host: string): string {

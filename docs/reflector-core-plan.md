@@ -34,7 +34,10 @@ with a suite diff.
       probed; the plugin keeps one. The `probeRunner` WeakMaps stay in the module: they
       memoise parsing per response object, so no engine reads another's entries. The engine
       list gains `core/state`, the param stores and `utils/params`
-- [ ] 7. Engine context, part 2: probe limiter, JSONP and CSP correlation maps
+- [x] 7. Engine context, part 2: the probe limiter and the JSONP and CSP correlation maps move
+      into `EngineState`; the limiter takes its limits from a callback the integrator
+      supplies. `Scan`, `ScanSdk` and the abort error move to `core/scan.ts`, and the Caido
+      glue `scanSdk` to `core/caido.ts`. The whole analysis tree is now in the engine list
 - [ ] 8. `AbortSignal` replaces `scan.onAbort` and `abortReason`; the plugin turns its 90 s
       deadline into a signal; scan retries stay in the plugin
 - [ ] 9. `Transport.send(spec, { signal })` with capabilities defaulting to Caido's; report
