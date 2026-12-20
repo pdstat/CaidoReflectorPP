@@ -17,7 +17,7 @@ import {
   type PageScheme,
 } from "#analysis/redirectAnalysis";
 import { type RedirectShape, type RedirectSite, redirectShapes } from "#analysis/redirectShapes";
-import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
+import { isScanAborted, type ScanSdk } from "#core/scan";
 import { buildEndpoint, pageSchemeOf } from "#utils/http";
 import { UNCONFIRMED_VALUE_CAP } from "#core/constants";
 import { contentTypeControl } from "#analysis/contentType";

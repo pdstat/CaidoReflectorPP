@@ -7,7 +7,8 @@ import { retryDroppedScans, run as reflectorRun } from "#reflector++";
 import { scanRetries, type ScanDropStats } from "#stores/scanRetryStore";
 import { configStore } from "#stores/configStore";
 import { isSettingKey, parseSetting, type SettingKey, type SettingValue } from "shared/settings";
-import { probeLimiter, type ThrottledHost } from "#net/probeLimiter";
+import type { ThrottledHost } from "#net/probeLimiter";
+import { engineStateStore } from "#stores/engineStateStore";
 
 export type API = DefinePluginPackageSpec<{
   manifestId: "reflector";
@@ -32,9 +33,11 @@ export function init(sdk: SDK<API>): void {
   sdk.api.register("updateSetting", (_sdk, key: unknown, value: unknown) => {
     updateSetting(key, value);
   });
-  sdk.api.register("getThrottledHosts", () => Promise.resolve(probeLimiter.throttledHosts()));
+  sdk.api.register("getThrottledHosts", () =>
+    Promise.resolve(engineStateStore.get().limiter.throttledHosts()),
+  );
   sdk.api.register("resetThrottledHost", (_sdk, host: string) =>
-    Promise.resolve(probeLimiter.resetHost(host)),
+    Promise.resolve(engineStateStore.get().limiter.resetHost(host)),
   );
   sdk.api.register("getScanDrops", () => Promise.resolve(scanRetries.stats()));
   sdk.events.onInterceptResponse(async (sdk, request: Request, response: Response) => {

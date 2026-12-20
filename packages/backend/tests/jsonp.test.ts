@@ -1,3 +1,4 @@
+import { createEngineState } from "#core/state";
 import { inCallbackPosition, observeCsp, registerJsonp, scriptHosts } from "#analysis/jsonp";
 import { gadgetFor } from "#analysis/gadgets";
 import { buildStructuredDataBlock, generateReport } from "#analysis/reporting";
@@ -116,10 +117,13 @@ function gadget(name = "callback"): AnalyzedReflectedParameter {
   };
 }
 
+// One engine state for the file: each test uses hosts of its own.
+const STATE = createEngineState(() => ({ concurrency: 2, rps: 0 }));
+
 describe("CSP correlation", () => {
   test("a CSP seen first makes a later callback a medium bypass", () => {
-    observeCsp("https://app1.test", "script-src 'self' https://api1.test");
-    const param = registerJsonp(req("api1.test", "/jsonp"), fakeResponse(), gadget());
+    observeCsp(STATE, "https://app1.test", "script-src 'self' https://api1.test");
+    const param = registerJsonp(STATE, req("api1.test", "/jsonp"), fakeResponse(), gadget());
     expect(param.context).toBe("JSONP Callback (CSP bypass)");
     expect(param.severity).toBe("medium");
     expect(param.cspBypassFor).toEqual(["https://app1.test"]);
@@ -129,14 +133,14 @@ describe("CSP correlation", () => {
   });
 
   test("a CSP seen later returns the callback once, with every origin allowing it", () => {
-    expect(registerJsonp(req("api2.test", "/cb"), fakeResponse(), gadget()).context).toBe(
+    expect(registerJsonp(STATE, req("api2.test", "/cb"), fakeResponse(), gadget()).context).toBe(
       "JSONP Callback",
     );
-    const hits = observeCsp("https://app2.test", ["script-src *.api2.test api2.test"]);
+    const hits = observeCsp(STATE, "https://app2.test", ["script-src *.api2.test api2.test"]);
     expect(hits.map((hit) => [hit.entry.url, hit.origins])).toEqual([
       ["https://api2.test/cb", ["https://app2.test"]],
     ]);
-    expect(observeCsp("https://app2.test", "script-src api2.test")).toEqual([]);
+    expect(observeCsp(STATE, "https://app2.test", "script-src api2.test")).toEqual([]);
   });
 
   test.each([
@@ -181,31 +185,31 @@ describe("CSP correlation", () => {
       tls: false,
     },
   ])("no bypass from $why", ({ host, origin, csp, path, tls: isTls }) => {
-    observeCsp(origin, csp);
+    observeCsp(STATE, origin, csp);
     expect(
-      registerJsonp(req(host, path, isTls), fakeResponse(), gadget()).cspBypassFor,
+      registerJsonp(STATE, req(host, path, isTls), fakeResponse(), gadget()).cspBypassFor,
     ).toBeUndefined();
   });
 
   test("a path prefix, a wildcard host and an http: source upgrading to https all match", () => {
-    observeCsp("https://app4.test", "script-src https://api4.test/v1/");
-    observeCsp("https://app5.test", "script-src *.cdn4.test");
-    observeCsp("https://app6.test", "script-src http://api4.test");
+    observeCsp(STATE, "https://app4.test", "script-src https://api4.test/v1/");
+    observeCsp(STATE, "https://app5.test", "script-src *.cdn4.test");
+    observeCsp(STATE, "https://app6.test", "script-src http://api4.test");
     expect(
-      registerJsonp(req("api4.test", "/v1/jsonp"), fakeResponse(), gadget()).cspBypassFor,
+      registerJsonp(STATE, req("api4.test", "/v1/jsonp"), fakeResponse(), gadget()).cspBypassFor,
     ).toEqual(["https://app4.test", "https://app6.test"]);
-    expect(registerJsonp(req("x.cdn4.test", "/j"), fakeResponse(), gadget()).cspBypassFor).toEqual([
-      "https://app5.test",
-    ]);
+    expect(
+      registerJsonp(STATE, req("x.cdn4.test", "/j"), fakeResponse(), gadget()).cspBypassFor,
+    ).toEqual(["https://app5.test"]);
   });
 
   test("another page's policy on the same origin adds to the first, it does not replace it", () => {
-    observeCsp("https://app7.test", "script-src https://api7.test/a");
-    observeCsp("https://app7.test", "script-src https://api7.test/b");
-    observeCsp("https://app7.test", "script-src 'strict-dynamic' 'nonce-x'");
-    expect(registerJsonp(req("api7.test", "/a"), fakeResponse(), gadget()).cspBypassFor).toEqual([
-      "https://app7.test",
-    ]);
+    observeCsp(STATE, "https://app7.test", "script-src https://api7.test/a");
+    observeCsp(STATE, "https://app7.test", "script-src https://api7.test/b");
+    observeCsp(STATE, "https://app7.test", "script-src 'strict-dynamic' 'nonce-x'");
+    expect(
+      registerJsonp(STATE, req("api7.test", "/a"), fakeResponse(), gadget()).cspBypassFor,
+    ).toEqual(["https://app7.test"]);
   });
 });
 

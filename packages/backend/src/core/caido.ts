@@ -1,5 +1,9 @@
 import type { RequestSendOptions, RequestSpec } from "caido:utils";
+import { standardHooks } from "#core/hooks";
 import type { Exchange, HttpRequest, ProbeSpec } from "#core/http";
+import type { EngineOptions } from "#core/options";
+import type { Scan, ScanSdk } from "#core/scan";
+import type { EngineState } from "#core/state";
 
 // The members of Caido's SDK objects the plugin uses (docs/adr/0021). Caido's own objects
 // fit these; index.ts is where the compiler checks that.
@@ -34,11 +38,31 @@ export interface PluginSdk {
  * Every ProbeSpec the plugin sends came from HttpRequest.toSpec(), which in Caido returns
  * a RequestSpec, so the assertion is what the object already is.
  */
-export async function sendSpec(
-  sdk: PluginSdk,
-  spec: ProbeSpec,
-  options?: SendOptions,
-): Promise<Exchange> {
+async function sendSpec(sdk: PluginSdk, spec: ProbeSpec, options?: SendOptions): Promise<Exchange> {
   // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- see above
   return sdk.requests.send(spec as RequestSpec, options);
+}
+
+/**
+ * Builds the SDK handed to a scan's analysis code. Its `requests.send` routes through the
+ * state's limiter, so no analysis code can send a probe that bypasses the per-domain limits.
+ */
+export function scanSdk(
+  sdk: PluginSdk,
+  scan: Scan,
+  options: EngineOptions,
+  state: EngineState,
+): ScanSdk {
+  return {
+    hooks: standardHooks((message) => {
+      sdk.console.log(message);
+    }),
+    options,
+    state,
+    requests: {
+      send: (spec) =>
+        state.limiter.send((probe, sendOptions) => sendSpec(sdk, probe, sendOptions), spec, scan),
+    },
+    scan,
+  };
 }

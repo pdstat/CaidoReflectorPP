@@ -1,3 +1,4 @@
+import { engineStateStore } from "#stores/engineStateStore";
 import { standardHooks } from "#core/hooks";
 import {
   runProbes,
@@ -90,6 +91,9 @@ function buildSdk(
     hooks: standardHooks(vi.fn()),
     get options() {
       return configStore.engineOptions();
+    },
+    get state() {
+      return engineStateStore.get();
     },
     requests: {
       send: vi.fn((spec: ProbeSpec) =>

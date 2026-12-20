@@ -1,10 +1,6 @@
-import { type EngineHooks, standardHooks } from "#core/hooks";
-import { type PluginSdk, type SendOptions, sendSpec } from "#core/caido";
 import { type HttpResponse, type Exchange, type ProbeSpec } from "#core/http";
-import type { EngineOptions } from "#core/options";
-import type { EngineState } from "#core/state";
+import { ScanAbortedError, type Log, type Scan } from "#core/scan";
 import { hostKey } from "#net/hostKey";
-import { configStore } from "#stores/configStore";
 
 // Every probe the plugin sends goes through ProbeLimiter, which shares limits per
 // registrable domain across all concurrent scans: at most `concurrency` probes in flight
@@ -48,30 +44,12 @@ export const LIMITS = {
 // other failed send; it is not treated as a block signal.
 export const SEND_TIMEOUTS = { connect: 10_000, response: 15_000, global: 20_000 };
 
-export class ScanAbortedError extends Error {
-  constructor(readonly reason: string) {
-    super(`Scan aborted: ${reason}`);
-    this.name = "ScanAbortedError";
-  }
+/** The options the limiter gives each send: its timeouts, in milliseconds. */
+export interface ProbeSendOptions {
+  timeouts: typeof SEND_TIMEOUTS;
 }
 
-export function isScanAborted(error: unknown): error is ScanAbortedError {
-  return error instanceof ScanAbortedError;
-}
-
-type Log = (msg: string) => void;
-type RawSend = (spec: ProbeSpec, options: SendOptions) => Promise<Exchange>;
-
-export interface Scan {
-  readonly id: number;
-  readonly startedAt: number;
-  readonly log: Log;
-  // Run by the scan's owner when the scan is aborted, to undo state it recorded as if
-  // the scan would finish (e.g. params marked as tested).
-  readonly onAbort: Array<() => void>;
-  firstDispatchAt?: number;
-  abortReason?: string;
-}
+type RawSend = (spec: ProbeSpec, options: ProbeSendOptions) => Promise<Exchange>;
 
 export interface Clock {
   now(): number;
@@ -116,20 +94,14 @@ interface HostState {
   wakeTimer?: unknown;
 }
 
-const realClock: Clock = {
+/** The clock on the host's timer globals. */
+const standardClock: Clock = {
   now: () => Date.now(),
   setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
   clearTimeout: (handle) => {
     clearTimeout(handle as ReturnType<typeof setTimeout>);
   },
 };
-
-function configLimits(): LimitSettings {
-  return {
-    concurrency: configStore.get("probeConcurrency"),
-    rps: configStore.get("probeRatePerSecond"),
-  };
-}
 
 /**
  * Parses a Retry-After header value (delta-seconds or an HTTP date).
@@ -176,8 +148,8 @@ export class ProbeLimiter {
   private nextSeq = 1;
 
   constructor(
-    private readonly clock: Clock = realClock,
-    private readonly limits: () => LimitSettings = configLimits,
+    private readonly limits: () => LimitSettings,
+    private readonly clock: Clock = standardClock,
   ) {}
 
   beginScan(log: Log): Scan {
@@ -456,40 +428,4 @@ export class ProbeLimiter {
       this.hosts.delete(state.key);
     }
   }
-}
-
-export const probeLimiter = new ProbeLimiter();
-
-/** The SDK surface a scan's analysis code uses: logging, and probes via the limiter. */
-export interface ScanSdk {
-  hooks: EngineHooks;
-  options: EngineOptions;
-  state: EngineState;
-  requests: { send: (spec: ProbeSpec) => Promise<Exchange> };
-  scan: Scan;
-}
-
-/**
- * Builds the SDK handed to a scan's analysis code. Its `requests.send` routes through
- * `limiter`, so no analysis code can send a probe that bypasses the per-domain limits.
- */
-export function scanSdk(
-  sdk: PluginSdk,
-  scan: Scan,
-  options: EngineOptions,
-  state: EngineState,
-  limiter: ProbeLimiter = probeLimiter,
-): ScanSdk {
-  function rawSend(spec: ProbeSpec, sendOptions: SendOptions): Promise<Exchange> {
-    return sendSpec(sdk, spec, sendOptions);
-  }
-  return {
-    hooks: standardHooks((message) => {
-      sdk.console.log(message);
-    }),
-    options,
-    state,
-    requests: { send: (spec) => limiter.send(rawSend, spec, scan) },
-    scan,
-  };
 }

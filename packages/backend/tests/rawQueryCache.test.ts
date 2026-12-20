@@ -1,7 +1,7 @@
 import { checkRawQueryCache, type RawQuerySite } from "#analysis/rawQueryCache";
 import { checkInputSources } from "#analysis/inputSources";
 import type { HttpRequest, HttpResponse } from "#core/http";
-import type { ScanSdk } from "#net/probeLimiter";
+import type { ScanSdk } from "#core/scan";
 import { buildStructuredDataBlock, generateReport } from "#analysis/reporting";
 import type { AnalyzedReflectedParameter } from "#core/types";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";

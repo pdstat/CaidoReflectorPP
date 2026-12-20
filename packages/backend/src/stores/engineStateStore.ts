@@ -1,6 +1,16 @@
 import { createEngineState, type EngineState } from "#core/state";
+import type { LimitSettings } from "#net/probeLimiter";
+import { configStore } from "#stores/configStore";
 
-let state = createEngineState();
+// The user's probe limits, read before each dispatch.
+function configLimits(): LimitSettings {
+  return {
+    concurrency: configStore.get("probeConcurrency"),
+    rps: configStore.get("probeRatePerSecond"),
+  };
+}
+
+let state = createEngineState(configLimits);
 
 /** The plugin's one engine state, kept for the life of the plugin. */
 export const engineStateStore = {
@@ -9,6 +19,6 @@ export const engineStateStore = {
   },
   /** Forgets everything; tests start from an empty state. */
   reset(): void {
-    state = createEngineState();
+    state = createEngineState(configLimits);
   },
 };

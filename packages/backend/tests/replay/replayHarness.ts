@@ -16,7 +16,7 @@
 
 import type { HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
 import type { AnalyzedReflectedParameter, RequestParameter } from "#core/types";
-import type { ScanSdk } from "#net/probeLimiter";
+import type { ScanSdk } from "#core/scan";
 import { fakeBody, fakeResponse, fakeScanSdk } from "#fakes/caido";
 import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
 import { checkHeaderReflections } from "#analysis/headerReflection";

@@ -6,7 +6,7 @@ import { buildEndpoint, bodyScannable, type ContentTypeOptions } from "#utils/ht
 import type { StateSdk } from "#core/state";
 import { mutateParamValue } from "#utils/query";
 import { KEY_WORDS } from "#core/constants";
-import { isScanAborted } from "#net/probeLimiter";
+import { isScanAborted } from "#core/scan";
 
 // The members of a scan's SDK that probing uses.
 interface SDKLike {

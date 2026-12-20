@@ -3,6 +3,10 @@ import { engineStateStore } from "#stores/engineStateStore";
 import type { TrackedParam } from "#stores/trackedParam";
 import { TESTED_VALUE_WINDOW, UNCONFIRMED_VALUE_CAP } from "#core/constants";
 
+function testLimits() {
+  return { concurrency: 2, rps: 0 };
+}
+
 function makeParam(over: Partial<TrackedParam> = {}): TrackedParam {
   return {
     key: over.key ?? "k",
@@ -15,11 +19,11 @@ function makeParam(over: Partial<TrackedParam> = {}): TrackedParam {
 
 const ENDPOINT = "http://ex/page";
 
-let state = createEngineState();
+let state = createEngineState(testLimits);
 
 describe("TestedParamStore", () => {
   beforeEach(() => {
-    state = createEngineState();
+    state = createEngineState(testLimits);
   });
 
   test("the plugin's engine state forgets every tested param on reset()", () => {
@@ -98,7 +102,7 @@ describe("TestedParamStore", () => {
 
 describe("unconfirmed-value cap", () => {
   beforeEach(() => {
-    state = createEngineState();
+    state = createEngineState(testLimits);
   });
 
   function fill(contexts: string[], count = UNCONFIRMED_VALUE_CAP): boolean[] {

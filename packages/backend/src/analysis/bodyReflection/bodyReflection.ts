@@ -1,7 +1,7 @@
 import type { HttpRequest, Exchange } from "#core/http";
 import type { EngineHooks, HookSdk } from "#core/hooks";
 import type { AnalyzedReflectedParameter, RequestParameter, UrlSink } from "#core/types";
-import type { ScanSdk } from "#net/probeLimiter";
+import type { ScanSdk } from "#core/scan";
 import { findBaselineMatches, type BaselineMatch } from "#utils/text";
 import {
   buildEndpoint,

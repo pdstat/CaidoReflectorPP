@@ -1,6 +1,6 @@
 import { standardHooks } from "#core/hooks";
 import type { HttpBody, HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
-import type { Scan, ScanSdk } from "#net/probeLimiter";
+import type { Scan, ScanSdk } from "#core/scan";
 import { configStore } from "#stores/configStore";
 import { engineStateStore } from "#stores/engineStateStore";
 

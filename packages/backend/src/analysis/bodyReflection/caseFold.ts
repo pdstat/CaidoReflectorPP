@@ -3,7 +3,7 @@
 // them as sent. Only the body is folded: codes, headers and the request stay as they are.
 
 import type { Exchange, ProbeSpec } from "#core/http";
-import type { ScanSdk } from "#net/probeLimiter";
+import type { ScanSdk } from "#core/scan";
 
 // `target` with `key` replaced by `value`; its other methods stay bound to `target`.
 function withMember<T extends object>(target: T, key: string, value: unknown): T {

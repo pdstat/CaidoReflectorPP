@@ -2,7 +2,7 @@ import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
 import { engineStateStore } from "#stores/engineStateStore";
 import { getEncodedSignals } from "#analysis/encodedSignalsStore";
 import type { HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
-import type { ScanSdk } from "#net/probeLimiter";
+import type { ScanSdk } from "#core/scan";
 import {
   fakeExchange,
   fakeRequest,

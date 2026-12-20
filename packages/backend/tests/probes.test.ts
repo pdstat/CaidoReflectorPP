@@ -2,7 +2,7 @@ import { sendProbe, modifyAmbiguousParameters } from "#analysis/bodyReflection/p
 import type { RequestParameter } from "#core/types";
 import { configStore } from "#stores/configStore";
 import type { HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
-import type { ScanSdk } from "#net/probeLimiter";
+import type { ScanSdk } from "#core/scan";
 import {
   fakeExchange,
   fakeRequest,

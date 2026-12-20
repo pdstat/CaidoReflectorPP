@@ -1,10 +1,10 @@
+import { scanSdk } from "#core/caido";
+import { ScanAbortedError } from "#core/scan";
 import {
   LIMITS,
   ProbeLimiter,
-  ScanAbortedError,
   SEND_TIMEOUTS,
   parseRetryAfter,
-  scanSdk,
   type Clock,
   type LimitSettings,
 } from "#net/probeLimiter";
@@ -97,7 +97,7 @@ function controllableSend() {
 function setup(limits: LimitSettings = { concurrency: 2, rps: 0 }) {
   const clock = new FakeClock();
   const settings = { ...limits };
-  const limiter = new ProbeLimiter(clock, () => settings);
+  const limiter = new ProbeLimiter(() => settings, clock);
   const log = vi.fn();
   return { clock, limiter, settings, log };
 }
@@ -448,9 +448,9 @@ describe("scanSdk", () => {
       requests: { send },
       findings: { create: vi.fn() },
     };
-    const { limiter, log } = setup();
-    const scan = limiter.beginScan(log);
-    const sdk = scanSdk(raw, scan, DEFAULT_ENGINE_OPTIONS, createEngineState(), limiter);
+    const state = createEngineState(() => ({ concurrency: 2, rps: 0 }), new FakeClock());
+    const scan = state.limiter.beginScan(vi.fn());
+    const sdk = scanSdk(raw, scan, DEFAULT_ENGINE_OPTIONS, state);
     await sdk.requests.send(spec("x.com"));
     expect(send).toHaveBeenCalledWith(expect.anything(), { timeouts: SEND_TIMEOUTS });
     sdk.hooks.log("probe sent");
