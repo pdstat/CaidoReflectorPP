@@ -2,7 +2,8 @@ import { run } from "#reflector++";
 import { configStore } from "#stores/configStore";
 import { reqParamsStore } from "#stores/paramStore";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
-import type { Exchange, FindingSpec, ProbeSpec, SendOptions } from "#core/caido";
+import type { FindingSpec, SendOptions } from "#core/caido";
+import type { Exchange, ProbeSpec } from "#core/http";
 import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
 
 // A page-number API: a number gets a JSON list, anything else a 500 HTML error page that

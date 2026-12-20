@@ -4,7 +4,8 @@ import { buildStructuredDataBlock, generateReport } from "#analysis/reporting";
 import { run } from "#reflector++";
 import { configStore } from "#stores/configStore";
 import type { AnalyzedReflectedParameter } from "#core/types";
-import type { Exchange, FindingSpec, ProbeSpec } from "#core/caido";
+import type { FindingSpec } from "#core/caido";
+import type { Exchange, ProbeSpec } from "#core/http";
 import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
 import {
   runFixture,

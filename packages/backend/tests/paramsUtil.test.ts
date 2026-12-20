@@ -1,5 +1,5 @@
 import { enumerateRequestParameters } from "#utils/params";
-import type { ProbeSpec } from "#core/caido";
+import type { ProbeSpec } from "#core/http";
 import { fakeSpec, type FakeHeaders } from "#fakes/caido";
 
 interface SpecOptions {

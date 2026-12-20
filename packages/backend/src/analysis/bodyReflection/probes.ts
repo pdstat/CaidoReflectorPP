@@ -1,4 +1,4 @@
-import type { CaidoResponse, Exchange, ProbeSpec } from "#core/caido";
+import type { HttpResponse, Exchange, ProbeSpec } from "#core/http";
 import type { RequestParameter } from "#core/types";
 import { randomValue, computeKeywordCounts } from "#utils/text";
 import { buildEndpoint, bodyScannable } from "#utils/http";
@@ -44,10 +44,10 @@ export async function sendProbe(
 // verbose error page a non-numeric page number gets: that response is the param's baseline.
 export interface OwnBaseline {
   param: RequestParameter;
-  response: CaidoResponse;
+  response: HttpResponse;
 }
 
-function echoes(response: CaidoResponse, value: string): boolean {
+function echoes(response: HttpResponse, value: string): boolean {
   const type = response.getHeader("Content-Type");
   if (!bodyScannable(type, response.getHeader("X-Content-Type-Options"))) {
     return false;

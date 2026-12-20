@@ -13,13 +13,15 @@ class that exists only inside Caido, so a test can stand one in only through a c
 
 ## Decision
 
-- `#core/caido` declares interfaces with only the members the plugin uses: `CaidoRequest`,
-  `ProbeSpec`, `CaidoResponse`, `Exchange`, `PluginSdk`. Source code types these objects with them
-  and never imports from `caido:plugin` or `caido:utils`, except `index.ts` and `#core/caido`.
+- Interfaces declare only the members the plugin uses. The request and response ones have
+  neutral names, as the engine of ADR-0023 uses them: `HttpRequest`, `ProbeSpec`,
+  `HttpResponse`, `HttpBody`, `Exchange` in `#core/http`. `PluginSdk`, `FindingSpec` and
+  `SendOptions` are in `#core/caido`. Source code types these objects with them and never
+  imports from `caido:plugin` or `caido:utils`, except `index.ts` and `#core/caido`.
 - `index.ts` passes Caido's objects to code typed with these interfaces, so the compiler checks
   there that Caido's types still fit them.
 - `sendSpec` in `#core/caido` is the one place a `ProbeSpec` is asserted to be Caido's
-  `RequestSpec`. Every spec the plugin sends comes from `CaidoRequest.toSpec()`, which in Caido
+  `RequestSpec`. Every spec the plugin sends comes from `HttpRequest.toSpec()`, which in Caido
   returns a `RequestSpec`.
 - Tests build these objects with the fakes in `tests/fakes/caido.ts` (`#fakes/caido`), which
   implement each interface in full.

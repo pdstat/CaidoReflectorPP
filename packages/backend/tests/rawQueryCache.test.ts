@@ -1,6 +1,6 @@
 import { checkRawQueryCache, type RawQuerySite } from "#analysis/rawQueryCache";
 import { checkInputSources } from "#analysis/inputSources";
-import type { CaidoRequest, CaidoResponse } from "#core/caido";
+import type { HttpRequest, HttpResponse } from "#core/http";
 import type { ScanSdk } from "#net/probeLimiter";
 import { buildStructuredDataBlock, generateReport } from "#analysis/reporting";
 import type { AnalyzedReflectedParameter } from "#core/types";
@@ -74,8 +74,8 @@ const DISCOVERY_PAIR = "k1=v1";
 const DISCOVERY_QUERY = `a=1&${DISCOVERY_PAIR}`;
 
 function siteOf(
-  found: { sdk: ScanSdk; response: CaidoResponse },
-  req: CaidoRequest = request,
+  found: { sdk: ScanSdk; response: HttpResponse },
+  req: HttpRequest = request,
 ): RawQuerySite {
   return { request: req, response: found.response, sdk: found.sdk, discoveryPair: DISCOVERY_PAIR };
 }

@@ -8,7 +8,7 @@ import { applyRequestHeaderDelivery } from "#analysis/delivery";
 import { gadgetFor } from "#analysis/gadgets";
 import { generateReport } from "#analysis/reporting";
 import { configStore } from "#stores/configStore";
-import type { ProbeSpec } from "#core/caido";
+import type { ProbeSpec } from "#core/http";
 import type { AnalyzedReflectedParameter } from "#core/types";
 import { fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";

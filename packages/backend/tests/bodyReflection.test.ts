@@ -1,7 +1,7 @@
 import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
 import { reqParamsStore } from "#stores/paramStore";
 import { getEncodedSignals } from "#analysis/encodedSignalsStore";
-import type { CaidoRequest, CaidoResponse, Exchange, ProbeSpec } from "#core/caido";
+import type { HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
 import type { ScanSdk } from "#net/probeLimiter";
 import {
   fakeExchange,
@@ -86,7 +86,7 @@ function requestInit(opts: Partial<RequestOptions>): FakeRequestInit {
 }
 
 // A request carrying `query` as it is, unencoded.
-function baseRequest(query: string, opts: Partial<RequestOptions> = {}): CaidoRequest {
+function baseRequest(query: string, opts: Partial<RequestOptions> = {}): HttpRequest {
   const init = requestInit(opts);
   return fakeRequest(init, {
     getQuery: () => query,
@@ -101,7 +101,7 @@ function baseRequest(query: string, opts: Partial<RequestOptions> = {}): CaidoRe
 function makeResponse(
   html: string,
   extra?: Partial<{ code: number; headers: Record<string, string | string[]> }>,
-): CaidoResponse {
+): HttpResponse {
   return fakeResponse({ code: extra?.code ?? 200, body: html, headers: extra?.headers ?? {} });
 }
 

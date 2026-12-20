@@ -1,4 +1,4 @@
-import type { CaidoRequest, CaidoResponse, ProbeSpec } from "#core/caido";
+import type { HttpRequest, HttpResponse, ProbeSpec } from "#core/http";
 import type { RedirectPosition, RequestParameter } from "#core/types";
 import { safeDecodeURIComponent } from "#utils/decode";
 import { pageSchemeOf } from "#utils/http";
@@ -38,7 +38,7 @@ function startsTarget(
   return LEAVES_SITE.has(detectRedirectPosition(target.value, name, target.header, scheme));
 }
 
-function redirectTargets(response: CaidoResponse): Array<{ header: string; value: string }> {
+function redirectTargets(response: HttpResponse): Array<{ header: string; value: string }> {
   const headers = response.getHeaders();
   const targets: Array<{ header: string; value: string }> = [];
   for (const [header, raw] of Object.entries(headers)) {
@@ -76,8 +76,8 @@ function targetStartingNames(
 }
 
 export function redirectNameParams(
-  request: CaidoRequest | ProbeSpec,
-  response: CaidoResponse,
+  request: HttpRequest | ProbeSpec,
+  response: HttpResponse,
 ): RequestParameter[] {
   const spec = "toSpec" in request ? request.toSpec() : request;
   const query = spec.getQuery();

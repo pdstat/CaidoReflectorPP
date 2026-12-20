@@ -2,14 +2,8 @@ import { run } from "#reflector++";
 import { configStore } from "#stores/configStore";
 import { reqParamsStore, headerParamsStore } from "#stores/paramStore";
 import { UNCONFIRMED_VALUE_CAP } from "#core/constants";
-import type {
-  CaidoRequest,
-  CaidoResponse,
-  Exchange,
-  FindingSpec,
-  ProbeSpec,
-  SendOptions,
-} from "#core/caido";
+import type { FindingSpec, SendOptions } from "#core/caido";
+import type { HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
 import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
 
 // End-to-end through run(): a fake target renders each request's `q` value; we count the
@@ -32,12 +26,12 @@ function decodeQ(query: string): string {
   }
 }
 
-function makeResponse(target: Target, value: string): CaidoResponse {
+function makeResponse(target: Target, value: string): HttpResponse {
   const { body, headers = {}, code = 200 } = target(value);
   return fakeResponse({ code, body, headers: { "Content-Type": "text/html", ...headers } });
 }
 
-function makeRequest(host: string, query: string): CaidoRequest {
+function makeRequest(host: string, query: string): HttpRequest {
   return fakeRequest({ url: `http://${host}/page?${query}` });
 }
 

@@ -1,6 +1,6 @@
 import { mutateParamValue } from "#utils/query";
 import type { ParamSource, RequestParameter } from "#core/types";
-import type { ProbeSpec } from "#core/caido";
+import type { ProbeSpec } from "#core/http";
 import { fakeSpec, type FakeHeaders } from "#fakes/caido";
 
 function sdk() {

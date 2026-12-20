@@ -10,7 +10,7 @@ import { CONTEXT, toCanonical } from "#analysis/contextMap";
 import { classifySeverity } from "#analysis/scoring";
 import { gadgetFor } from "#analysis/gadgets";
 import { configStore } from "#stores/configStore";
-import type { Exchange } from "#core/caido";
+import type { Exchange } from "#core/http";
 import type { RequestParameter } from "#core/types";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 

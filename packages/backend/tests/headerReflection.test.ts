@@ -5,7 +5,7 @@ import {
   isPrivateHost,
 } from "#analysis/headerReflection";
 import { ResponseHeaderPayloadGenerator } from "#payload/responseHeaderPayloadGenerator";
-import type { ProbeSpec } from "#core/caido";
+import type { ProbeSpec } from "#core/http";
 import type { ReflectedParameter, RequestParameter } from "#core/types";
 import {
   type FakeHeaders,

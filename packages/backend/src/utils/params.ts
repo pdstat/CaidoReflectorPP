@@ -1,4 +1,4 @@
-import type { CaidoRequest, ProbeSpec } from "#core/caido";
+import type { HttpRequest, ProbeSpec } from "#core/http";
 import type { LogSdk, ParamSource, RequestParameter, Wrapping } from "#core/types";
 import { buildEndpoint } from "#utils/http";
 import { reqParamsStore } from "#stores/paramStore";
@@ -494,7 +494,7 @@ function createContext(
 // Unified parameter enumeration (URL query, Cookie, body, request headers, path segments)
 // Set track=false to avoid paramStore mutations (e.g., header-only scans)
 export function enumerateRequestParameters(
-  requestOrSpec: CaidoRequest | ProbeSpec,
+  requestOrSpec: HttpRequest | ProbeSpec,
   sdk: LogSdk | undefined,
   responseCode?: number,
   shouldTrack: boolean = true,

@@ -3,7 +3,7 @@ import {
   runCountProbe,
   orderPayloadBreakoutFirst,
 } from "#analysis/bodyReflection/probeRunner";
-import type { CaidoRequest, CaidoResponse, ProbeSpec } from "#core/caido";
+import type { HttpRequest, HttpResponse, ProbeSpec } from "#core/http";
 import type { ParamSource, RequestParameter } from "#core/types";
 import { configStore } from "#stores/configStore";
 import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
@@ -83,7 +83,7 @@ async function settle<T>(make: () => T | Promise<T>): Promise<T> {
 }
 
 function buildSdk(
-  sendImpl: (spec: ProbeSpec) => { response: CaidoResponse } | Promise<{ response: CaidoResponse }>,
+  sendImpl: (spec: ProbeSpec) => { response: HttpResponse } | Promise<{ response: HttpResponse }>,
 ) {
   return {
     console: { log: vi.fn() },
@@ -97,15 +97,15 @@ function buildSdk(
 
 type FakeSdk = ReturnType<typeof buildSdk>;
 
-function buildRequest(initialQuery = "p=orig"): CaidoRequest {
+function buildRequest(initialQuery = "p=orig"): HttpRequest {
   return fakeRequest({ url: `https://example.com/?${initialQuery}` });
 }
 
-function buildPathRequest(initialPath = "/seg0/seg1"): CaidoRequest {
+function buildPathRequest(initialPath = "/seg0/seg1"): HttpRequest {
   return fakeRequest({ url: `https://example.com${initialPath}` });
 }
 
-function buildResponse(body: string, code = 200, contentType = "text/html"): CaidoResponse {
+function buildResponse(body: string, code = 200, contentType = "text/html"): HttpResponse {
   return fakeResponse({ code, headers: { "Content-Type": contentType }, body });
 }
 

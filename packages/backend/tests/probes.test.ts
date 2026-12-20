@@ -1,7 +1,7 @@
 import { sendProbe, modifyAmbiguousParameters } from "#analysis/bodyReflection/probes";
 import type { RequestParameter } from "#core/types";
 import { configStore } from "#stores/configStore";
-import type { CaidoRequest, CaidoResponse, Exchange, ProbeSpec } from "#core/caido";
+import type { HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
 import type { ScanSdk } from "#net/probeLimiter";
 import {
   fakeExchange,
@@ -25,11 +25,11 @@ function makeRequestSpec(opts: { query?: string; cookie?: string; body?: string 
   });
 }
 
-function makeRequest(query: string): CaidoRequest {
+function makeRequest(query: string): HttpRequest {
   return fakeRequest({}, { toSpec: () => makeRequestSpec({ query }) });
 }
 
-function makeResponse(body: string, code = 200): CaidoResponse {
+function makeResponse(body: string, code = 200): HttpResponse {
   return fakeResponse({ code, body, headers: { "Content-Type": "text/html" } });
 }
 

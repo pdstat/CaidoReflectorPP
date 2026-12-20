@@ -1,7 +1,7 @@
 // Probe execution logic extracted from bodyReflection.ts for clarity and testability.
 // Handles batching, stability assessment, detection, and successful character harvesting.
 
-import type { CaidoRequest, Exchange } from "#core/caido";
+import type { HttpRequest, Exchange } from "#core/http";
 import { randomValue, findMatches } from "#utils/text";
 import { PAREN_FREE_CHARS } from "#core/constants";
 import { encodeForSource, mutateParamValue } from "#utils/query";
@@ -245,7 +245,7 @@ type ComboOutcome = "breakout" | "sealed" | "inconclusive";
 // string; "inconclusive" (probe failed / markers absent) must not change the verdict.
 async function backslashQuoteCombo(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   quote: string,
 ): Promise<ComboOutcome> {
@@ -293,7 +293,7 @@ type ScriptCloseOutcome = "live" | "escaped" | "inconclusive" | ScriptCloseForm;
 // markers do not reflect at all (e.g. a WAF block), so it never downgrades a finding.
 async function scriptCloseOutcome(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
 ): Promise<ScriptCloseOutcome> {
   const forms = ["</script>", ...SCRIPT_CLOSE_FORMS.map((entry) => entry.form)];
@@ -350,7 +350,7 @@ interface SchemeHit {
 
 async function runSchemeLadder(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
 ): Promise<SchemeHit[]> {
   const hits: SchemeHit[] = [];
@@ -382,7 +382,7 @@ async function runSchemeLadder(
 // outranks what the character probes found.
 async function applySchemeLadder(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   ctxArr: string[],
   state: {
@@ -463,7 +463,7 @@ const URL_SINK_CONTEXTS = [
 // marker that lands only in a query or fragment, gives undefined.
 async function runUrlControlProbe(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
 ): Promise<string | undefined> {
   const marker = randomValue(MARKER_LEN);
@@ -554,7 +554,7 @@ function hostControlIn(
 // or ties with them at low: a sealed URL attribute alone would be unconfirmed.
 async function applyUrlControl(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   ctxArr: string[],
   state: {
@@ -608,7 +608,7 @@ function scriptsOf(probe: Exchange): string[] {
 // Sends `value` once and returns each script that carries `marker`, with the marker's index.
 async function scriptsWith(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   value: string,
   marker: string,
@@ -637,7 +637,7 @@ function between(text: string, startMarker: string, endMarker: string): string |
 // come back in the script (literal or as a JS escape).
 async function runSinkProbe(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
 ): Promise<{ sink: JsSink; returned: string[] } | undefined> {
   const [pre, mid, mid2, suf] = [
@@ -667,7 +667,7 @@ async function runSinkProbe(
 // with, else "host" when //<marker>.invalid/? sets the navigation host.
 async function runJsUrlProbes(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
 ): Promise<string | undefined> {
   for (const variant of SCHEME_VARIANTS) {
@@ -703,7 +703,7 @@ async function runJsUrlProbes(
 // JS escape. The character probes do not try them; an AngularJS expression needs them.
 async function runAccessProbe(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
 ): Promise<string[]> {
   const [pre, mid, mid2, suf] = [
@@ -727,7 +727,7 @@ async function runAccessProbe(
 // character probes, property-access chars from their own probe.
 async function angularSinkChars(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   literal: Set<string>,
 ): Promise<string[]> {
@@ -742,7 +742,7 @@ async function angularSinkChars(
 // The finding label and evidence for a script string that reaches a sink (Q17).
 async function jsSinkFinding(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   probed: { sink: JsSink; returned: string[] },
   literal: Set<string>,
@@ -782,7 +782,7 @@ function quotesBack(returned: string[], quote: JsSink["quote"]): string[] {
 // string that reaches a sink is still worth a gadget.
 async function applyJsSink(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   ctxArr: string[],
   state: { confirmed: boolean; bestContext: string; chars: Set<string> },
@@ -823,7 +823,7 @@ const SEALED_WITHOUT_BREAKOUT = new Set<string>([
 // on another occurrence than the character probes, so it never displaces a finding there.
 async function applyCsti(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   ctxArr: string[],
   state: { confirmed: boolean; bestContext: string; chars: Set<string> },
@@ -923,7 +923,7 @@ interface SentBatch {
 // still being analysed.
 function buildBatches(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   orderedPayload: string[],
 ): SentBatch[] {
@@ -941,7 +941,7 @@ function buildBatches(
 
 function sendMarkerBatches(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   all: Marker[],
   size = BATCH,
@@ -1135,7 +1135,7 @@ interface ProbeReader {
 
 // A param's probing once its context is settled: where follow-up probes go, and how read.
 interface ProbeRun extends ProbeReader {
-  request: CaidoRequest;
+  request: HttpRequest;
 }
 
 // What one probe response is read with, shared by the per-marker steps.
@@ -1433,7 +1433,7 @@ function jsTrapOfFlag(flag: string, kind: "jsUri" | "eventHandler"): JsTrap | un
 // the JS of a handler or javascript: URL holding it, as the browser runs that JS.
 async function runParenFreeProbe(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
 ): Promise<string[]> {
   const first = randomValue(PART_MARKER_LEN);
@@ -1465,7 +1465,7 @@ async function runParenFreeProbe(
 // are blocked: probe what a call without parens needs, and record the trap for reporting.
 async function applyJsTrap(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   ctxArr: string[],
   state: { confirmed: boolean; bestContext: string; chars: Set<string> },
@@ -1543,7 +1543,7 @@ function noteLanding(
 // markup around theirs): its label, and the contexts the generator finds there.
 async function landedContext(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   state: ProbeState,
 ): Promise<{ label: string; context: string[] } | undefined> {
@@ -1745,7 +1745,7 @@ function trapEscapes(ctxArr: string[]): Set<string> {
 // one that would raise the severity, or one that frees a trapped value. The rest only add
 // forms to the inventory, and would delay the scans queued behind this one.
 function sweepChars(
-  request: CaidoRequest,
+  request: HttpRequest,
   contextInfo: ProbeContextInfo,
   state: ProbeState,
   payload: string[],
@@ -1909,7 +1909,7 @@ function livePreferenceOf(label: string): number {
 // The request a param is probed on, as sent for every follow-up probe.
 interface ProbeTarget {
   sdk: ProbeSdk;
-  request: CaidoRequest;
+  request: HttpRequest;
   param: RequestParameter;
 }
 
@@ -2106,7 +2106,7 @@ function escalateVerdict(verdict: Verdict, liveElsewhere: Map<string, Set<string
 
 export async function runProbes(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   contextInfo: ProbeContextInfo | undefined,
   initialBestContext: string,
@@ -2224,7 +2224,7 @@ function countMarker(probe: Exchange, marker: string, sdk: ProbeSdk): CountProbe
 
 export async function runCountProbe(
   sdk: ProbeSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
 ): Promise<CountProbeResult | undefined> {
   const marker = randomValue(COUNT_MARKER_LEN);

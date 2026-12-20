@@ -6,7 +6,7 @@ import {
 import type { RequestParameter } from "#core/types";
 import { ScanAbortedError, isScanAborted } from "#net/probeLimiter";
 import { errorParamsStore } from "#stores/errorStore";
-import type { Exchange, ProbeSpec } from "#core/caido";
+import type { Exchange, ProbeSpec } from "#core/http";
 import type { ScanSdk } from "#net/probeLimiter";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk, fakeSpec } from "#fakes/caido";
 

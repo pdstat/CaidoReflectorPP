@@ -1,4 +1,4 @@
-import type { CaidoRequest, CaidoResponse, Exchange } from "#core/caido";
+import type { HttpRequest, HttpResponse, Exchange } from "#core/http";
 import type { AnalyzedReflectedParameter, RequestParameter } from "#core/types";
 import { configStore } from "#stores/configStore";
 import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
@@ -33,8 +33,8 @@ export function sourcesIn(
 }
 
 function discoveredParams(
-  request: CaidoRequest,
-  response: CaidoResponse,
+  request: HttpRequest,
+  response: HttpResponse,
   bodyText: string,
   name: string,
   value: string,
@@ -62,8 +62,8 @@ const MIN_ECHOED_QUERY_LENGTH = 4;
 // query: the body echoes that query whole and nothing of the added pair. The raw query is then
 // probed through its first pair.
 function cachedQueryEcho(
-  request: CaidoRequest,
-  response: CaidoResponse,
+  request: HttpRequest,
+  response: HttpResponse,
   bodyText: string,
   value: string,
 ): RequestParameter | undefined {
@@ -125,7 +125,7 @@ function excerptAt(body: string, location: number, length: number): string {
   return `...${around}...`;
 }
 
-async function discover(request: CaidoRequest, sdk: ScanSdk): Promise<Discovery | undefined> {
+async function discover(request: HttpRequest, sdk: ScanSdk): Promise<Discovery | undefined> {
   const name = randomValue();
   const value = randomValue();
   const spec = request.toSpec();
@@ -156,7 +156,7 @@ async function discover(request: CaidoRequest, sdk: ScanSdk): Promise<Discovery 
 }
 
 export async function checkInputSources(
-  request: CaidoRequest,
+  request: HttpRequest,
   sdk: ScanSdk,
   shouldLogUnconfirmed: boolean,
 ): Promise<AnalyzedReflectedParameter[]> {
@@ -184,7 +184,7 @@ export async function checkInputSources(
 // Discovery was served the copy a cache stored for the request's own query: no probe would
 // reach the server either.
 function storedCopyFindings(
-  request: CaidoRequest,
+  request: HttpRequest,
   sdk: ScanSdk,
   found: Discovery,
 ): AnalyzedReflectedParameter[] {
@@ -198,7 +198,7 @@ function storedCopyFindings(
 // Unconfirmed findings come back too: a raw query the probes could not confirm may still
 // reach a victim through a cache.
 async function probedFindings(
-  request: CaidoRequest,
+  request: HttpRequest,
   sdk: ScanSdk,
   found: Discovery,
   shouldLogUnconfirmed: boolean,
@@ -215,7 +215,7 @@ async function probedFindings(
 }
 
 async function withRawQueryCache(
-  request: CaidoRequest,
+  request: HttpRequest,
   sdk: ScanSdk,
   found: Discovery,
   param: AnalyzedReflectedParameter,

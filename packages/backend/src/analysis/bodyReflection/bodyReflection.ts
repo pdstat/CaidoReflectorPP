@@ -1,4 +1,4 @@
-import type { CaidoRequest, Exchange } from "#core/caido";
+import type { HttpRequest, Exchange } from "#core/http";
 import type { AnalyzedReflectedParameter, LogSdk, RequestParameter, UrlSink } from "#core/types";
 import type { ScanSdk } from "#net/probeLimiter";
 import { findBaselineMatches, type BaselineMatch } from "#utils/text";
@@ -87,7 +87,7 @@ type ContextInfo = GeneratedPayload & { hostSinks?: Array<{ url: string; sink: U
 interface BodyScan {
   sdk: ScanSdk;
   input: Exchange;
-  request: CaidoRequest;
+  request: HttpRequest;
   bodyText: string;
   tags: ReturnType<typeof getTags>;
   payloadGenerator: {
@@ -165,7 +165,7 @@ function paramId(param: RequestParameter): string {
 async function checkOwnBaseline(
   input: Exchange,
   sdk: ScanSdk,
-  own: OwnBaseline & { request: CaidoRequest },
+  own: OwnBaseline & { request: HttpRequest },
   shouldLogUnconfirmed: boolean,
   reflectedOut: RequestParameter[],
 ): Promise<ReflectedParameter[]> {

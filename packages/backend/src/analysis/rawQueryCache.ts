@@ -1,4 +1,4 @@
-import type { CaidoRequest, CaidoResponse, Exchange } from "#core/caido";
+import type { HttpRequest, HttpResponse, Exchange } from "#core/http";
 import {
   type AnalyzedReflectedParameter,
   type RawQueryCache,
@@ -26,14 +26,14 @@ const MEDIUM: SeverityTier = "medium";
 
 interface Probe {
   sdk: ScanSdk;
-  request: CaidoRequest;
+  request: HttpRequest;
 }
 
 /** Where the raw query was found, as input source discovery saw it. */
 export interface RawQuerySite {
-  request: CaidoRequest;
+  request: HttpRequest;
   // The discovery response.
-  response: CaidoResponse;
+  response: HttpResponse;
   sdk: ScanSdk;
   // The `name=value` pair discovery added, which a cache that ignores the query keeps serving.
   discoveryPair: string;

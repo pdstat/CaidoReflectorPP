@@ -1,4 +1,4 @@
-import type { ProbeSpec } from "#core/caido";
+import type { ProbeSpec } from "#core/http";
 import type { LogSdk, ParamSource, RequestParameter } from "#core/types";
 import { rewrap, unwrap } from "#utils/wrapped";
 import { randomValue } from "#utils/text";

@@ -1,8 +1,8 @@
 import type { PageScheme } from "#analysis/redirectAnalysis";
-import type { CaidoRequest, ProbeSpec } from "#core/caido";
+import type { HttpRequest, ProbeSpec } from "#core/http";
 import { configStore } from "#stores/configStore";
 
-type EndpointSource = CaidoRequest | ProbeSpec | undefined;
+type EndpointSource = HttpRequest | ProbeSpec | undefined;
 type HeaderValue = string | string[] | undefined;
 
 /** The request's scheme, host and path. Throws for a missing request, as it always has. */

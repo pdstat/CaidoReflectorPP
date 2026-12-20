@@ -1,4 +1,4 @@
-import type { CaidoRequest, CaidoResponse, Exchange, ProbeSpec } from "#core/caido";
+import type { HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
 import {
   type CorsExposure,
   type RequestParameter,
@@ -89,19 +89,19 @@ export interface ProbeServed {
   bodyLength: number;
 }
 
-function statusOf(response: CaidoResponse): number {
+function statusOf(response: HttpResponse): number {
   return response.getCode();
 }
 
-function bodyLengthOf(response: CaidoResponse): number {
+function bodyLengthOf(response: HttpResponse): number {
   return response.getBody()?.toText().length ?? 0;
 }
 
-function servedOf(response: CaidoResponse): ProbeServed {
+function servedOf(response: HttpResponse): ProbeServed {
   return { code: statusOf(response), bodyLength: bodyLengthOf(response) };
 }
 
-function contentTypeOf(response: CaidoResponse): string {
+function contentTypeOf(response: HttpResponse): string {
   return (response.getHeader("Content-Type")?.[0] ?? "").toLowerCase();
 }
 
@@ -116,7 +116,7 @@ function isDataStatus(code: number): boolean {
 
 // Whether the response holds data a cross-origin reader could use: not a preflight, a 2xx
 // other than 204, and a body that is not an image.
-function readableData(spec: ProbeSpec, response: CaidoResponse): boolean {
+function readableData(spec: ProbeSpec, response: HttpResponse): boolean {
   const code = statusOf(response);
   const type = contentTypeOf(response);
   return (
@@ -162,8 +162,8 @@ const BROWSER_AUTH = /^(basic|digest|negotiate|ntlm)\s/i;
 // behind the browser's credentials, possibly so when they are allowed but none were sent
 // here (a request made with credentials omitted), or what a private-network host serves.
 function corsExposureOf(
-  request: CaidoRequest,
-  response: CaidoResponse,
+  request: HttpRequest,
+  response: HttpResponse,
   hdrs: Map<string, string[]>,
   served: ProbeServed | undefined,
 ): CorsExposure | undefined {
@@ -195,7 +195,7 @@ function readableExposure(spec: ProbeSpec, hdrs: Map<string, string[]>): CorsExp
 // Whether the probe got the response the original request did: a server that checks the
 // value itself (an Origin it does not trust) can still echo it in a header while refusing
 // the request with an error status or an empty body.
-function servedLikeBaseline(response: CaidoResponse, served: ProbeServed | undefined): boolean {
+function servedLikeBaseline(response: HttpResponse, served: ProbeServed | undefined): boolean {
   if (!served) {
     return false;
   }
@@ -249,7 +249,7 @@ function confirmedChars(
 // percent-encoded, while a request header, path segment, JSON leaf or wrapped value carries
 // the chars raw (encoding those leaves %3A in the reflection, so no char is ever seen).
 export async function confirmHeaderReflection(
-  originalRequest: CaidoRequest,
+  originalRequest: HttpRequest,
   param: RequestParameter,
   headerNames: string[],
   sdk: ScanSdk,
@@ -312,7 +312,7 @@ function baselineHeader(hdrs: Map<string, string[]>, name: string): string {
 // (type, filename; Q11) control the confirmed headers show.
 async function headerControlLabels(
   scan: HeaderScan,
-  request: CaidoRequest,
+  request: HttpRequest,
   hit: HeaderHit,
 ): Promise<string[]> {
   const { hdrs } = scan;
@@ -346,7 +346,7 @@ async function headerControlLabels(
 // Header control replaces the plain header finding when it ranks at least as high.
 async function headerControlOverride(
   scan: HeaderScan,
-  request: CaidoRequest,
+  request: HttpRequest,
   hit: HeaderHit,
   current: SeverityTier,
 ): Promise<{ label: string; severity: SeverityTier } | undefined> {
@@ -477,7 +477,7 @@ function needleIn(value: string, needles: string[]): string {
 // One probe of a redirect with a shaped target (analysis/redirectShapes.ts) in place of the
 // value. It carries no test chars: the position of its canary is what it measures.
 async function sendRedirectShape(
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   redirects: string[],
   sdk: ScanSdk,
@@ -554,7 +554,7 @@ const IMPROVABLE = new Set<RedirectPosition | undefined>(["path-root", "subdomai
 // allowlist that checks how the value starts takes "https://site.com" + the probe).
 // The strongest probe, the plain one included.
 async function probeRedirectTarget(
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   potential: string[],
   sdk: ScanSdk,
@@ -590,7 +590,7 @@ async function probeRedirectTarget(
   return best;
 }
 
-function siteOf(request: CaidoRequest): RedirectSite {
+function siteOf(request: HttpRequest): RedirectSite {
   const spec = request.toSpec();
   return { https: spec.getTls(), host: spec.getHost() };
 }
@@ -599,7 +599,7 @@ function siteOf(request: CaidoRequest): RedirectSite {
 // filter that refuses those lets it through. The first shaped target that leaves the site is
 // the test; the probe keeps its own reach.
 async function proveFullUrl(
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   potential: string[],
   sdk: ScanSdk,
@@ -625,7 +625,7 @@ async function proveFullUrl(
 // redirect is probed with the targets it may take. Other headers the plain probe confirmed
 // (the same value in Set-Cookie) are kept beside it.
 async function probeHeaderValue(
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   potential: string[],
   sdk: ScanSdk,
@@ -694,7 +694,7 @@ type HeaderCandidate = {
 
 type HeaderHit = { param: RequestParameter; candidate: HeaderCandidate; probe: HeaderProbe };
 
-function responseHeaderMap(response: CaidoResponse): Map<string, string[]> {
+function responseHeaderMap(response: HttpResponse): Map<string, string[]> {
   const hdrs = new Map<string, string[]>();
   for (const [name, value] of Object.entries(response.getHeaders())) {
     const values = Array.isArray(value) ? value : [value];
@@ -779,8 +779,8 @@ type HeaderVerdict = {
 
 async function headerVerdict(
   scan: HeaderScan,
-  request: CaidoRequest,
-  response: CaidoResponse,
+  request: HttpRequest,
+  response: HttpResponse,
   hit: HeaderHit,
 ): Promise<HeaderVerdict> {
   const { hdrs } = scan;
@@ -870,8 +870,8 @@ function crlfFindings(
 
 async function confirmedHeaderFindings(
   scan: HeaderScan,
-  request: CaidoRequest,
-  response: CaidoResponse,
+  request: HttpRequest,
+  response: HttpResponse,
   hit: HeaderHit,
 ): Promise<ReflectedParameter[]> {
   const { param, candidate, probe } = hit;
@@ -895,8 +895,8 @@ async function confirmedHeaderFindings(
 }
 
 export async function checkHeaderReflections(
-  request: CaidoRequest,
-  response: CaidoResponse,
+  request: HttpRequest,
+  response: HttpResponse,
   sdk: ScanSdk,
   reflectedOut: RequestParameter[] = [],
   params: RequestParameter[] = [
@@ -920,7 +920,7 @@ export async function checkHeaderReflections(
   return confirmed;
 }
 
-function headerScan(request: CaidoRequest, response: CaidoResponse, sdk: ScanSdk): HeaderScan {
+function headerScan(request: HttpRequest, response: HttpResponse, sdk: ScanSdk): HeaderScan {
   // Params probed here are deduped across requests; if this scan is later dropped they
   // are released so the next request retests them.
   const track: HeaderTracking = { sdk, endpoint: buildEndpoint(request), probed: [] };
@@ -935,7 +935,7 @@ function headerScan(request: CaidoRequest, response: CaidoResponse, sdk: ScanSdk
 // Probes a param's value in the headers it shows up in: the hit when a header confirms it.
 async function probeParam(
   scan: HeaderScan,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
 ): Promise<HeaderHit | undefined> {
   const { track, hdrs, scheme } = scan;
