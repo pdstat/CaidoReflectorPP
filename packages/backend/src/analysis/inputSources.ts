@@ -126,8 +126,8 @@ function excerptAt(body: string, location: number, length: number): string {
 }
 
 async function discover(request: HttpRequest, sdk: ScanSdk): Promise<Discovery | undefined> {
-  const name = randomValue();
-  const value = randomValue();
+  const name = randomValue(sdk.hooks);
+  const value = randomValue(sdk.hooks);
   const spec = request.toSpec();
   addPair(spec, name, value);
   try {

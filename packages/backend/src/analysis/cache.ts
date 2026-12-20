@@ -232,11 +232,11 @@ async function discover(
     return undefined;
   }
   const spec = request.toSpec();
-  const buster = randomValue();
-  addPair(spec, buster, randomValue());
+  const buster = randomValue(sdk.hooks);
+  addPair(spec, buster, randomValue(sdk.hooks));
   const base = { method: GET, code: 0, cacheBuster: buster, source: "Header" as const };
   const params: RequestParameter[] = headers.map((header) => {
-    const marker = randomValue();
+    const marker = randomValue(sdk.hooks);
     spec.setHeader(header.name, header.prefix + marker);
     return { ...base, key: `header:${header.name}`, value: marker, valuePrefix: header.prefix };
   });

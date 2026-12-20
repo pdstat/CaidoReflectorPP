@@ -1,5 +1,5 @@
 import type { ProbeSpec } from "#core/http";
-import type { HookSdk } from "#core/hooks";
+import type { EngineHooks, HookSdk } from "#core/hooks";
 import type { ParamSource, RequestParameter } from "#core/types";
 import { rewrap, unwrap } from "#utils/wrapped";
 import { randomValue } from "#utils/text";
@@ -210,7 +210,12 @@ export function setPathSegment(
   requestSpec.setPath(segments.join("/"));
 }
 
-type Mutator = (spec: ProbeSpec, param: RequestParameter, value: string) => void;
+type Mutator = (
+  spec: ProbeSpec,
+  param: RequestParameter,
+  value: string,
+  hooks: EngineHooks,
+) => void;
 
 function mutateParamName(spec: ProbeSpec, param: RequestParameter, value: string): void {
   if (param.parentKey) {
@@ -390,11 +395,16 @@ function mutateBody(spec: ProbeSpec, param: RequestParameter, value: string): vo
   }
 }
 
-function mutateHeader(spec: ProbeSpec, param: RequestParameter, value: string): void {
+function mutateHeader(
+  spec: ProbeSpec,
+  param: RequestParameter,
+  value: string,
+  hooks: EngineHooks,
+): void {
   spec.setHeader(param.key.replace(/^header:/, ""), value);
   const buster = param.cacheBuster;
   if (buster) {
-    rewritePair(spec, buster, () => `${buster}=${randomValue()}`);
+    rewritePair(spec, buster, () => `${buster}=${randomValue(hooks)}`);
   }
 }
 
@@ -432,7 +442,7 @@ export function mutateParamValue(
     newValue = encodeForSource(param, param.valuePrefix) + newValue;
   }
   try {
-    mutatorFor(param.source)?.(requestSpec, param, newValue);
+    mutatorFor(param.source)?.(requestSpec, param, newValue, sdk.hooks);
   } catch (error) {
     sdk.hooks.log(`[Reflector++] mutateParamValue error: ${String(error)}`);
   }

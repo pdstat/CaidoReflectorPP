@@ -156,7 +156,7 @@ async function markupWithHtmlMime(
   ctParam: RequestParameter,
   others: RequestParameter[],
 ): Promise<boolean> {
-  const needle = `${randomValue(NEEDLE_HALF_LENGTH)}<${randomValue(NEEDLE_HALF_LENGTH)}`;
+  const needle = `${randomValue(sdk.hooks, NEEDLE_HALF_LENGTH)}<${randomValue(sdk.hooks, NEEDLE_HALF_LENGTH)}`;
   const spec = request.toSpec();
   mutateParamValue(spec, ctParam, encodeForSource(ctParam, PROBES.mime), sdk);
   for (const other of others) {

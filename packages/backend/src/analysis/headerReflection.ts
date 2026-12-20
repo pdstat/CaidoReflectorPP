@@ -254,11 +254,11 @@ export async function confirmHeaderReflection(
   sdk: ScanSdk,
   prefix = "",
 ): Promise<HeaderProbe> {
-  const canary = `hdrcanary${randomValue(CANARY_LENGTH)}`;
+  const canary = `hdrcanary${randomValue(sdk.hooks, CANARY_LENGTH)}`;
   try {
     const requestSpec = originalRequest.toSpec();
     // Build header probing plan (context-aware chars)
-    const plan = ResponseHeaderPayloadGenerator.buildPlan(headerNames);
+    const plan = ResponseHeaderPayloadGenerator.buildPlan(sdk.hooks, headerNames);
     const combinedValue = encodeForSource(param, prefix + canary + plan.injectedValue);
     const valueEnd = plan.markers[plan.markers.length - 1]?.suf ?? canary;
     const probeParams: RequestParameter[] = [{ ...param, value: combinedValue }];
@@ -573,7 +573,7 @@ async function probeRedirectTarget(
   function isAborted(): boolean {
     return Boolean(sdk.scan.abortReason);
   }
-  const canary = `hdrcanary${randomValue(CANARY_LENGTH)}`;
+  const canary = `hdrcanary${randomValue(sdk.hooks, CANARY_LENGTH)}`;
   for (const shape of redirectShapes(param, original, canary, siteOf(request))) {
     if (isAborted()) {
       return best;
@@ -606,7 +606,7 @@ async function proveFullUrl(
 ): Promise<HeaderProbe> {
   const redirects = potential.filter((header) => REDIRECT_HEADER.test(header));
   const original = decodedNeedle(ctx.needles);
-  const canary = `hdrcanary${randomValue(CANARY_LENGTH)}`;
+  const canary = `hdrcanary${randomValue(sdk.hooks, CANARY_LENGTH)}`;
   for (const shape of redirectShapes(param, original, canary, siteOf(request))) {
     if (sdk.scan.abortReason) {
       break;
