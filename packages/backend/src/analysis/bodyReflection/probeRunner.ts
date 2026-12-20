@@ -5,8 +5,12 @@ import type { HttpRequest, Exchange } from "#core/http";
 import { randomValue, findMatches } from "#utils/text";
 import { PAREN_FREE_CHARS } from "#core/constants";
 import { encodeForSource, mutateParamValue } from "#utils/query";
-import { bodyScannable, isEventStream, isXmlContentType } from "#utils/http";
-import { configStore } from "#stores/configStore";
+import {
+  bodyScannable,
+  isEventStream,
+  isXmlContentType,
+  type ContentTypeOptions,
+} from "#utils/http";
 import { allowedDetectionContextsFor, isLiteralContext } from "#utils/contexts";
 import { classifySeverity } from "#analysis/scoring";
 import { CONTEXT, prettyPrintContext, toCanonical } from "#analysis/contextMap";
@@ -73,7 +77,7 @@ const ESCAPED_OUTCOME = "escaped";
 const JSON_IN_QUOTE = "jsonInQuote";
 
 // The SDK surface the probe runner uses: logging, and probes sent through the limiter.
-type ProbeSdk = Pick<ScanSdk, "console" | "requests">;
+type ProbeSdk = Pick<ScanSdk, "console" | "options" | "requests">;
 
 type HtmlPage = InstanceType<typeof ResponseBodyPayloadGenerator>;
 
@@ -395,7 +399,7 @@ async function applySchemeLadder(
   const target = schemeTargetOf(ctxArr);
   // A request header never starts with a scheme the attacker chose: a Referer starts with
   // their http(s) origin, and a victim's browser sends no other header they pick.
-  if (!target || !configStore.get("extendedProbes") || param.source === "Header") {
+  if (!target || !sdk.options.extendedProbes || param.source === "Header") {
     return;
   }
   const hits = await runSchemeLadder(sdk, request, param);
@@ -567,7 +571,7 @@ async function applyUrlControl(
   if (!URL_SINK_CONTEXTS.some((ctx) => ctxArr.includes(ctx))) {
     return;
   }
-  const probed = configStore.get("extendedProbes")
+  const probed = sdk.options.extendedProbes
     ? await runUrlControlProbe(sdk, request, param)
     : undefined;
   function rankOf(label: string) {
@@ -787,10 +791,7 @@ async function applyJsSink(
   ctxArr: string[],
   state: { confirmed: boolean; bestContext: string; chars: Set<string> },
 ): Promise<void> {
-  if (
-    !configStore.get("extendedProbes") ||
-    !JS_STRING_CONTEXTS.some((ctx) => ctxArr.includes(ctx))
-  ) {
+  if (!sdk.options.extendedProbes || !JS_STRING_CONTEXTS.some((ctx) => ctxArr.includes(ctx))) {
     return;
   }
   const probed = await runSinkProbe(sdk, request, param);
@@ -1043,12 +1044,17 @@ function htmlPageOf(response: object, body: string): HtmlPage {
 // Waits for a turn of its own to build the probe's detector (a full HTML parse on a page),
 // then for another before the analysis, so neither holds the runtime with the other. A
 // script detector lexes over turns of its own, when the batch's first marker came back.
-async function readyToAnalyse(probe: Exchange, markers: Marker[]): Promise<void> {
+async function readyToAnalyse(
+  probe: Exchange,
+  markers: Marker[],
+  options: ContentTypeOptions,
+): Promise<void> {
   await yieldToHost();
   if (
     !bodyScannable(
       probe.response.getHeader(CONTENT_TYPE_HEADER),
       probe.response.getHeader("X-Content-Type-Options"),
+      options,
     )
   ) {
     return;
@@ -1180,7 +1186,7 @@ function landedInJsonString(state: ProbeState, detectPg: Detector, probeStart: s
 function analyseProbe(reader: ProbeReader, markers: Marker[], probe: Exchange): Hit[] {
   const ctHeader = probe.response.getHeader(CONTENT_TYPE_HEADER);
   const nosniffHeader = probe.response.getHeader("X-Content-Type-Options");
-  if (!bodyScannable(ctHeader, nosniffHeader)) {
+  if (!bodyScannable(ctHeader, nosniffHeader, reader.sdk.options)) {
     reader.sdk.console.log(
       "[Reflector++] Probe response content-type gating failed, skipping batch",
     );
@@ -1707,7 +1713,7 @@ async function bisectBlocked(
       if ("error" in one) {
         continue;
       }
-      await readyToAnalyse(one.probe, markers);
+      await readyToAnalyse(one.probe, markers, run.sdk.options);
       live.push(...analyseProbe(run, markers, one.probe));
       if (markersIn(one.probe, markers)) {
         continue;
@@ -1807,7 +1813,7 @@ async function runAlternates(
   run: ProbeRun,
   payload: string[],
 ): Promise<AlternatesOutcome | undefined> {
-  if (!sweepsAlternates(run.state, run.param)) {
+  if (!sweepsAlternates(run)) {
     return undefined;
   }
   const chars = sweepChars(run.request, run.contextInfo, run.state, payload);
@@ -1828,7 +1834,7 @@ async function runAlternates(
       );
       continue;
     }
-    await readyToAnalyse(settled.probe, batch);
+    await readyToAnalyse(settled.probe, batch, run.sdk.options);
     noteLive(live, analyseProbe(run, batch, settled.probe));
     if (!markersIn(settled.probe, batch)) {
       blocked.push(batch);
@@ -1843,11 +1849,8 @@ async function runAlternates(
   return { variants, refused: split.refused.length };
 }
 
-function sweepsAlternates(
-  state: ProbeState,
-  param: Parameters<typeof takesAlternates>[0],
-): boolean {
-  return state.reflected && configStore.get("extendedProbes") && takesAlternates(param);
+function sweepsAlternates(run: ProbeRun): boolean {
+  return run.state.reflected && run.sdk.options.extendedProbes && takesAlternates(run.param);
 }
 
 function noteLive(live: Map<Marker, Hit["layer"]>, hits: Hit[]): void {
@@ -1950,7 +1953,7 @@ async function readBatches(
       if ("error" in settled) {
         throw settled.error;
       }
-      await readyToAnalyse(settled.probe, markers);
+      await readyToAnalyse(settled.probe, markers, target.sdk.options);
       if (i === 0 && markers[0]) {
         readout.firstBatchCount = countMarker(settled.probe, markers[0].pre, target.sdk);
         readout.firstProbe = settled.probe;

@@ -1,6 +1,6 @@
 import type { PageScheme } from "#analysis/redirectAnalysis";
 import type { HttpRequest, ProbeSpec } from "#core/http";
-import { configStore } from "#stores/configStore";
+import type { EngineOptions } from "#core/options";
 
 type EndpointSource = HttpRequest | ProbeSpec | undefined;
 type HeaderValue = string | string[] | undefined;
@@ -73,12 +73,22 @@ export function isEventStream(raw: HeaderValue): boolean {
   return baseContentType(raw) === EVENT_STREAM_TYPE;
 }
 
+/** The options that decide which content types are scanned. */
+export type ContentTypeOptions = Pick<
+  EngineOptions,
+  "checkJsResponseReflections" | "noSniffContentTypes"
+>;
+
 // Whether a response's body is scanned: an HTML-like or sniffable type, a standalone script
 // (behind its toggle) or an event stream.
-export function bodyScannable(rawContentType: HeaderValue, rawNoSniff: HeaderValue): boolean {
+export function bodyScannable(
+  rawContentType: HeaderValue,
+  rawNoSniff: HeaderValue,
+  options: ContentTypeOptions,
+): boolean {
   return (
-    passesContentTypeGating(rawContentType, rawNoSniff) ||
-    (configStore.get("checkJsResponseReflections") && isJsContentType(rawContentType)) ||
+    passesContentTypeGating(rawContentType, rawNoSniff, options.noSniffContentTypes) ||
+    (options.checkJsResponseReflections && isJsContentType(rawContentType)) ||
     isEventStream(rawContentType)
   );
 }
@@ -87,9 +97,9 @@ export function bodyScannable(rawContentType: HeaderValue, rawNoSniff: HeaderVal
 export function passesContentTypeGating(
   rawContentType: HeaderValue,
   rawNoSniff: HeaderValue,
+  noSniffContentTypes: readonly string[],
 ): boolean {
   const normalizedCT = nonBlankHeaderValue(rawContentType);
-  const noSniffContentTypes = configStore.get("noSniffContentTypes");
   const ctValue = normalizedCT?.split(";")[0]?.toLowerCase();
   const isHtmlLike = !!ctValue && noSniffContentTypes.includes(ctValue);
 

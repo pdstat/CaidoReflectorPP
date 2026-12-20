@@ -21,8 +21,11 @@ with a suite diff.
       `CaidoResponse` → `HttpResponse`, `CaidoBody` → `HttpBody`) into the engine file
       `core/http.ts`; `core/caido.ts` keeps `PluginSdk`, `FindingSpec` and `sendSpec`. The
       engine list gains `core/http`, `utils/query` and `analysis/charsetMeta`
-- [ ] 4. `EngineOptions` replaces the `configStore` reads in engine code; the plugin maps its
-      settings onto it
+- [x] 4. `EngineOptions` (`core/options.ts`) replaces the `configStore` reads in engine
+      code, carried on the scan SDK. The plugin reads its settings into it once per scan,
+      so a settings change applies from the next scan. Probe limits stay in `configStore`
+      until step 7. The engine list gains `core/options`, `utils/http` and
+      `analysis/redirectNames`
 - [ ] 5. Hooks: logger (in place of `console.log`), yield (`yieldToHost`), random, clock
 - [ ] 6. Engine context, part 1: param and error stores, the caches of `cache.ts`, `ssti.ts`,
       `inputSources.ts`, the `probeRunner` WeakMaps

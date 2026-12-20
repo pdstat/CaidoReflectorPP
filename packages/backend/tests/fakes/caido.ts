@@ -1,5 +1,6 @@
 import type { HttpBody, HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
 import type { Scan, ScanSdk } from "#net/probeLimiter";
+import { configStore } from "#stores/configStore";
 
 // Test stand-ins for Caido's SDK objects (docs/adr/0021). Each is a full implementation of
 // its interface; pass overrides to replace single members.
@@ -137,5 +138,13 @@ export function fakeScanSdk(
   send: (spec: ProbeSpec) => Promise<Exchange>,
   log: (message: string) => void = () => undefined,
 ): ScanSdk {
-  return { console: { log }, requests: { send }, scan: fakeScan(log) };
+  return {
+    console: { log },
+    requests: { send },
+    scan: fakeScan(log),
+    // Read live, so a test that changes configStore mid-way scans with the change.
+    get options() {
+      return configStore.engineOptions();
+    },
+  };
 }

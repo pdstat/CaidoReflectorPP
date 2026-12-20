@@ -1,6 +1,6 @@
 import type { HttpRequest, HttpResponse, Exchange } from "#core/http";
 import type { AnalyzedReflectedParameter, RequestParameter } from "#core/types";
-import { configStore } from "#stores/configStore";
+import type { EngineOptions } from "#core/options";
 import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
 import { buildEndpoint } from "#utils/http";
 import { addPair } from "#utils/query";
@@ -301,8 +301,8 @@ async function probeFound(
   }));
 }
 
-function isCacheProbingOn(): boolean {
-  return configStore.get("extendedProbes") && configStore.getCheckRequestHeaderReflections();
+function isCacheProbingOn(options: EngineOptions): boolean {
+  return options.extendedProbes && options.checkRequestHeaderReflections;
 }
 
 // Only a GET is probed, and only when its body or headers are scanned.
@@ -317,7 +317,7 @@ export async function checkCacheHeaders(
   shouldLogUnconfirmed: boolean,
   scan: { body: boolean; headers: boolean },
 ): Promise<AnalyzedReflectedParameter[]> {
-  if (!isCacheProbingOn()) {
+  if (!isCacheProbingOn(sdk.options)) {
     return [];
   }
   if (!isProbeable(request.getMethod(), scan)) {

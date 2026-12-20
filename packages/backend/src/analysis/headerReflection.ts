@@ -21,7 +21,6 @@ import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
 import { buildEndpoint, pageSchemeOf } from "#utils/http";
 import { headerParamsStore } from "#stores/paramStore";
 import { UNCONFIRMED_VALUE_CAP } from "#core/constants";
-import { configStore } from "#stores/configStore";
 import { contentTypeControl } from "#analysis/contentType";
 import { dispositionLabel, dispositionPosition } from "#analysis/responseHeaders";
 import { type CrlfResult, crlfLabel, runCrlfLadder } from "#analysis/crlf";
@@ -885,7 +884,7 @@ async function confirmedHeaderFindings(
   );
   const headerFinding = plainHeaderFinding(base, probe, verdict);
   // A line break that injects a header of its own (Extended probes, Q12).
-  const split = configStore.get("extendedProbes")
+  const split = scan.track.sdk.options.extendedProbes
     ? await runCrlfLadder(scan.track.sdk, request, param)
     : undefined;
   if (!split) {

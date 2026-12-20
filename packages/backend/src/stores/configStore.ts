@@ -1,4 +1,5 @@
 import { defaultSettings, parseSetting, type SettingKey, type Settings } from "shared/settings";
+import type { EngineOptions } from "#core/options";
 
 /**
  * The settings in force: the shared defaults until the frontend sends the user's own at startup.
@@ -19,6 +20,18 @@ class ConfigStore {
    */
   set<Key extends SettingKey>(key: Key, value: Settings[Key]): void {
     this.values[key] = parseSetting(key, value);
+  }
+
+  /** The engine options the settings stand for, read once per scan. */
+  engineOptions(): EngineOptions {
+    return {
+      extendedProbes: this.values.extendedProbes,
+      checkJsResponseReflections: this.values.checkJsResponseReflections,
+      checkResponseHeaderReflections: this.values.checkResponseHeaderReflections,
+      checkRequestHeaderReflections: this.isCheckingRequestHeaders,
+      checkPathSegmentReflections: this.isCheckingPathSegments,
+      noSniffContentTypes: [...this.values.noSniffContentTypes],
+    };
   }
 
   // Not user settings: tests switch these sources off to isolate the others.

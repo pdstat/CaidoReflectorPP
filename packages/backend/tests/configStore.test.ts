@@ -1,6 +1,7 @@
 import { BOOLEAN_SETTING_KEYS, SETTING_KEYS, SETTINGS } from "shared/settings";
 
 import { configStore } from "#stores/configStore";
+import { DEFAULT_ENGINE_OPTIONS } from "#core/options";
 
 describe("configStore defaults", () => {
   test.each(SETTING_KEYS)("%s starts at its shared default", (key) => {
@@ -9,6 +10,30 @@ describe("configStore defaults", () => {
 
   test("scans the default content types before the frontend sends any", () => {
     expect(configStore.get("noSniffContentTypes")).toContain("text/html");
+  });
+});
+
+describe("configStore engine options", () => {
+  afterEach(() => {
+    configStore.set("extendedProbes", true);
+    configStore.setCheckPathSegmentReflections(true);
+  });
+
+  test("start at the engine's defaults", () => {
+    expect(configStore.engineOptions()).toEqual(DEFAULT_ENGINE_OPTIONS);
+  });
+
+  test("follow a changed setting and test flag", () => {
+    configStore.set("extendedProbes", false);
+    configStore.setCheckPathSegmentReflections(false);
+    const options = configStore.engineOptions();
+    expect(options.extendedProbes).toBe(false);
+    expect(options.checkPathSegmentReflections).toBe(false);
+  });
+
+  test("give each scan its own content-type list", () => {
+    const options = configStore.engineOptions();
+    expect(options.noSniffContentTypes).not.toBe(configStore.get("noSniffContentTypes"));
   });
 });
 

@@ -1,4 +1,5 @@
 import { enumerateRequestParameters } from "#utils/params";
+import { DEFAULT_ENGINE_OPTIONS } from "#core/options";
 import type { ProbeSpec } from "#core/http";
 import { fakeSpec, type FakeHeaders } from "#fakes/caido";
 
@@ -41,7 +42,7 @@ function makeSpec(opts: Partial<SpecOptions> = {}): ProbeSpec {
 
 // Minimal SDK mock capturing console logs
 function makeSdk() {
-  return { console: { log: vi.fn() } };
+  return { console: { log: vi.fn() }, options: { ...DEFAULT_ENGINE_OPTIONS } };
 }
 
 // Utility: create new endpoint variation to avoid store collision when desired

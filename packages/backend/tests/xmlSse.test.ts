@@ -70,8 +70,8 @@ describe("content types", () => {
   });
 
   test("an event stream is scanned though it is not in the content-type list", () => {
-    expect(bodyScannable("text/event-stream", "nosniff")).toBe(true);
-    expect(bodyScannable("text/plain", "nosniff")).toBe(false);
+    expect(bodyScannable("text/event-stream", "nosniff", configStore.engineOptions())).toBe(true);
+    expect(bodyScannable("text/plain", "nosniff", configStore.engineOptions())).toBe(false);
   });
 });
 

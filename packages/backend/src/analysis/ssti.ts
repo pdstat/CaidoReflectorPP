@@ -1,7 +1,6 @@
 import type { HttpRequest, HttpResponse } from "#core/http";
 import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "#core/types";
 import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
-import { configStore } from "#stores/configStore";
 import { buildEndpoint } from "#utils/http";
 import { encodeForSource, mutateParamValue } from "#utils/query";
 
@@ -380,7 +379,7 @@ export async function checkSsti(
   sdk: ScanSdk,
   reflected: RequestParameter[],
 ): Promise<AnalyzedReflectedParameter[]> {
-  if (!configStore.get("extendedProbes") || reflected.length === 0) {
+  if (!sdk.options.extendedProbes || reflected.length === 0) {
     return [];
   }
   const endpoint = buildEndpoint(request);

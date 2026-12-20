@@ -2,9 +2,7 @@ import { buildEndpoint } from "#utils/http";
 import { fakeRequest } from "#fakes/caido";
 import { passesContentTypeGating, isJsContentType } from "#utils/http";
 
-import { configStore } from "#stores/configStore";
-
-let originalNoSniff: readonly string[];
+const HTML_TYPES = ["text/html", "application/xhtml+xml"];
 
 describe("buildEndpoint", () => {
   // Add a test for building the http endpoint
@@ -36,51 +34,44 @@ describe("isJsContentType", () => {
     expect(isJsContentType("")).toBe(false);
   });
   test("does not pass standard content-type gating (JS is handled separately)", () => {
-    expect(passesContentTypeGating("application/javascript", undefined)).toBe(false);
-    expect(passesContentTypeGating("text/javascript", undefined)).toBe(false);
+    expect(passesContentTypeGating("application/javascript", undefined, HTML_TYPES)).toBe(false);
+    expect(passesContentTypeGating("text/javascript", undefined, HTML_TYPES)).toBe(false);
   });
 });
 
 describe("passesContentTypeGating", () => {
-  beforeAll(() => {
-    originalNoSniff = configStore.get("noSniffContentTypes");
-    configStore.set("noSniffContentTypes", ["text/html", "application/xhtml+xml"]);
-  });
-
-  afterAll(() => {
-    configStore.set("noSniffContentTypes", originalNoSniff);
-  });
-
   test("returns true for explicit html content-type", () => {
-    expect(passesContentTypeGating("text/html; charset=UTF-8", undefined)).toBe(true);
+    expect(passesContentTypeGating("text/html; charset=UTF-8", undefined, HTML_TYPES)).toBe(true);
   });
 
   test("returns true for xhtml+xml (html-like)", () => {
-    expect(passesContentTypeGating("application/xhtml+xml", undefined)).toBe(true);
+    expect(passesContentTypeGating("application/xhtml+xml", undefined, HTML_TYPES)).toBe(true);
   });
 
   test("returns true when content-type missing and no nosniff header (sniffable)", () => {
-    expect(passesContentTypeGating(undefined, undefined)).toBe(true);
-    expect(passesContentTypeGating([], [])).toBe(true);
+    expect(passesContentTypeGating(undefined, undefined, HTML_TYPES)).toBe(true);
+    expect(passesContentTypeGating([], [], HTML_TYPES)).toBe(true);
   });
 
   test("returns false for non html-like type with nosniff present", () => {
-    expect(passesContentTypeGating("application/json", "nosniff")).toBe(false);
+    expect(passesContentTypeGating("application/json", "nosniff", HTML_TYPES)).toBe(false);
     // nosniff in list + mixed casing
-    expect(passesContentTypeGating(["application/json"], ["X", "NoSnIfF"])).toBe(false);
+    expect(passesContentTypeGating(["application/json"], ["X", "NoSnIfF"], HTML_TYPES)).toBe(false);
   });
 
   test("returns false for non html-like when nosniff absent (present non-html CT blocks)", () => {
-    expect(passesContentTypeGating("application/json", undefined)).toBe(false);
+    expect(passesContentTypeGating("application/json", undefined, HTML_TYPES)).toBe(false);
   });
 
   test("array inputs pick first non-empty CT value", () => {
-    expect(passesContentTypeGating(["", "text/html"], undefined)).toBe(true);
+    expect(passesContentTypeGating(["", "text/html"], undefined, HTML_TYPES)).toBe(true);
     // second element non html-like with CT present -> blocked
-    expect(passesContentTypeGating(["   ", "application/json"], undefined)).toBe(false);
+    expect(passesContentTypeGating(["   ", "application/json"], undefined, HTML_TYPES)).toBe(false);
   });
 
   test("nosniff detection is case-insensitive and comma tolerant", () => {
-    expect(passesContentTypeGating("application/json", "X-NoSnIfF, something")).toBe(false);
+    expect(passesContentTypeGating("application/json", "X-NoSnIfF, something", HTML_TYPES)).toBe(
+      false,
+    );
   });
 });

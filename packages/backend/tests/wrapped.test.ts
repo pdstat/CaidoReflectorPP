@@ -143,8 +143,12 @@ describe("enumeration and probing", () => {
     configStore.setCheckPathSegmentReflections(true);
   });
 
+  function optionsSdk() {
+    return { console: { log: () => undefined }, options: configStore.engineOptions() };
+  }
+
   function wrapped(probeSpec: ProbeSpec) {
-    return enumerateRequestParameters(probeSpec, undefined, 200, false).filter(
+    return enumerateRequestParameters(probeSpec, optionsSdk(), 200, false).filter(
       (param) => param.wrapping,
     );
   }

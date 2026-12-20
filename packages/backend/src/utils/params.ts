@@ -1,9 +1,9 @@
 import type { HttpRequest, ProbeSpec } from "#core/http";
-import type { LogSdk, ParamSource, RequestParameter, Wrapping } from "#core/types";
+import type { EngineOptions, OptionsSdk } from "#core/options";
+import type { ParamSource, RequestParameter, Wrapping } from "#core/types";
 import { buildEndpoint } from "#utils/http";
 import { reqParamsStore } from "#stores/paramStore";
 import type { TrackedParam } from "#stores/trackedParam";
-import { configStore } from "#stores/configStore";
 import { unwrap } from "#utils/wrapped";
 
 const CHECKED_REQUEST_HEADERS = [
@@ -248,6 +248,7 @@ interface EnumerationContext {
   method: string;
   isTracking: boolean;
   params: RequestParameter[];
+  options: EngineOptions;
 }
 
 interface BaseParam {
@@ -431,7 +432,7 @@ function addHeaderParam(scan: HeaderScan, name: string): void {
 
 // Request headers reflected in the response body: the usual suspects, then any custom ones.
 function addHeaderParams(ctx: EnumerationContext, spec: ProbeSpec): void {
-  if (!configStore.getCheckRequestHeaderReflections()) {
+  if (!ctx.options.checkRequestHeaderReflections) {
     return;
   }
   const scan: HeaderScan = { ctx, spec, seenHeaders: new Set<string>() };
@@ -452,7 +453,7 @@ function addHeaderParams(ctx: EnumerationContext, spec: ProbeSpec): void {
 }
 
 function addPathParams(ctx: EnumerationContext, spec: ProbeSpec): void {
-  if (!configStore.getCheckPathSegmentReflections()) {
+  if (!ctx.options.checkPathSegmentReflections) {
     return;
   }
   const path = spec.getPath();
@@ -472,16 +473,18 @@ function addPathParams(ctx: EnumerationContext, spec: ProbeSpec): void {
   }
 }
 
-function logNoParams(sdk: LogSdk | undefined): void {
-  sdk?.console.log("[Reflector++] No (new) parameters found");
+function logNoParams(sdk: OptionsSdk): void {
+  sdk.console.log("[Reflector++] No (new) parameters found");
 }
 
 function createContext(
   spec: ProbeSpec,
   responseCode: number | undefined,
   isTracking: boolean,
+  options: EngineOptions,
 ): EnumerationContext {
   return {
+    options,
     endpoint: buildEndpoint(spec),
     respCode: typeof responseCode === "number" ? responseCode : 0,
     store: reqParamsStore.get(),
@@ -495,12 +498,12 @@ function createContext(
 // Set track=false to avoid paramStore mutations (e.g., header-only scans)
 export function enumerateRequestParameters(
   requestOrSpec: HttpRequest | ProbeSpec,
-  sdk: LogSdk | undefined,
+  sdk: OptionsSdk,
   responseCode?: number,
   shouldTrack: boolean = true,
 ): RequestParameter[] {
   const spec = "toSpec" in requestOrSpec ? requestOrSpec.toSpec() : requestOrSpec;
-  const ctx = createContext(spec, responseCode, shouldTrack);
+  const ctx = createContext(spec, responseCode, shouldTrack, sdk.options);
   addQueryParams(ctx, spec);
   addCookieParams(ctx, spec);
   addBodyParams(ctx, spec);
