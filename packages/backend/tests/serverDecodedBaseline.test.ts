@@ -1,7 +1,8 @@
 import { run } from "#reflector++";
 import { configStore } from "#stores/configStore";
 import { reqParamsStore } from "#stores/paramStore";
-import type { FindingSpec, ProbeSpec } from "#core/caido";
+import type { FindingSpec } from "#core/caido";
+import type { ProbeSpec } from "#core/http";
 import { fakeExchange, fakeRequest, fakeResponse, fakeSpec } from "#fakes/caido";
 
 // A server that URL-decodes the `q` value ("+" as a space), applies `extra` and reflects the

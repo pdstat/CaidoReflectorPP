@@ -1,4 +1,4 @@
-import type { CaidoRequest, CaidoResponse } from "#core/caido";
+import type { HttpRequest, HttpResponse } from "#core/http";
 import { CONTENT_TYPE_OVERRIDE_LABEL } from "#analysis/contextMap";
 import type { RequestParameter } from "#core/types";
 import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
@@ -55,10 +55,10 @@ function variantsFor(param: RequestParameter): CrlfVariant[] {
 
 async function send(
   sdk: ScanSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   value: string,
-): Promise<CaidoResponse | undefined> {
+): Promise<HttpResponse | undefined> {
   const spec = request.toSpec();
   mutateParamValue(spec, param, encodeForSource(param, value), sdk);
   try {
@@ -72,7 +72,7 @@ async function send(
   }
 }
 
-function hasHeader(response: CaidoResponse, name: string): boolean {
+function hasHeader(response: HttpResponse, name: string): boolean {
   const headers = response.getHeaders();
   const wanted = name.toLowerCase();
   return Object.keys(headers).some((k) => k.toLowerCase() === wanted);
@@ -88,7 +88,7 @@ function isOutsideRedirectRange(code: number): boolean {
 
 // A browser follows a 3xx with a Location and never renders its body. An empty Location
 // (the value opened the header) is not followed, so its body still renders.
-function isFollowedRedirect(response: CaidoResponse): boolean {
+function isFollowedRedirect(response: HttpResponse): boolean {
   if (isOutsideRedirectRange(response.getCode())) {
     return false;
   }
@@ -103,7 +103,7 @@ function locationOf(headers: Record<string, unknown>): string {
 // Whether a doubled line break after `prefix` puts markup in a body a browser renders.
 async function bodyRendered(
   sdk: ScanSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   prefix: string,
   lineBreak: string,
@@ -129,7 +129,7 @@ function isHtmlType(contentType: string): boolean {
 // the injected type must be the response's last Content-Type, the one Chrome uses.
 async function contentTypeOverrides(
   sdk: ScanSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   lineBreak: string,
 ): Promise<boolean> {
@@ -140,7 +140,7 @@ async function contentTypeOverrides(
   return res !== undefined && isOverridingResponse(res, marker);
 }
 
-function isOverridingResponse(res: CaidoResponse, marker: string): boolean {
+function isOverridingResponse(res: HttpResponse, marker: string): boolean {
   if (isFollowedRedirect(res)) {
     return false;
   }
@@ -163,7 +163,7 @@ function isLastTypeInjected(types: string[] | undefined, marker: string): boolea
 // A send error stops the ladder: an inconclusive probe is not a filtered variant.
 export async function runCrlfLadder(
   sdk: ScanSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
 ): Promise<CrlfResult | undefined> {
   const prefix = param.value ?? "";
@@ -186,7 +186,7 @@ export async function runCrlfLadder(
 // headers.
 async function splitResult(
   sdk: ScanSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   variant: CrlfVariant,
 ): Promise<CrlfResult> {

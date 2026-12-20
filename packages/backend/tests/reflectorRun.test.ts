@@ -3,7 +3,8 @@ import { scanRetries } from "#stores/scanRetryStore";
 import { configStore } from "#stores/configStore";
 import { reqParamsStore } from "#stores/paramStore";
 import { SEND_TIMEOUTS } from "#net/probeLimiter";
-import type { CaidoResponse, Exchange, FindingSpec, ProbeSpec, SendOptions } from "#core/caido";
+import type { FindingSpec, SendOptions } from "#core/caido";
+import type { HttpResponse, Exchange, ProbeSpec } from "#core/http";
 import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
 
 // Each test uses its own host: the limiter singleton keeps per-domain state across tests.
@@ -153,7 +154,7 @@ describe("dropped scans run once more when their domain is idle", () => {
 
 describe("run() low-severity findings toggle", () => {
   // A generic response header with CR/LF stripped: confirmed, but scored low.
-  function headerEcho(value: string): CaidoResponse {
+  function headerEcho(value: string): HttpResponse {
     return fakeResponse({
       body: "<p>ok</p>",
       headers: { "Content-Type": ["text/html"], "X-Echo": [value.replace(/[\r\n]/g, "")] },
@@ -262,7 +263,7 @@ describe("run() finding dedupe key", () => {
       (value.startsWith("https://shop.example") && !/[\s<>"'\\]/.test(value))
     );
   }
-  function redirectTo(value: string): CaidoResponse {
+  function redirectTo(value: string): HttpResponse {
     return fakeResponse({
       code: 302,
       body: "",

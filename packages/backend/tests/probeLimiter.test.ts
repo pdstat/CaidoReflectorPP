@@ -8,7 +8,8 @@ import {
   type Clock,
   type LimitSettings,
 } from "#net/probeLimiter";
-import type { Exchange, PluginSdk, ProbeSpec, SendOptions } from "#core/caido";
+import type { PluginSdk, SendOptions } from "#core/caido";
+import type { Exchange, ProbeSpec } from "#core/http";
 import { fakeExchange, fakeResponse, fakeSpec } from "#fakes/caido";
 
 // Manual clock: timers fire only when the test advances time.

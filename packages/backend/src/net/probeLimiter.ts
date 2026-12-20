@@ -1,11 +1,5 @@
-import {
-  type CaidoResponse,
-  type Exchange,
-  type PluginSdk,
-  type ProbeSpec,
-  type SendOptions,
-  sendSpec,
-} from "#core/caido";
+import { type PluginSdk, type SendOptions, sendSpec } from "#core/caido";
+import { type HttpResponse, type Exchange, type ProbeSpec } from "#core/http";
 import { hostKey } from "#net/hostKey";
 import { configStore } from "#stores/configStore";
 
@@ -161,7 +155,7 @@ interface BlockSignal {
   retryAfterMs: number | undefined;
 }
 
-function blockSignal(response: CaidoResponse, now: number): BlockSignal | undefined {
+function blockSignal(response: HttpResponse, now: number): BlockSignal | undefined {
   const code = response.getCode();
   const retryAfterMs = parseRetryAfter(response.getHeader("Retry-After"), now);
   if (code === HTTP_TOO_MANY_REQUESTS) {

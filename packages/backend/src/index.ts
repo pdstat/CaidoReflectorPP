@@ -1,7 +1,8 @@
 import type { SDK } from "caido:plugin";
 import type { Request, Response } from "caido:utils";
 import type { DefinePluginPackageSpec } from "@caido/sdk-shared";
-import type { Exchange, PluginSdk } from "#core/caido";
+import type { PluginSdk } from "#core/caido";
+import type { Exchange } from "#core/http";
 import { retryDroppedScans, run as reflectorRun } from "#reflector++";
 import { scanRetries, type ScanDropStats } from "#stores/scanRetryStore";
 import { configStore } from "#stores/configStore";

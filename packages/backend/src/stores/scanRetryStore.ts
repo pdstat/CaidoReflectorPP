@@ -3,7 +3,7 @@
 // past a cap, is missed: its request is listed so the user can revisit it. Each domain may
 // hold only part of the queue, so a domain that blocks every scan cannot crowd out the rest.
 
-import type { Exchange } from "#core/caido";
+import type { Exchange } from "#core/http";
 import { hostKey } from "#net/hostKey";
 
 const MAX_PENDING = 100;

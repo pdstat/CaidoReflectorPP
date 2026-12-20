@@ -1,4 +1,4 @@
-import type { CaidoRequest, CaidoResponse } from "#core/caido";
+import type { HttpRequest, HttpResponse } from "#core/http";
 import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "#core/types";
 import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
 import { configStore } from "#stores/configStore";
@@ -203,7 +203,7 @@ interface Baseline {
 }
 
 // Body first, then header values: a product or engine error can come back in either.
-function responseText(response: CaidoResponse): string {
+function responseText(response: HttpResponse): string {
   const body = response.getBody()?.toText() ?? "";
   const headers = response.getHeaders();
   const values = Object.values(headers)
@@ -250,7 +250,7 @@ function outcomeOf(probe: SstiProbe, sent: Baseline, base: Baseline): ProbeOutco
 
 async function sendSstiProbe(
   sdk: ScanSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   probe: SstiProbe,
   base: Baseline,
@@ -303,7 +303,7 @@ function delimsOf(indices: number[]): string[] {
 // A 5xx on every syntax is a crash on any special character, not a template.
 async function probeParam(
   sdk: ScanSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   base: Baseline,
 ): Promise<AnalyzedReflectedParameter | undefined> {
@@ -375,8 +375,8 @@ const probed = new Set<string>();
 
 // Probes each reflected param once for template evaluation (Extended probes).
 export async function checkSsti(
-  request: CaidoRequest,
-  response: CaidoResponse,
+  request: HttpRequest,
+  response: HttpResponse,
   sdk: ScanSdk,
   reflected: RequestParameter[],
 ): Promise<AnalyzedReflectedParameter[]> {

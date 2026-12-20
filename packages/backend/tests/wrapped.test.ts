@@ -7,7 +7,7 @@ import { gadgetFor, selectReportable } from "#analysis/gadgets";
 import { generateReport } from "#analysis/reporting";
 import { configStore } from "#stores/configStore";
 import type { RequestParameter } from "#core/types";
-import type { CaidoResponse, ProbeSpec } from "#core/caido";
+import type { HttpResponse, ProbeSpec } from "#core/http";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk, fakeSpec } from "#fakes/caido";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 
@@ -243,7 +243,7 @@ describe("checkBodyReflections on wrapped values", () => {
 
   // The server reads `d` from the query and renders the body from it.
   function scan(host: string, query: string, render: (d: string) => string) {
-    function respond(query: string): CaidoResponse {
+    function respond(query: string): HttpResponse {
       const value = decodeURIComponent(/(?:^|&)d=([^&]*)/.exec(query)?.[1] ?? "");
       const body = `<html><body>${render(value)}</body></html>`;
       return fakeResponse({ headers: { "Content-Type": "text/html" }, body });

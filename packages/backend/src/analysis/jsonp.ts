@@ -1,4 +1,4 @@
-import type { CaidoRequest, CaidoResponse } from "#core/caido";
+import type { HttpRequest, HttpResponse } from "#core/http";
 import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "#core/types";
 import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
 import { isJsSpace } from "#payload/tagPositions";
@@ -86,7 +86,7 @@ function calledCallback(body: string, first: string, second: string): { dot: boo
 // whether its "." survives.
 export async function probeCallback(
   sdk: ScanSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
 ): Promise<{ dot: boolean } | undefined> {
   const first = randomValue(CALLBACK_PART_LENGTH);
@@ -215,8 +215,8 @@ function allows(src: Source, url: URL): boolean {
 export interface JsonpEntry {
   url: string;
   origin: string;
-  request: CaidoRequest;
-  response: CaidoResponse;
+  request: HttpRequest;
+  response: HttpResponse;
   param: AnalyzedReflectedParameter;
   reportedTo: Set<string>;
 }
@@ -224,7 +224,7 @@ export interface JsonpEntry {
 const policies = new Map<string, Source[]>();
 const callbacks = new Map<string, JsonpEntry>();
 
-export function originOf(request: CaidoRequest): string {
+export function originOf(request: HttpRequest): string {
   const isTls = request.getTls();
   const port = request.getPort();
   const host = request.getHost();
@@ -299,8 +299,8 @@ function newlyBypassed(origin: string): Array<{ entry: JsonpEntry; origins: stri
 
 // Records a JSONP callback finding; returns it as a CSP bypass when a known policy allows it.
 export function registerJsonp(
-  request: CaidoRequest,
-  response: CaidoResponse,
+  request: HttpRequest,
+  response: HttpResponse,
   param: AnalyzedReflectedParameter,
 ): AnalyzedReflectedParameter {
   const origin = originOf(request);

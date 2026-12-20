@@ -17,8 +17,10 @@ with a suite diff.
       bundles them for a browser. Starts with the 29 import-closed files: `payload/`, pure
       `utils/`, `core/types`, `core/constants`, 13 analysis modules. Each later step adds the
       files it cleans
-- [ ] 3. Request and response interfaces renamed to neutral names (`CaidoRequest` →
-      `HttpRequest`, …) in an engine file; `sendSpec` stays the plugin's transport
+- [x] 3. Request and response interfaces renamed (`CaidoRequest` → `HttpRequest`,
+      `CaidoResponse` → `HttpResponse`, `CaidoBody` → `HttpBody`) into the engine file
+      `core/http.ts`; `core/caido.ts` keeps `PluginSdk`, `FindingSpec` and `sendSpec`. The
+      engine list gains `core/http`, `utils/query` and `analysis/charsetMeta`
 - [ ] 4. `EngineOptions` replaces the `configStore` reads in engine code; the plugin maps its
       settings onto it
 - [ ] 5. Hooks: logger (in place of `console.log`), yield (`yieldToHost`), random, clock

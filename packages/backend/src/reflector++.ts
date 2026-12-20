@@ -1,4 +1,5 @@
-import type { CaidoRequest, CaidoResponse, Exchange, PluginSdk } from "#core/caido";
+import type { PluginSdk } from "#core/caido";
+import type { HttpRequest, HttpResponse, Exchange } from "#core/http";
 import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { applyBodyContext } from "#analysis/contentType";
@@ -131,7 +132,7 @@ export async function run(input: Exchange, sdk: PluginSdk, attempt = 0): Promise
   );
 }
 
-function isPathBlocked(request: CaidoRequest, sdk: PluginSdk): boolean {
+function isPathBlocked(request: HttpRequest, sdk: PluginSdk): boolean {
   const pathBlocklist = configStore.get("pathBlocklist");
   if (pathBlocklist.length > 0) {
     const reqPath = request.getPath();
@@ -154,8 +155,8 @@ function isPathBlocked(request: CaidoRequest, sdk: PluginSdk): boolean {
 // A JSONP callback found earlier that this page's CSP lets run (Q20).
 async function reportCspAllowedJsonp(
   sdk: PluginSdk,
-  request: CaidoRequest,
-  response: CaidoResponse,
+  request: HttpRequest,
+  response: HttpResponse,
 ): Promise<void> {
   for (const { entry, origins } of observeCsp(
     originOf(request),
@@ -184,7 +185,7 @@ function logScanStart(sdk: PluginSdk, shouldLogUnconfirmed: boolean): void {
 
 const SCANNED_METHODS = new Set(["GET", "POST"]);
 
-function isBodyScanWanted(request: CaidoRequest, response: CaidoResponse): boolean {
+function isBodyScanWanted(request: HttpRequest, response: HttpResponse): boolean {
   if (
     !bodyScannable(response.getHeader("Content-Type"), response.getHeader("X-Content-Type-Options"))
   ) {
@@ -264,8 +265,8 @@ function startScans(
 // Undefined when a probe aborted the scan.
 async function awaitScans(
   started: StartedScans,
-  request: CaidoRequest,
-  response: CaidoResponse,
+  request: HttpRequest,
+  response: HttpResponse,
   probeSdk: ScanSdk,
 ): Promise<ReflectedParameter[][] | undefined> {
   const { headerEchoed, bodyEchoed } = started;
@@ -294,8 +295,8 @@ async function awaitScans(
 // `encodedSignals` are given only when unconfirmed findings are logged.
 async function reportReflections(
   sdk: PluginSdk,
-  request: CaidoRequest,
-  response: CaidoResponse,
+  request: HttpRequest,
+  response: HttpResponse,
   results: ReflectedParameter[][],
   encodedSignals: ReturnType<typeof getEncodedSignals>,
 ): Promise<void> {
@@ -351,7 +352,7 @@ function appendEncodedSignals(
 // The report body: the request context line, one section per reflection (most severe
 // first, sorting `reflectedParameters` in place), the encoded signals and the data block.
 function findingDescription(
-  response: CaidoResponse,
+  response: HttpResponse,
   target: { method: string; endpoint: string },
   reflectedParameters: ReflectedParameter[],
   encodedSignals: ReturnType<typeof getEncodedSignals> | undefined,
@@ -412,8 +413,8 @@ function dedupeKeyOf(
 // unconfirmed findings are logged.
 async function createFinding(
   sdk: PluginSdk,
-  request: CaidoRequest,
-  response: CaidoResponse,
+  request: HttpRequest,
+  response: HttpResponse,
   reflectedParameters: ReflectedParameter[],
   encodedSignals: ReturnType<typeof getEncodedSignals> | undefined,
 ): Promise<void> {

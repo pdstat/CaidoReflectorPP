@@ -14,7 +14,7 @@
 // unit tests do, so a fixture is a permanent, deterministic regression fixture for a real
 // finding without needing the live target on re-runs.
 
-import type { CaidoRequest, CaidoResponse, Exchange, ProbeSpec } from "#core/caido";
+import type { HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
 import type { AnalyzedReflectedParameter, RequestParameter } from "#core/types";
 import type { ScanSdk } from "#net/probeLimiter";
 import { fakeBody, fakeResponse, fakeScanSdk } from "#fakes/caido";
@@ -306,7 +306,7 @@ function replayResponse(
   code: number,
   body: string,
   headers: Record<string, string | string[]>,
-): CaidoResponse {
+): HttpResponse {
   return fakeResponse(
     { code, body, headers },
     { getHeader: (name: string) => exactHeader(headers, name) },
@@ -398,11 +398,11 @@ function replaySpec(fixture: ReplayFixture): ProbeSpec {
 }
 
 // The request a probe exchange carries: the spec as it was sent.
-function sentRequest(spec: ProbeSpec): CaidoRequest {
+function sentRequest(spec: ProbeSpec): HttpRequest {
   return { ...spec, toSpec: () => spec };
 }
 
-function replayRequest(fixture: ReplayFixture): CaidoRequest {
+function replayRequest(fixture: ReplayFixture): HttpRequest {
   return { ...replaySpec(fixture), toSpec: () => replaySpec(fixture) };
 }
 
@@ -412,7 +412,7 @@ export interface ReplayResult {
   ssti: AnalyzedReflectedParameter[];
 }
 
-function baselineResponse(fixture: ReplayFixture): CaidoResponse {
+function baselineResponse(fixture: ReplayFixture): HttpResponse {
   const { baseline } = fixture;
   return replayResponse(baseline.code ?? 200, baseline.body ?? "", baseline.headers ?? {});
 }

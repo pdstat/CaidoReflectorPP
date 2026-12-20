@@ -1,4 +1,4 @@
-import type { CaidoRequest, CaidoResponse, Exchange } from "#core/caido";
+import type { HttpRequest, HttpResponse, Exchange } from "#core/http";
 import type { AnalyzedReflectedParameter, RequestParameter } from "#core/types";
 import { configStore } from "#stores/configStore";
 import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
@@ -50,7 +50,7 @@ const CACHE_STATUS_HEADERS = [
   "akamai-cache-status",
 ];
 
-function headerText(response: CaidoResponse, name: string): string | undefined {
+function headerText(response: HttpResponse, name: string): string | undefined {
   const values = response.getHeader(name);
   if (values === undefined) {
     return undefined;
@@ -72,7 +72,7 @@ function freshFor(cacheControl: string): boolean | undefined {
 
 // The cache nearest the client served this response from storage: the last entry of each
 // status header (Fastly lists shield then edge: "HIT, MISS" is an edge miss) or a non-zero Age.
-export function servedFromCache(response: CaidoResponse): boolean {
+export function servedFromCache(response: HttpResponse): boolean {
   if (Number(headerText(response, "age")) > 0) {
     return true;
   }
@@ -85,7 +85,7 @@ export function servedFromCache(response: CaidoResponse): boolean {
 // A cache in front of the response stored it or would: it reports a cache status or an Age,
 // or the response's own headers let a shared cache keep it. A response marked private or
 // no-store counts only when a cache demonstrably served it anyway.
-export function isCacheable(response: CaidoResponse): boolean {
+export function isCacheable(response: HttpResponse): boolean {
   if (headerText(response, "vary")?.includes("*")) {
     return false;
   }
@@ -140,8 +140,8 @@ function inputHeader(reflection: AnalyzedReflectedParameter): string | undefined
 
 export function applyCacheability(
   reflections: AnalyzedReflectedParameter[],
-  request: CaidoRequest,
-  response: CaidoResponse,
+  request: HttpRequest,
+  response: HttpResponse,
 ): AnalyzedReflectedParameter[] {
   if (request.getMethod() !== GET || !isCacheable(response)) {
     return reflections;
@@ -168,7 +168,7 @@ interface Discovery {
   hits: Hit[];
 }
 
-function headerValues(response: CaidoResponse): string {
+function headerValues(response: HttpResponse): string {
   return Object.values(response.getHeaders()).flat().join("\n").toLowerCase();
 }
 
@@ -194,7 +194,7 @@ export async function containsIgnoringCase(body: string, needles: string[]): Pro
   return found;
 }
 
-async function hitsIn(response: CaidoResponse, params: RequestParameter[]): Promise<Hit[]> {
+async function hitsIn(response: HttpResponse, params: RequestParameter[]): Promise<Hit[]> {
   const body = response.getBody()?.toText() ?? "";
   const headers = headerValues(response);
   const markers = params.map((param) => (param.value ?? "").toLowerCase());
@@ -209,7 +209,7 @@ async function hitsIn(response: CaidoResponse, params: RequestParameter[]): Prom
 }
 
 async function discover(
-  request: CaidoRequest,
+  request: HttpRequest,
   sdk: ScanSdk,
   group: (typeof CACHE_PROBE_GROUPS)[number],
 ): Promise<Discovery | undefined> {
@@ -312,7 +312,7 @@ function isProbeable(method: string, scan: { body: boolean; headers: boolean }):
 
 // `scan` says which of the probe response's body and headers to look at, as for the request.
 export async function checkCacheHeaders(
-  request: CaidoRequest,
+  request: HttpRequest,
   sdk: ScanSdk,
   shouldLogUnconfirmed: boolean,
   scan: { body: boolean; headers: boolean },

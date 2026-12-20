@@ -1,4 +1,4 @@
-import type { CaidoBody, CaidoRequest, CaidoResponse, Exchange, ProbeSpec } from "#core/caido";
+import type { HttpBody, HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
 import type { Scan, ScanSdk } from "#net/probeLimiter";
 
 // Test stand-ins for Caido's SDK objects (docs/adr/0021). Each is a full implementation of
@@ -21,7 +21,7 @@ export interface FakeResponseInit {
 
 const DEFAULT_URL = "https://example.com/";
 
-export function fakeBody(text: string): CaidoBody {
+export function fakeBody(text: string): HttpBody {
   return { toText: () => text };
 }
 
@@ -39,7 +39,7 @@ function headerLookup(map: Record<string, string[]>, name: string): string[] | u
   return key === undefined ? undefined : map[key];
 }
 
-function bodyOf(text: string | undefined): CaidoBody | undefined {
+function bodyOf(text: string | undefined): HttpBody | undefined {
   return text === undefined ? undefined : fakeBody(text);
 }
 
@@ -86,10 +86,10 @@ export function fakeSpec(
 /** A request whose toSpec() returns a fresh fakeSpec of the same message each call. */
 export function fakeRequest(
   init: FakeRequestInit = {},
-  overrides: Partial<CaidoRequest> = {},
-): CaidoRequest {
+  overrides: Partial<HttpRequest> = {},
+): HttpRequest {
   const view = fakeSpec(init);
-  const request: CaidoRequest = {
+  const request: HttpRequest = {
     getHost: () => view.getHost(),
     getPort: () => view.getPort(),
     getTls: () => view.getTls(),
@@ -107,10 +107,10 @@ export function fakeRequest(
 
 export function fakeResponse(
   init: FakeResponseInit = {},
-  overrides: Partial<CaidoResponse> = {},
-): CaidoResponse {
+  overrides: Partial<HttpResponse> = {},
+): HttpResponse {
   const headers = headerMap(init.headers);
-  const response: CaidoResponse = {
+  const response: HttpResponse = {
     getCode: () => init.code ?? 200,
     getHeaders: () => headers,
     getHeader: (name) => headerLookup(headers, name),
@@ -121,8 +121,8 @@ export function fakeResponse(
 
 /** The exchange a probe send resolves to: the probe's request and the response. */
 export function fakeExchange(
-  response: CaidoResponse,
-  request: CaidoRequest = fakeRequest(),
+  response: HttpResponse,
+  request: HttpRequest = fakeRequest(),
 ): Exchange {
   return { request, response };
 }

@@ -2,7 +2,7 @@
 // each probe response lower-cased and finds the markers as it would on a server that echoes
 // them as sent. Only the body is folded: codes, headers and the request stay as they are.
 
-import type { Exchange, ProbeSpec } from "#core/caido";
+import type { Exchange, ProbeSpec } from "#core/http";
 import type { ScanSdk } from "#net/probeLimiter";
 
 // `target` with `key` replaced by `value`; its other methods stay bound to `target`.

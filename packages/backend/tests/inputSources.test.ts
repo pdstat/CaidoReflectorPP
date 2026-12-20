@@ -5,7 +5,7 @@ import { gadgetFor } from "#analysis/gadgets";
 import { configStore } from "#stores/configStore";
 import type { RequestParameter } from "#core/types";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
-import type { CaidoRequest, Exchange, ProbeSpec } from "#core/caido";
+import type { HttpRequest, Exchange, ProbeSpec } from "#core/http";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk, fakeSpec } from "#fakes/caido";
 
 type Render = (query: string, body: string) => string;
@@ -54,7 +54,7 @@ function server(render: Render, path: string) {
       headers: { "Content-Type": ["text/html"] },
     });
   }
-  function requestOf(state: RequestState): CaidoRequest {
+  function requestOf(state: RequestState): HttpRequest {
     return fakeRequest(
       { url: `http://inputsources.test${path}`, method: state.method },
       { toSpec: () => specOf(state, path), getQuery: () => state.query },

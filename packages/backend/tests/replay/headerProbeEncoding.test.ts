@@ -1,5 +1,5 @@
 import { runFixture } from "./replayHarness.js";
-import type { ProbeSpec } from "#core/caido";
+import type { ProbeSpec } from "#core/http";
 import type { RequestParameter } from "#core/types";
 import type { ScanSdk } from "#net/probeLimiter";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";

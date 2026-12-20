@@ -1,7 +1,7 @@
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { headerParamsStore } from "#stores/paramStore";
 import { redirectShapes } from "#analysis/redirectShapes";
-import type { ProbeSpec } from "#core/caido";
+import type { ProbeSpec } from "#core/http";
 import type { ParamSource, RequestParameter } from "#core/types";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 

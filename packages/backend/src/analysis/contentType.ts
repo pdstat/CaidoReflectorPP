@@ -1,4 +1,4 @@
-import type { CaidoRequest, CaidoResponse } from "#core/caido";
+import type { HttpRequest, HttpResponse } from "#core/http";
 import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "#core/types";
 import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
 import { encodeForSource, mutateParamValue } from "#utils/query";
@@ -51,7 +51,7 @@ function charsetOf(contentType: string): string | undefined {
   return /charset\s*=\s*"?([^";\s]+)/i.exec(contentType)?.[1]?.toLowerCase();
 }
 
-function contentTypeOf(response: CaidoResponse): string {
+function contentTypeOf(response: HttpResponse): string {
   return response.getHeader("Content-Type")?.[0] ?? "";
 }
 
@@ -62,7 +62,7 @@ const PROBES: Record<"mime" | "charset", string> = { mime: "text/html", charset:
 // gains nothing from MIME control. A send error is inconclusive.
 async function probeContentType(
   sdk: ScanSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   baselineCt: string,
   position: "mime" | "charset",
@@ -102,7 +102,7 @@ export const CONTENT_TYPE_LABEL = /^content-type control \((?:mime|charset|param
 // confirmed MIME or charset probe, else a value in the parameters, or a ";" that can add one.
 export async function contentTypeControl(
   sdk: ScanSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   param: RequestParameter,
   baselineCt: string,
   chars: string[],
@@ -152,7 +152,7 @@ const NEEDLE_HALF_LENGTH = 6;
 
 async function markupWithHtmlMime(
   sdk: ScanSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   ctParam: RequestParameter,
   others: RequestParameter[],
 ): Promise<boolean> {
@@ -220,7 +220,7 @@ async function contentTypeGradedContext(
 // Without that they keep their header-only label.
 export async function applyBodyContext(
   sdk: ScanSdk,
-  request: CaidoRequest,
+  request: HttpRequest,
   header: AnalyzedReflectedParameter[],
   echoed: { header: RequestParameter[]; body: RequestParameter[] },
   bodyFound: AnalyzedReflectedParameter[],
