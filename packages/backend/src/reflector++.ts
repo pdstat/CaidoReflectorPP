@@ -33,6 +33,7 @@ import { selectReportable } from "#analysis/gadgets";
 import { CONTEXT, prettyPrintContext } from "#analysis/contextMap";
 import { getEncodedSignals } from "#analysis/encodedSignalsStore";
 import { configStore } from "#stores/configStore";
+import type { EngineOptions } from "#core/options";
 import { probeLimiter, scanSdk, isScanAborted, type Scan, type ScanSdk } from "#net/probeLimiter";
 import { scanRetries } from "#stores/scanRetryStore";
 
@@ -103,13 +104,14 @@ export async function run(input: Exchange, sdk: PluginSdk, attempt = 0): Promise
   await reportCspAllowedJsonp(sdk, request, response);
 
   const shouldLogUnconfirmed = configStore.get("logUnconfirmedFindings");
-  logScanStart(sdk, shouldLogUnconfirmed);
+  const options = configStore.engineOptions();
+  logScanStart(sdk, shouldLogUnconfirmed, options);
 
   // Every probe of this scan goes through the per-domain limiter via probeSdk.
   const scan = probeLimiter.beginScan((msg) => {
     sdk.console.log(msg);
   });
-  const probeSdk = scanSdk(sdk, scan);
+  const probeSdk = scanSdk(sdk, scan, options);
 
   const results = await awaitScans(
     startScans(input, sdk, probeSdk, shouldLogUnconfirmed),
@@ -172,23 +174,25 @@ async function reportCspAllowedJsonp(
   }
 }
 
-function logScanStart(sdk: PluginSdk, shouldLogUnconfirmed: boolean): void {
-  const noSniffContentTypes = configStore.get("noSniffContentTypes");
+function logScanStart(sdk: PluginSdk, shouldLogUnconfirmed: boolean, options: EngineOptions): void {
   sdk.console.log(
     `[Reflector++] Starting scan (Log unconfirmed findings: ${shouldLogUnconfirmed ? "enabled" : "disabled"})`,
   );
   sdk.console.log(
-    `[Reflector++] Starting scan (No-Sniff Content Types: ${noSniffContentTypes.join(", ")})`,
+    `[Reflector++] Starting scan (No-Sniff Content Types: ${options.noSniffContentTypes.join(", ")})`,
   );
   sdk.console.log("=====================================");
 }
 
 const SCANNED_METHODS = new Set(["GET", "POST"]);
 
-function isBodyScanWanted(request: HttpRequest, response: HttpResponse): boolean {
-  if (
-    !bodyScannable(response.getHeader("Content-Type"), response.getHeader("X-Content-Type-Options"))
-  ) {
+function isBodyScanWanted(
+  request: HttpRequest,
+  response: HttpResponse,
+  options: EngineOptions,
+): boolean {
+  const contentType = response.getHeader("Content-Type");
+  if (!bodyScannable(contentType, response.getHeader("X-Content-Type-Options"), options)) {
     return false;
   }
   const reqMethod = request.getMethod();
@@ -231,12 +235,12 @@ function startScans(
   const bodyEchoed: RequestParameter[] = [];
 
   // Header reflections are scanned whatever the content type, unless disabled.
-  const shouldCheckHeaders = configStore.get("checkResponseHeaderReflections");
+  const shouldCheckHeaders = probeSdk.options.checkResponseHeaderReflections;
   const headerScan: Promise<ReflectedParameter[]> = shouldCheckHeaders
     ? checkHeaderReflections(request, response, probeSdk, headerEchoed)
     : Promise.resolve([]);
 
-  const isBodyScanned = isBodyScanWanted(request, response);
+  const isBodyScanned = isBodyScanWanted(request, response, probeSdk.options);
   if (!isBodyScanned) {
     sdk.console.log(
       "[Reflector++] Body reflection scan skipped due to gating checks; header results retained.",

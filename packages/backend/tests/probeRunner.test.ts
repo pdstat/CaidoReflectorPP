@@ -87,6 +87,9 @@ function buildSdk(
 ) {
   return {
     console: { log: vi.fn() },
+    get options() {
+      return configStore.engineOptions();
+    },
     requests: {
       send: vi.fn((spec: ProbeSpec) =>
         settle(() => sendImpl(spec)).then(({ response }) => fakeExchange(response)),

@@ -11,6 +11,7 @@ import {
 import type { PluginSdk, SendOptions } from "#core/caido";
 import type { Exchange, ProbeSpec } from "#core/http";
 import { fakeExchange, fakeResponse, fakeSpec } from "#fakes/caido";
+import { DEFAULT_ENGINE_OPTIONS } from "#core/options";
 
 // Manual clock: timers fire only when the test advances time.
 class FakeClock implements Clock {
@@ -447,7 +448,7 @@ describe("scanSdk", () => {
     };
     const { limiter, log } = setup();
     const scan = limiter.beginScan(log);
-    const sdk = scanSdk(raw, scan, limiter);
+    const sdk = scanSdk(raw, scan, DEFAULT_ENGINE_OPTIONS, limiter);
     await sdk.requests.send(spec("x.com"));
     expect(send).toHaveBeenCalledWith(expect.anything(), { timeouts: SEND_TIMEOUTS });
     expect(sdk.console).toBe(raw.console);

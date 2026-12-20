@@ -1,5 +1,6 @@
 import { type PluginSdk, type SendOptions, sendSpec } from "#core/caido";
 import { type HttpResponse, type Exchange, type ProbeSpec } from "#core/http";
+import type { EngineOptions } from "#core/options";
 import { hostKey } from "#net/hostKey";
 import { configStore } from "#stores/configStore";
 
@@ -460,6 +461,7 @@ export const probeLimiter = new ProbeLimiter();
 /** The SDK surface a scan's analysis code uses: logging, and probes via the limiter. */
 export interface ScanSdk {
   console: { log: Log };
+  options: EngineOptions;
   requests: { send: (spec: ProbeSpec) => Promise<Exchange> };
   scan: Scan;
 }
@@ -468,12 +470,18 @@ export interface ScanSdk {
  * Builds the SDK handed to a scan's analysis code. Its `requests.send` routes through
  * `limiter`, so no analysis code can send a probe that bypasses the per-domain limits.
  */
-export function scanSdk(sdk: PluginSdk, scan: Scan, limiter: ProbeLimiter = probeLimiter): ScanSdk {
-  function rawSend(spec: ProbeSpec, options: SendOptions): Promise<Exchange> {
-    return sendSpec(sdk, spec, options);
+export function scanSdk(
+  sdk: PluginSdk,
+  scan: Scan,
+  options: EngineOptions,
+  limiter: ProbeLimiter = probeLimiter,
+): ScanSdk {
+  function rawSend(spec: ProbeSpec, sendOptions: SendOptions): Promise<Exchange> {
+    return sendSpec(sdk, spec, sendOptions);
   }
   return {
     console: sdk.console,
+    options,
     requests: { send: (spec) => limiter.send(rawSend, spec, scan) },
     scan,
   };

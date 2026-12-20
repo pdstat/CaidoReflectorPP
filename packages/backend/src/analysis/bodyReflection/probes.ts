@@ -1,7 +1,7 @@
 import type { HttpResponse, Exchange, ProbeSpec } from "#core/http";
 import type { RequestParameter } from "#core/types";
 import { randomValue, computeKeywordCounts } from "#utils/text";
-import { buildEndpoint, bodyScannable } from "#utils/http";
+import { buildEndpoint, bodyScannable, type ContentTypeOptions } from "#utils/http";
 import { errorParamsStore } from "#stores/errorStore";
 import { mutateParamValue } from "#utils/query";
 import { KEY_WORDS } from "#core/constants";
@@ -12,6 +12,9 @@ interface SDKLike {
   console: { log: (msg: string) => void };
   requests: { send(spec: ProbeSpec): Promise<Exchange> };
 }
+
+// A scan's SDK as ambiguity refinement uses it: probing, and which bodies are scanned.
+type RefineSdk = SDKLike & { options: ContentTypeOptions };
 
 /** The failure of a probe send that was not a scan abort; `cause` holds what was thrown. */
 export class ProbeSendError extends Error {
@@ -47,9 +50,9 @@ export interface OwnBaseline {
   response: HttpResponse;
 }
 
-function echoes(response: HttpResponse, value: string): boolean {
+function echoes(response: HttpResponse, value: string, options: ContentTypeOptions): boolean {
   const type = response.getHeader("Content-Type");
-  if (!bodyScannable(type, response.getHeader("X-Content-Type-Options"))) {
+  if (!bodyScannable(type, response.getHeader("X-Content-Type-Options"), options)) {
     return false;
   }
   return (response.getBody()?.toText() || "").includes(value);
@@ -69,10 +72,14 @@ function sameKeywordCounts(signature: number[], baseline: number[]): boolean {
   return true;
 }
 
-function isStableLikeBaseline(probe: Exchange, baseline: Baseline): boolean {
+function isStableLikeBaseline(
+  probe: Exchange,
+  baseline: Baseline,
+  options: ContentTypeOptions,
+): boolean {
   const ctHeader = probe.response.getHeader("Content-Type");
   const nosniffHeader = probe.response.getHeader("X-Content-Type-Options");
-  if (!bodyScannable(ctHeader, nosniffHeader)) {
+  if (!bodyScannable(ctHeader, nosniffHeader, options)) {
     return false;
   }
   const isCodeEqual = probe.response.getCode() === baseline.code;
@@ -84,7 +91,7 @@ function isStableLikeBaseline(probe: Exchange, baseline: Baseline): boolean {
 }
 
 interface AmbiguousRun {
-  sdk: SDKLike;
+  sdk: RefineSdk;
   input: Exchange;
   params: RequestParameter[];
   ambIdx: number[];
@@ -108,7 +115,7 @@ async function tryBulkStabilise(run: AmbiguousRun): Promise<boolean> {
       `[Reflector++] Ambiguous params detected (${String(ambIdx.length)}). Sending bulk stabilisation probe...`,
     );
     const bulkProbe = await sendProbe(sdk, run.input.request.toSpec(), bulkParams);
-    if (isStableLikeBaseline(bulkProbe, run.baseline)) {
+    if (isStableLikeBaseline(bulkProbe, run.baseline, sdk.options)) {
       params.forEach((param, idx) => {
         const value = randomised.get(idx);
         if (value !== undefined) {
@@ -148,13 +155,13 @@ async function refineEachAmbiguous(run: AmbiguousRun): Promise<void> {
     const mutated = params.map((param, idx) => (idx === i ? { ...param, value } : param));
     try {
       const probe = await sendProbe(sdk, run.input.request.toSpec(), mutated);
-      if (isStableLikeBaseline(probe, run.baseline)) {
+      if (isStableLikeBaseline(probe, run.baseline, sdk.options)) {
         param.value = value;
         run.input = probe;
         sdk.console.log(
           `[Reflector++] Stabilised ambiguous param "${param.key}" with randomised value.`,
         );
-      } else if (echoes(probe.response, value)) {
+      } else if (echoes(probe.response, value, sdk.options)) {
         own.push({ param: { ...param, value }, response: probe.response });
         sdk.console.log(`[Reflector++] "${param.key}" echoes a random value in another response`);
       } else {
@@ -177,7 +184,7 @@ async function stabiliseAmbiguous(run: AmbiguousRun): Promise<void> {
 }
 
 export async function modifyAmbiguousParameters(
-  sdk: SDKLike,
+  sdk: RefineSdk,
   input: Exchange,
   params: RequestParameter[],
 ): Promise<[Exchange, RequestParameter[], OwnBaseline[]]> {

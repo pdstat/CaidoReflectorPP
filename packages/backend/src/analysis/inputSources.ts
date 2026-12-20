@@ -1,6 +1,5 @@
 import type { HttpRequest, HttpResponse, Exchange } from "#core/http";
 import type { AnalyzedReflectedParameter, RequestParameter } from "#core/types";
-import { configStore } from "#stores/configStore";
 import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
 import { buildEndpoint } from "#utils/http";
 import { addPair } from "#utils/query";
@@ -160,7 +159,7 @@ export async function checkInputSources(
   sdk: ScanSdk,
   shouldLogUnconfirmed: boolean,
 ): Promise<AnalyzedReflectedParameter[]> {
-  if (!configStore.get("extendedProbes")) {
+  if (!sdk.options.extendedProbes) {
     return [];
   }
   const endpoint = buildEndpoint(request);
