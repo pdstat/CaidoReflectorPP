@@ -27,3 +27,4 @@ The format and rules are in [ADR-0001](0001-record-architecture-decisions.md).
 | [0020](0020-coverage-and-frontend-tests.md)      | Coverage ratchet and frontend test scope       |
 | [0021](0021-narrow-caido-interfaces.md)          | Narrow interfaces for Caido's SDK objects      |
 | [0022](0022-no-frozen-lint-violations.md)        | No frozen lint violations                      |
+| [0023](0023-extract-reflector-core.md)           | Extract the engine into reflector-core         |
