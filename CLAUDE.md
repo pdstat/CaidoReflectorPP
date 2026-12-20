@@ -89,6 +89,14 @@ are in `.github/workflows/ci.yml` (docs/adr/0014), the hooks in `.pre-commit-con
 
 Vue 3 app registered at `/reflector-config` in Caido's sidebar. Every user setting is one row of `SETTINGS` in `packages/shared/src/settings.ts` (type, default, label, limits); adding a row adds it to storage, the backend and the settings page. The frontend stores settings in Caido's plugin storage and sends each to the backend's one `updateSetting` API method, which checks it with `parseSetting` before `configStore` applies it.
 
+### Engine boundary
+
+The detection and probing engine is being extracted into a host-agnostic library
+(`docs/adr/0023-extract-reflector-core.md`, steps in `docs/reflector-core-plan.md`). The files
+listed in `packages/backend/tsconfig.engine.json` are the engine so far: they may import only
+each other and browser-safe npm packages, and use no Node, DOM or Caido API.
+`node scripts/check-engine.ts` checks this. Add a file to the list once it qualifies.
+
 ## Module System
 
 Source is imported through each package's `package.json` `imports` field, with no extension: `import { toCanonical } from "#analysis/contextMap"`. A new top-level source folder needs its own `#<folder>/*` entry (`docs/adr/0016-subpath-imports.md`).

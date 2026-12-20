@@ -1,0 +1,40 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "types": [],
+    "noEmit": true
+  },
+  "files": [
+    "engine-globals.d.ts",
+    "src/analysis/attributeControl.ts",
+    "src/analysis/bodyReflection/context.ts",
+    "src/analysis/bodyReflection/contextResolution.ts",
+    "src/analysis/csti.ts",
+    "src/analysis/encodedSignalsStore.ts",
+    "src/analysis/jsSink.ts",
+    "src/analysis/mergeEncodedSignals.ts",
+    "src/analysis/redirectAnalysis.ts",
+    "src/analysis/redirectShapes.ts",
+    "src/analysis/responseHeaders.ts",
+    "src/analysis/transforms.ts",
+    "src/analysis/urlControl.ts",
+    "src/analysis/xmlSse.ts",
+    "src/core/constants.ts",
+    "src/core/types.ts",
+    "src/payload/jsQuoteTable.ts",
+    "src/payload/jsResponseBodyPayloadGenerator.ts",
+    "src/payload/jsonResponseBodyPayloadGenerator.ts",
+    "src/payload/responseBodyPayloadGenerator.ts",
+    "src/payload/responseHeaderPayloadGenerator.ts",
+    "src/payload/tagPositions.ts",
+    "src/payload/xmlResponseBodyPayloadGenerator.ts",
+    "src/utils/base64.ts",
+    "src/utils/contexts.ts",
+    "src/utils/decode.ts",
+    "src/utils/schedule.ts",
+    "src/utils/scheme.ts",
+    "src/utils/text.ts",
+    "src/utils/wrapped.ts"
+  ]
+}

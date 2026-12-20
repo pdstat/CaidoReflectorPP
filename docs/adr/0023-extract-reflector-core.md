@@ -17,10 +17,12 @@ license, so nobody could reuse the code.
 
 - The engine becomes `@pdstat/reflector-core`, in its own repo `pdstat/reflector-core`, MIT
   licensed. Reflector++ is MIT licensed too and consumes the core from npm, pinned exactly.
-- The core is standard JavaScript only: no Node, DOM or Caido dependency. A workspace
-  tsconfig without Node or DOM types and a browser-bundle CI job enforce it. It runs unchanged
+- The core is standard JavaScript only: no Node, DOM or Caido dependency. It runs unchanged
   in QuickJS (Caido), browsers and Node or Deno. Its runtime dependencies are
-  `node-html-parser` and `tldts`, both browser-safe.
+  `node-html-parser` and `tldts`, both browser-safe. Until the move,
+  `packages/backend/tsconfig.engine.json` lists the engine files and loads no Node or DOM
+  types; `engine-globals.d.ts` declares the few host globals they use, and
+  `scripts/check-engine.ts` rejects an import outside the list and bundles them for a browser.
 - It does passive analysis and active probing. `createEngine(options, transport, hooks)` owns
   all state in memory, and `scan(exchange, { signal })` runs the whole pipeline and returns
   every result. Hosts decide what to scan and which results to report.
