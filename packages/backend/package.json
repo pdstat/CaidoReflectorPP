@@ -19,7 +19,7 @@
     "test:real": "vitest run --project real",
     "test:properties": "vitest run --project unit .property.",
     "test:mutation": "stryker run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.engine.json",
     "build": "vite build"
   },
   "devDependencies": {

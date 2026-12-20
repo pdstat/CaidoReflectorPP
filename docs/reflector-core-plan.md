@@ -11,13 +11,16 @@ with a suite diff.
 
 ## Phase 1: the boundary inside Reflector++
 
-- [ ] 2. `packages/core` workspace package: tsconfig with `lib: ["ES2022"]` and no Node or DOM
-      types, browser-bundle CI job. Move what is already clean: `payload/`, pure `utils/`,
-      `core/types`, `contextMap`, codecs
+- [x] 2. The engine boundary, files in place: `packages/backend/tsconfig.engine.json` lists
+      the engine files (no Node or DOM types), `engine-globals.d.ts` declares the host
+      globals they use, `scripts/check-engine.ts` rejects imports outside the list and
+      bundles them for a browser. Starts with the 29 import-closed files: `payload/`, pure
+      `utils/`, `core/types`, `core/constants`, 13 analysis modules. Each later step adds the
+      files it cleans
 - [ ] 3. Request and response interfaces renamed to neutral names (`CaidoRequest` →
-      `HttpRequest`, …) and moved to the core; `sendSpec` stays the plugin's transport
+      `HttpRequest`, …) in an engine file; `sendSpec` stays the plugin's transport
 - [ ] 4. `EngineOptions` replaces the `configStore` reads in engine code; the plugin maps its
-      settings onto it; lint bans `#stores/configStore` in `analysis/**`
+      settings onto it
 - [ ] 5. Hooks: logger (in place of `console.log`), yield (`yieldToHost`), random, clock
 - [ ] 6. Engine context, part 1: param and error stores, the caches of `cache.ts`, `ssti.ts`,
       `inputSources.ts`, the `probeRunner` WeakMaps
@@ -28,8 +31,10 @@ with a suite diff.
       advice follows the capabilities
 - [ ] 10. `engine.scan()` runs the pipeline of `run()`; the plugin keeps the gate, the `log*`
       filters and `createFinding`
-- [ ] 11. Move `analysis/` and `net/`, their tests, the REFLECTOR_DATA schema and the context
-      corpus into `packages/core`: moves and import rewrites only
+- [ ] 11. Create the `packages/core` workspace package and move the engine files, their tests,
+      coverage and Stryker configs, the REFLECTOR_DATA schema and the context corpus into it:
+      moves and import rewrites only. Tests move in this step, not earlier: until `analysis/`
+      is clean, most engine code is covered only by tests that also import plugin code
 
 ## Phase 2: its own repo
 
