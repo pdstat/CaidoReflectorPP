@@ -1,7 +1,7 @@
 import type { HttpRequest, Exchange } from "#core/http";
 import type { EngineHooks, HookSdk } from "#core/hooks";
 import type { AnalyzedReflectedParameter, RequestParameter, UrlSink } from "#core/types";
-import type { ScanSdk } from "#core/scan";
+import { type ScanSdk, whenAborted, isAborted } from "#core/scan";
 import { findBaselineMatches, type BaselineMatch } from "#utils/text";
 import {
   buildEndpoint,
@@ -131,7 +131,7 @@ export async function checkBodyReflections(
   // tested: release them so the next request carrying them is probed again. Snapshot
   // first -- modifyAmbiguousParameters rewrites short values in place.
   const enumerated = requestParameters.map((param) => ({ ...param }));
-  sdk.scan.onAbort.push(() => {
+  whenAborted(sdk.scan, () => {
     sdk.state.bodyParams.release(endpoint, enumerated);
   });
   let own: OwnBaseline[];
@@ -536,7 +536,7 @@ async function overridingFindingOf(
   graded: Graded,
 ): Promise<ReflectedParameter | undefined> {
   const { scan } = outcome;
-  if (!outcome.isEchoed || scan.sdk.scan.abortReason) {
+  if (!outcome.isEchoed || isAborted(scan.sdk.scan)) {
     return undefined;
   }
   const { metaAt } = outcome.analysis;
@@ -600,7 +600,7 @@ async function confirmedFinding(
   const reflectionCount =
     markerCount !== undefined && markerCount !== baseline.matches.length ? markerCount : undefined;
   // An aborted scan creates no finding, so it must not dedupe the param either.
-  if (scan.sdk.scan.abortReason) {
+  if (isAborted(scan.sdk.scan)) {
     return undefined;
   }
   // Reflection confirmed here: dedupe this param by name from now on, so
@@ -663,7 +663,7 @@ function unverifiedJwtFinding(
 ): ReflectedParameter | undefined {
   const { scan, baseline } = outcome;
   const isJwt = outcome.param.wrapping === "jwt";
-  if (!outcome.run.probes.reflected || !isJwt || scan.sdk.scan.abortReason) {
+  if (!outcome.run.probes.reflected || !isJwt || isAborted(scan.sdk.scan)) {
     return undefined;
   }
   scan.sdk.state.bodyParams.markConfirmed(scan.endpoint, outcome.param);
@@ -686,11 +686,11 @@ async function callbackFinding(outcome: ProbeOutcome): Promise<ReflectedParamete
   if (!scan.scriptLike || !inCallbackPosition(scan.bodyText, baseline.matches)) {
     return undefined;
   }
-  if (sdk.scan.abortReason) {
+  if (isAborted(sdk.scan)) {
     return undefined;
   }
   const callback = await probeCallback(sdk, scan.request, outcome.param);
-  if (!callback || sdk.scan.abortReason) {
+  if (!callback || isAborted(sdk.scan)) {
     return undefined;
   }
   scan.sdk.state.bodyParams.markConfirmed(scan.endpoint, outcome.param);
@@ -760,7 +760,7 @@ async function probeOrRetry(
     roundWantsRetry(scan, probes, baselineCount) &&
     PREFIXABLE.has(param.source) &&
     !param.valuePrefix &&
-    !sdk.scan.abortReason;
+    !isAborted(sdk.scan);
   if (!shouldRetry) {
     return { probes, param };
   }
@@ -904,7 +904,7 @@ function noteUnconfirmed(
   reflectedIn: string[],
   hasBatchFailed: boolean,
 ): void {
-  if (hasBatchFailed || scan.sdk.scan.abortReason) {
+  if (hasBatchFailed || isAborted(scan.sdk.scan)) {
     return;
   }
   if (scan.sdk.state.bodyParams.recordUnconfirmed(scan.endpoint, param, reflectedIn)) {

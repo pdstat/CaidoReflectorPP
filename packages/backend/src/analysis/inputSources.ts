@@ -1,6 +1,6 @@
 import type { HttpRequest, HttpResponse, Exchange } from "#core/http";
 import type { AnalyzedReflectedParameter, RequestParameter } from "#core/types";
-import { isScanAborted, type ScanSdk } from "#core/scan";
+import { isScanAborted, type ScanSdk, whenAborted } from "#core/scan";
 import { buildEndpoint } from "#utils/http";
 import { addPair } from "#utils/query";
 import { randomValue } from "#utils/text";
@@ -167,7 +167,7 @@ export async function checkInputSources(
     return [];
   }
   discovered.add(endpoint);
-  sdk.scan.onAbort.push(() => discovered.delete(endpoint));
+  whenAborted(sdk.scan, () => discovered.delete(endpoint));
   const found = await discover(request, sdk);
   if (!found || found.params.length === 0) {
     return [];

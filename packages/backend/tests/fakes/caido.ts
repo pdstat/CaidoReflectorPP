@@ -1,6 +1,6 @@
 import { standardHooks } from "#core/hooks";
 import type { HttpBody, HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
-import type { Scan, ScanSdk } from "#core/scan";
+import { createScan, type Scan, type ScanSdk } from "#core/scan";
 import { configStore } from "#stores/configStore";
 import { engineStateStore } from "#stores/engineStateStore";
 
@@ -132,7 +132,7 @@ export function fakeExchange(
 
 /** A scan that has not been aborted, as ProbeLimiter.beginScan creates one. */
 function fakeScan(log: (message: string) => void = () => undefined): Scan {
-  return { id: 1, startedAt: 0, log, onAbort: [] };
+  return createScan(1, 0, log);
 }
 
 /** A scan SDK whose probes go straight to `send`, with no limiter. */

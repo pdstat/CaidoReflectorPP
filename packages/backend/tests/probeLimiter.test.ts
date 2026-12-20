@@ -1,3 +1,4 @@
+import { abortReason } from "#core/scan";
 import { scanSdk } from "#core/caido";
 import { ScanAbortedError } from "#core/scan";
 import {
@@ -201,7 +202,7 @@ describe("ProbeLimiter concurrency and ordering", () => {
     await flush();
     nth(calls, 1).settle(response(200));
     await expect(second).resolves.toBeDefined();
-    expect(scan.abortReason).toBeUndefined();
+    expect(abortReason(scan)).toBeUndefined();
   });
 });
 
@@ -216,7 +217,7 @@ describe("ProbeLimiter block handling", () => {
     await flush();
     nth(calls, 0).settle(response(429, { "Retry-After": "5" }));
     await expect(hit).rejects.toBeInstanceOf(ScanAbortedError);
-    expect(blocked.abortReason).toMatch(/HTTP 429/);
+    expect(abortReason(blocked)).toMatch(/HTTP 429/);
     await clock.advance(4_999);
     expect(calls).toHaveLength(1);
     await clock.advance(1);
@@ -252,7 +253,7 @@ describe("ProbeLimiter block handling", () => {
     await flush();
     nth(calls, 0).settle(response(503));
     await expect(pending).resolves.toBeDefined();
-    expect(plain.abortReason).toBeUndefined();
+    expect(abortReason(plain)).toBeUndefined();
 
     const retry = limiter.beginScan(log);
     const retryPending = limiter.send(send, spec("x.com"), retry);
@@ -285,7 +286,7 @@ describe("ProbeLimiter block handling", () => {
       call.settle(response(429, { "Retry-After": "1" }));
     }
     await expect(queued).rejects.toBeInstanceOf(ScanAbortedError);
-    expect(queuedScan.abortReason).toMatch(/circuit breaker open/);
+    expect(abortReason(queuedScan)).toMatch(/circuit breaker open/);
     expect(limiter.throttledHosts()).toEqual([
       expect.objectContaining({
         host: "x.com",
@@ -338,7 +339,7 @@ describe("ProbeLimiter deadlines", () => {
     const settled = pending.catch((error: unknown) => error);
     await clock.advance(LIMITS.queueWaitMs);
     expect(await settled).toBeInstanceOf(ScanAbortedError);
-    expect(starved.abortReason).toMatch(/deadline/);
+    expect(abortReason(starved)).toMatch(/deadline/);
   });
 
   test("probes sent after the scan deadline reject without reaching the network", async () => {
@@ -357,7 +358,7 @@ describe("ProbeLimiter deadlines", () => {
     const { limiter, log } = setup();
     const { send } = controllableSend();
     const scan = limiter.beginScan(log);
-    scan.abortReason = "test";
+    scan.abort("test");
     await expect(limiter.send(send, spec("x.com"), scan)).rejects.toThrow("Scan aborted: test");
     expect(send).not.toHaveBeenCalled();
   });

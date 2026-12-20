@@ -1,6 +1,6 @@
 import type { HttpRequest, HttpResponse } from "#core/http";
 import type { AnalyzedReflectedParameter, RequestParameter, SeverityTier } from "#core/types";
-import { isScanAborted, type ScanSdk } from "#core/scan";
+import { isScanAborted, type ScanSdk, whenAborted } from "#core/scan";
 import { buildEndpoint } from "#utils/http";
 import { encodeForSource, mutateParamValue } from "#utils/query";
 
@@ -385,7 +385,7 @@ export async function checkSsti(
   const base: Baseline = { text: responseText(response), code: response.getCode() };
   const mine: string[] = [];
   const probed = sdk.state.sstiParams;
-  sdk.scan.onAbort.push(() => {
+  whenAborted(sdk.scan, () => {
     for (const k of mine) {
       probed.delete(k);
     }
