@@ -1,3 +1,4 @@
+import { standardHooks } from "#core/hooks";
 import { headerParamsStore } from "#stores/paramStore";
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { redirectNameParams } from "#analysis/redirectNames";
@@ -100,7 +101,7 @@ describe("a redirect target taken from a pair name", () => {
 });
 
 describe("mutateParamValue on a pair name", () => {
-  const log = { console: { log: vi.fn() } };
+  const log = { hooks: standardHooks(vi.fn()) };
   function param(name: string) {
     return {
       key: "(param name)",

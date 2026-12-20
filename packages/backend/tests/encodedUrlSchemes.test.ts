@@ -1,9 +1,10 @@
+import { standardHooks } from "#core/hooks";
 import type { AnalyzedReflectedParameter } from "#core/types";
 import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 
 function sdk() {
-  return { console: { log: (): void => undefined, error: (): void => undefined } };
+  return { hooks: standardHooks((): void => undefined) };
 }
 
 describe("an encoded char in a data: URL", () => {

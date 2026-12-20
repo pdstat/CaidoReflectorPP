@@ -1,3 +1,4 @@
+import type { EngineHooks } from "#core/hooks";
 import type { HttpResponse, Exchange, ProbeSpec } from "#core/http";
 import type { RequestParameter } from "#core/types";
 import { randomValue, computeKeywordCounts } from "#utils/text";
@@ -9,7 +10,7 @@ import { isScanAborted } from "#net/probeLimiter";
 
 // The members of a scan's SDK that probing uses.
 interface SDKLike {
-  console: { log: (msg: string) => void };
+  hooks: EngineHooks;
   requests: { send(spec: ProbeSpec): Promise<Exchange> };
 }
 
@@ -33,7 +34,7 @@ export async function sendProbe(
     for (const param of params) {
       mutateParamValue(requestSpec, param, param.value ?? "", sdk);
     }
-    sdk.console.log(`[Reflector++] Sending probe request...`);
+    sdk.hooks.log(`[Reflector++] Sending probe request...`);
     return await sdk.requests.send(requestSpec);
   } catch (error) {
     if (isScanAborted(error)) {
@@ -111,7 +112,7 @@ async function tryBulkStabilise(run: AmbiguousRun): Promise<boolean> {
     return value === undefined ? param : { ...param, value };
   });
   try {
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++] Ambiguous params detected (${String(ambIdx.length)}). Sending bulk stabilisation probe...`,
     );
     const bulkProbe = await sendProbe(sdk, run.input.request.toSpec(), bulkParams);
@@ -122,20 +123,20 @@ async function tryBulkStabilise(run: AmbiguousRun): Promise<boolean> {
           param.value = value;
         }
       });
-      sdk.console.log(
+      sdk.hooks.log(
         "[Reflector++] Bulk stabilisation successful; adopted randomised values for all ambiguous params.",
       );
       run.input = bulkProbe;
       return true;
     }
-    sdk.console.log(
+    sdk.hooks.log(
       "[Reflector++] Bulk stabilisation not stable; falling back to per-parameter refinement.",
     );
   } catch (error) {
     if (isScanAborted(error)) {
       throw error;
     }
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++] Bulk stabilisation probe failed (${String(error)}); falling back to per-parameter refinement.`,
     );
   }
@@ -158,12 +159,12 @@ async function refineEachAmbiguous(run: AmbiguousRun): Promise<void> {
       if (isStableLikeBaseline(probe, run.baseline, sdk.options)) {
         param.value = value;
         run.input = probe;
-        sdk.console.log(
+        sdk.hooks.log(
           `[Reflector++] Stabilised ambiguous param "${param.key}" with randomised value.`,
         );
       } else if (echoes(probe.response, value, sdk.options)) {
         own.push({ param: { ...param, value }, response: probe.response });
-        sdk.console.log(`[Reflector++] "${param.key}" echoes a random value in another response`);
+        sdk.hooks.log(`[Reflector++] "${param.key}" echoes a random value in another response`);
       } else {
         errStore.addParam(endpoint, param);
       }

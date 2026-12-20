@@ -1,3 +1,4 @@
+import { standardHooks } from "#core/hooks";
 import type { HttpBody, HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
 import type { Scan, ScanSdk } from "#net/probeLimiter";
 import { configStore } from "#stores/configStore";
@@ -139,7 +140,7 @@ export function fakeScanSdk(
   log: (message: string) => void = () => undefined,
 ): ScanSdk {
   return {
-    console: { log },
+    hooks: standardHooks(log),
     requests: { send },
     scan: fakeScan(log),
     // Read live, so a test that changes configStore mid-way scans with the change.

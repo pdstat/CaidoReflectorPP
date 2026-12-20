@@ -67,7 +67,7 @@ async function send(
     if (isScanAborted(error)) {
       throw error;
     }
-    sdk.console.log(`[Reflector++] CRLF probe error for ${param.key}: ${String(error)}`);
+    sdk.hooks.log(`[Reflector++] CRLF probe error for ${param.key}: ${String(error)}`);
     return undefined;
   }
 }
@@ -169,7 +169,7 @@ export async function runCrlfLadder(
   const prefix = param.value ?? "";
   for (const variant of variantsFor(param)) {
     const name = `X-Rfl-${randomValue(MARKER_LENGTH)}`;
-    sdk.console.log(`[Reflector++] CRLF probe ${variant.label} for ${param.key}`);
+    sdk.hooks.log(`[Reflector++] CRLF probe ${variant.label} for ${param.key}`);
     const res = await send(sdk, request, param, `${prefix}${variant.decoded}${name}: 1`);
     if (!res) {
       return undefined;

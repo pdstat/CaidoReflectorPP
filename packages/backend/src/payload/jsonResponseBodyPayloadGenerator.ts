@@ -1,4 +1,4 @@
-import type { LogSdk } from "#core/types";
+import type { HookSdk } from "#core/hooks";
 import {
   decodeBasicHtmlEntities,
   decodeHtmlEntities,
@@ -80,7 +80,7 @@ class JsonResponseBodyPayloadGenerator {
     contextSet.add(ctx);
   }
 
-  public generate(sdk: LogSdk, reflectedValue: string): { payload: string[]; context: string[] } {
+  public generate(sdk: HookSdk, reflectedValue: string): { payload: string[]; context: string[] } {
     /**
      * Analyze the stored JSON body for the supplied reflected value.
      * Input: the original response body and the value that appeared back in it.
@@ -110,14 +110,14 @@ class JsonResponseBodyPayloadGenerator {
     if (contextSet.size === 0) {
       contextSet.add("jsonStructure");
     }
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++] Json payload generation contexts: ${Array.from(contextSet).join(", ")}`,
     );
     return { payload: Array.from(payloadSet), context: Array.from(contextSet) };
   }
 
   public detect(
-    sdk: LogSdk,
+    sdk: HookSdk,
     context: { context: string[] },
     prefix: string,
     payload: string,
@@ -132,7 +132,7 @@ class JsonResponseBodyPayloadGenerator {
      * Example: body `{ "count": REF }` with prefix "", payload "REF", suffix "}"
      * returns { context: "jsonStructure", char: "REF" }.
      */
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++] Json detect looking for payload=${payload} with prefix=${prefix} and suffix=${suffix}`,
     );
     const resultContexts = new Set<string>();
@@ -150,7 +150,7 @@ class JsonResponseBodyPayloadGenerator {
         resultContexts.add(ctx);
       }
     }
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++] Json detect payload=${payload} contexts=${Array.from(resultContexts).join(", ")}`,
     );
     return Array.from(resultContexts).map((ctx) => ({ char: payload, context: ctx }));

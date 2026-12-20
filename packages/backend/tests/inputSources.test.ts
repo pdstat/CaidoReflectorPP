@@ -1,3 +1,4 @@
+import { standardHooks } from "#core/hooks";
 import { checkInputSources, sourcesIn } from "#analysis/inputSources";
 import { addPair, encodeForSource, mutateParamValue, rewritePair } from "#utils/query";
 import { generateReport } from "#analysis/reporting";
@@ -128,7 +129,7 @@ describe("pairs", () => {
   }
 
   test("a parameter-name probe renames the pair, a raw-query probe sets its value", () => {
-    const sdk = { console: { log: () => {} } };
+    const sdk = { hooks: standardHooks(() => {}) };
     const named = specOf({ query: "a=1&n=v", body: "", method: "GET" });
     mutateParamValue(named, param("ParamName"), "p%3Cq", sdk);
     expect(named.getQuery()).toBe("a=1&p%3Cq=v");

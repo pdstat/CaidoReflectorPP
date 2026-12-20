@@ -1,5 +1,6 @@
 import type { ProbeSpec } from "#core/http";
-import type { LogSdk, ParamSource, RequestParameter } from "#core/types";
+import type { HookSdk } from "#core/hooks";
+import type { ParamSource, RequestParameter } from "#core/types";
 import { rewrap, unwrap } from "#utils/wrapped";
 import { randomValue } from "#utils/text";
 
@@ -424,7 +425,7 @@ export function mutateParamValue(
   requestSpec: ProbeSpec,
   param: RequestParameter,
   newValue: string,
-  sdk: LogSdk,
+  sdk: HookSdk,
 ): void {
   // A server that takes only values of its own shape gets the probe after that value.
   if (param.valuePrefix) {
@@ -433,6 +434,6 @@ export function mutateParamValue(
   try {
     mutatorFor(param.source)?.(requestSpec, param, newValue);
   } catch (error) {
-    sdk.console.log(`[Reflector++] mutateParamValue error: ${String(error)}`);
+    sdk.hooks.log(`[Reflector++] mutateParamValue error: ${String(error)}`);
   }
 }

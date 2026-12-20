@@ -1,5 +1,6 @@
 import type { HttpRequest, Exchange } from "#core/http";
-import type { AnalyzedReflectedParameter, LogSdk, RequestParameter, UrlSink } from "#core/types";
+import type { EngineHooks, HookSdk } from "#core/hooks";
+import type { AnalyzedReflectedParameter, RequestParameter, UrlSink } from "#core/types";
 import type { ScanSdk } from "#net/probeLimiter";
 import { findBaselineMatches, type BaselineMatch } from "#utils/text";
 import {
@@ -43,7 +44,6 @@ import {
   metaWithBody,
 } from "#analysis/charsetMeta";
 import { SEVERITY_ORDER } from "#core/types";
-import { yieldToHost } from "#utils/schedule";
 
 const JSON_MIME = "application/json";
 const RSC_FLIGHT_MIME = "text/x-component";
@@ -91,11 +91,11 @@ interface BodyScan {
   bodyText: string;
   tags: ReturnType<typeof getTags>;
   payloadGenerator: {
-    generate: (sdk: LogSdk, value: string) => GeneratedPayload;
+    generate: (sdk: HookSdk, value: string) => GeneratedPayload;
     // URL attributes holding a value, on an HTML page (Q4).
     urlSinksWith?: (value: string) => Array<{ url: string; sink: UrlSink }>;
     // Builds a script's lexer table over several turns, before generate (large bundles).
-    prepare?: () => Promise<void>;
+    prepare?: (hooks: EngineHooks) => Promise<void>;
   };
   baselineCode: number;
   endpoint: string;
@@ -125,7 +125,7 @@ export async function checkBodyReflections(
   reflectedOut: RequestParameter[] = [],
 ): Promise<ReflectedParameter[]> {
   const { request, response } = input;
-  sdk.console.log("[Reflector++] Checking parameters for reflection (payload-based)...");
+  sdk.hooks.log("[Reflector++] Checking parameters for reflection (payload-based)...");
   const endpoint = buildEndpoint(input.request);
 
   let requestParameters = enumerateRequestParameters(request.toSpec(), sdk, response.getCode());
@@ -278,18 +278,16 @@ async function checkParameter(
     return undefined;
   }
   if (errorParamsStore.get().paramErrored(endpoint, param)) {
-    sdk.console.log(
-      `[Reflector++] Skipping parameter "${param.key}" due to previous error tracking`,
-    );
+    sdk.hooks.log(`[Reflector++] Skipping parameter "${param.key}" due to previous error tracking`);
     return undefined;
   }
-  sdk.console.log(
+  sdk.hooks.log(
     `[Reflector++] Checking parameter "${param.key}" (source: ${param.source}, value: "${param.value}")`,
   );
 
   // Params start together: without a turn each, every param's baseline search (several
   // scans of the body when there is no literal echo) runs in one block.
-  await yieldToHost();
+  await sdk.hooks.yieldToHost();
   const baseline = findBaselineMatches(bodyText, param.value, param.source, sdk);
   if (baseline.matches.length === 0) {
     // An encoded echo matters where the browser decodes it (HTML); in a script or JSON
@@ -389,7 +387,7 @@ async function probeReflection(
   param: RequestParameter,
   baseline: BaselineMatch,
 ): Promise<ReflectedParameter | undefined> {
-  scan.sdk.console.log(
+  scan.sdk.hooks.log(
     `[Reflector++] Found ${String(baseline.matches.length)} baseline reflection(s) for "${param.key}"`,
   );
   const analysis = await analyseBaseline(scan, baseline, param.source === "Header");
@@ -436,8 +434,8 @@ async function analyseBaseline(
 ): Promise<BaselineAnalysis> {
   const { matches, needle } = baseline;
   // A turn of its own for the baseline analysis that follows (payload generation).
-  await yieldToHost();
-  await scan.payloadGenerator.prepare?.();
+  await scan.sdk.hooks.yieldToHost();
+  await scan.payloadGenerator.prepare?.(scan.sdk.hooks);
   const generated = scan.payloadGenerator.generate(scan.sdk, needle);
   const metaAt = metaTagAt(scan.bodyText, needle, matches);
   const withExtra = withExtraPayload(generated, extraProbeChars(scan, metaAt, isHeaderValue));
@@ -483,13 +481,13 @@ async function pathCountProbe(
   const { sdk, baselineCode } = scan;
   const result = await runCountProbe(sdk, scan.request, param);
   if (result && result.matches.length === 0) {
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++] Path segment "${param.key}" — count probe found 0 reflections, suppressing false positive (baseline had ${String(baseline.matches.length)} natural word matches)`,
     );
     return { result, isFalse: true };
   }
   if (result && result.code !== baselineCode) {
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++] Path segment "${param.key}" — count probe returned ${String(result.code)} (baseline ${String(baselineCode)}), suppressing error-page reflection`,
     );
     return { result, isFalse: true };
@@ -707,7 +705,7 @@ function unconfirmedFinding(outcome: ProbeOutcome, graded: Graded): ReflectedPar
   if (!scan.logUnconfirmed || !run.probes.reflected) {
     return undefined;
   }
-  scan.sdk.console.log(
+  scan.sdk.hooks.log(
     `[Reflector++] Logging unconfirmed reflection for "${outcome.param.key}" (probe markers reflected, no dangerous chars confirmed)`,
   );
   return {
@@ -768,7 +766,7 @@ async function probeOrRetry(
   if (!shouldRetry) {
     return { probes, param };
   }
-  sdk.console.log(
+  sdk.hooks.log(
     `[Reflector++] Probing "${param.key}" again after its value ` +
       `(${probes.reflected ? "fewer copies came back" : "no marker came back"})`,
   );
@@ -864,7 +862,7 @@ async function probedAttributeControl(
   }
   const count = await runCountProbe(scan.sdk, scan.request, param);
   if (!count || attributeControlAt(count.body, count.matches) !== attr) {
-    scan.sdk.console.log(
+    scan.sdk.hooks.log(
       `[Reflector++] "${param.key}" matched in a ${attr} attribute the probe ` +
         `marker did not reach; not an attribute gadget`,
     );
@@ -912,7 +910,7 @@ function noteUnconfirmed(
     return;
   }
   if (reqParamsStore.get().recordUnconfirmed(scan.endpoint, param, reflectedIn)) {
-    scan.sdk.console.log(
+    scan.sdk.hooks.log(
       `[Reflector++] "${param.key}" on ${scan.endpoint} capped after ` +
         `${String(UNCONFIRMED_VALUE_CAP)} unconfirmed values in {${reflectedIn.join(", ")}}; ` +
         `not probing new values there until reload`,

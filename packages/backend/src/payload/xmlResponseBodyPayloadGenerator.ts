@@ -1,4 +1,4 @@
-import type { LogSdk } from "#core/types";
+import type { HookSdk } from "#core/hooks";
 import { safeDecodeURIComponent } from "#utils/decode";
 
 // Payload generator for XML responses (application/xml, text/xml, RSS, Atom; Q16). The body
@@ -157,7 +157,7 @@ export class XmlResponseBodyPayloadGenerator {
     return out;
   }
 
-  public generate(sdk: LogSdk, reflectedValue: string): { payload: string[]; context: string[] } {
+  public generate(sdk: HookSdk, reflectedValue: string): { payload: string[]; context: string[] } {
     const decoded = safeDecodeURIComponent(reflectedValue);
     const contexts = new Set([
       ...this.contextsOf(reflectedValue, 0),
@@ -172,21 +172,19 @@ export class XmlResponseBodyPayloadGenerator {
         payload.add(char);
       }
     }
-    sdk.console.log(`[Reflector++] XML payload generation contexts: ${[...contexts].join(", ")}`);
+    sdk.hooks.log(`[Reflector++] XML payload generation contexts: ${[...contexts].join(", ")}`);
     return { payload: [...payload], context: [...contexts] };
   }
 
   public detect(
-    sdk: LogSdk,
+    sdk: HookSdk,
     _context: { context: string[] },
     prefix: string,
     payload: string,
     suffix: string,
   ): Array<{ char: string; context: string }> {
     const found = this.contextsOf(`${prefix}${payload}${suffix}`, prefix.length);
-    sdk.console.log(
-      `[Reflector++] XML detect payload=${payload} contexts=${[...found].join(", ")}`,
-    );
+    sdk.hooks.log(`[Reflector++] XML detect payload=${payload} contexts=${[...found].join(", ")}`);
     return [...found].map((context) => ({ char: payload, context }));
   }
 }
@@ -200,13 +198,13 @@ export class SseResponseBodyPayloadGenerator {
     this.body = body;
   }
 
-  public generate(sdk: LogSdk, _reflectedValue: string): { payload: string[]; context: string[] } {
-    sdk.console.log("[Reflector++] Event stream payload generation");
+  public generate(sdk: HookSdk, _reflectedValue: string): { payload: string[]; context: string[] } {
+    sdk.hooks.log("[Reflector++] Event stream payload generation");
     return { payload: ["\n", "\r"], context: ["eventStream"] };
   }
 
   public detect(
-    _sdk: LogSdk,
+    _sdk: HookSdk,
     _context: { context: string[] },
     prefix: string,
     payload: string,

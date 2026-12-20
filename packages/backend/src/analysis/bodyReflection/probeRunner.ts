@@ -5,12 +5,7 @@ import type { HttpRequest, Exchange } from "#core/http";
 import { randomValue, findMatches } from "#utils/text";
 import { PAREN_FREE_CHARS } from "#core/constants";
 import { encodeForSource, mutateParamValue } from "#utils/query";
-import {
-  bodyScannable,
-  isEventStream,
-  isXmlContentType,
-  type ContentTypeOptions,
-} from "#utils/http";
+import { bodyScannable, isEventStream, isXmlContentType } from "#utils/http";
 import { allowedDetectionContextsFor, isLiteralContext } from "#utils/contexts";
 import { classifySeverity } from "#analysis/scoring";
 import { CONTEXT, prettyPrintContext, toCanonical } from "#analysis/contextMap";
@@ -57,7 +52,6 @@ import {
 import { CHARSET_ESCAPES } from "#analysis/charsetMeta";
 import { getTags } from "#analysis/bodyReflection/context";
 import { resolveBestContext } from "#analysis/bodyReflection/contextResolution";
-import { yieldToHost } from "#utils/schedule";
 import { isScanAborted, probeLimiter, type ScanSdk } from "#net/probeLimiter";
 
 const LESS_THAN = "<";
@@ -77,7 +71,7 @@ const ESCAPED_OUTCOME = "escaped";
 const JSON_IN_QUOTE = "jsonInQuote";
 
 // The SDK surface the probe runner uses: logging, and probes sent through the limiter.
-type ProbeSdk = Pick<ScanSdk, "console" | "options" | "requests">;
+type ProbeSdk = Pick<ScanSdk, "hooks" | "options" | "requests">;
 
 type HtmlPage = InstanceType<typeof ResponseBodyPayloadGenerator>;
 
@@ -257,7 +251,7 @@ async function backslashQuoteCombo(
   const suf = randomValue(AFFIX_LEN);
   const probeSpec = request.toSpec();
   mutateParamValue(probeSpec, param, pre + encodeForSource(param, "\\" + quote) + suf, sdk);
-  sdk.console.log(`[Reflector++] Combo probe \\${quote} for ${param.key}`);
+  sdk.hooks.log(`[Reflector++] Combo probe \\${quote} for ${param.key}`);
   try {
     const probe = await sdk.requests.send(probeSpec);
     const body: string = probe.response.getBody()?.toText() || "";
@@ -265,11 +259,11 @@ async function backslashQuoteCombo(
       ? new JsResponseBodyPayloadGenerator(body)
       : new ResponseBodyPayloadGenerator(body);
     if (generator instanceof JsResponseBodyPayloadGenerator && body.includes(suf)) {
-      await generator.prepare();
+      await generator.prepare(sdk.hooks);
     }
     return comboVerdict(generator, body, pre, suf);
   } catch (error) {
-    sdk.console.log(`[Reflector++] Combo probe error: ${String(error)}`);
+    sdk.hooks.log(`[Reflector++] Combo probe error: ${String(error)}`);
     return "inconclusive";
   }
 }
@@ -307,7 +301,7 @@ async function scriptCloseOutcome(
     String(markers[0]) +
     forms.map((form, i) => encodeForSource(param, form) + String(markers[i + 1])).join("");
   mutateParamValue(probeSpec, param, value, sdk);
-  sdk.console.log(`[Reflector++] Script-close combo probe for ${param.key}`);
+  sdk.hooks.log(`[Reflector++] Script-close combo probe for ${param.key}`);
   try {
     const probe = await sdk.requests.send(probeSpec);
     const body: string = probe.response.getBody()?.toText() || "";
@@ -323,7 +317,7 @@ async function scriptCloseOutcome(
     }
     return markers.every((marker) => body.includes(marker)) ? "escaped" : "inconclusive";
   } catch (error) {
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++] Script-close combo probe error for ${param.key}: ${String(error)}`,
     );
     return "inconclusive";
@@ -362,7 +356,7 @@ async function runSchemeLadder(
     const marker = randomValue(MARKER_LEN);
     const probeSpec = request.toSpec();
     mutateParamValue(probeSpec, param, encodeForSource(param, variant) + marker, sdk);
-    sdk.console.log(`[Reflector++] Scheme probe ${JSON.stringify(variant)} for ${param.key}`);
+    sdk.hooks.log(`[Reflector++] Scheme probe ${JSON.stringify(variant)} for ${param.key}`);
     try {
       const probe = await sdk.requests.send(probeSpec);
       const body: string = probe.response.getBody()?.toText() || "";
@@ -374,7 +368,7 @@ async function runSchemeLadder(
         }
       }
     } catch (error) {
-      sdk.console.log(`[Reflector++] Scheme probe error for ${param.key}: ${String(error)}`);
+      sdk.hooks.log(`[Reflector++] Scheme probe error for ${param.key}: ${String(error)}`);
       break;
     }
   }
@@ -412,7 +406,7 @@ async function applySchemeLadder(
   if (state.confirmed && rank <= SEVERITY_RANK[severityOf(state.bestContext, state.chars)]) {
     return;
   }
-  sdk.console.log(
+  sdk.hooks.log(
     `[Reflector++] ${param.key}: ${JSON.stringify(variant)} runs as javascript: (${target})`,
   );
   adoptFinding(state, label, [variant]);
@@ -478,13 +472,13 @@ async function runUrlControlProbe(
     encodeForSource(param, "//" + marker + URL_CONTROL_PROBE_SUFFIX),
     sdk,
   );
-  sdk.console.log(`[Reflector++] URL host probe for ${param.key}`);
+  sdk.hooks.log(`[Reflector++] URL host probe for ${param.key}`);
   let body: string;
   try {
     const probe = await sdk.requests.send(probeSpec);
     body = probe.response.getBody()?.toText() || "";
   } catch (error) {
-    sdk.console.log(`[Reflector++] URL host probe error for ${param.key}: ${String(error)}`);
+    sdk.hooks.log(`[Reflector++] URL host probe error for ${param.key}: ${String(error)}`);
     return undefined;
   }
   const found: Array<{ position: UrlControlPosition; sink: UrlSink }> = [];
@@ -588,7 +582,7 @@ async function applyUrlControl(
   if (keepsFinding(state, SEVERITY_RANK[urlControlSeverity(label)])) {
     return;
   }
-  sdk.console.log(`[Reflector++] ${param.key}: ${label}`);
+  sdk.hooks.log(`[Reflector++] ${param.key}: ${label}`);
   state.confirmed = true;
   state.bestContext = label;
   if (label === probed && label.startsWith(URL_HOST_LABEL)) {
@@ -625,7 +619,7 @@ async function scriptsWith(
       .map((script) => ({ script, index: script.indexOf(marker) }))
       .filter((hit) => hit.index >= 0);
   } catch (error) {
-    sdk.console.log(`[Reflector++] Script sink probe error for ${param.key}: ${String(error)}`);
+    sdk.hooks.log(`[Reflector++] Script sink probe error for ${param.key}: ${String(error)}`);
     return undefined;
   }
 }
@@ -650,7 +644,7 @@ async function runSinkProbe(
     randomValue(PART_MARKER_LEN),
     randomValue(PART_MARKER_LEN),
   ];
-  sdk.console.log(`[Reflector++] Script sink probe for ${param.key}`);
+  sdk.hooks.log(`[Reflector++] Script sink probe for ${param.key}`);
   const found = await scriptsWith(sdk, request, param, `${pre}<${mid}'${mid2}"${suf}`, pre);
   for (const { script, index } of found ?? []) {
     const sink = jsSinkAt(script, index);
@@ -716,7 +710,7 @@ async function runAccessProbe(
     randomValue(PART_MARKER_LEN),
     randomValue(PART_MARKER_LEN),
   ];
-  sdk.console.log(`[Reflector++] AngularJS expression probe for ${param.key}`);
+  sdk.hooks.log(`[Reflector++] AngularJS expression probe for ${param.key}`);
   const found = await scriptsWith(sdk, request, param, `${pre}.${mid}[${mid2}]${suf}`, pre);
   const first = found?.[0];
   if (!first) {
@@ -802,7 +796,7 @@ async function applyJsSink(
   if (keepsFinding(state, SEVERITY_RANK[jsSinkSeverity(label, chars)])) {
     return;
   }
-  sdk.console.log(`[Reflector++] ${param.key}: ${label}`);
+  sdk.hooks.log(`[Reflector++] ${param.key}: ${label}`);
   adoptFinding(state, label, chars);
 }
 
@@ -846,13 +840,13 @@ async function applyCsti(
     encodeForSource(param, `${marks.p}{{${marks.a}}}${marks.b}(${marks.c}<%${marks.s}`),
     sdk,
   );
-  sdk.console.log(`[Reflector++] Template probe for ${param.key}`);
+  sdk.hooks.log(`[Reflector++] Template probe for ${param.key}`);
   let body: string;
   try {
     const probe = await sdk.requests.send(probeSpec);
     body = probe.response.getBody()?.toText() || "";
   } catch (error) {
-    sdk.console.log(`[Reflector++] Template probe error for ${param.key}: ${String(error)}`);
+    sdk.hooks.log(`[Reflector++] Template probe error for ${param.key}: ${String(error)}`);
     return;
   }
   const page = new ResponseBodyPayloadGenerator(body);
@@ -863,7 +857,7 @@ async function applyCsti(
   if (keepsOverTemplate(state, SEVERITY_RANK[cstiSeverity(found.label)])) {
     return;
   }
-  sdk.console.log(`[Reflector++] ${param.key}: ${found.label}`);
+  sdk.hooks.log(`[Reflector++] ${param.key}: ${found.label}`);
   adoptFinding(state, found.label, found.chars);
 }
 
@@ -958,7 +952,7 @@ function sendMarkerBatches(
       .join("");
     const probeSpec = request.toSpec();
     mutateParamValue(probeSpec, param, injected, sdk);
-    sdk.console.log(`[Reflector++] Probing ${param.key} with batch [${batch.join(", ")}]`);
+    sdk.hooks.log(`[Reflector++] Probing ${param.key} with batch [${batch.join(", ")}]`);
     const outcome = sdk.requests.send(probeSpec).then(
       (probe) => ({ probe }),
       (error: unknown) => ({ error }),
@@ -1044,29 +1038,25 @@ function htmlPageOf(response: object, body: string): HtmlPage {
 // Waits for a turn of its own to build the probe's detector (a full HTML parse on a page),
 // then for another before the analysis, so neither holds the runtime with the other. A
 // script detector lexes over turns of its own, when the batch's first marker came back.
-async function readyToAnalyse(
-  probe: Exchange,
-  markers: Marker[],
-  options: ContentTypeOptions,
-): Promise<void> {
-  await yieldToHost();
+async function readyToAnalyse(probe: Exchange, markers: Marker[], sdk: ProbeSdk): Promise<void> {
+  await sdk.hooks.yieldToHost();
   if (
     !bodyScannable(
       probe.response.getHeader(CONTENT_TYPE_HEADER),
       probe.response.getHeader("X-Content-Type-Options"),
-      options,
+      sdk.options,
     )
   ) {
     return;
   }
   const detector = detectorFor(probe);
-  await yieldToHost();
+  await sdk.hooks.yieldToHost();
   if (!("prepare" in detector) || !markers[0]) {
     return;
   }
   const body: string = probe.response.getBody()?.toText() || "";
   if (body.includes(markers[0].pre)) {
-    await detector.prepare();
+    await detector.prepare(sdk.hooks);
   }
 }
 
@@ -1087,7 +1077,7 @@ function liveEncodedDetections(
   }
   const out = detectPg
     .detect(
-      { console: sdk.console },
+      { hooks: sdk.hooks },
       { context: contextInfo.context },
       marker.pre,
       marker.ch,
@@ -1187,9 +1177,7 @@ function analyseProbe(reader: ProbeReader, markers: Marker[], probe: Exchange): 
   const ctHeader = probe.response.getHeader(CONTENT_TYPE_HEADER);
   const nosniffHeader = probe.response.getHeader("X-Content-Type-Options");
   if (!bodyScannable(ctHeader, nosniffHeader, reader.sdk.options)) {
-    reader.sdk.console.log(
-      "[Reflector++] Probe response content-type gating failed, skipping batch",
-    );
+    reader.sdk.hooks.log("[Reflector++] Probe response content-type gating failed, skipping batch");
     return [];
   }
   const probeBody: string = probe.response.getBody()?.toText() || "";
@@ -1197,7 +1185,7 @@ function analyseProbe(reader: ProbeReader, markers: Marker[], probe: Exchange): 
   const detectPg = detectorStartingAt(probe, probeStart);
   const isSealedInString = landedInJsonString(reader.state, detectPg, probeStart);
   if (isSealedInString) {
-    reader.sdk.console.log(`[Reflector++] ${reader.param.key} probe landed inside a JSON string`);
+    reader.sdk.hooks.log(`[Reflector++] ${reader.param.key} probe landed inside a JSON string`);
   }
   const scan: MarkerScan = {
     ...reader,
@@ -1276,7 +1264,7 @@ function markerDetections(
   let detections: Detections =
     encodedDetections ??
     scan.detectPg.detect(
-      { console: scan.sdk.console },
+      { hooks: scan.sdk.hooks },
       { context: scan.contextInfo.context },
       marker.pre,
       marker.ch,
@@ -1287,7 +1275,7 @@ function markerDetections(
     "isQuoteInertInScript" in scan.detectPg &&
     scan.detectPg.isQuoteInertInScript(scan.probeStart, marker.pre, marker.ch, marker.suf)
   ) {
-    scan.sdk.console.log(
+    scan.sdk.hooks.log(
       `[Reflector++] "${marker.ch}" for ${scan.param.key} sits in a foreign-quote JS string; inert`,
     );
     detections = detections.filter((detection) => !JS_STRING_DETECTIONS.has(detection.context));
@@ -1447,7 +1435,7 @@ async function runParenFreeProbe(
   const value = first + PAREN_FREE_CHARS.map((char, i) => char + (marks[i + 1] ?? "")).join("");
   const probeSpec = request.toSpec();
   mutateParamValue(probeSpec, param, encodeForSource(param, value), sdk);
-  sdk.console.log(`[Reflector++] Paren-free call probe for ${param.key}`);
+  sdk.hooks.log(`[Reflector++] Paren-free call probe for ${param.key}`);
   try {
     const probe = await sdk.requests.send(probeSpec);
     const body: string = probe.response.getBody()?.toText() || "";
@@ -1462,7 +1450,7 @@ async function runParenFreeProbe(
     if (isScanAborted(error)) {
       throw error;
     }
-    sdk.console.log(`[Reflector++] Paren-free call probe error for ${param.key}: ${String(error)}`);
+    sdk.hooks.log(`[Reflector++] Paren-free call probe error for ${param.key}: ${String(error)}`);
     return [];
   }
 }
@@ -1566,7 +1554,7 @@ async function landedContext(
     if (isScanAborted(error)) {
       throw error;
     }
-    sdk.console.log(`[Reflector++] Context probe for ${param.key} failed: ${String(error)}`);
+    sdk.hooks.log(`[Reflector++] Context probe for ${param.key} failed: ${String(error)}`);
     return undefined;
   }
   return landedAt(sdk, probe, marker);
@@ -1619,7 +1607,7 @@ async function relocate(
   if (!landed) {
     return contextInfo;
   }
-  target.sdk.console.log(
+  target.sdk.hooks.log(
     `[Reflector++] ${target.param.key} markers came back only in ${landed.label}, ` +
       `not in ${state.bestContext} (a baseline match where the param never reaches)`,
   );
@@ -1700,7 +1688,7 @@ async function bisectBlocked(
   if ("error" in settled || !markersIn(settled.probe, [plain])) {
     return { live, refused };
   }
-  run.sdk.console.log(
+  run.sdk.hooks.log(
     `[Reflector++] ${run.param.key}: a request was refused; splitting it to find what passes`,
   );
   let pending = blocked.filter((group) => group.length > 1);
@@ -1713,7 +1701,7 @@ async function bisectBlocked(
       if ("error" in one) {
         continue;
       }
-      await readyToAnalyse(one.probe, markers, run.sdk.options);
+      await readyToAnalyse(one.probe, markers, run.sdk);
       live.push(...analyseProbe(run, markers, one.probe));
       if (markersIn(one.probe, markers)) {
         continue;
@@ -1818,7 +1806,7 @@ async function runAlternates(
   }
   const chars = sweepChars(run.request, run.contextInfo, run.state, payload);
   if (chars.length < payload.length) {
-    run.sdk.console.log(
+    run.sdk.hooks.log(
       `[Reflector++] ${run.param.key}: domain backlogged; sweeping only [${chars.join(", ")}]`,
     );
   }
@@ -1829,12 +1817,12 @@ async function runAlternates(
   for (const { markers: batch, outcome } of sent) {
     const settled = await outcome;
     if ("error" in settled) {
-      run.sdk.console.log(
+      run.sdk.hooks.log(
         `[Reflector++] Alternate probe error for ${run.param.key}: ${String(settled.error)}`,
       );
       continue;
     }
-    await readyToAnalyse(settled.probe, batch, run.sdk.options);
+    await readyToAnalyse(settled.probe, batch, run.sdk);
     noteLive(live, analyseProbe(run, batch, settled.probe));
     if (!markersIn(settled.probe, batch)) {
       blocked.push(batch);
@@ -1844,7 +1832,7 @@ async function runAlternates(
   noteLive(live, split.live);
   const variants = liveVariants(markers, live);
   if (Object.keys(variants).length) {
-    run.sdk.console.log(`[Reflector++] ${run.param.key} lets through ${JSON.stringify(variants)}`);
+    run.sdk.hooks.log(`[Reflector++] ${run.param.key} lets through ${JSON.stringify(variants)}`);
   }
   return { variants, refused: split.refused.length };
 }
@@ -1953,7 +1941,7 @@ async function readBatches(
       if ("error" in settled) {
         throw settled.error;
       }
-      await readyToAnalyse(settled.probe, markers, target.sdk.options);
+      await readyToAnalyse(settled.probe, markers, target.sdk);
       if (i === 0 && markers[0]) {
         readout.firstBatchCount = countMarker(settled.probe, markers[0].pre, target.sdk);
         readout.firstProbe = settled.probe;
@@ -1964,7 +1952,7 @@ async function readBatches(
       }
     } catch (error) {
       readout.hasBatchFailed = true;
-      target.sdk.console.log(`[Reflector++] Probe error for ${target.param.key}: ${String(error)}`);
+      target.sdk.hooks.log(`[Reflector++] Probe error for ${target.param.key}: ${String(error)}`);
     }
   }
   return readout;
@@ -1994,7 +1982,7 @@ async function checkBackslashCombo(target: ProbeTarget, verdict: Verdict): Promi
     if (outcome === "sealed") {
       successfulChars.delete("\\");
     }
-    target.sdk.console.log(
+    target.sdk.hooks.log(
       `[Reflector++] Combo \\${enclosingQuote} for ${target.param.key}: ${outcome}`,
     );
   }
@@ -2015,13 +2003,13 @@ async function checkScriptClose(
     // markup: there the escaped "</" only rules out the "</script>" breakout.
     const isTemplate = /\(template\)/i.test(bestContext);
     const dropped = isTemplate ? "/" : "<";
-    target.sdk.console.log(
+    target.sdk.hooks.log(
       `[Reflector++] "</script>" escaped for ${target.param.key}; dropping "${dropped}"`,
     );
     successfulChars.delete(dropped);
   }
   if (typeof scriptClose === "object") {
-    target.sdk.console.log(
+    target.sdk.hooks.log(
       `[Reflector++] Only "${scriptClose.form}" breaks out for ${target.param.key}`,
     );
     const close: EncodingVariant = {
@@ -2233,16 +2221,14 @@ export async function runCountProbe(
   const marker = randomValue(COUNT_MARKER_LEN);
   const probeSpec = request.toSpec();
   mutateParamValue(probeSpec, param, marker, sdk);
-  sdk.console.log(`[Reflector++] Count probe for "${param.key}" with marker ${marker}`);
+  sdk.hooks.log(`[Reflector++] Count probe for "${param.key}" with marker ${marker}`);
   try {
     const probe = await sdk.requests.send(probeSpec);
     const result = countMarker(probe, marker, sdk);
-    sdk.console.log(
-      `[Reflector++] Count probe found ${String(result.matches.length)} reflection(s)`,
-    );
+    sdk.hooks.log(`[Reflector++] Count probe found ${String(result.matches.length)} reflection(s)`);
     return result;
   } catch (error) {
-    sdk.console.log(`[Reflector++] Count probe error for ${param.key}: ${String(error)}`);
+    sdk.hooks.log(`[Reflector++] Count probe error for ${param.key}: ${String(error)}`);
     return undefined;
   }
 }

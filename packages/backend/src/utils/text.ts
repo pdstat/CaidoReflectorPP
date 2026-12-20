@@ -1,5 +1,6 @@
 // Text & encoding related helpers
-import type { LogSdk, ParamSource, ServerDecoder } from "#core/types";
+import type { HookSdk } from "#core/hooks";
+import type { ParamSource, ServerDecoder } from "#core/types";
 import {
   decodeCssEscapes,
   decodeHtmlEntitiesOnce,
@@ -94,7 +95,7 @@ export function findMatches(
   text: string | undefined,
   substring: string,
   isFromProbe = false,
-  sdk?: LogSdk,
+  sdk?: HookSdk,
 ): Array<[number, number]> {
   if (!text) {
     return [];
@@ -117,7 +118,7 @@ export function findMatches(
   }
 
   if (sdk) {
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++] No literal matches for "${substring}", trying URL-decoded variants`,
     );
   }
@@ -259,7 +260,7 @@ export function findBaselineMatches(
   text: string | undefined,
   value: string,
   source: ParamSource | undefined,
-  sdk?: LogSdk,
+  sdk?: HookSdk,
 ): BaselineMatch {
   const matches = findMatches(text, value, false, sdk);
   const first = matches[0];
@@ -274,7 +275,7 @@ export function findBaselineMatches(
     if (found.length === 0) {
       continue;
     }
-    sdk?.console.log(`[Reflector++] "${value}" reflects after server ${form.decodedBy} decoding`);
+    sdk?.hooks.log(`[Reflector++] "${value}" reflects after server ${form.decodedBy} decoding`);
     return { matches: found, ...form };
   }
   return { matches: [], needle: value };

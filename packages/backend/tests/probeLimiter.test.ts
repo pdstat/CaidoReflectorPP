@@ -439,10 +439,11 @@ describe("parseRetryAfter", () => {
 });
 
 describe("scanSdk", () => {
-  test("routes requests.send through the limiter with timeouts; keeps console", async () => {
+  test("routes requests.send through the limiter with timeouts; logs to the console", async () => {
     const send = vi.fn(() => Promise.resolve(response(200)));
+    const consoleLog = vi.fn();
     const raw: PluginSdk = {
-      console: { log: vi.fn(), error: vi.fn() },
+      console: { log: consoleLog, error: vi.fn() },
       requests: { send },
       findings: { create: vi.fn() },
     };
@@ -451,7 +452,8 @@ describe("scanSdk", () => {
     const sdk = scanSdk(raw, scan, DEFAULT_ENGINE_OPTIONS, limiter);
     await sdk.requests.send(spec("x.com"));
     expect(send).toHaveBeenCalledWith(expect.anything(), { timeouts: SEND_TIMEOUTS });
-    expect(sdk.console).toBe(raw.console);
+    sdk.hooks.log("probe sent");
+    expect(consoleLog).toHaveBeenCalledWith("probe sent");
     expect(sdk.scan).toBe(scan);
   });
 });

@@ -1,6 +1,6 @@
-import type { LogSdk } from "#core/types";
+import type { HookSdk } from "#core/hooks";
 import { JsLexer } from "#payload/jsQuoteTable";
-import { yieldToHost } from "#utils/schedule";
+import type { EngineHooks } from "#core/hooks";
 import { decodeJsHexUnicodeEscapes, safeDecodeURIComponent } from "#utils/decode";
 
 // prepare() lexes for about this long per turn, checking the clock every LEX_STEPS steps
@@ -54,16 +54,16 @@ class JsResponseBodyPayloadGenerator {
    * multi-megabyte bundle takes seconds to lex in QuickJS. Await it before generate(),
    * detect() or isInScriptOutsideString() on a large body.
    */
-  public async prepare(): Promise<void> {
+  public async prepare(hooks: EngineHooks): Promise<void> {
     const lexer = this.lexerOf();
     while (!lexer.done) {
-      const until = Date.now() + LEX_MS_PER_TURN;
+      const until = hooks.now() + LEX_MS_PER_TURN;
       let isFinished = lexer.advance(LEX_STEPS);
-      while (!isFinished && Date.now() < until) {
+      while (!isFinished && hooks.now() < until) {
         isFinished = lexer.advance(LEX_STEPS);
       }
       if (!isFinished) {
-        await yieldToHost();
+        await hooks.yieldToHost();
       }
     }
   }
@@ -101,7 +101,7 @@ class JsResponseBodyPayloadGenerator {
     return Array.from(set);
   }
 
-  public generate(sdk: LogSdk, reflectedValue: string): { payload: string[]; context: string[] } {
+  public generate(sdk: HookSdk, reflectedValue: string): { payload: string[]; context: string[] } {
     // Dangerous-only probe set: string/template breakout, code injection, and the
     // "<" + "/" pair used to detect a "</script>" escape (scored high, not critical,
     // for an external script). No benign chars -- any survivor is a real breakout, so
@@ -138,7 +138,7 @@ class JsResponseBodyPayloadGenerator {
     if (contextSet.size === 0) {
       contextSet.add("js");
     }
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++] JS payload generation contexts: ${Array.from(contextSet).join(", ")}`,
     );
     return { payload: Array.from(payloadSet), context: Array.from(contextSet) };
@@ -159,7 +159,7 @@ class JsResponseBodyPayloadGenerator {
   }
 
   public detect(
-    sdk: LogSdk,
+    sdk: HookSdk,
     _context: { context: string[] },
     prefix: string,
     payload: string,
@@ -185,7 +185,7 @@ class JsResponseBodyPayloadGenerator {
         }
       }
     }
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++] JS detect payload=${payload} contexts=${Array.from(resultContexts).join(", ")}`,
     );
     return Array.from(resultContexts).map((ctx) => ({ char: payload, context: ctx }));

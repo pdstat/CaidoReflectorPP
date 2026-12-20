@@ -1,8 +1,9 @@
+import { standardHooks } from "#core/hooks";
 // __tests__/payloadGenerator.spec.ts
 import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
 
 function sdk() {
-  return { console: { log: vi.fn() } };
+  return { hooks: standardHooks(vi.fn()) };
 }
 
 const SAMPLE_HTML = `
@@ -38,7 +39,7 @@ describe("PayloadGenerator.detect()", () => {
       const suffix = "XYZ".toUpperCase();
       // But the source contains lowercase (preabcxyzsuf)
       const res = gen.detect(
-        { console: { log: () => {} } },
+        { hooks: standardHooks(() => {}) },
         { context: ["jsInQuote"] },
         prefix,
         "",

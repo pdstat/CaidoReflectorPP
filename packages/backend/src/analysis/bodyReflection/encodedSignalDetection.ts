@@ -4,7 +4,7 @@
 import { encVariants, findMatches, matchTags } from "#utils/text";
 import { addEncodedSignal } from "#analysis/encodedSignalsStore";
 import { CONTEXT } from "#analysis/contextMap";
-import type { LogSdk } from "#core/types";
+import type { HookSdk } from "#core/hooks";
 
 // Decodes JSON \uXXXX escapes. An escaped backslash (\\) is kept as is, so "\\u0041" stays
 // the literal text \u0041 rather than becoming "A".
@@ -29,7 +29,7 @@ interface EncodedHits {
   jsonUnicode: number;
 }
 
-function jsonUnicodeHitCount(sdk: LogSdk, value: string, bodyText: string): number {
+function jsonUnicodeHitCount(sdk: HookSdk, value: string, bodyText: string): number {
   let count = 0;
   for (const tag of matchTags(bodyText, "script", JSON_SCRIPT)) {
     // The value has no literal echo anywhere in the body (the caller checked), so a match
@@ -44,7 +44,7 @@ function jsonUnicodeHitCount(sdk: LogSdk, value: string, bodyText: string): numb
 }
 
 function recordEncodedHits(
-  sdk: LogSdk,
+  sdk: HookSdk,
   input: object,
   param: EchoedParam,
   hits: EncodedHits,
@@ -70,14 +70,14 @@ function recordEncodedHits(
     evidence,
     count: hits.url + hits.html + hits.jsonUnicode,
   });
-  sdk.console.log(
+  sdk.hooks.log(
     `[Reflector++] Encoded-only echo recorded for "${param.key}" (${contexts.join(", ")})`,
   );
 }
 
 /** Records an encoded-only signal, and returns true, when the body echoes the value only encoded. */
 export function detectEncodedOnly(
-  sdk: LogSdk,
+  sdk: HookSdk,
   input: object,
   param: EchoedParam,
   bodyText: string,

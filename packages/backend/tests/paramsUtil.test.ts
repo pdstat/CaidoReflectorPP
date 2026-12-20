@@ -1,3 +1,4 @@
+import { standardHooks } from "#core/hooks";
 import { enumerateRequestParameters } from "#utils/params";
 import { DEFAULT_ENGINE_OPTIONS } from "#core/options";
 import type { ProbeSpec } from "#core/http";
@@ -42,7 +43,7 @@ function makeSpec(opts: Partial<SpecOptions> = {}): ProbeSpec {
 
 // Minimal SDK mock capturing console logs
 function makeSdk() {
-  return { console: { log: vi.fn() }, options: { ...DEFAULT_ENGINE_OPTIONS } };
+  return { hooks: standardHooks(vi.fn()), options: { ...DEFAULT_ENGINE_OPTIONS } };
 }
 
 // Utility: create new endpoint variation to avoid store collision when desired
@@ -119,7 +120,7 @@ describe("enumerateRequestParameters", () => {
     const spec = makeSpec();
     const out = enumerateRequestParameters(spec, sdk, 200, true);
     expect(out).toHaveLength(0);
-    expect(sdk.console.log).toHaveBeenCalledWith("[Reflector++] No (new) parameters found");
+    expect(sdk.hooks.log).toHaveBeenCalledWith("[Reflector++] No (new) parameters found");
   });
 
   test("ignores query pair without =", () => {

@@ -1,10 +1,11 @@
+import { standardHooks } from "#core/hooks";
 import { mutateParamValue } from "#utils/query";
 import type { ParamSource, RequestParameter } from "#core/types";
 import type { ProbeSpec } from "#core/http";
 import { fakeSpec, type FakeHeaders } from "#fakes/caido";
 
 function sdk() {
-  return { console: { log: vi.fn() } };
+  return { hooks: standardHooks(vi.fn()) };
 }
 
 interface SpecState {

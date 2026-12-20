@@ -262,7 +262,7 @@ export async function confirmHeaderReflection(
     const combinedValue = encodeForSource(param, prefix + canary + plan.injectedValue);
     const valueEnd = plan.markers[plan.markers.length - 1]?.suf ?? canary;
     const probeParams: RequestParameter[] = [{ ...param, value: combinedValue }];
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++] Sending header confirmation request for parameter "${param.key}" with canary ${canary} and ${String(plan.markers.length)} header probes`,
     );
     const result: Exchange = await sendProbe(sdk, requestSpec, probeParams);
@@ -277,7 +277,7 @@ export async function confirmHeaderReflection(
       allowedChars = confirmedChars(newHeaders, plan.markers, confirmed);
     } catch (error) {
       hasFailed = true;
-      sdk.console.log(`[Reflector++] Error reading headers for confirmation: ${String(error)}`);
+      sdk.hooks.log(`[Reflector++] Error reading headers for confirmation: ${String(error)}`);
     }
     const probeServed = servedOf(result.response);
     return {
@@ -290,7 +290,7 @@ export async function confirmHeaderReflection(
       probeServed,
     };
   } catch (error) {
-    sdk.console.log(`[Reflector++] Error confirming header reflection: ${String(error)}`);
+    sdk.hooks.log(`[Reflector++] Error confirming header reflection: ${String(error)}`);
     return {
       confirmed: [],
       allowedChars: [],
@@ -384,7 +384,7 @@ function recordHeaderOutcome(
     }
     tested.markConfirmed(track.endpoint, confirmedAs);
   } else if (tested.recordUnconfirmed(track.endpoint, param, headerContexts)) {
-    track.sdk.console.log(
+    track.sdk.hooks.log(
       `[Reflector++] "${param.key}" on ${track.endpoint} capped after ` +
         `${String(UNCONFIRMED_VALUE_CAP)} unconfirmed values in headers {${headerContexts.join(", ")}}; ` +
         `not probing new values there until reload`,
@@ -508,7 +508,7 @@ async function sendRedirectShape(
     if (isScanAborted(error)) {
       throw error;
     }
-    sdk.console.log(`[Reflector++] Redirect probe for "${param.key}" failed: ${String(error)}`);
+    sdk.hooks.log(`[Reflector++] Redirect probe for "${param.key}" failed: ${String(error)}`);
     return {
       confirmed: [],
       allowedChars: [],
@@ -644,7 +644,7 @@ async function probeHeaderValue(
   if (isSettledReach(reach)) {
     return probe;
   }
-  sdk.console.log(
+  sdk.hooks.log(
     `[Reflector++] "${param.key}" probing redirect targets (plain probe ${reachText(reach)})`,
   );
   const best = await probeRedirectTarget(request, param, potential, sdk, { ...ctx, plain: probe });

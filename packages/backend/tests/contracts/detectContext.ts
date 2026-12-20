@@ -1,13 +1,13 @@
 import { resolveBestContext } from "#analysis/bodyReflection/contextResolution";
 import { toCanonical } from "#analysis/contextMap";
 import { EVENT_STREAM, xmlLabel } from "#analysis/xmlSse";
-import type { LogSdk } from "#core/types";
+import { standardHooks, type HookSdk } from "#core/hooks";
 import JsResponseBodyPayloadGenerator from "#payload/jsResponseBodyPayloadGenerator";
 import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
 import { XmlResponseBodyPayloadGenerator } from "#payload/xmlResponseBodyPayloadGenerator";
 
 export const MARKER = "FUZZ_pAr1tY7q";
-const SILENT: LogSdk = { console: { log: () => undefined } };
+const SILENT: HookSdk = { hooks: standardHooks(() => undefined) };
 
 export type ResponseKind = "html" | "js" | "xml" | "sse";
 

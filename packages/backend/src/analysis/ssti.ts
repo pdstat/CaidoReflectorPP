@@ -266,7 +266,7 @@ async function sendSstiProbe(
     if (isScanAborted(error)) {
       throw error;
     }
-    sdk.console.log(`[Reflector++] SSTI probe error for ${param.key}: ${String(error)}`);
+    sdk.hooks.log(`[Reflector++] SSTI probe error for ${param.key}: ${String(error)}`);
     return undefined;
   }
   return outcomeOf(probe, { text, code }, base);
@@ -317,7 +317,7 @@ async function probeParam(
   if (!first.engine && !first.crashed) {
     return undefined;
   }
-  sdk.console.log(`[Reflector++] SSTI polyglot errored for ${param.key}; probing each syntax`);
+  sdk.hooks.log(`[Reflector++] SSTI polyglot errored for ${param.key}; probing each syntax`);
   return probeEachSyntax(param, first, (probe) => sendSstiProbe(sdk, request, param, probe, base));
 }
 

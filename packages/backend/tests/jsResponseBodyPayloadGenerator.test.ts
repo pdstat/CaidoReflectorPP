@@ -1,7 +1,8 @@
+import { standardHooks } from "#core/hooks";
 import JsResponseBodyPayloadGenerator from "#payload/jsResponseBodyPayloadGenerator";
 
 function sdk() {
-  return { console: { log: vi.fn() } };
+  return { hooks: standardHooks(vi.fn()) };
 }
 
 function det(body: string, prefix: string, payload: string, suffix: string) {
@@ -174,7 +175,7 @@ describe("JsResponseBodyPayloadGenerator.prepare()", () => {
 
   test("gives the same answers as lexing in one go", async () => {
     const prepared = new JsResponseBodyPayloadGenerator(body);
-    await prepared.prepare();
+    await prepared.prepare(sdk().hooks);
     const fresh = new JsResponseBodyPayloadGenerator(body);
     expect(prepared.generate(sdk(), "REF")).toEqual(fresh.generate(sdk(), "REF"));
     expect(prepared.detect(sdk(), { context: [] }, "REF", "", "")).toEqual(

@@ -5,7 +5,7 @@ import { isScanAborted, type ScanSdk } from "#net/probeLimiter";
 import { buildEndpoint } from "#utils/http";
 import { addPair } from "#utils/query";
 import { randomValue } from "#utils/text";
-import { yieldToHost } from "#utils/schedule";
+import type { EngineHooks } from "#core/hooks";
 import { checkBodyParams } from "#analysis/bodyReflection/bodyReflection";
 import { checkHeaderReflections } from "#analysis/headerReflection";
 
@@ -85,7 +85,7 @@ export function servedFromCache(response: HttpResponse): boolean {
 // A cache in front of the response stored it or would: it reports a cache status or an Age,
 // or the response's own headers let a shared cache keep it. A response marked private or
 // no-store counts only when a cache demonstrably served it anyway.
-export function isCacheable(response: HttpResponse): boolean {
+export function isCacheable(response: HttpResponse, now: number): boolean {
   if (headerText(response, "vary")?.includes("*")) {
     return false;
   }
@@ -106,14 +106,18 @@ export function isCacheable(response: HttpResponse): boolean {
   if (isFresh !== undefined) {
     return isFresh;
   }
-  return isUnexpired(headerText(response, "expires"), headerText(response, "date"));
+  return isUnexpired(headerText(response, "expires"), headerText(response, "date"), now);
 }
 
-// An Expires later than the response's Date, or than now when it has none.
-function isUnexpired(expiresText: string | undefined, dateText: string | undefined): boolean {
+// An Expires later than the response's Date, or than `now` when it has none.
+function isUnexpired(
+  expiresText: string | undefined,
+  dateText: string | undefined,
+  now: number,
+): boolean {
   const expires = Date.parse(expiresText ?? "");
-  const now = Date.parse(dateText ?? "") || Date.now();
-  return !Number.isNaN(expires) && expires > now;
+  const sentAt = Date.parse(dateText ?? "") || now;
+  return !Number.isNaN(expires) && expires > sentAt;
 }
 
 // Response headers a cached copy of the attacker's value can do nothing with: another
@@ -142,8 +146,9 @@ export function applyCacheability(
   reflections: AnalyzedReflectedParameter[],
   request: HttpRequest,
   response: HttpResponse,
+  now: number,
 ): AnalyzedReflectedParameter[] {
-  if (request.getMethod() !== GET || !isCacheable(response)) {
+  if (request.getMethod() !== GET || !isCacheable(response, now)) {
     return reflections;
   }
   const vary = (headerText(response, "vary") ?? "").split(",").map((header) => header.trim());
@@ -179,11 +184,15 @@ const LOWERCASE_SLICE = 1_048_576;
 // a needle at once; the rest are looked for one lowercased slice per turn, the slices
 // overlapping by a needle's length so a match across a boundary is found. Lowercasing a
 // multi-megabyte body in one call holds QuickJS for hundreds of milliseconds.
-export async function containsIgnoringCase(body: string, needles: string[]): Promise<boolean[]> {
+export async function containsIgnoringCase(
+  body: string,
+  needles: string[],
+  hooks: EngineHooks,
+): Promise<boolean[]> {
   const found = needles.map((needle) => body.includes(needle));
   const overlap = Math.max(0, ...needles.map((needle) => needle.length));
   for (let offset = 0; offset < body.length && !found.every(Boolean); offset += LOWERCASE_SLICE) {
-    await yieldToHost();
+    await hooks.yieldToHost();
     const lower = body.slice(Math.max(0, offset - overlap), offset + LOWERCASE_SLICE).toLowerCase();
     needles.forEach((needle, i) => {
       if (!found[i] && lower.includes(needle)) {
@@ -194,11 +203,15 @@ export async function containsIgnoringCase(body: string, needles: string[]): Pro
   return found;
 }
 
-async function hitsIn(response: HttpResponse, params: RequestParameter[]): Promise<Hit[]> {
+async function hitsIn(
+  response: HttpResponse,
+  params: RequestParameter[],
+  hooks: EngineHooks,
+): Promise<Hit[]> {
   const body = response.getBody()?.toText() ?? "";
   const headers = headerValues(response);
   const markers = params.map((param) => (param.value ?? "").toLowerCase());
-  const inBody = await containsIgnoringCase(body, markers);
+  const inBody = await containsIgnoringCase(body, markers, hooks);
   return params
     .map((param, i) => ({
       param,
@@ -230,14 +243,14 @@ async function discover(
   try {
     const probe = await sdk.requests.send(spec);
     const code = probe.response.getCode();
-    const found = await hitsIn(probe.response, params);
+    const found = await hitsIn(probe.response, params, sdk.hooks);
     const hits = found.map((hit) => ({ ...hit, param: { ...hit.param, code } }));
     return hits.length ? { input: probe, hits } : undefined;
   } catch (error) {
     if (isScanAborted(error)) {
       throw error;
     }
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++] Cache header probe failed for ${buildEndpoint(request)}: ${String(error)}`,
     );
     return undefined;
@@ -335,7 +348,7 @@ export async function checkCacheHeaders(
     if (!found) {
       continue;
     }
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++] ${endpoint} reflects ${found.hits.map((hit) => hit.param.key).join(", ")}`,
     );
     out.push(...(await probeFound(found, sdk, shouldLogUnconfirmed, scan)));

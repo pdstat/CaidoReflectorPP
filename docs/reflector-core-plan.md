@@ -26,7 +26,9 @@ with a suite diff.
       so a settings change applies from the next scan. Probe limits stay in `configStore`
       until step 7. The engine list gains `core/options`, `utils/http` and
       `analysis/redirectNames`
-- [ ] 5. Hooks: logger (in place of `console.log`), yield (`yieldToHost`), random, clock
+- [ ] 5. Hooks (`core/hooks.ts`, `EngineHooks` on the scan SDK): logger (in place of
+      `console.log`), yield (`yieldToHost`) and clock are in; random, which reaches about 60
+      marker builders, is the rest of the step
 - [ ] 6. Engine context, part 1: param and error stores, the caches of `cache.ts`, `ssti.ts`,
       `inputSources.ts`, the `probeRunner` WeakMaps
 - [ ] 7. Engine context, part 2: probe limiter, JSONP and CSP correlation maps
