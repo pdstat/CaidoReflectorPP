@@ -12,3 +12,14 @@ declare class URL {
 declare function setTimeout(handler: () => void, timeout?: number): unknown;
 
 declare function clearTimeout(handle: unknown): void;
+
+declare class AbortSignal {
+  readonly aborted: boolean;
+  readonly reason: unknown;
+  addEventListener(type: "abort", listener: () => void, options?: { once?: boolean }): void;
+}
+
+declare class AbortController {
+  readonly signal: AbortSignal;
+  abort(reason?: unknown): void;
+}

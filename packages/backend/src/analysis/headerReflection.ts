@@ -17,7 +17,7 @@ import {
   type PageScheme,
 } from "#analysis/redirectAnalysis";
 import { type RedirectShape, type RedirectSite, redirectShapes } from "#analysis/redirectShapes";
-import { isScanAborted, type ScanSdk } from "#core/scan";
+import { isScanAborted, type ScanSdk, whenAborted, isAborted } from "#core/scan";
 import { buildEndpoint, pageSchemeOf } from "#utils/http";
 import { UNCONFIRMED_VALUE_CAP } from "#core/constants";
 import { contentTypeControl } from "#analysis/contentType";
@@ -569,19 +569,16 @@ async function probeRedirectTarget(
     }
     return bestRank === SEVERITY_ORDER.high;
   }
-  function isAborted(): boolean {
-    return Boolean(sdk.scan.abortReason);
-  }
   const canary = `hdrcanary${randomValue(sdk.hooks, CANARY_LENGTH)}`;
   for (const shape of redirectShapes(param, original, canary, siteOf(request))) {
-    if (isAborted()) {
+    if (isAborted(sdk.scan)) {
       return best;
     }
     if (consider(await sendRedirectShape(request, param, redirects, sdk, { shape, canary }))) {
       return best;
     }
   }
-  if (isAborted() || redirectReach(ctx.plain, ctx)) {
+  if (isAborted(sdk.scan) || redirectReach(ctx.plain, ctx)) {
     return best;
   }
   consider(await confirmHeaderReflection(request, param, potential, sdk, original));
@@ -607,7 +604,7 @@ async function proveFullUrl(
   const original = decodedNeedle(ctx.needles);
   const canary = `hdrcanary${randomValue(sdk.hooks, CANARY_LENGTH)}`;
   for (const shape of redirectShapes(param, original, canary, siteOf(request))) {
-    if (sdk.scan.abortReason) {
+    if (isAborted(sdk.scan)) {
       break;
     }
     const probe = await sendRedirectShape(request, param, redirects, sdk, { shape, canary });
@@ -630,7 +627,7 @@ async function probeHeaderValue(
   ctx: RedirectContext,
 ): Promise<HeaderProbe> {
   const probe = await confirmHeaderReflection(request, param, potential, sdk);
-  if (probe.failed || Boolean(sdk.scan.abortReason)) {
+  if (probe.failed || isAborted(sdk.scan)) {
     return probe;
   }
   if (!potential.some((header) => REDIRECT_HEADER.test(header))) {
@@ -922,7 +919,7 @@ function headerScan(request: HttpRequest, response: HttpResponse, sdk: ScanSdk):
   // Params probed here are deduped across requests; if this scan is later dropped they
   // are released so the next request retests them.
   const track: HeaderTracking = { sdk, endpoint: buildEndpoint(request), probed: [] };
-  sdk.scan.onAbort.push(() => {
+  whenAborted(sdk.scan, () => {
     track.sdk.state.headerParams.release(track.endpoint, track.probed);
   });
   const scheme = pageSchemeOf(request);
@@ -946,7 +943,7 @@ async function probeParam(
     hdrs,
     scheme,
   });
-  if (probe.failed || track.sdk.scan.abortReason) {
+  if (probe.failed || isAborted(track.sdk.scan)) {
     return undefined;
   }
   if (probe.confirmed.length === 0) {

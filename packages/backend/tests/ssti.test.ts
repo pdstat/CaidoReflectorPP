@@ -1,3 +1,4 @@
+import { createScan } from "#core/scan";
 import {
   buildSstiProbe,
   checkSsti,
@@ -166,10 +167,8 @@ describe("checkSsti", () => {
     expect(sends).toBe(1);
     await checkSsti(request, response, sdk, params);
     expect(sends).toBe(1);
-    for (const undo of scan.onAbort) {
-      undo();
-    }
-    await checkSsti(request, response, sdk, params);
+    scan.abort("test");
+    await checkSsti(request, response, { ...sdk, scan: createScan(2, 0, () => undefined) }, params);
     expect(sends).toBe(2);
   });
 });

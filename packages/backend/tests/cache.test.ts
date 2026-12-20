@@ -1,3 +1,4 @@
+import { createScan } from "#core/scan";
 import {
   applyCacheability,
   checkCacheHeaders,
@@ -376,10 +377,9 @@ describe("each endpoint is probed once per session", () => {
     expect(first).toBeGreaterThan(0);
     await checkCacheHeaders(srv.request, sdk, false, { body: true, headers: true });
     expect(srv.sent.length).toBe(first);
-    for (const undo of sdk.scan.onAbort) {
-      undo();
-    }
-    await checkCacheHeaders(srv.request, sdk, false, { body: true, headers: true });
+    sdk.scan.abort("test");
+    const next = { ...sdk, scan: createScan(2, 0, () => undefined) };
+    await checkCacheHeaders(srv.request, next, false, { body: true, headers: true });
     expect(srv.sent.length).toBe(2 * first);
   });
 });

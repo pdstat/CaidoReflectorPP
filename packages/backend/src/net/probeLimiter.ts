@@ -1,5 +1,5 @@
 import { type HttpResponse, type Exchange, type ProbeSpec } from "#core/http";
-import { ScanAbortedError, type Log, type Scan } from "#core/scan";
+import { ScanAbortedError, abortReason, createScan, type Log, type Scan } from "#core/scan";
 import { hostKey } from "#net/hostKey";
 
 // Every probe the plugin sends goes through ProbeLimiter, which shares limits per
@@ -153,7 +153,7 @@ export class ProbeLimiter {
   ) {}
 
   beginScan(log: Log): Scan {
-    return { id: this.nextScanId++, startedAt: this.clock.now(), log, onAbort: [] };
+    return createScan(this.nextScanId++, this.clock.now(), log);
   }
 
   /**
@@ -164,8 +164,9 @@ export class ProbeLimiter {
    *     breaker is open, or this probe was answered with a block signal.
    */
   send(rawSend: RawSend, spec: ProbeSpec, scan: Scan): Promise<Exchange> {
-    if (scan.abortReason) {
-      return Promise.reject(new ScanAbortedError(scan.abortReason));
+    const reason = abortReason(scan);
+    if (reason !== undefined) {
+      return Promise.reject(new ScanAbortedError(reason));
     }
     const state = this.stateFor(hostKey(spec.getHost()));
     if (state.breakerUntil > this.clock.now()) {
@@ -294,11 +295,11 @@ export class ProbeLimiter {
   // Marks the scan aborted, rejects its queued probes on this domain, and returns the
   // error for the caller to reject with.
   private abort(state: HostState, scan: Scan, reason: string): ScanAbortedError {
-    if (!scan.abortReason) {
-      scan.abortReason = reason;
+    if (!scan.signal.aborted) {
+      scan.abort(reason);
       scan.log(`[Reflector++] Scan ${String(scan.id)} aborted: ${reason}`);
     }
-    const err = new ScanAbortedError(scan.abortReason);
+    const err = new ScanAbortedError(abortReason(scan) ?? reason);
     const kept: Pending[] = [];
     for (const queued of state.queue) {
       if (queued.scan === scan) {

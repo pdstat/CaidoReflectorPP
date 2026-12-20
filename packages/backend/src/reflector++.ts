@@ -34,7 +34,7 @@ import { CONTEXT, prettyPrintContext } from "#analysis/contextMap";
 import { getEncodedSignals } from "#analysis/encodedSignalsStore";
 import { configStore } from "#stores/configStore";
 import type { EngineOptions } from "#core/options";
-import { isScanAborted, type Scan, type ScanSdk } from "#core/scan";
+import { isScanAborted, type Scan, type ScanSdk, abortReason } from "#core/scan";
 import { scanRetries } from "#stores/scanRetryStore";
 import { engineStateStore } from "#stores/engineStateStore";
 
@@ -51,12 +51,9 @@ function firstHeaderValue(raw: unknown): string | undefined {
 
 // An aborted scan's partial results are discarded; it runs once more when its domain is idle.
 function dropAbortedScan(scan: Scan, sdk: PluginSdk, input: Exchange, attempt: number): void {
-  for (const release of scan.onAbort) {
-    release();
-  }
   const outcome = scanRetries.dropped(input, attempt);
   sdk.console.log(
-    `[Reflector++] Scan ${String(scan.id)} dropped (${String(scan.abortReason)}); ` +
+    `[Reflector++] Scan ${String(scan.id)} dropped (${String(abortReason(scan))}); ` +
       (outcome === "pending"
         ? "it runs again when the domain is idle"
         : "missed, not retried again"),
@@ -123,7 +120,7 @@ export async function run(input: Exchange, sdk: PluginSdk, attempt = 0): Promise
   );
   // A probe failure can be swallowed inside the checks, so the scan's own flag is the
   // authority: an aborted scan's results are partial and must not become a finding.
-  if (!results || scan.abortReason) {
+  if (!results || scan.signal.aborted) {
     dropAbortedScan(scan, sdk, input, attempt);
     return;
   }

@@ -38,8 +38,10 @@ with a suite diff.
       into `EngineState`; the limiter takes its limits from a callback the integrator
       supplies. `Scan`, `ScanSdk` and the abort error move to `core/scan.ts`, and the Caido
       glue `scanSdk` to `core/caido.ts`. The whole analysis tree is now in the engine list
-- [ ] 8. `AbortSignal` replaces `scan.onAbort` and `abortReason`; the plugin turns its 90 s
-      deadline into a signal; scan retries stay in the plugin
+- [x] 8. `AbortSignal` replaces `scan.onAbort` and `abortReason`: each `Scan` carries a
+      signal the limiter aborts with the reason, and `whenAborted` releases recorded state on
+      it. The 90 s deadline stays in the limiter, which counts it from the scan's first
+      dispatch; scan retries stay in the plugin. A host signal joins at `scan()` (step 10)
 - [ ] 9. `Transport.send(spec, { signal })` with capabilities defaulting to Caido's; report
       advice follows the capabilities
 - [ ] 10. `engine.scan()` runs the pipeline of `run()`; the plugin keeps the gate, the `log*`
