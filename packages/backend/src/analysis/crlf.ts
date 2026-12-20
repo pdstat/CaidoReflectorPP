@@ -108,7 +108,7 @@ async function bodyRendered(
   prefix: string,
   lineBreak: string,
 ): Promise<"rendered" | "redirect" | "absent"> {
-  const marker = randomValue(MARKER_LENGTH);
+  const marker = randomValue(sdk.hooks, MARKER_LENGTH);
   const res = await send(sdk, request, param, `${prefix}${lineBreak}${lineBreak}<b>${marker}</b>`);
   // A split body starts with the markup; a body that echoes the value holds it mid-text.
   const bodyText = res?.getBody()?.toText() ?? "";
@@ -133,7 +133,7 @@ async function contentTypeOverrides(
   param: RequestParameter,
   lineBreak: string,
 ): Promise<boolean> {
-  const marker = randomValue(MARKER_LENGTH);
+  const marker = randomValue(sdk.hooks, MARKER_LENGTH);
   const prefix = param.value ?? "";
   const injected = `${prefix}<b>${marker}</b>${lineBreak}Content-Type: text/html;rfl=${marker}`;
   const res = await send(sdk, request, param, injected);
@@ -168,7 +168,7 @@ export async function runCrlfLadder(
 ): Promise<CrlfResult | undefined> {
   const prefix = param.value ?? "";
   for (const variant of variantsFor(param)) {
-    const name = `X-Rfl-${randomValue(MARKER_LENGTH)}`;
+    const name = `X-Rfl-${randomValue(sdk.hooks, MARKER_LENGTH)}`;
     sdk.hooks.log(`[Reflector++] CRLF probe ${variant.label} for ${param.key}`);
     const res = await send(sdk, request, param, `${prefix}${variant.decoded}${name}: 1`);
     if (!res) {

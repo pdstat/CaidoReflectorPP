@@ -1,5 +1,5 @@
 // Text & encoding related helpers
-import type { HookSdk } from "#core/hooks";
+import type { EngineHooks, HookSdk } from "#core/hooks";
 import type { ParamSource, ServerDecoder } from "#core/types";
 import {
   decodeCssEscapes,
@@ -15,12 +15,15 @@ const ASCII_LOWER_BIT = 0x20;
 
 // Starts with a letter: a marker that lands in a tag-name position ("<VAL") must still
 // open a tag, and "<" followed by a digit is parsed as text.
-export function randomValue(length = DEFAULT_RANDOM_LENGTH): string {
+export function randomValue(
+  hooks: Pick<EngineHooks, "random">,
+  length = DEFAULT_RANDOM_LENGTH,
+): string {
   const letters = "abcdefghijklmnopqrstuvwxyz";
   const chars = letters + "0123456789";
-  let out = length > 0 ? letters.charAt(Math.floor(Math.random() * letters.length)) : "";
+  let out = length > 0 ? letters.charAt(Math.floor(hooks.random() * letters.length)) : "";
   for (let i = 1; i < length; i++) {
-    out += chars.charAt(Math.floor(Math.random() * chars.length));
+    out += chars.charAt(Math.floor(hooks.random() * chars.length));
   }
   return out;
 }

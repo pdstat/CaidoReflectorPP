@@ -1,3 +1,4 @@
+import type { EngineHooks } from "#core/hooks";
 // Context-aware payload generation & detection for response header reflections.
 // Mirrors the philosophy of body reflection probing but simplified for headers.
 import { randomValue } from "#utils/text";
@@ -33,7 +34,11 @@ const HEADER_CHARSETS: Record<string, string[]> = {
 
 // eslint-disable-next-line @typescript-eslint/no-extraneous-class -- tests spy on its methods
 export class ResponseHeaderPayloadGenerator {
-  static buildPlan(headerNames: string[], extraChars: string[] = []): HeaderProbePlan {
+  static buildPlan(
+    hooks: Pick<EngineHooks, "random">,
+    headerNames: string[],
+    extraChars: string[] = [],
+  ): HeaderProbePlan {
     const needed = new Set<string>();
     for (const headerName of headerNames) {
       const charset = HEADER_CHARSETS[headerName.toLowerCase()];
@@ -45,8 +50,8 @@ export class ResponseHeaderPayloadGenerator {
     // Deterministic order
     const chars = Array.from(needed.values());
     const markers: HeaderProbeMarker[] = chars.map((char) => {
-      const pre = randomValue();
-      const suf = randomValue();
+      const pre = randomValue(hooks);
+      const suf = randomValue(hooks);
       // Raw: the caller encodes the whole probe once, as its source needs (encodeForSource).
       const needle = pre + char + suf;
       return { ch: char, pre, suf, needle };

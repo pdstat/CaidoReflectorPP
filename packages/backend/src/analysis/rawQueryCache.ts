@@ -68,16 +68,20 @@ async function queryKeying(
   probe: Probe,
   discoveryPair: string,
 ): Promise<"unkeyed" | "keyed" | undefined> {
-  const first = randomValue(MARKER_LENGTH);
+  const first = randomValue(probe.sdk.hooks, MARKER_LENGTH);
   const echoed = `${first}${ENCODED_QUOTE}${first}`;
-  const firstBody = await sendPair(probe, randomValue(), echoed);
+  const firstBody = await sendPair(probe, randomValue(probe.sdk.hooks), echoed);
   if (firstBody === undefined) {
     return undefined;
   }
   if (!firstBody.includes(echoed)) {
     return firstBody.includes(discoveryPair) ? "unkeyed" : undefined;
   }
-  const secondBody = await sendPair(probe, randomValue(), randomValue(MARKER_LENGTH));
+  const secondBody = await sendPair(
+    probe,
+    randomValue(probe.sdk.hooks),
+    randomValue(probe.sdk.hooks, MARKER_LENGTH),
+  );
   if (secondBody === undefined) {
     return undefined;
   }
@@ -87,8 +91,11 @@ async function queryKeying(
 // The query writes a letter percent-encoded, as Caido leaves it (it encodes " ' < > itself):
 // a cache that serves the plain-letter query that copy decodes the query before keying it.
 async function encodedKeying(probe: Probe): Promise<RawQueryCache | undefined> {
-  const name = randomValue();
-  const [before, after] = [randomValue(MARKER_LENGTH), randomValue(MARKER_LENGTH)];
+  const name = randomValue(probe.sdk.hooks);
+  const [before, after] = [
+    randomValue(probe.sdk.hooks, MARKER_LENGTH),
+    randomValue(probe.sdk.hooks, MARKER_LENGTH),
+  ];
   const encoded = `${before}${ENCODED_LETTER}${after}`;
   const encodedBody = await sendPair(probe, name, encoded);
   if (!encodedBody?.includes(encoded)) {

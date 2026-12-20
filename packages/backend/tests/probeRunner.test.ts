@@ -16,7 +16,7 @@ vi.mock("#utils/text", async (importOriginal) => {
   const actual = await importOriginal<typeof TextModule>();
   return {
     ...actual,
-    randomValue: vi.fn((len: number = 8) => "R".repeat(len)),
+    randomValue: vi.fn((_hooks: unknown, len: number = 8) => "R".repeat(len)),
   };
 });
 

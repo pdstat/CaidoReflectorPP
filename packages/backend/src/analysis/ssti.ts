@@ -59,7 +59,7 @@ function expression(syntax: TemplateSyntax, left: number, right: number): string
 // Random four-digit factors give seven- or eight-digit products, unique per syntax. A letter
 // separates the expressions, so a server that strips the delimiters cannot run one product
 // into the next expression's digits. Razor goes first: it reads "x@(" as an email address.
-export function buildSstiProbe(indices: number[], rand: () => number = Math.random): SstiProbe {
+export function buildSstiProbe(indices: number[], rand: () => number): SstiProbe {
   const products = new Map<number, string>();
   const parts: string[] = [];
   for (const i of indices) {
@@ -306,7 +306,7 @@ async function probeParam(
   param: RequestParameter,
   base: Baseline,
 ): Promise<AnalyzedReflectedParameter | undefined> {
-  const poly = buildSstiProbe(ALL_SYNTAXES);
+  const poly = buildSstiProbe(ALL_SYNTAXES, sdk.hooks.random);
   const first = await sendSstiProbe(sdk, request, param, poly, base);
   if (!first) {
     return undefined;
@@ -318,19 +318,21 @@ async function probeParam(
     return undefined;
   }
   sdk.hooks.log(`[Reflector++] SSTI polyglot errored for ${param.key}; probing each syntax`);
-  return probeEachSyntax(param, first, (probe) => sendSstiProbe(sdk, request, param, probe, base));
+  return probeEachSyntax(param, first, (indices) =>
+    sendSstiProbe(sdk, request, param, buildSstiProbe(indices, sdk.hooks.random), base),
+  );
 }
 
 async function probeEachSyntax(
   param: RequestParameter,
   first: ProbeOutcome,
-  send: (probe: SstiProbe) => Promise<ProbeOutcome | undefined>,
+  send: (indices: number[]) => Promise<ProbeOutcome | undefined>,
 ): Promise<AnalyzedReflectedParameter | undefined> {
   let engine = first.engine;
   let evidence = first.evidence;
   const failing: number[] = [];
   for (const i of ALL_SYNTAXES) {
-    const one = await send(buildSstiProbe([i]));
+    const one = await send([i]);
     if (!one) {
       return undefined;
     }

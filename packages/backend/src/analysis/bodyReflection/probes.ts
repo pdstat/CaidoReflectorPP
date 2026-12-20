@@ -105,7 +105,7 @@ async function tryBulkStabilise(run: AmbiguousRun): Promise<boolean> {
   const { sdk, params, ambIdx } = run;
   const randomised = new Map<number, string>();
   for (const idx of ambIdx) {
-    randomised.set(idx, randomValue());
+    randomised.set(idx, randomValue(sdk.hooks));
   }
   const bulkParams: RequestParameter[] = params.map((param, idx) => {
     const value = randomised.get(idx);
@@ -152,7 +152,7 @@ async function refineEachAmbiguous(run: AmbiguousRun): Promise<void> {
     if (!run.ambIdx.includes(i) || errStore.paramErrored(endpoint, param)) {
       continue;
     }
-    const value = randomValue();
+    const value = randomValue(sdk.hooks);
     const mutated = params.map((param, idx) => (idx === i ? { ...param, value } : param));
     try {
       const probe = await sendProbe(sdk, run.input.request.toSpec(), mutated);

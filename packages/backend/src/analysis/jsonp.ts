@@ -89,8 +89,8 @@ export async function probeCallback(
   request: HttpRequest,
   param: RequestParameter,
 ): Promise<{ dot: boolean } | undefined> {
-  const first = randomValue(CALLBACK_PART_LENGTH);
-  const second = randomValue(CALLBACK_PART_LENGTH);
+  const first = randomValue(sdk.hooks, CALLBACK_PART_LENGTH);
+  const second = randomValue(sdk.hooks, CALLBACK_PART_LENGTH);
   const spec = request.toSpec();
   mutateParamValue(spec, param, encodeForSource(param, `${first}.${second}`), sdk);
   try {

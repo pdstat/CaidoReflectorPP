@@ -1,3 +1,4 @@
+import type { EngineHooks } from "#core/hooks";
 // Probe execution logic extracted from bodyReflection.ts for clarity and testability.
 // Handles batching, stability assessment, detection, and successful character harvesting.
 
@@ -247,8 +248,8 @@ async function backslashQuoteCombo(
   param: RequestParameter,
   quote: string,
 ): Promise<ComboOutcome> {
-  const pre = randomValue(AFFIX_LEN);
-  const suf = randomValue(AFFIX_LEN);
+  const pre = randomValue(sdk.hooks, AFFIX_LEN);
+  const suf = randomValue(sdk.hooks, AFFIX_LEN);
   const probeSpec = request.toSpec();
   mutateParamValue(probeSpec, param, pre + encodeForSource(param, "\\" + quote) + suf, sdk);
   sdk.hooks.log(`[Reflector++] Combo probe \\${quote} for ${param.key}`);
@@ -295,7 +296,10 @@ async function scriptCloseOutcome(
   param: RequestParameter,
 ): Promise<ScriptCloseOutcome> {
   const forms = ["</script>", ...SCRIPT_CLOSE_FORMS.map((entry) => entry.form)];
-  const markers = [randomValue(AFFIX_LEN), ...forms.map(() => randomValue(AFFIX_LEN))];
+  const markers = [
+    randomValue(sdk.hooks, AFFIX_LEN),
+    ...forms.map(() => randomValue(sdk.hooks, AFFIX_LEN)),
+  ];
   const probeSpec = request.toSpec();
   const value =
     String(markers[0]) +
@@ -353,7 +357,7 @@ async function runSchemeLadder(
 ): Promise<SchemeHit[]> {
   const hits: SchemeHit[] = [];
   for (const variant of SCHEME_VARIANTS) {
-    const marker = randomValue(MARKER_LEN);
+    const marker = randomValue(sdk.hooks, MARKER_LEN);
     const probeSpec = request.toSpec();
     mutateParamValue(probeSpec, param, encodeForSource(param, variant) + marker, sdk);
     sdk.hooks.log(`[Reflector++] Scheme probe ${JSON.stringify(variant)} for ${param.key}`);
@@ -464,7 +468,7 @@ async function runUrlControlProbe(
   request: HttpRequest,
   param: RequestParameter,
 ): Promise<string | undefined> {
-  const marker = randomValue(MARKER_LEN);
+  const marker = randomValue(sdk.hooks, MARKER_LEN);
   const probeSpec = request.toSpec();
   mutateParamValue(
     probeSpec,
@@ -631,6 +635,16 @@ function between(text: string, startMarker: string, endMarker: string): string |
   return j < 0 ? undefined : text.slice(i + startMarker.length, j);
 }
 
+// The pre, mid, mid2 and suf markers of a one-request script probe.
+function fourPartMarkers(hooks: EngineHooks): [string, string, string, string] {
+  return [
+    randomValue(hooks, PART_MARKER_LEN),
+    randomValue(hooks, PART_MARKER_LEN),
+    randomValue(hooks, PART_MARKER_LEN),
+    randomValue(hooks, PART_MARKER_LEN),
+  ];
+}
+
 // Sends pre<mid'mid2"suf once: finds the sink the string feeds and how "<", "'" and '"'
 // come back in the script (literal or as a JS escape).
 async function runSinkProbe(
@@ -638,12 +652,7 @@ async function runSinkProbe(
   request: HttpRequest,
   param: RequestParameter,
 ): Promise<{ sink: JsSink; returned: string[] } | undefined> {
-  const [pre, mid, mid2, suf] = [
-    randomValue(PART_MARKER_LEN),
-    randomValue(PART_MARKER_LEN),
-    randomValue(PART_MARKER_LEN),
-    randomValue(PART_MARKER_LEN),
-  ];
+  const [pre, mid, mid2, suf] = fourPartMarkers(sdk.hooks);
   sdk.hooks.log(`[Reflector++] Script sink probe for ${param.key}`);
   const found = await scriptsWith(sdk, request, param, `${pre}<${mid}'${mid2}"${suf}`, pre);
   for (const { script, index } of found ?? []) {
@@ -669,7 +678,7 @@ async function runJsUrlProbes(
   param: RequestParameter,
 ): Promise<string | undefined> {
   for (const variant of SCHEME_VARIANTS) {
-    const marker = randomValue(MARKER_LEN);
+    const marker = randomValue(sdk.hooks, MARKER_LEN);
     const found = await scriptsWith(sdk, request, param, variant + marker, marker);
     if (!found) {
       return undefined;
@@ -682,7 +691,7 @@ async function runJsUrlProbes(
       return variant;
     }
   }
-  const marker = randomValue(MARKER_LEN);
+  const marker = randomValue(sdk.hooks, MARKER_LEN);
   const found = await scriptsWith(
     sdk,
     request,
@@ -704,12 +713,7 @@ async function runAccessProbe(
   request: HttpRequest,
   param: RequestParameter,
 ): Promise<string[]> {
-  const [pre, mid, mid2, suf] = [
-    randomValue(PART_MARKER_LEN),
-    randomValue(PART_MARKER_LEN),
-    randomValue(PART_MARKER_LEN),
-    randomValue(PART_MARKER_LEN),
-  ];
+  const [pre, mid, mid2, suf] = fourPartMarkers(sdk.hooks);
   sdk.hooks.log(`[Reflector++] AngularJS expression probe for ${param.key}`);
   const found = await scriptsWith(sdk, request, param, `${pre}.${mid}[${mid2}]${suf}`, pre);
   const first = found?.[0];
@@ -827,11 +831,11 @@ async function applyCsti(
     return;
   }
   const marks = {
-    p: randomValue(PART_MARKER_LEN),
-    a: randomValue(PART_MARKER_LEN),
-    b: randomValue(PART_MARKER_LEN),
-    c: randomValue(PART_MARKER_LEN),
-    s: randomValue(PART_MARKER_LEN),
+    p: randomValue(sdk.hooks, PART_MARKER_LEN),
+    a: randomValue(sdk.hooks, PART_MARKER_LEN),
+    b: randomValue(sdk.hooks, PART_MARKER_LEN),
+    c: randomValue(sdk.hooks, PART_MARKER_LEN),
+    s: randomValue(sdk.hooks, PART_MARKER_LEN),
   };
   const probeSpec = request.toSpec();
   mutateParamValue(
@@ -928,8 +932,8 @@ function buildBatches(
     param,
     orderedPayload.map((char, j) => ({
       ch: char,
-      pre: randomValue(j === 0 ? COUNT_MARKER_LEN : AFFIX_LEN),
-      suf: randomValue(AFFIX_LEN),
+      pre: randomValue(sdk.hooks, j === 0 ? COUNT_MARKER_LEN : AFFIX_LEN),
+      suf: randomValue(sdk.hooks, AFFIX_LEN),
     })),
   );
 }
@@ -1430,8 +1434,8 @@ async function runParenFreeProbe(
   request: HttpRequest,
   param: RequestParameter,
 ): Promise<string[]> {
-  const first = randomValue(PART_MARKER_LEN);
-  const marks = [first, ...PAREN_FREE_CHARS.map(() => randomValue(PART_MARKER_LEN))];
+  const first = randomValue(sdk.hooks, PART_MARKER_LEN);
+  const marks = [first, ...PAREN_FREE_CHARS.map(() => randomValue(sdk.hooks, PART_MARKER_LEN))];
   const value = first + PAREN_FREE_CHARS.map((char, i) => char + (marks[i + 1] ?? "")).join("");
   const probeSpec = request.toSpec();
   mutateParamValue(probeSpec, param, encodeForSource(param, value), sdk);
@@ -1544,7 +1548,7 @@ async function landedContext(
   if (!landedOnlyElsewhere(state)) {
     return undefined;
   }
-  const marker = randomValue(COUNT_MARKER_LEN);
+  const marker = randomValue(sdk.hooks, COUNT_MARKER_LEN);
   const spec = request.toSpec();
   mutateParamValue(spec, param, marker, sdk);
   let probe: Exchange;
@@ -1683,7 +1687,7 @@ async function bisectBlocked(
 ): Promise<{ live: Hit[]; refused: Marker[] }> {
   const live: Hit[] = [];
   const refused: Marker[] = [];
-  const plain: Marker = { ch: "", pre: randomValue(MARKER_LEN), suf: "" };
+  const plain: Marker = { ch: "", pre: randomValue(run.sdk.hooks, MARKER_LEN), suf: "" };
   const settled = await sendGroup(run, [plain]).outcome;
   if ("error" in settled || !markersIn(settled.probe, [plain])) {
     return { live, refused };
@@ -1763,6 +1767,7 @@ function alternateMarkers(
   param: RequestParameter,
   state: ProbeState,
   payload: string[],
+  hooks: EngineHooks,
 ): AlternateMarker[] {
   return payload
     .filter((char) => !state.successfulChars.has(char))
@@ -1772,8 +1777,8 @@ function alternateMarkers(
         if (wire === undefined) {
           return [];
         }
-        const suf = (alternate.unterminated ? "-" : "") + randomValue(AFFIX_LEN);
-        return [{ ch: char, pre: randomValue(AFFIX_LEN), suf, wire, via: alternate.via }];
+        const suf = (alternate.unterminated ? "-" : "") + randomValue(hooks, AFFIX_LEN);
+        return [{ ch: char, pre: randomValue(hooks, AFFIX_LEN), suf, wire, via: alternate.via }];
       }),
     );
 }
@@ -1810,7 +1815,7 @@ async function runAlternates(
       `[Reflector++] ${run.param.key}: domain backlogged; sweeping only [${chars.join(", ")}]`,
     );
   }
-  const markers = alternateMarkers(run.param, run.state, chars);
+  const markers = alternateMarkers(run.param, run.state, chars, run.sdk.hooks);
   const live = new Map<Marker, Hit["layer"]>();
   const blocked: Marker[][] = [];
   const sent = alternateRequests(markers).map((group) => sendGroup(run, group));
@@ -2218,7 +2223,7 @@ export async function runCountProbe(
   request: HttpRequest,
   param: RequestParameter,
 ): Promise<CountProbeResult | undefined> {
-  const marker = randomValue(COUNT_MARKER_LEN);
+  const marker = randomValue(sdk.hooks, COUNT_MARKER_LEN);
   const probeSpec = request.toSpec();
   mutateParamValue(probeSpec, param, marker, sdk);
   sdk.hooks.log(`[Reflector++] Count probe for "${param.key}" with marker ${marker}`);

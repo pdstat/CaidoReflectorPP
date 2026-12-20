@@ -512,7 +512,7 @@ describe("confirmHeaderReflection (direct)", () => {
     const param = urlParam("redir", "foo");
     const sdk = makeSdkConfirm(["Location"]);
     const out = await confirmHeaderReflection(originalRequest, param, ["Location"], sdk);
-    expect(buildSpy).toHaveBeenCalledWith(["Location"]);
+    expect(buildSpy).toHaveBeenCalledWith(expect.anything(), ["Location"]);
     expect(detectSpy).toHaveBeenCalled();
     expect(out.confirmed).toEqual(["Location"]);
     expect(out.allowedChars).toEqual([":", "/"]);

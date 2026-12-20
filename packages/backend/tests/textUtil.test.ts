@@ -6,30 +6,38 @@ import {
   matchTags,
   findBaselineMatches,
 } from "#utils/text";
+import { standardHooks } from "#core/hooks";
+
+const HOOKS = standardHooks(() => undefined);
 
 describe("text utilities", () => {
   describe("randomValue", () => {
     test("produces string of requested length and allowed charset", () => {
-      const value = randomValue(32);
+      const value = randomValue(HOOKS, 32);
       expect(value).toHaveLength(32);
       expect(/^[a-z0-9]+$/.test(value)).toBe(true);
     });
 
     test("always starts with a letter, so a marker in a tag-name position opens a tag", () => {
       for (let i = 0; i < 200; i++) {
-        expect(/^[a-z]/.test(randomValue(5))).toBe(true);
+        expect(/^[a-z]/.test(randomValue(HOOKS, 5))).toBe(true);
       }
     });
 
     test("different calls are likely different (statistical)", () => {
-      const first = randomValue(16);
-      const second = randomValue(16);
+      const first = randomValue(HOOKS, 16);
+      const second = randomValue(HOOKS, 16);
       // Very small chance of collision; acceptable for unit test heuristic
       expect(first).not.toBe(second);
     });
 
     test("default length is 8", () => {
-      expect(randomValue().length).toBe(8);
+      expect(randomValue(HOOKS).length).toBe(8);
+    });
+
+    test("draws every character from the random hook", () => {
+      expect(randomValue({ random: () => 0 }, 4)).toBe("aaaa");
+      expect(randomValue({ random: () => 0.999 }, 4)).toBe("z999");
     });
   });
 

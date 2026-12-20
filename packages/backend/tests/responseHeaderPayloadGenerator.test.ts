@@ -1,8 +1,11 @@
 import { ResponseHeaderPayloadGenerator } from "#payload/responseHeaderPayloadGenerator";
+import { standardHooks } from "#core/hooks";
+
+const HOOKS = standardHooks(() => undefined);
 
 describe("ResponseHeaderPayloadGenerator.buildPlan", () => {
   test("single header (Location) includes expected chars with no duplicates", () => {
-    const plan = ResponseHeaderPayloadGenerator.buildPlan(["Location"]);
+    const plan = ResponseHeaderPayloadGenerator.buildPlan(HOOKS, ["Location"]);
     // Expected base chars for Location header (from implementation)
     const expected = new Set([":", "/", "?", "#", "&", "=", "%", " ", "<", '"', "'", "\\"]);
     const chars = plan.markers.map((marker) => marker.ch);
@@ -29,7 +32,11 @@ describe("ResponseHeaderPayloadGenerator.buildPlan", () => {
   });
 
   test("multiple headers merge charsets & extraChars deduped", () => {
-    const plan = ResponseHeaderPayloadGenerator.buildPlan(["Location", "Set-Cookie"], ["X", ";"]);
+    const plan = ResponseHeaderPayloadGenerator.buildPlan(
+      HOOKS,
+      ["Location", "Set-Cookie"],
+      ["X", ";"],
+    );
     const chars = new Set(plan.markers.map((marker) => marker.ch));
     // From Location + Set-Cookie we expect semicolon, comma, etc.
     [";", ",", ":", "/", "?", "#", "&", "=", "%", " ", "<", '"', "'", "\\", "X"].forEach((char) => {
@@ -44,7 +51,7 @@ describe("ResponseHeaderPayloadGenerator.buildPlan", () => {
 
 describe("ResponseHeaderPayloadGenerator.detect", () => {
   test("detects the reflected chars", () => {
-    const plan = ResponseHeaderPayloadGenerator.buildPlan(["Location"], []);
+    const plan = ResponseHeaderPayloadGenerator.buildPlan(HOOKS, ["Location"], []);
     const colon = plan.markers.find((marker) => marker.ch === ":");
     const slash = plan.markers.find((marker) => marker.ch === "/");
     expect(colon && slash).toBeTruthy();
@@ -61,12 +68,16 @@ describe("ResponseHeaderPayloadGenerator.detect", () => {
   });
 
   test("CR and LF are not char-probed: CRLF is detected structurally (analysis/crlf.ts)", () => {
-    const plan = ResponseHeaderPayloadGenerator.buildPlan(["Location", "X-Custom"], []);
+    const plan = ResponseHeaderPayloadGenerator.buildPlan(HOOKS, ["Location", "X-Custom"], []);
     expect(plan.markers.some((marker) => marker.ch === "\n" || marker.ch === "\r")).toBe(false);
   });
 
   test("case-insensitive alphabetic detection when reflected char changes case", () => {
-    const plan = ResponseHeaderPayloadGenerator.buildPlan(["Access-Control-Allow-Credentials"], []);
+    const plan = ResponseHeaderPayloadGenerator.buildPlan(
+      HOOKS,
+      ["Access-Control-Allow-Credentials"],
+      [],
+    );
     // Choose one alphabetic marker, e.g., 't'
     const markerT = plan.markers.find((marker) => marker.ch === "t");
     expect(markerT).toBeTruthy();
