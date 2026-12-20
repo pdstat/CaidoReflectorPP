@@ -1,3 +1,4 @@
+import { standardHooks } from "#core/hooks";
 import { mutateParamValue } from "#utils/query";
 import type { ParamSource, RequestParameter } from "#core/types";
 import type { ProbeSpec } from "#core/http";
@@ -30,7 +31,7 @@ function param(source: ParamSource, extra: Partial<RequestParameter> = {}): Requ
 
 function mutate(spec: ProbeSpec, target: RequestParameter, value = "NEW") {
   const log = vi.fn<(msg: string) => void>();
-  mutateParamValue(spec, target, value, { console: { log } });
+  mutateParamValue(spec, target, value, { hooks: standardHooks(log) });
   return log;
 }
 

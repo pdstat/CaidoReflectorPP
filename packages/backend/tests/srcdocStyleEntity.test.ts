@@ -1,10 +1,11 @@
+import { standardHooks } from "#core/hooks";
 import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
 import { classifySeverity } from "#analysis/scoring";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 import type { AnalyzedReflectedParameter } from "#core/types";
 
 function sdk() {
-  return { console: { log: (): void => undefined, error: (): void => undefined } };
+  return { hooks: standardHooks((): void => undefined) };
 }
 function contextOf(html: string): string[] {
   return new ResponseBodyPayloadGenerator(html).generate(sdk(), "VAL").context;

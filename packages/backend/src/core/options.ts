@@ -1,4 +1,4 @@
-import type { LogSdk } from "#core/types";
+import type { HookSdk } from "#core/hooks";
 
 /** What the engine scans and probes (docs/adr/0023). The integrator sets every option. */
 export interface EngineOptions {
@@ -47,4 +47,4 @@ export const DEFAULT_ENGINE_OPTIONS: Readonly<EngineOptions> = Object.freeze({
 });
 
 /** The scan context that carries the options to code that only logs and reads them. */
-export type OptionsSdk = LogSdk & { options: EngineOptions };
+export type OptionsSdk = HookSdk & { options: EngineOptions };

@@ -1,3 +1,4 @@
+import { standardHooks } from "#core/hooks";
 import {
   runProbes,
   runCountProbe,
@@ -86,7 +87,7 @@ function buildSdk(
   sendImpl: (spec: ProbeSpec) => { response: HttpResponse } | Promise<{ response: HttpResponse }>,
 ) {
   return {
-    console: { log: vi.fn() },
+    hooks: standardHooks(vi.fn()),
     get options() {
       return configStore.engineOptions();
     },

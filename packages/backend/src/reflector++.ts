@@ -308,6 +308,7 @@ async function reportReflections(
     applyRequestHeaderDelivery(results.flat()),
     request,
     response,
+    Date.now(),
   ).map((param) =>
     isJsonpCallback(param.context) ? registerJsonp(request, response, param) : param,
   );

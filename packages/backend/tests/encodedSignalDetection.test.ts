@@ -1,7 +1,8 @@
+import { standardHooks } from "#core/hooks";
 import { detectEncodedOnly } from "#analysis/bodyReflection/encodedSignalDetection";
 import { getEncodedSignals } from "#analysis/encodedSignalsStore";
 
-const sdk = { console: { log: (): void => {} } };
+const sdk = { hooks: standardHooks((): void => {}) };
 
 // Runs detection for one param and returns its recorded JSON-escaped hit count (0 if none).
 function jsonEscapedCount(value: string, body: string): number {

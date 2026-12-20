@@ -1,3 +1,4 @@
+import { standardHooks } from "#core/hooks";
 import JsonResponseBodyPayloadGenerator from "#payload/jsonResponseBodyPayloadGenerator";
 
 // Default sort order: UTF-16 code units.
@@ -6,7 +7,7 @@ function byCodeUnit(left: string, right: string): number {
 }
 
 function sdk() {
-  return { console: { log: vi.fn() } };
+  return { hooks: standardHooks(vi.fn()) };
 }
 
 function det(body: string, ctx: string[], prefix: string, payload: string, suffix: string) {

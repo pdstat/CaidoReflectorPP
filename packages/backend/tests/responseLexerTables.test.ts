@@ -1,3 +1,4 @@
+import { standardHooks } from "#core/hooks";
 import JsResponseBodyPayloadGenerator from "#payload/jsResponseBodyPayloadGenerator";
 import JsonResponseBodyPayloadGenerator from "#payload/jsonResponseBodyPayloadGenerator";
 
@@ -10,7 +11,7 @@ function byCodeUnit(left: string, right: string): number {
 // once per body. These pin the state at the edges: backslash runs, comment pairs, line
 // terminators, and many occurrences in one body.
 
-const sdk = { console: { log: (_message: string): void => {} } };
+const sdk = { hooks: standardHooks((_message: string): void => {}) };
 function jsContexts(body: string, value: string): string[] {
   return new JsResponseBodyPayloadGenerator(body).generate(sdk, value).context.toSorted(byCodeUnit);
 }

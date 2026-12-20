@@ -101,7 +101,7 @@ export async function probeCallback(
     if (isScanAborted(error)) {
       throw error;
     }
-    sdk.console.log(`[Reflector++] JSONP callback probe failed for ${param.key}: ${String(error)}`);
+    sdk.hooks.log(`[Reflector++] JSONP callback probe failed for ${param.key}: ${String(error)}`);
     return undefined;
   }
 }

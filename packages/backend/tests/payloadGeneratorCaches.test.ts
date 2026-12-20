@@ -1,9 +1,10 @@
+import { standardHooks } from "#core/hooks";
 import ResponseBodyPayloadGenerator from "#payload/responseBodyPayloadGenerator";
 
 // One generator instance answers many generate()/detect() calls; these pin the results the
 // per-instance caches (element lists, attributes, JS quote state, tag spans) must preserve.
 
-const sdk = { console: { log: (_message: string): void => {} } };
+const sdk = { hooks: standardHooks((_message: string): void => {}) };
 function contexts(html: string, value: string): string[] {
   return new ResponseBodyPayloadGenerator(html).generate(sdk, value).context;
 }

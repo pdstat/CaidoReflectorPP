@@ -23,6 +23,7 @@
     "src/analysis/urlControl.ts",
     "src/analysis/xmlSse.ts",
     "src/core/constants.ts",
+    "src/core/hooks.ts",
     "src/core/http.ts",
     "src/core/options.ts",
     "src/core/types.ts",
@@ -38,7 +39,6 @@
     "src/utils/decode.ts",
     "src/utils/http.ts",
     "src/utils/query.ts",
-    "src/utils/schedule.ts",
     "src/utils/scheme.ts",
     "src/utils/text.ts",
     "src/utils/wrapped.ts"

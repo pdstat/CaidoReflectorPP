@@ -474,7 +474,7 @@ function addPathParams(ctx: EnumerationContext, spec: ProbeSpec): void {
 }
 
 function logNoParams(sdk: OptionsSdk): void {
-  sdk.console.log("[Reflector++] No (new) parameters found");
+  sdk.hooks.log("[Reflector++] No (new) parameters found");
 }
 
 function createContext(

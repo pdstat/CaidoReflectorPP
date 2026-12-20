@@ -1,3 +1,4 @@
+import { standardHooks } from "#core/hooks";
 import { decodeBase64, decodeUtf8, encodeBase64, encodeUtf8 } from "#utils/base64";
 import { rewrap, unwrap } from "#utils/wrapped";
 import { enumerateRequestParameters } from "#utils/params";
@@ -144,7 +145,7 @@ describe("enumeration and probing", () => {
   });
 
   function optionsSdk() {
-    return { console: { log: () => undefined }, options: configStore.engineOptions() };
+    return { hooks: standardHooks(() => undefined), options: configStore.engineOptions() };
   }
 
   function wrapped(probeSpec: ProbeSpec) {
@@ -194,7 +195,7 @@ describe("enumeration and probing", () => {
       ...over,
     };
   }
-  const sdk = { console: { log: () => {} } };
+  const sdk = { hooks: standardHooks(() => {}) };
 
   test("a probe of a JSON leaf is placed and wrapped again; other pairs keep their bytes", () => {
     const probeSpec = spec(`a=%2Fx&d=${encodeURIComponent(b64('{"user":{"name":"bobby"}}'))}`);

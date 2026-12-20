@@ -52,7 +52,7 @@ async function sendExchange(
     if (isScanAborted(error)) {
       throw error;
     }
-    probe.sdk.console.log(`[Reflector++] Raw query cache probe failed: ${String(error)}`);
+    probe.sdk.hooks.log(`[Reflector++] Raw query cache probe failed: ${String(error)}`);
     return undefined;
   }
 }
@@ -155,7 +155,7 @@ export async function checkRawQueryCache(
   if (SEVERITY_ORDER[param.severity] < SEVERITY_ORDER.low) {
     return undefined;
   }
-  if (site.request.getMethod() !== GET || !isCacheable(site.response)) {
+  if (site.request.getMethod() !== GET || !isCacheable(site.response, site.sdk.hooks.now())) {
     return undefined;
   }
   const probe = { sdk: site.sdk, request: site.request };

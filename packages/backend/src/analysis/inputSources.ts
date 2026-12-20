@@ -65,6 +65,7 @@ function cachedQueryEcho(
   response: HttpResponse,
   bodyText: string,
   value: string,
+  now: number,
 ): RequestParameter | undefined {
   const query = request.getQuery();
   const [first = ""] = query.split("&");
@@ -75,7 +76,7 @@ function cachedQueryEcho(
     separator === first.length - 1 ||
     !bodyText.includes(query) ||
     bodyText.includes(value) ||
-    !isCacheable(response)
+    !isCacheable(response, now)
   ) {
     return undefined;
   }
@@ -135,7 +136,7 @@ async function discover(request: HttpRequest, sdk: ScanSdk): Promise<Discovery |
     const params = discoveredParams(request, probe.response, bodyText, name, value);
     const cached = params.length
       ? undefined
-      : cachedQueryEcho(request, probe.response, bodyText, value);
+      : cachedQueryEcho(request, probe.response, bodyText, value, sdk.hooks.now());
     return {
       input: probe,
       params: cached ? [cached] : params,
@@ -147,7 +148,7 @@ async function discover(request: HttpRequest, sdk: ScanSdk): Promise<Discovery |
     if (isScanAborted(error)) {
       throw error;
     }
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++] Input source discovery failed for ${buildEndpoint(request)}: ${String(error)}`,
     );
     return undefined;
@@ -172,7 +173,7 @@ export async function checkInputSources(
   if (!found || found.params.length === 0) {
     return [];
   }
-  sdk.console.log(
+  sdk.hooks.log(
     `[Reflector++] ${endpoint} reflects ${found.params.map((param) => param.key).join(", ")}`,
   );
   return found.isUnkeyed

@@ -11,7 +11,12 @@ import { configStore } from "#stores/configStore";
 import type { ProbeSpec } from "#core/http";
 import type { AnalyzedReflectedParameter } from "#core/types";
 import { fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
+import { standardHooks } from "#core/hooks";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
+
+// The clock the cacheability checks read when a response has an Expires but no Date.
+const NOW = Date.parse("Sun, 06 Dec 2026 10:30:00 GMT");
+const HOOKS = standardHooks(() => undefined);
 
 type Headers = Record<string, string>;
 
@@ -45,10 +50,12 @@ describe("isCacheable", () => {
     [{ "CF-Cache-Status": "DYNAMIC" }, false],
     [{ Date: "Sun, 06 Dec 2026 10:00:00 GMT", Expires: "Sun, 06 Dec 2026 11:00:00 GMT" }, true],
     [{ Date: "Sun, 06 Dec 2026 10:00:00 GMT", Expires: "Sun, 06 Dec 2026 09:00:00 GMT" }, false],
+    [{ Expires: "Sun, 06 Dec 2026 11:00:00 GMT" }, true],
+    [{ Expires: "Sun, 06 Dec 2026 10:00:00 GMT" }, false],
     [{ "Cache-Control": "public, max-age=60", Vary: "*" }, false],
     [{}, false],
   ])("%j → %s", (headers, isExpectedCacheable) => {
-    expect(isCacheable(responseOf(headers))).toBe(isExpectedCacheable);
+    expect(isCacheable(responseOf(headers), NOW)).toBe(isExpectedCacheable);
   });
 });
 
@@ -69,7 +76,12 @@ describe("cacheable reflections (passive)", () => {
   }
 
   test("a request header on a cacheable page is a candidate, with the severity it was capped from", () => {
-    const [reflection] = applyCacheability(applyRequestHeaderDelivery([finding()]), get, cached);
+    const [reflection] = applyCacheability(
+      applyRequestHeaderDelivery([finding()]),
+      get,
+      cached,
+      NOW,
+    );
     expect(reflection?.severity).toBe("low");
     expect(gadgetFor(defined(reflection))).toBe("cache-poison-candidate");
     expect(generateReport(defined(reflection))).toContain(
@@ -83,7 +95,9 @@ describe("cacheable reflections (passive)", () => {
       context: "Response Header",
       headers: ["Timing-Allow-Origin", "Access-Control-Allow-Origin"],
     });
-    expect(applyCacheability([reflection], get, cached)[0]?.gadget).toBe("cache-poison-candidate");
+    expect(applyCacheability([reflection], get, cached, NOW)[0]?.gadget).toBe(
+      "cache-poison-candidate",
+    );
   });
 
   test("a cookie keeps its severity and gains the flag", () => {
@@ -91,6 +105,7 @@ describe("cacheable reflections (passive)", () => {
       [finding({ name: "session", source: "Cookie" })],
       get,
       cached,
+      NOW,
     );
     expect(reflection?.severity).toBe("critical");
     expect(gadgetFor(defined(reflection))).toBe("cache-poison-candidate");
@@ -131,7 +146,9 @@ describe("cacheable reflections (passive)", () => {
       responseOf({ "Cache-Control": "private, no-store", "X-Cache": "HIT, MISS" }),
     ],
   ])("no candidate when %s", (_why, reflection, request, response) => {
-    expect(defined(applyCacheability([reflection], request, response)[0]).gadget).toBeUndefined();
+    expect(
+      defined(applyCacheability([reflection], request, response, NOW)[0]).gadget,
+    ).toBeUndefined();
   });
 });
 
@@ -337,14 +354,14 @@ describe("containsIgnoringCase", () => {
     for (const offset of [0, slice - 7, slice - 3, slice, 2 * slice - 1, 3 * slice - 8]) {
       const body = filler.slice(0, offset) + "AbCd1234" + filler.slice(offset);
       const needles = ["abcd1234", "zzzz9999"];
-      expect(await containsIgnoringCase(body, needles)).toEqual(reference(body, needles));
+      expect(await containsIgnoringCase(body, needles, HOOKS)).toEqual(reference(body, needles));
     }
   });
 
   test("matches lowercasing the whole body on small inputs", async () => {
     for (const body of ["", "abc", "ABC", "a\u212Ab", "x\u0130y", "MiXeD123"]) {
       const needles = ["", "abc", "akb", "mixed123", "xi", "q"];
-      const found = await containsIgnoringCase(body, needles);
+      const found = await containsIgnoringCase(body, needles, HOOKS);
       expect([body, found]).toEqual([body, reference(body, needles)]);
     }
   });

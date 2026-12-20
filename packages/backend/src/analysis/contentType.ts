@@ -72,7 +72,7 @@ async function probeContentType(
   }
   const spec = request.toSpec();
   mutateParamValue(spec, param, encodeForSource(param, PROBES[position]), sdk);
-  sdk.console.log(`[Reflector++] Content-Type ${position} probe for ${param.key}`);
+  sdk.hooks.log(`[Reflector++] Content-Type ${position} probe for ${param.key}`);
   let contentType: string;
   try {
     contentType = contentTypeOf((await sdk.requests.send(spec)).response);
@@ -80,7 +80,7 @@ async function probeContentType(
     if (isScanAborted(error)) {
       throw error;
     }
-    sdk.console.log(`[Reflector++] Content-Type probe error for ${param.key}: ${String(error)}`);
+    sdk.hooks.log(`[Reflector++] Content-Type probe error for ${param.key}: ${String(error)}`);
     return false;
   }
   return position === "mime"
@@ -162,7 +162,7 @@ async function markupWithHtmlMime(
   for (const other of others) {
     mutateParamValue(spec, other, encodeForSource(other, needle), sdk);
   }
-  sdk.console.log(`[Reflector++] Content-Type markup probe for ${ctParam.key}`);
+  sdk.hooks.log(`[Reflector++] Content-Type markup probe for ${ctParam.key}`);
   try {
     const res = (await sdk.requests.send(spec)).response;
     const body = res.getBody()?.toText() ?? "";
@@ -171,7 +171,7 @@ async function markupWithHtmlMime(
     if (isScanAborted(error)) {
       throw error;
     }
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++] Content-Type markup probe error for ${ctParam.key}: ${String(error)}`,
     );
     return false;

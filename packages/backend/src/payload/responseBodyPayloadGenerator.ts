@@ -1,7 +1,8 @@
 import type { HTMLElement, Node } from "node-html-parser";
 import { NodeType, parse } from "node-html-parser";
 
-import type { LogSdk, PageLibraries, TemplateHit, UrlSink } from "#core/types";
+import type { HookSdk } from "#core/hooks";
+import type { PageLibraries, TemplateHit, UrlSink } from "#core/types";
 import { urlSchemeIsJavascript } from "#utils/scheme";
 import { isJsSpace, TagPositions, type TagPosition } from "#payload/tagPositions";
 import { buildQuoteOpenTable } from "#payload/jsQuoteTable";
@@ -62,7 +63,7 @@ interface TemplateProbe {
 
 // One detect() call: the probe's marker is prefix + payload + suffix.
 interface DetectProbe {
-  sdk: LogSdk;
+  sdk: HookSdk;
   ctx: { context: string[] };
   prefix: string;
   payload: string;
@@ -1583,14 +1584,14 @@ class ResponseBodyPayloadGenerator {
   }
 
   public detect(
-    sdk: LogSdk,
+    sdk: HookSdk,
     context: { context: string[] },
     prefix: string,
     payload: string,
     suffix: string,
   ): Array<{ char: string; context: string }> {
     const res: Array<{ char: string; context: string }> = [];
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++] Detecting payload: prefix=${JSON.stringify(prefix)} payload=${JSON.stringify(payload)} suffix=${JSON.stringify(suffix)} in contexts: ${context.context.join(", ")}`,
     );
     // Maintain original ordering – each helper may append to results.
@@ -1654,7 +1655,7 @@ class ResponseBodyPayloadGenerator {
     )) {
       return;
     }
-    sdk.console.log(`[Reflector++] checking [${payload}] is reflected in quoted attribute`);
+    sdk.hooks.log(`[Reflector++] checking [${payload}] is reflected in quoted attribute`);
     const marker = probe.prefix + payload + probe.suffix;
     for (const element of this.elsMaybeHolding(marker)) {
       if (this.quotedAttrHolds(element, marker, probe)) {
@@ -1682,7 +1683,7 @@ class ResponseBodyPayloadGenerator {
         // Only the ENCLOSING quote breaks out of the attribute; the other quote
         // reflects inertly inside the value and must not count as a breakout.
         if (payload === raw.quote) {
-          sdk.console.log(
+          sdk.hooks.log(
             `[Reflector++] found enclosing-quote [${payload}] breakout in quoted attribute`,
           );
           out.push({ char: payload, context: "attributeInQuote" });
@@ -1721,7 +1722,7 @@ class ResponseBodyPayloadGenerator {
     }
     const marker = prefix + payload + suffix;
     try {
-      sdk.console.log(
+      sdk.hooks.log(
         `[Reflector++][detect] jsInQuote check: payload=${JSON.stringify(payload)} prefix=${JSON.stringify(
           prefix,
         )} suffix=${JSON.stringify(suffix)} marker=${JSON.stringify(marker)}`,
@@ -1737,7 +1738,7 @@ class ResponseBodyPayloadGenerator {
     const match = this.jsQuoteCandidateMatch(literalCandidates, escapedCandidates, scriptSrcs);
     const isLiteralMatch = match === "literal";
     const isEscapedMatch = match === "escaped";
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++][detect] jsInQuote literal=${String(isLiteralMatch)} escaped=${String(isEscapedMatch)}`,
     );
     if (isLiteralMatch) {
@@ -1823,7 +1824,7 @@ class ResponseBodyPayloadGenerator {
       return;
     }
     const marker = prefix + payload + suffix;
-    sdk.console.log(
+    sdk.hooks.log(
       `[Reflector++][detect] cssInQuote check: payload=${JSON.stringify(payload)} prefix=${JSON.stringify(
         prefix,
       )} suffix=${JSON.stringify(suffix)} marker=${JSON.stringify(marker)}`,
@@ -1831,7 +1832,7 @@ class ResponseBodyPayloadGenerator {
     const isHit =
       this.isPayloadInSpecifiedContext("style", marker, true) ||
       this.isPayloadInSpecifiedContext("style", marker, false);
-    sdk.console.log(`[Reflector++][detect] cssInQuote result=${String(isHit)}`);
+    sdk.hooks.log(`[Reflector++][detect] cssInQuote result=${String(isHit)}`);
     if (isHit) {
       out.push({ char: payload, context: "cssInQuote" });
     }
@@ -1842,7 +1843,7 @@ class ResponseBodyPayloadGenerator {
     if (!(payload === CHAR.SLASH || payload === CHAR.SPACE || payload === CHAR.GT)) {
       return;
     }
-    sdk.console.log(`[Reflector++] checking [${payload}] is reflected`);
+    sdk.hooks.log(`[Reflector++] checking [${payload}] is reflected`);
     const marker = probe.prefix + payload + probe.suffix;
     if (ctx.context.includes(CONTEXT_NAME.ATTRIBUTE_IN_QUOTE)) {
       this.detectSlashSpaceGtInAttr(probe, marker);
@@ -1857,7 +1858,7 @@ class ResponseBodyPayloadGenerator {
 
   private detectSlashSpaceGtInAttr(probe: DetectProbe, marker: string): void {
     const { payload, out } = probe;
-    probe.sdk.console.log(`[Reflector++] checking [${payload}] is reflected in quoted attribute`);
+    probe.sdk.hooks.log(`[Reflector++] checking [${payload}] is reflected in quoted attribute`);
     if (this.markerInAnyAttr(marker)) {
       out.push({ char: payload, context: "attributeInQuote" });
     } else if (this.decodedAttrHolds(marker, false)) {
@@ -2782,7 +2783,7 @@ class ResponseBodyPayloadGenerator {
    * response body. These guide follow‑up probing & scoring.
    *
    * Inputs:
-   *  - sdk: logging surface (subset of Caido SDK; only console.log used here).
+   *  - sdk: the scan hooks; only the logger is used here.
    *  - reflectedValue: The raw reflected parameter value as originally supplied by the request.
    *    NOTE: It may arrive URL‑encoded (possibly twice). We intentionally perform TWO decodeURIComponent
    *    passes (mirroring legacy behavior) to surface decoded appearances while still marking contexts.
@@ -2849,11 +2850,11 @@ class ResponseBodyPayloadGenerator {
    *  - If a value appears in multiple structural contexts (rare), multiple context labels are emitted,
    *    enabling composite scoring later.
    */
-  public generate(sdk: LogSdk, reflectedValue: string): { payload: string[]; context: string[] } {
+  public generate(sdk: HookSdk, reflectedValue: string): { payload: string[]; context: string[] } {
     // Two-step decode (intentional) mirrors original logic: handle double-encoded inputs.
     // A step that is not valid percent-encoding (a literal "%") keeps its input.
     reflectedValue = safeDecodeURIComponent(reflectedValue);
-    sdk.console.log(`[Reflector++] Generating payloads for reflected value: ${reflectedValue}`);
+    sdk.hooks.log(`[Reflector++] Generating payloads for reflected value: ${reflectedValue}`);
     reflectedValue = safeDecodeURIComponent(reflectedValue);
     const payloadSet = new Set<string>();
     const contextSet = new Set<string>();
@@ -2873,8 +2874,8 @@ class ResponseBodyPayloadGenerator {
     this.handleNamePositions(reflectedValue, payloadSet, contextSet);
     this.applyHtmlFallbackIfNeeded(reflectedValue, payloadSet, contextSet);
     payloadSet.add("");
-    sdk.console.log(`[Reflector++] Generated payloads: ${Array.from(payloadSet).join(", ")}`);
-    sdk.console.log(`[Reflector++] Detected contexts: ${Array.from(contextSet).join(", ")}`);
+    sdk.hooks.log(`[Reflector++] Generated payloads: ${Array.from(payloadSet).join(", ")}`);
+    sdk.hooks.log(`[Reflector++] Detected contexts: ${Array.from(contextSet).join(", ")}`);
     return { payload: Array.from(payloadSet), context: Array.from(contextSet) };
   }
 
@@ -3048,7 +3049,7 @@ class ResponseBodyPayloadGenerator {
     reflectedValue: string,
     payloadSet: Set<string>,
     contextSet: Set<string>,
-    sdk: LogSdk,
+    sdk: HookSdk,
   ): boolean {
     if (!isElementNode(node)) {
       return false;
@@ -3080,12 +3081,12 @@ class ResponseBodyPayloadGenerator {
     return tag === TAG.SCRIPT || tag === TAG.STYLE || tag === TAG.TEMPLATE ? tag : undefined;
   }
 
-  private handleScriptText(hit: ScriptHit, node: HTMLElement, sdk: LogSdk): boolean {
+  private handleScriptText(hit: ScriptHit, node: HTMLElement, sdk: HookSdk): boolean {
     const typeAttr = node.getAttribute("type") || "";
     const logLine = this.addScriptProbes(hit, typeAttr);
     if (logLine !== undefined) {
       try {
-        sdk.console.log(logLine);
+        sdk.hooks.log(logLine);
       } catch {
         // A failing logger must not stop detection.
       }
@@ -3253,7 +3254,7 @@ class ResponseBodyPayloadGenerator {
     reflectedValue: string,
     payloadSet: Set<string>,
     contextSet: Set<string>,
-    sdk: LogSdk,
+    sdk: HookSdk,
   ): boolean {
     const text = isTextNode(node) ? this.textOf(node) : undefined;
     if (typeof text !== "string" || !text.includes(reflectedValue)) {
