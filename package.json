@@ -1,5 +1,6 @@
 {
   "name": "caidoreflector-plus-plus",
+  "license": "MIT",
   "version": "1.0.0",
   "description": "Advanced reflected parameter detector with scoring, encoded signal analysis, and contextual probes.",
   "type": "module",
