@@ -32,6 +32,16 @@ const HEADER_CHARSETS: Record<string, string[]> = {
   link: ["<", ">", ",", ";", "=", '"'],
 };
 
+const PERCENT = "%";
+const NON_HEX_LETTERS = "ghijklmnopqrstuvwxyz";
+
+// A "%" before two hex digits reads as an escape that servers keep, so the probe would pass or
+// fail by chance; starting its suffix with a non-hex letter tests a lone "%".
+function percentSuffix(hooks: Pick<EngineHooks, "random">): string {
+  const first = NON_HEX_LETTERS.charAt(Math.floor(hooks.random() * NON_HEX_LETTERS.length));
+  return first + randomValue(hooks).slice(1);
+}
+
 // eslint-disable-next-line @typescript-eslint/no-extraneous-class -- tests spy on its methods
 export class ResponseHeaderPayloadGenerator {
   static buildPlan(
@@ -51,7 +61,7 @@ export class ResponseHeaderPayloadGenerator {
     const chars = Array.from(needed.values());
     const markers: HeaderProbeMarker[] = chars.map((char) => {
       const pre = randomValue(hooks);
-      const suf = randomValue(hooks);
+      const suf = char === PERCENT ? percentSuffix(hooks) : randomValue(hooks);
       // Raw: the caller encodes the whole probe once, as its source needs (encodeForSource).
       const needle = pre + char + suf;
       return { ch: char, pre, suf, needle };
