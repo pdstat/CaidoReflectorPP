@@ -1,5 +1,5 @@
 import { abortReason } from "#core/scan";
-import { scanSdk } from "#core/caido";
+import { caidoTransport } from "#core/caido";
 import { ScanAbortedError } from "#core/scan";
 import {
   LIMITS,
@@ -13,8 +13,6 @@ import type { PluginSdk } from "#core/caido";
 import { CAIDO_CAPABILITIES, type Transport, type TransportSendOptions } from "#core/transport";
 import type { Exchange, ProbeSpec } from "#core/http";
 import { fakeExchange, fakeResponse, fakeSpec } from "#fakes/caido";
-import { DEFAULT_ENGINE_OPTIONS } from "#core/options";
-import { createEngineState } from "#core/state";
 
 // Manual clock: timers fire only when the test advances time.
 class FakeClock implements Clock {
@@ -444,23 +442,18 @@ describe("parseRetryAfter", () => {
   });
 });
 
-describe("scanSdk", () => {
-  test("routes requests.send through the limiter to Caido with timeouts; logs to the console", async () => {
+describe("caidoTransport", () => {
+  test("sends through Caido with the timeouts only, as Caido's capabilities", async () => {
     const send = vi.fn(() => Promise.resolve(response(200)));
-    const consoleLog = vi.fn();
     const raw: PluginSdk = {
-      console: { log: consoleLog, error: vi.fn() },
+      console: { log: vi.fn(), error: vi.fn() },
       requests: { send },
       findings: { create: vi.fn() },
     };
-    const state = createEngineState(() => ({ concurrency: 2, rps: 0 }), new FakeClock());
-    const scan = state.limiter.beginScan(vi.fn());
-    const sdk = scanSdk(raw, scan, DEFAULT_ENGINE_OPTIONS, state);
-    await sdk.requests.send(spec("x.com"));
+    const transport = caidoTransport(raw);
+    const signal = new AbortController().signal;
+    await transport.send(spec("x.com"), { signal, timeouts: SEND_TIMEOUTS });
     expect(send).toHaveBeenCalledWith(expect.anything(), { timeouts: SEND_TIMEOUTS });
-    expect(sdk.capabilities).toBe(CAIDO_CAPABILITIES);
-    sdk.hooks.log("probe sent");
-    expect(consoleLog).toHaveBeenCalledWith("probe sent");
-    expect(sdk.scan).toBe(scan);
+    expect(transport.capabilities).toBe(CAIDO_CAPABILITIES);
   });
 });
