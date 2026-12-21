@@ -1,7 +1,7 @@
 import { attributeControlAt } from "#analysis/attributeControl";
 import { gadgetFor } from "#analysis/gadgets";
 import { generateReport } from "#analysis/reporting";
-import { configStore } from "#stores/configStore";
+import { testEngine } from "#fakes/engine";
 import {
   runFixture,
   type ReplayFixture,
@@ -71,7 +71,7 @@ function page(inner: string) {
 
 describe("attribute gadgets in the body scan", () => {
   beforeAll(() => {
-    configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES);
+    testEngine.setOptions({ noSniffContentTypes: DEFAULT_NO_SNIFF_CONTENT_TYPES });
   });
 
   test.each([

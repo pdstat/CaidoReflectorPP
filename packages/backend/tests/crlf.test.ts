@@ -2,7 +2,7 @@ import { runCrlfLadder } from "#analysis/crlf";
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { classifySeverity } from "#analysis/scoring";
 import { generateReport } from "#analysis/reporting";
-import { configStore } from "#stores/configStore";
+import { testEngine } from "#fakes/engine";
 import type { AnalyzedReflectedParameter, RequestParameter } from "#core/types";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 
@@ -190,7 +190,7 @@ describe("runCrlfLadder", () => {
 
 describe("checkHeaderReflections with CRLF", () => {
   afterEach(() => {
-    configStore.set("extendedProbes", true);
+    testEngine.setOptions({ extendedProbes: true });
   });
 
   test("a split that reaches the body is critical Response Splitting", async () => {
@@ -254,7 +254,7 @@ describe("checkHeaderReflections with CRLF", () => {
   });
 
   test("Extended probes off: a plain header reflection, no ladder", async () => {
-    configStore.set("extendedProbes", false);
+    testEngine.setOptions({ extendedProbes: false });
     const { sdk, baseline, sent } = server((value) => value);
     const finding = first(await checkHeaderReflections(request("k.test"), baseline, sdk));
     expect(finding.context).toBe("Response Header");

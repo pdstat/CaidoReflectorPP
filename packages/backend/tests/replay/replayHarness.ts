@@ -21,7 +21,7 @@ import { fakeBody, fakeResponse, fakeScanSdk } from "#fakes/caido";
 import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { checkSsti } from "#analysis/ssti";
-import { configStore } from "#stores/configStore";
+import { testEngine } from "#fakes/engine";
 import { buildStructuredDataBlock } from "#analysis/reporting";
 import { SETTINGS } from "shared/settings";
 import { unescape as lenientUnescape } from "node:querystring";
@@ -423,12 +423,11 @@ function baselineResponse(fixture: ReplayFixture): HttpResponse {
  * regression-test a captured real-world case without the live target.
  */
 export async function runFixture(fixture: ReplayFixture): Promise<ReplayResult> {
-  // Seed plugin config to match the environment the finding was produced in.
-  configStore.set(
-    "noSniffContentTypes",
-    fixture.config?.noSniffContentTypes ?? DEFAULT_NO_SNIFF_CONTENT_TYPES,
-  );
-  configStore.set("checkJsResponseReflections", fixture.config?.checkJsResponseReflections ?? true);
+  // Seed the engine options to match the environment the finding was produced in.
+  testEngine.setOptions({
+    noSniffContentTypes: fixture.config?.noSniffContentTypes ?? DEFAULT_NO_SNIFF_CONTENT_TYPES,
+    checkJsResponseReflections: fixture.config?.checkJsResponseReflections ?? true,
+  });
   const sdk = buildReplaySdk(fixture);
   const request = replayRequest(fixture);
   const response = baselineResponse(fixture);

@@ -5,7 +5,7 @@ import {
   takesAlternates,
 } from "#analysis/transforms";
 import { generateReport, buildStructuredDataBlock } from "#analysis/reporting";
-import { configStore } from "#stores/configStore";
+import { testEngine } from "#fakes/engine";
 import type { AnalyzedReflectedParameter, ReflectedParameter, RequestParameter } from "#core/types";
 import { runFixture, type ReplayFixture } from "./replay/replayHarness.js";
 import { unescape as lenientUnescape } from "node:querystring";
@@ -214,7 +214,7 @@ function decodeEntities(value: string) {
 
 describe("second pass through the body scan", () => {
   afterEach(() => {
-    configStore.set("extendedProbes", true);
+    testEngine.setOptions({ extendedProbes: true });
   });
 
   test.each([
@@ -246,14 +246,14 @@ describe("second pass through the body scan", () => {
   });
 
   test("with Extended probes off no alternate is tried", async () => {
-    configStore.set("extendedProbes", false);
+    testEngine.setOptions({ extendedProbes: false });
     const result = await finding(fixture("off", (value) => value.normalize("NFKC")));
     expect(result?.aggressive ?? []).not.toContain("<");
     expect(result?.variants).toBeUndefined();
   });
 
   test("a request-header value takes no alternates", async () => {
-    configStore.setCheckRequestHeaderReflections(true);
+    testEngine.setOptions({ checkRequestHeaderReflections: true });
     const sent: string[] = [];
     const fixtureCase = fixture(
       "hdr",

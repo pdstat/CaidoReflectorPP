@@ -1,5 +1,5 @@
 import { runFixture, type ReplayFixture, required } from "./replayHarness.js";
-import { configStore } from "#stores/configStore";
+import { testEngine } from "#fakes/engine";
 
 // Step 8 of docs/reflection-gap-plan.md: a Referer carries only what a browser leaves raw in a
 // URL, so the body scan chooses the finding from those chars alone.
@@ -31,7 +31,7 @@ async function referer(replay: ReplayFixture) {
 }
 
 afterEach(() => {
-  configStore.setCheckRequestHeaderReflections(true);
+  testEngine.setOptions({ checkRequestHeaderReflections: true });
 });
 
 describe("Referer sources", () => {

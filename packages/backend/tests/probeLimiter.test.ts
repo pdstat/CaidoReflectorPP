@@ -1,5 +1,4 @@
 import { abortReason } from "#core/scan";
-import { caidoTransport } from "#core/caido";
 import { ScanAbortedError } from "#core/scan";
 import {
   LIMITS,
@@ -9,7 +8,6 @@ import {
   type Clock,
   type LimitSettings,
 } from "#net/probeLimiter";
-import type { PluginSdk } from "#core/caido";
 import { CAIDO_CAPABILITIES, type Transport, type TransportSendOptions } from "#core/transport";
 import type { Exchange, ProbeSpec } from "#core/http";
 import { fakeExchange, fakeResponse, fakeSpec } from "#fakes/caido";
@@ -439,21 +437,5 @@ describe("parseRetryAfter", () => {
 
   test.each([[undefined], [""], ["soon"], [[]]])("%o is not a Retry-After", (value) => {
     expect(parseRetryAfter(value, now)).toBeUndefined();
-  });
-});
-
-describe("caidoTransport", () => {
-  test("sends through Caido with the timeouts only, as Caido's capabilities", async () => {
-    const send = vi.fn(() => Promise.resolve(response(200)));
-    const raw: PluginSdk = {
-      console: { log: vi.fn(), error: vi.fn() },
-      requests: { send },
-      findings: { create: vi.fn() },
-    };
-    const transport = caidoTransport(raw);
-    const signal = new AbortController().signal;
-    await transport.send(spec("x.com"), { signal, timeouts: SEND_TIMEOUTS });
-    expect(send).toHaveBeenCalledWith(expect.anything(), { timeouts: SEND_TIMEOUTS });
-    expect(transport.capabilities).toBe(CAIDO_CAPABILITIES);
   });
 });

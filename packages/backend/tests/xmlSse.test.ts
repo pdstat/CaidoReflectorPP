@@ -3,7 +3,7 @@ import { xmlSeverity } from "#analysis/xmlSse";
 import { bodyScannable, isXmlContentType } from "#utils/http";
 import { gadgetFor } from "#analysis/gadgets";
 import { generateReport } from "#analysis/reporting";
-import { configStore } from "#stores/configStore";
+import { testEngine } from "#fakes/engine";
 import type { AnalyzedReflectedParameter } from "#core/types";
 import {
   runFixture,
@@ -54,7 +54,7 @@ describe("xmlSeverity", () => {
 
 describe("content types", () => {
   beforeAll(() => {
-    configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES);
+    testEngine.setOptions({ noSniffContentTypes: DEFAULT_NO_SNIFF_CONTENT_TYPES });
   });
   test("XML types are read as XML; SVG and XHTML stay HTML", () => {
     for (const contentType of [
@@ -70,8 +70,8 @@ describe("content types", () => {
   });
 
   test("an event stream is scanned though it is not in the content-type list", () => {
-    expect(bodyScannable("text/event-stream", "nosniff", configStore.engineOptions())).toBe(true);
-    expect(bodyScannable("text/plain", "nosniff", configStore.engineOptions())).toBe(false);
+    expect(bodyScannable("text/event-stream", "nosniff", testEngine.options)).toBe(true);
+    expect(bodyScannable("text/plain", "nosniff", testEngine.options)).toBe(false);
   });
 });
 

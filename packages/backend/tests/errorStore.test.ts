@@ -1,5 +1,5 @@
 import { ErrorParamsStore } from "#stores/errorStore";
-import { engineStateStore } from "#stores/engineStateStore";
+import { testEngine } from "#fakes/engine";
 import type { TrackedParam } from "#stores/trackedParam";
 
 function makeParam(over: Partial<TrackedParam> = {}): TrackedParam {
@@ -26,9 +26,9 @@ describe("ErrorParamsStore", () => {
 
   test("the plugin's engine state forgets errored params on reset()", () => {
     const param = makeParam({ key: "err" });
-    engineStateStore.get().erroredParams.addParam("http://e/x", param);
-    engineStateStore.reset();
-    expect(engineStateStore.get().erroredParams.paramErrored("http://e/x", param)).toBe(false);
+    testEngine.state.erroredParams.addParam("http://e/x", param);
+    testEngine.resetState();
+    expect(testEngine.state.erroredParams.paramErrored("http://e/x", param)).toBe(false);
   });
 
   test("paramErrored false before add then true after", () => {

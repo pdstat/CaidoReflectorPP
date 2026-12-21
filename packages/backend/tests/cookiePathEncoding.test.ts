@@ -1,5 +1,5 @@
 import type { AnalyzedReflectedParameter } from "#core/types";
-import { configStore } from "#stores/configStore";
+import { testEngine } from "#fakes/engine";
 import { runFixture, type EscapeSpec, type ReflectionSpec } from "./replay/replayHarness.js";
 
 // Gap plan E10: Cookie and Path values take the encoded-form sweep and the decoded baseline.
@@ -52,7 +52,7 @@ function found(name: string, source: Source, baselineValue: string, escape: Esca
 }
 
 beforeEach(() => {
-  configStore.set("extendedProbes", true);
+  testEngine.setOptions({ extendedProbes: true });
 });
 
 describe.each([

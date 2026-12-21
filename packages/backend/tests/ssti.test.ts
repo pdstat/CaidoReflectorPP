@@ -10,7 +10,7 @@ import {
 import { CONTEXT, toCanonical } from "#analysis/contextMap";
 import { classifySeverity } from "#analysis/scoring";
 import { gadgetFor } from "#analysis/gadgets";
-import { configStore } from "#stores/configStore";
+import { testEngine } from "#fakes/engine";
 import type { Exchange } from "#core/http";
 import type { RequestParameter } from "#core/types";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
@@ -151,7 +151,7 @@ describe("labels", () => {
 
 describe("checkSsti", () => {
   test("probes each param once, and again after the scan that probed it is aborted", async () => {
-    configStore.set("extendedProbes", true);
+    testEngine.setOptions({ extendedProbes: true });
     const response = fakeResponse({ body: "" });
     const request = fakeRequest({ url: "http://ssti.test/abort?q=1" });
     let sends = 0;

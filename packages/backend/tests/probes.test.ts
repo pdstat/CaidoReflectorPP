@@ -1,6 +1,6 @@
 import { sendProbe, modifyAmbiguousParameters } from "#analysis/bodyReflection/probes";
 import type { RequestParameter } from "#core/types";
-import { configStore } from "#stores/configStore";
+import { testEngine } from "#fakes/engine";
 import type { HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
 import type { ScanSdk } from "#core/scan";
 import {
@@ -46,12 +46,12 @@ function probeSdk(send: (spec: ProbeSpec) => Exchange | Promise<Exchange>): Scan
 let originalNoSniff: readonly string[];
 
 beforeAll(() => {
-  originalNoSniff = configStore.get("noSniffContentTypes");
-  configStore.set("noSniffContentTypes", ["text/html", "application/xhtml+xml"]);
+  originalNoSniff = testEngine.options.noSniffContentTypes;
+  testEngine.setOptions({ noSniffContentTypes: ["text/html", "application/xhtml+xml"] });
 });
 
 afterAll(() => {
-  configStore.set("noSniffContentTypes", originalNoSniff);
+  testEngine.setOptions({ noSniffContentTypes: originalNoSniff });
 });
 
 describe("sendProbe", () => {

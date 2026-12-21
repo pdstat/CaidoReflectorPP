@@ -1,4 +1,4 @@
-import { engineStateStore } from "#stores/engineStateStore";
+import { testEngine } from "#fakes/engine";
 import { standardHooks } from "#core/hooks";
 import { enumerateRequestParameters } from "#utils/params";
 import { DEFAULT_ENGINE_OPTIONS } from "#core/options";
@@ -47,7 +47,7 @@ function makeSdk() {
   return {
     hooks: standardHooks(vi.fn()),
     options: { ...DEFAULT_ENGINE_OPTIONS },
-    state: engineStateStore.get(),
+    state: testEngine.state,
   };
 }
 

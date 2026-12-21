@@ -1,5 +1,5 @@
 import { createEngineState } from "#core/state";
-import { engineStateStore } from "#stores/engineStateStore";
+import { testEngine } from "#fakes/engine";
 import type { TrackedParam } from "#stores/trackedParam";
 import { TESTED_VALUE_WINDOW, UNCONFIRMED_VALUE_CAP } from "#core/constants";
 
@@ -28,9 +28,9 @@ describe("TestedParamStore", () => {
 
   test("the plugin's engine state forgets every tested param on reset()", () => {
     const param = makeParam({ key: "t1", value: "v" });
-    engineStateStore.get().bodyParams.addParam(ENDPOINT, param);
-    engineStateStore.reset();
-    expect(engineStateStore.get().bodyParams.paramTested(ENDPOINT, param)).toBe(false);
+    testEngine.state.bodyParams.addParam(ENDPOINT, param);
+    testEngine.resetState();
+    expect(testEngine.state.bodyParams.paramTested(ENDPOINT, param)).toBe(false);
   });
 
   test("paramTested false before add then true after", () => {
