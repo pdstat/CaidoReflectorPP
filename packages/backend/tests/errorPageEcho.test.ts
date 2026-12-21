@@ -1,10 +1,14 @@
 import { run } from "#reflector++";
 import { configStore } from "#stores/configStore";
 import { engineStateStore } from "#stores/engineStateStore";
-import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
+import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "@pdstat/reflector-core/testing/replay/replayHarness";
 import type { FindingSpec, SendOptions } from "#core/caido";
-import type { Exchange, ProbeSpec } from "#core/http";
-import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
+import type { Exchange, ProbeSpec } from "@pdstat/reflector-core/core/http";
+import {
+  fakeExchange,
+  fakeRequest,
+  fakeResponse,
+} from "@pdstat/reflector-core/testing/fakes/caido";
 
 // A page-number API: a number gets a JSON list, anything else a 500 HTML error page that
 // `errorPage` builds from the value. Each test uses its own host: the limiter keeps per-domain

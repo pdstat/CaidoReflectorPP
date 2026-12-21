@@ -3,8 +3,8 @@
 // past a cap, is missed: its request is listed so the user can revisit it. Each domain may
 // hold only part of the queue, so a domain that blocks every scan cannot crowd out the rest.
 
-import type { Exchange } from "#core/http";
-import { hostKey } from "#net/hostKey";
+import type { Exchange } from "@pdstat/reflector-core/core/http";
+import { hostKey } from "@pdstat/reflector-core/net/hostKey";
 
 const MAX_PENDING = 100;
 const MAX_PENDING_PER_DOMAIN = 10;

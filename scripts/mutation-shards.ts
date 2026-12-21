@@ -6,9 +6,9 @@ import typescript from "typescript";
 // only joins a shard when it lies wholly inside the range, and none spans two members. The rest
 // of stryker.config.json's scope is the listed groups plus one shard for whatever is left.
 // Prints the shards as a JSON array for the workflow's matrix.
-const BACKEND = "packages/backend";
-const STRYKER_CONFIG_PATH = `${BACKEND}/stryker.config.json`;
-const SHARDS_PATH = `${BACKEND}/mutation-shards.json`;
+const CORE = "packages/core";
+const STRYKER_CONFIG_PATH = `${CORE}/stryker.config.json`;
+const SHARDS_PATH = `${CORE}/mutation-shards.json`;
 const FIRST_LINE = 1;
 
 interface ShardPlan {
@@ -59,8 +59,8 @@ function memberLines(file: string, names: string[]): number[] {
 }
 
 function splitShards(file: string, cutBefore: string[]): Shard[] {
-  const lineCount = readFileSync(`${BACKEND}/${file}`, "utf8").split("\n").length;
-  const cuts = memberLines(`${BACKEND}/${file}`, cutBefore);
+  const lineCount = readFileSync(`${CORE}/${file}`, "utf8").split("\n").length;
+  const cuts = memberLines(`${CORE}/${file}`, cutBefore);
   const starts = [FIRST_LINE, ...cuts];
   const ends = [...cuts.map((line) => line - 1), lineCount];
   return starts.map((start, index) => {

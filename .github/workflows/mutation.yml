@@ -2,7 +2,7 @@ name: Mutation
 
 # docs/adr/0009: weekly, and on demand, every mutant is tested in the shards
 # scripts/mutation-shards.ts plans; the check job merges their reports, and each file must stay
-# at or above its threshold in packages/backend/mutation-thresholds.json.
+# at or above its threshold in packages/core/mutation-thresholds.json.
 on:
   schedule:
     - cron: "41 3 * * 0"
@@ -55,15 +55,15 @@ jobs:
       - name: Mutation test
         env:
           MUTATE: ${{ matrix.shard.mutate }}
-        run: pnpm --filter backend exec stryker run --force --mutate "$MUTATE"
+        run: pnpm --filter @pdstat/reflector-core exec stryker run --force --mutate "$MUTATE"
       - name: Upload the report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutation-${{ matrix.shard.name }}
           path: |
-            packages/backend/reports/mutation/mutation.json
-            packages/backend/reports/mutation/mutation.html
+            packages/core/reports/mutation/mutation.json
+            packages/core/reports/mutation/mutation.html
           if-no-files-found: ignore
 
   check:

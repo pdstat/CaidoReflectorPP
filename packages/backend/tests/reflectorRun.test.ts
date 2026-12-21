@@ -2,10 +2,14 @@ import { retryDroppedScans, run } from "#reflector++";
 import { scanRetries } from "#stores/scanRetryStore";
 import { configStore } from "#stores/configStore";
 import { engineStateStore } from "#stores/engineStateStore";
-import { SEND_TIMEOUTS } from "#net/probeLimiter";
+import { SEND_TIMEOUTS } from "@pdstat/reflector-core/net/probeLimiter";
 import type { FindingSpec, SendOptions } from "#core/caido";
-import type { HttpResponse, Exchange, ProbeSpec } from "#core/http";
-import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
+import type { HttpResponse, Exchange, ProbeSpec } from "@pdstat/reflector-core/core/http";
+import {
+  fakeExchange,
+  fakeRequest,
+  fakeResponse,
+} from "@pdstat/reflector-core/testing/fakes/caido";
 
 // Each test uses its own host: the limiter singleton keeps per-domain state across tests.
 function request(host: string, query: string) {

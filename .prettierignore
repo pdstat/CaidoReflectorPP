@@ -1,4 +1,4 @@
 pnpm-lock.yaml
 dist/
 # Golden contract files: written by tests, compared byte for byte
-contracts/context-corpus/
+packages/core/contracts/context-corpus/

@@ -2,11 +2,11 @@ import { relative, resolve } from "node:path";
 import { build, type Message } from "esbuild";
 import typescript from "typescript";
 
-// docs/adr/0023: the engine files listed in tsconfig.engine.json import only each other and
-// browser-safe npm packages. The compiler checks globals; this checks imports and the bundle.
+// docs/adr/0023: the files of packages/core/src import only each other and browser-safe npm
+// packages. The compiler checks globals; this checks imports and the bundle.
 
-const BACKEND = "packages/backend";
-const ENGINE_TSCONFIG = `${BACKEND}/tsconfig.engine.json`;
+const CORE = "packages/core";
+const ENGINE_TSCONFIG = `${CORE}/tsconfig.engine.json`;
 const DECLARATION_SUFFIX = ".d.ts";
 
 interface Engine {
@@ -21,7 +21,7 @@ function readEngine(): Engine {
       `Cannot read ${ENGINE_TSCONFIG}: ${typescript.flattenDiagnosticMessageText(read.error.messageText, "\n")}`,
     );
   }
-  const parsed = typescript.parseJsonConfigFileContent(read.config, typescript.sys, BACKEND);
+  const parsed = typescript.parseJsonConfigFileContent(read.config, typescript.sys, CORE);
   const files = parsed.fileNames
     .filter((file) => !file.endsWith(DECLARATION_SUFFIX))
     .map((file) => resolve(file));
@@ -44,7 +44,7 @@ function importProblem(engine: Engine, importer: string, specifier: string): str
   ) {
     return undefined;
   }
-  return `imports "${specifier}", which is not listed in ${ENGINE_TSCONFIG}`;
+  return `imports "${specifier}", which is not a file of ${CORE}/src`;
 }
 
 function boundaryProblems(engine: Engine): string[] {
@@ -74,7 +74,7 @@ async function browserBundleProblems(engine: Engine): Promise<string[]> {
     await build({
       stdin: {
         contents: engine.files.map((file) => `import ${JSON.stringify(file)};`).join("\n"),
-        resolveDir: resolve(BACKEND),
+        resolveDir: resolve(CORE),
         loader: "ts",
       },
       bundle: true,

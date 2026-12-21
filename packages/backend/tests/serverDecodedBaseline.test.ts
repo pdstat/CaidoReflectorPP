@@ -2,8 +2,13 @@ import { run } from "#reflector++";
 import { configStore } from "#stores/configStore";
 import { engineStateStore } from "#stores/engineStateStore";
 import type { FindingSpec } from "#core/caido";
-import type { ProbeSpec } from "#core/http";
-import { fakeExchange, fakeRequest, fakeResponse, fakeSpec } from "#fakes/caido";
+import type { ProbeSpec } from "@pdstat/reflector-core/core/http";
+import {
+  fakeExchange,
+  fakeRequest,
+  fakeResponse,
+  fakeSpec,
+} from "@pdstat/reflector-core/testing/fakes/caido";
 
 // A server that URL-decodes the `q` value ("+" as a space), applies `extra` and reflects the
 // result in HTML text. Each test uses its own host: the limiter keeps per-domain state.
