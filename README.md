@@ -33,7 +33,7 @@ The build produces a plugin zip in `dist/`. Install it in Caido via **Settings >
 ```bash
 pnpm watch    # rebuild on file changes
 pnpm typecheck # type-check all packages
-pnpm lint     # lint with auto-fix
+pnpm lint     # lint (read-only)
 ```
 
 ## How It Works
@@ -128,34 +128,28 @@ Findings are deduplicated by `METHOD:ENDPOINT|param@context`.
 
 ## Architecture
 
+The detection and probing engine is a separate package,
+[`@pdstat/reflector-core`](https://github.com/pdstat/reflector-core) on npm: context detection,
+probe generation, encoded-signal detection, scoring and reporting. This repo is the Caido plugin
+around it.
+
 ```
 packages/
   backend/           Caido backend plugin (TypeScript)
     src/
-      index.ts                 Event handler registration
-      reflector++.ts           Main orchestration
-      analysis/
-        bodyReflection/        HTML parsing, probe generation, context detection
-        headerReflection.ts    Response header scanning
-        mergeEncodedSignals.ts Encoded-only signal detection
-        scoring.ts             Severity classification
-        reporting.ts           Finding report generation
-        contextMap.ts          Context normalization to canonical names
-        encodedSignalsStore.ts Encoded signal accumulation
-      payload/
-        responseBodyPayloadGenerator.ts    DOM-aware probe generation
-        responseHeaderPayloadGenerator.ts  Header-specific probes
-        jsonResponseBodyPayloadGenerator.ts JSON body probes
+      index.ts                 Event handler and API registration
+      reflector++.ts           Runs the engine on each response and creates findings
+      core/caido.ts            The engine's transport over Caido's request API
       stores/
-        configStore.ts         Runtime settings singleton
-        paramStore.ts          Parameter deduplication tracking
-        errorStore.ts          Error tracking for retry avoidance
-      utils/                   HTTP helpers, parameter enumeration, text matching
-      core/                    Types and constants
+        configStore.ts         Runtime settings
+        engineStateStore.ts    The engine's state across scans
+        scanRetryStore.ts      Scans the probe limiter dropped, run once more
   frontend/          Caido frontend plugin (Vue 3 + PrimeVue + Tailwind)
     src/
       views/SettingsPage.vue   Settings page
       settings.ts              Settings persistence via Caido Storage SDK
+  shared/            Settings schema both sides use
+    src/settings.ts
 ```
 
 ## License
