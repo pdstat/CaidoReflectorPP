@@ -1,3 +1,4 @@
+import { CAIDO_CAPABILITIES } from "#core/transport";
 import { scanSdk, type PluginSdk } from "#core/caido";
 import type { HttpRequest, HttpResponse, Exchange } from "#core/http";
 import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
@@ -388,7 +389,7 @@ function findingDescription(
   );
 
   for (const param of reflectedParameters) {
-    description += generateReport(param, bodyText) + "\n\n---\n\n";
+    description += generateReport(param, bodyText, CAIDO_CAPABILITIES) + "\n\n---\n\n";
   }
 
   if (encodedSignals?.length) {

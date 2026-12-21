@@ -2,6 +2,7 @@ import type { EngineHooks } from "#core/hooks";
 import type { Exchange, ProbeSpec } from "#core/http";
 import type { EngineOptions } from "#core/options";
 import type { EngineState } from "#core/state";
+import type { TransportCapabilities } from "#core/transport";
 
 /** Writes one line of a scan's log. */
 export type Log = (message: string) => void;
@@ -72,5 +73,6 @@ export interface ScanSdk {
   options: EngineOptions;
   state: EngineState;
   requests: { send: (spec: ProbeSpec) => Promise<Exchange> };
+  capabilities: TransportCapabilities;
   scan: Scan;
 }

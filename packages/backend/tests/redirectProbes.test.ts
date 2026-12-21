@@ -3,6 +3,7 @@ import { engineStateStore } from "#stores/engineStateStore";
 import { redirectShapes } from "#analysis/redirectShapes";
 import type { ProbeSpec } from "#core/http";
 import type { ParamSource, RequestParameter } from "#core/types";
+import { CAIDO_CAPABILITIES } from "#core/transport";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 
 // Servers that check a redirect target before they redirect, and one that copies its path.
@@ -280,6 +281,19 @@ describe("a redirect that copies the path and adds a trailing /", () => {
     expect(out.find((finding) => finding.source === "Path")).toMatchObject({ severity: "low" });
     expect(sent.some((path) => path.startsWith("//"))).toBe(false);
   });
+
+  test("over plain HTTP a transport that can send a // path is sent one", async () => {
+    const sent: string[] = [];
+    const sdk = pathServer(sent);
+    sdk.capabilities = { ...CAIDO_CAPABILITIES, sendsDoubleSlashPathOverHttp: true };
+    const out = await checkHeaderReflections(
+      onScheme(false),
+      response(trailingSlash("/about")),
+      sdk,
+    );
+    expect(out.find((finding) => finding.source === "Path")).toMatchObject({ severity: "high" });
+    expect(sent.some((path) => /^\/\/hdrcanary[a-z0-9]+$/.test(path))).toBe(true);
+  });
 });
 
 describe("a redirect confirmed below high", () => {
@@ -311,7 +325,7 @@ describe("a redirect confirmed below high", () => {
   });
 });
 
-const SITE = { https: true, host: "shop.example" };
+const SITE = { https: true, host: "shop.example", canSendDoubleSlashPath: true };
 
 describe("redirectShapes", () => {
   function param(source: ParamSource): RequestParameter {
@@ -371,10 +385,11 @@ describe("redirectShapes", () => {
     expect(redirectShapes(param("URL"), "/", "C", SITE)).not.toEqual([]);
   });
 
-  test("a path segment gets one raw // probe with no dot, over HTTPS only", () => {
-    expect(redirectShapes(param("Path"), "about", "C", SITE)).toEqual([
-      { value: "/C", end: "C", test: "/evil%2ecom", raw: true },
-    ]);
-    expect(redirectShapes(param("Path"), "about", "C", { ...SITE, https: false })).toEqual([]);
+  test("a path segment gets one raw // probe with no dot, when the transport can send it", () => {
+    const probe = [{ value: "/C", end: "C", test: "/evil%2ecom", raw: true }];
+    expect(redirectShapes(param("Path"), "about", "C", SITE)).toEqual(probe);
+    expect(redirectShapes(param("Path"), "about", "C", { ...SITE, https: false })).toEqual(probe);
+    const blocked = { ...SITE, canSendDoubleSlashPath: false };
+    expect(redirectShapes(param("Path"), "about", "C", blocked)).toEqual([]);
   });
 });

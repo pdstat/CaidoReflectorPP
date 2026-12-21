@@ -18,6 +18,7 @@ import {
 } from "#analysis/redirectAnalysis";
 import { type RedirectShape, type RedirectSite, redirectShapes } from "#analysis/redirectShapes";
 import { isScanAborted, type ScanSdk, whenAborted, isAborted } from "#core/scan";
+import type { TransportCapabilities } from "#core/transport";
 import { buildEndpoint, pageSchemeOf } from "#utils/http";
 import { UNCONFIRMED_VALUE_CAP } from "#core/constants";
 import { contentTypeControl } from "#analysis/contentType";
@@ -570,7 +571,7 @@ async function probeRedirectTarget(
     return bestRank === SEVERITY_ORDER.high;
   }
   const canary = `hdrcanary${randomValue(sdk.hooks, CANARY_LENGTH)}`;
-  for (const shape of redirectShapes(param, original, canary, siteOf(request))) {
+  for (const shape of redirectShapes(param, original, canary, siteOf(request, sdk.capabilities))) {
     if (isAborted(sdk.scan)) {
       return best;
     }
@@ -585,9 +586,15 @@ async function probeRedirectTarget(
   return best;
 }
 
-function siteOf(request: HttpRequest): RedirectSite {
+// Caido sends a path starting "//" over HTTPS only (502 on plain HTTP).
+function siteOf(request: HttpRequest, capabilities: TransportCapabilities): RedirectSite {
   const spec = request.toSpec();
-  return { https: spec.getTls(), host: spec.getHost() };
+  const isHttps = spec.getTls();
+  return {
+    https: isHttps,
+    host: spec.getHost(),
+    canSendDoubleSlashPath: isHttps || capabilities.sendsDoubleSlashPathOverHttp,
+  };
 }
 
 // The plain probe starts the redirect URL, but its canary carries no scheme and no "//": a
@@ -603,7 +610,7 @@ async function proveFullUrl(
   const redirects = potential.filter((header) => REDIRECT_HEADER.test(header));
   const original = decodedNeedle(ctx.needles);
   const canary = `hdrcanary${randomValue(sdk.hooks, CANARY_LENGTH)}`;
-  for (const shape of redirectShapes(param, original, canary, siteOf(request))) {
+  for (const shape of redirectShapes(param, original, canary, siteOf(request, sdk.capabilities))) {
     if (isAborted(sdk.scan)) {
       break;
     }

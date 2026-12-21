@@ -14,6 +14,7 @@ import { SCHEME_VARIANTS } from "#utils/scheme";
 import { prettyPrintContext, toCanonical, CONTEXT } from "#analysis/contextMap";
 import { arrivesAs, isAngularSink, jsSinkSeverity } from "#analysis/jsSink";
 import { PAREN_FREE_CHARS } from "#core/constants";
+import { CAIDO_CAPABILITIES, type TransportCapabilities } from "#core/transport";
 import { SCRIPT_CLOSE_VIAS } from "#analysis/transforms";
 import { mergeEncodedSignals, type EncodedSignalEntry } from "#analysis/mergeEncodedSignals";
 import { getSubdomainBreakoutChars } from "#analysis/redirectAnalysis";
@@ -1589,18 +1590,27 @@ const RAW_QUERY_CACHE_NOTES: Record<RawQueryCache, string> = {
 
 // A browser percent-encodes " ' < > in a query: only a client that is not a browser sends a
 // payload raw, so a victim gets it only through a cache.
-function rawQueryCacheNote(param: AnalyzedReflectedParameter): string {
+function rawQueryCacheNote(
+  param: AnalyzedReflectedParameter,
+  capabilities: TransportCapabilities,
+): string {
   if (!param.rawQueryCache) {
     return "";
   }
+  const why = capabilities.sendsRawQueryChars
+    ? "so the cache keeps no payload"
+    : `${capabilities.name} encodes them`;
   return (
     `> The raw query is echoed undecoded: send the payload unencoded (\`curl --path-as-is\`, ` +
-    `Burp). ${RAW_QUERY_CACHE_NOTES[param.rawQueryCache]} Raw chars were not sent (Caido ` +
-    `encodes them): check that they come back raw.\n`
+    `Burp). ${RAW_QUERY_CACHE_NOTES[param.rawQueryCache]} Raw chars were not sent (${why}): ` +
+    `check that they come back raw.\n`
   );
 }
 
-function exploitNotes(param: AnalyzedReflectedParameter): string {
+function exploitNotes(
+  param: AnalyzedReflectedParameter,
+  capabilities: TransportCapabilities,
+): string {
   let out = "";
   if (param.probedAfterValue !== undefined) {
     out +=
@@ -1612,7 +1622,7 @@ function exploitNotes(param: AnalyzedReflectedParameter): string {
       `> A victim's browser does not send a chosen value in this request header: ` +
       `exploiting it needs a cache or another way to set the header${uncappedNote(param)}.\n`;
   }
-  out += rawQueryCacheNote(param);
+  out += rawQueryCacheNote(param, capabilities);
   if (param.gadget === "cache-poison-candidate" && !param.rawQueryCache) {
     const from = param.source === "Cookie" ? "a cookie" : "a request header";
     out +=
@@ -1660,13 +1670,18 @@ function evidenceSection(param: AnalyzedReflectedParameter, responseBody?: strin
   return out + snippetsSection(param, responseBody);
 }
 
-export function generateReport(param: AnalyzedReflectedParameter, responseBody?: string): string {
+/** One reflection's report section; its advice follows what the transport can send. */
+export function generateReport(
+  param: AnalyzedReflectedParameter,
+  responseBody?: string,
+  capabilities: TransportCapabilities = CAIDO_CAPABILITIES,
+): string {
   return (
     reportHeading(param) +
     otherContextsLine(param) +
     reflectedDetails(param) +
     assessmentQuote(param) +
-    exploitNotes(param) +
+    exploitNotes(param, capabilities) +
     evidenceSection(param, responseBody)
   );
 }
