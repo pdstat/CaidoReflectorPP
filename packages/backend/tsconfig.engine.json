@@ -41,6 +41,7 @@
     "src/analysis/urlControl.ts",
     "src/analysis/xmlSse.ts",
     "src/core/constants.ts",
+    "src/core/engine.ts",
     "src/core/hooks.ts",
     "src/core/http.ts",
     "src/core/options.ts",

@@ -47,8 +47,11 @@ with a suite diff.
       `CAIDO_CAPABILITIES`; the limiter sends through the transport with the scan's signal,
       `ScanSdk.capabilities` decides the "//" path probe over HTTP, and `generateReport`
       takes the capabilities for the raw-chars advice
-- [ ] 10. `engine.scan()` runs the pipeline of `run()`; the plugin keeps the gate, the `log*`
-      filters and `createFinding`
+- [x] 10. `engine.scan()` runs the pipeline of `run()`; the plugin keeps the gate, the `log*`
+      filters and `createFinding`. `createEngine(config)` in `core/engine.ts` takes the
+      options, transport, hooks and state; `scan(exchange, options)` returns the reflections
+      and encoded signals, or the abort reason, with the JSONP callbacks the page's CSP lets
+      run, and a host `signal` aborts it. The plugin keeps the state, one engine per scan
 - [ ] 11. Create the `packages/core` workspace package and move the engine files, their tests,
       coverage and Stryker configs, the REFLECTOR_DATA schema and the context corpus into it:
       moves and import rewrites only. Tests move in this step, not earlier: until `analysis/`
