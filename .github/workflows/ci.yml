@@ -30,6 +30,7 @@ jobs:
       - run: pnpm lint
       - run: node scripts/check-adrs.ts
       - run: node scripts/check-no-js.ts
+      - run: node scripts/check-core-pin.ts
       - run: pnpm knip
       - run: pnpm duplication
       - name: Audit production dependencies

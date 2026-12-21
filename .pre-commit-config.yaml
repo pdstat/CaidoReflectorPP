@@ -38,6 +38,12 @@ repos:
         language: system
         pass_filenames: false
         files: \.(c|m)?js$
+      - id: check-core-pin
+        name: engine pinned to a release
+        entry: node scripts/check-core-pin.ts
+        language: system
+        pass_filenames: false
+        files: ^(package\.json|packages/backend/package\.json|scripts/check-core-pin\.ts)$
       - id: check-adrs
         name: ADR format
         entry: node scripts/check-adrs.ts

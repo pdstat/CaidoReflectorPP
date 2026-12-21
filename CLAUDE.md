@@ -93,6 +93,19 @@ mutation and property runs); here, bump the pin. The backend imports it by deep 
 `@pdstat/reflector-core/analysis/reporting`, and its test helpers (fakes, the replay harness,
 the contract setup) from `@pdstat/reflector-core/testing/*`.
 
+To check an engine change here before it is released (its unit tests run in reflector-core;
+the real-traffic fixtures and the vuln-reflector suite run here):
+
+1. In `/mnt/d/hacking/reflector-core`, on a branch with the change: `pnpm build`.
+2. Here, add `"@pdstat/reflector-core": "link:/mnt/d/hacking/reflector-core"` to `pnpm.overrides`
+   in the root `package.json`, then `pnpm install`. The backend now runs the clone's `dist/`:
+   rebuild it there after each change.
+3. `cd packages/backend && pnpm test && pnpm test:real`, then `pnpm build` and the suite diff.
+4. Merge and release the engine change in reflector-core (its CLAUDE.md, "Releasing"); here,
+   remove the override, pin the new version in `packages/backend/package.json` and
+   `pnpm install`. `scripts/check-core-pin.ts` (a hook and a CI step) rejects a committed
+   override or a version range.
+
 ## Module System
 
 Source is imported through each package's `package.json` `imports` field, with no extension: `import { toCanonical } from "#analysis/contextMap"`. A new top-level source folder needs its own `#<folder>/*` entry (`docs/adr/0016-subpath-imports.md`).
@@ -174,7 +187,7 @@ param-repeater (`/mnt/c/Users/pauls/IdeaProjects/param-repeater`, https://github
 - `analysis/bodyReflection/context.ts` (parser-free fallback)
 - `payload/jsResponseBodyPayloadGenerator.ts` (JS response lexer)
 
-These files are in reflector-core. When a change there alters how they decide a context, or renames a canonical context, its context corpus test fails; the diff of reflector-core's `contracts/context-corpus/expected.json` is what to tell the param-repeater side. There, `scripts/reflector-parity/generate.sh` re-runs this code over its parity corpus, and `ReflectorParityTest` shows where the port now differs.
+These files are in reflector-core. When a change there alters how they decide a context, or renames a canonical context, its context corpus test fails; the diff of reflector-core's `contracts/context-corpus/expected.json` is what to tell the param-repeater side. There, `scripts/reflector-parity/generate.sh /mnt/d/hacking/reflector-core` re-runs this code over its parity corpus, and `ReflectorParityTest` shows where the port now differs.
 
 ## Caido SDK & Developer Docs
 
