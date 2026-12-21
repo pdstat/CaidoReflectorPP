@@ -9,7 +9,8 @@ import {
   type Clock,
   type LimitSettings,
 } from "#net/probeLimiter";
-import type { PluginSdk, SendOptions } from "#core/caido";
+import type { PluginSdk } from "#core/caido";
+import { CAIDO_CAPABILITIES, type Transport, type TransportSendOptions } from "#core/transport";
 import type { Exchange, ProbeSpec } from "#core/http";
 import { fakeExchange, fakeResponse, fakeSpec } from "#fakes/caido";
 import { DEFAULT_ENGINE_OPTIONS } from "#core/options";
@@ -70,7 +71,7 @@ function response(code: number, headers: Record<string, string> = {}): Exchange 
 
 interface SendCall {
   spec: ProbeSpec;
-  options: SendOptions;
+  options: TransportSendOptions;
   settle: (result: Exchange) => void;
   fail: (error: unknown) => void;
 }
@@ -83,15 +84,16 @@ function nth(calls: SendCall[], index: number): SendCall {
   return call;
 }
 
-// Raw send whose requests stay in flight until the test settles them.
+// A transport whose requests stay in flight until the test settles them.
 function controllableSend() {
   const calls: SendCall[] = [];
-  const send = vi.fn(
-    (probe: ProbeSpec, options: SendOptions) =>
+  const send: Transport = {
+    capabilities: CAIDO_CAPABILITIES,
+    send: (probe, options) =>
       new Promise<Exchange>((resolve, reject) => {
         calls.push({ spec: probe, options, settle: resolve, fail: reject });
       }),
-  );
+  };
   return { send, calls };
 }
 
@@ -182,12 +184,13 @@ describe("ProbeLimiter concurrency and ordering", () => {
     expect(calls).toHaveLength(4);
   });
 
-  test("passes the per-probe timeouts to the raw send", async () => {
+  test("passes the scan's signal and the per-probe timeouts to the transport", async () => {
     const { limiter, log } = setup();
     const { send, calls } = controllableSend();
-    void limiter.send(send, spec("x.com"), limiter.beginScan(log));
+    const scan = limiter.beginScan(log);
+    void limiter.send(send, spec("x.com"), scan);
     await flush();
-    expect(nth(calls, 0).options).toEqual({ timeouts: SEND_TIMEOUTS });
+    expect(nth(calls, 0).options).toEqual({ signal: scan.signal, timeouts: SEND_TIMEOUTS });
   });
 
   test("a failed send rejects that probe only and frees its slot", async () => {
@@ -356,11 +359,12 @@ describe("ProbeLimiter deadlines", () => {
 
   test("an aborted scan's later sends reject immediately", async () => {
     const { limiter, log } = setup();
-    const { send } = controllableSend();
+    const { send, calls } = controllableSend();
     const scan = limiter.beginScan(log);
     scan.abort("test");
     await expect(limiter.send(send, spec("x.com"), scan)).rejects.toThrow("Scan aborted: test");
-    expect(send).not.toHaveBeenCalled();
+    await flush();
+    expect(calls).toHaveLength(0);
   });
 });
 
@@ -441,7 +445,7 @@ describe("parseRetryAfter", () => {
 });
 
 describe("scanSdk", () => {
-  test("routes requests.send through the limiter with timeouts; logs to the console", async () => {
+  test("routes requests.send through the limiter to Caido with timeouts; logs to the console", async () => {
     const send = vi.fn(() => Promise.resolve(response(200)));
     const consoleLog = vi.fn();
     const raw: PluginSdk = {
@@ -454,6 +458,7 @@ describe("scanSdk", () => {
     const sdk = scanSdk(raw, scan, DEFAULT_ENGINE_OPTIONS, state);
     await sdk.requests.send(spec("x.com"));
     expect(send).toHaveBeenCalledWith(expect.anything(), { timeouts: SEND_TIMEOUTS });
+    expect(sdk.capabilities).toBe(CAIDO_CAPABILITIES);
     sdk.hooks.log("probe sent");
     expect(consoleLog).toHaveBeenCalledWith("probe sent");
     expect(sdk.scan).toBe(scan);

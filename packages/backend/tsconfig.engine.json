@@ -46,6 +46,7 @@
     "src/core/options.ts",
     "src/core/scan.ts",
     "src/core/state.ts",
+    "src/core/transport.ts",
     "src/core/types.ts",
     "src/net/hostKey.ts",
     "src/net/probeLimiter.ts",

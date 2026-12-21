@@ -42,8 +42,11 @@ with a suite diff.
       signal the limiter aborts with the reason, and `whenAborted` releases recorded state on
       it. The 90 s deadline stays in the limiter, which counts it from the scan's first
       dispatch; scan retries stay in the plugin. A host signal joins at `scan()` (step 10)
-- [ ] 9. `Transport.send(spec, { signal })` with capabilities defaulting to Caido's; report
-      advice follows the capabilities
+- [x] 9. `Transport.send(spec, { signal })` with capabilities defaulting to Caido's; report
+      advice follows the capabilities. `core/transport.ts` holds `Transport` and
+      `CAIDO_CAPABILITIES`; the limiter sends through the transport with the scan's signal,
+      `ScanSdk.capabilities` decides the "//" path probe over HTTP, and `generateReport`
+      takes the capabilities for the raw-chars advice
 - [ ] 10. `engine.scan()` runs the pipeline of `run()`; the plugin keeps the gate, the `log*`
       filters and `createFinding`
 - [ ] 11. Create the `packages/core` workspace package and move the engine files, their tests,

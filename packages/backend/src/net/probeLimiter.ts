@@ -1,5 +1,6 @@
 import { type HttpResponse, type Exchange, type ProbeSpec } from "#core/http";
 import { ScanAbortedError, abortReason, createScan, type Log, type Scan } from "#core/scan";
+import type { SendTimeouts, Transport } from "#core/transport";
 import { hostKey } from "#net/hostKey";
 
 // Every probe the plugin sends goes through ProbeLimiter, which shares limits per
@@ -40,16 +41,9 @@ export const LIMITS = {
   backlogMs: MS_PER_MINUTE,
 };
 
-// Per-probe timeouts passed to sdk.requests.send. A timed-out probe rejects like any
-// other failed send; it is not treated as a block signal.
-export const SEND_TIMEOUTS = { connect: 10_000, response: 15_000, global: 20_000 };
-
-/** The options the limiter gives each send: its timeouts, in milliseconds. */
-export interface ProbeSendOptions {
-  timeouts: typeof SEND_TIMEOUTS;
-}
-
-type RawSend = (spec: ProbeSpec, options: ProbeSendOptions) => Promise<Exchange>;
+// Per-probe timeouts passed to the transport. A timed-out probe rejects like any other
+// failed send; it is not treated as a block signal.
+export const SEND_TIMEOUTS: SendTimeouts = { connect: 10_000, response: 15_000, global: 20_000 };
 
 export interface Clock {
   now(): number;
@@ -76,7 +70,7 @@ interface Pending {
   seq: number;
   queuedAt: number;
   spec: ProbeSpec;
-  rawSend: RawSend;
+  transport: Transport;
   timer?: unknown;
   resolve: (value: Exchange) => void;
   reject: (reason: unknown) => void;
@@ -163,7 +157,7 @@ export class ProbeLimiter {
    *   ScanAbortedError: the scan was aborted, its deadline passed, the domain's circuit
    *     breaker is open, or this probe was answered with a block signal.
    */
-  send(rawSend: RawSend, spec: ProbeSpec, scan: Scan): Promise<Exchange> {
+  send(transport: Transport, spec: ProbeSpec, scan: Scan): Promise<Exchange> {
     const reason = abortReason(scan);
     if (reason !== undefined) {
       return Promise.reject(new ScanAbortedError(reason));
@@ -178,7 +172,7 @@ export class ProbeLimiter {
         seq: this.nextSeq++,
         queuedAt: this.clock.now(),
         spec,
-        rawSend,
+        transport,
         resolve,
         reject,
       };
@@ -360,7 +354,7 @@ export class ProbeLimiter {
     if (rps > 0) {
       state.nextDispatchAt = now + MS_PER_SECOND / rps;
     }
-    entry.rawSend(entry.spec, { timeouts: SEND_TIMEOUTS }).then(
+    entry.transport.send(entry.spec, { signal: entry.scan.signal, timeouts: SEND_TIMEOUTS }).then(
       (result) => {
         this.onResult(state, entry, result);
       },

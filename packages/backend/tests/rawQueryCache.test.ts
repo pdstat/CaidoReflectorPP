@@ -212,4 +212,13 @@ describe("raw query cache report", () => {
     expect(report).not.toContain("not listed in `Vary`");
     expect(buildStructuredDataBlock([out])).toContain(`"rawQueryCache":"${keying}"`);
   });
+
+  test("says why raw chars were not sent: the transport encodes them, or the cache", () => {
+    const finding = { ...rawQuery, rawQueryCache: "unkeyed" as const };
+    expect(generateReport(finding)).toContain("Raw chars were not sent (Caido encodes them)");
+    const raw = { name: "curl", sendsRawQueryChars: true, sendsDoubleSlashPathOverHttp: true };
+    const report = generateReport(finding, undefined, raw);
+    expect(report).toContain("Raw chars were not sent (so the cache keeps no payload)");
+    expect(report).not.toContain("encodes them");
+  });
 });

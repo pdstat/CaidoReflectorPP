@@ -30,6 +30,8 @@ const MIN_TARGET_LEN = 4;
 export interface RedirectSite {
   https: boolean;
   host: string;
+  // Whether the transport can send this site a path starting "//".
+  canSendDoubleSlashPath: boolean;
 }
 
 // The redirect targets that name the canary's host, in the order they are tried.
@@ -55,14 +57,14 @@ export function redirectShapes(
   canary: string,
   site: RedirectSite,
 ): RedirectShape[] {
-  const { https: isHttps } = site;
   // A redirect that copies the path along (an added trailing "/") leaves the site when the
   // path starts "//". The canary has no dot: a server that skips paths with an extension
   // ("/style.css") still redirects it, so the test's dot is percent-encoded: the browser
-  // decodes it in the host. Caido sends such a path over HTTPS only (502 on plain HTTP), so
-  // it is not tried there.
+  // decodes it in the host.
   if (param.source === "Path") {
-    return isHttps ? [{ value: `/${canary}`, end: canary, test: "/evil%2ecom", raw: true }] : [];
+    return site.canSendDoubleSlashPath
+      ? [{ value: `/${canary}`, end: canary, test: "/evil%2ecom", raw: true }]
+      : [];
   }
   if (original.length < MIN_TARGET_LEN && !/[/:]/.test(original)) {
     return [];

@@ -1,5 +1,6 @@
 import { standardHooks } from "#core/hooks";
 import type { HttpBody, HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
+import { CAIDO_CAPABILITIES } from "#core/transport";
 import { createScan, type Scan, type ScanSdk } from "#core/scan";
 import { configStore } from "#stores/configStore";
 import { engineStateStore } from "#stores/engineStateStore";
@@ -143,6 +144,7 @@ export function fakeScanSdk(
   return {
     hooks: standardHooks(log),
     requests: { send },
+    capabilities: CAIDO_CAPABILITIES,
     scan: fakeScan(log),
     // Read live, so a test that changes configStore mid-way scans with the change.
     get options() {
