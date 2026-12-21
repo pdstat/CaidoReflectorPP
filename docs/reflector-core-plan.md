@@ -85,10 +85,14 @@ with a suite diff.
       ids that key their options, state and errors; a check names the checks it needs
 - [x] 16. Codecs on `Codec`
 - [x] 17. Input sources on `InputSource`
-- [ ] 18. Checks on `Check`: raw query cache first (the worked example), then SSTI, CRLF,
-      JSONP, cache, header, body
+- [x] 18. Checks on `Check`: `responseHeaders`, `responseBody`, `ssti` (needing both),
+      `inputSources` and `cacheHeaders`, with `ScanResult.errors`. CRLF and JSONP stay in the
+      header and body checks, the raw query cache in `inputSources`; the Content-Type body
+      context stays an engine step after the checks
 - [ ] 19. Enrichers (delivery, cacheability, JSONP correlation), severity and gadget rules
-- [ ] 20. Namespaced contexts and gadgets, `extra`; REFLECTOR_DATA schema version bump
-- [ ] 21. `/testing` subpath (fake transport, builders, replay harness), `CONTRIBUTING.md`,
-      QuickJS time budget per replay fixture in CI; Reflector++ imports from the package root
-- [ ] 22. 1.0.0: `exports` keeps only the root, `./testing/*` and `./contracts/*`
+- [ ] 20. Per-extension options and state
+- [ ] 21. Namespaced contexts and gadgets, `extra`; REFLECTOR_DATA schema version bump
+- [ ] 22. `/testing` subpath (fake transport, builders, replay harness), `CONTRIBUTING.md` with
+      a contributed check as the worked example, QuickJS time budget per replay fixture in CI;
+      Reflector++ imports from the package root
+- [ ] 23. 1.0.0: `exports` keeps only the root, `./testing/*` and `./contracts/*`
