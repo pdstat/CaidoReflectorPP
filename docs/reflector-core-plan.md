@@ -91,7 +91,8 @@ with a suite diff.
       context stays an engine step after the checks
 - [x] 19. Enrichers `delivery`, `cacheability`, `jsonp` and `gadgets` (each reflection carries
       its gadget), contributed severity rules that only raise; scoring stays in the checks
-- [ ] 20. Per-extension options and state
+- [x] 20. Per-extension options and state (`extensionOptions`, `ctx.options`, `ctx.state`); a
+      host leaves a built-in out in place of an on/off flag; `optionalNeeds` for checks
 - [ ] 21. Namespaced contexts and gadgets, contributed gadget rules, `extra`; REFLECTOR_DATA
       schema version bump
 - [ ] 22. `/testing` subpath (fake transport, builders, replay harness), `CONTRIBUTING.md` with

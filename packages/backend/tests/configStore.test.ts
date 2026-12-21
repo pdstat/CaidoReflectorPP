@@ -1,3 +1,4 @@
+import { DEFAULT_EXTENSIONS, extensionProblems } from "@pdstat/reflector-core/core/extensions";
 import { BOOLEAN_SETTING_KEYS, SETTING_KEYS, SETTINGS } from "shared/settings";
 
 import { configStore } from "#stores/configStore";
@@ -16,24 +17,49 @@ describe("configStore defaults", () => {
 describe("configStore engine options", () => {
   afterEach(() => {
     configStore.set("extendedProbes", true);
-    configStore.setCheckPathSegmentReflections(true);
   });
 
   test("start at the engine's defaults", () => {
     expect(configStore.engineOptions()).toEqual(DEFAULT_ENGINE_OPTIONS);
   });
 
-  test("follow a changed setting and test flag", () => {
+  test("follow a changed setting", () => {
     configStore.set("extendedProbes", false);
-    configStore.setCheckPathSegmentReflections(false);
-    const options = configStore.engineOptions();
-    expect(options.extendedProbes).toBe(false);
-    expect(options.checkPathSegmentReflections).toBe(false);
+    expect(configStore.engineOptions().extendedProbes).toBe(false);
   });
 
   test("give each scan its own content-type list", () => {
     const options = configStore.engineOptions();
     expect(options.noSniffContentTypes).not.toBe(configStore.get("noSniffContentTypes"));
+  });
+});
+
+describe("configStore extensions", () => {
+  afterEach(() => {
+    configStore.set("checkResponseHeaderReflections", true);
+    configStore.setCheckRequestHeaderReflections(true);
+    configStore.setCheckPathSegmentReflections(true);
+  });
+
+  function leftOut(): string[] {
+    const kept = new Set(configStore.extensions().map((extension) => extension.id));
+    return DEFAULT_EXTENSIONS.map((extension) => extension.id).filter((each) => !kept.has(each));
+  }
+
+  test("are all the engine's own by default", () => {
+    expect(configStore.extensions()).toEqual(DEFAULT_EXTENSIONS);
+  });
+
+  test("leave out only response headers when their setting is off, a list the engine takes", () => {
+    configStore.set("checkResponseHeaderReflections", false);
+    expect(leftOut()).toEqual(["responseHeaders"]);
+    expect(extensionProblems(configStore.extensions())).toEqual([]);
+  });
+
+  test("leave out the request sources the test flags switch off", () => {
+    configStore.setCheckRequestHeaderReflections(false);
+    configStore.setCheckPathSegmentReflections(false);
+    expect(leftOut()).toEqual(["header", "path"]);
   });
 });
 
