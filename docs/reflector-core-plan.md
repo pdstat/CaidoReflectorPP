@@ -73,7 +73,9 @@ with a suite diff.
       pins `@pdstat/reflector-core`. The package is compiled JavaScript with type declarations
       (reflector-core's ADR-0024) and ships the REFLECTOR_DATA schema and contract setup, which
       the backend's tests load. Engine changes now land in the core repo
-- [ ] 14. param-repeater's `generate.sh` and the parity notes point at the core repo
+- [x] 14. param-repeater's `generate.sh` and the parity notes point at the core repo
+      (pdstat/param-repeater#13). Reflector++'s CLAUDE.md gives the steps to try an unreleased
+      engine change in the plugin, and `scripts/check-core-pin.ts` keeps the pin a release
 
 ## Phase 3: extension API, toward 1.0
 
