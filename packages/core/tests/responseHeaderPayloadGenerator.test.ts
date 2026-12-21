@@ -47,6 +47,17 @@ describe("ResponseHeaderPayloadGenerator.buildPlan", () => {
     // Ensure extra char X present exactly once
     expect(plan.markers.filter((marker) => marker.ch === "X").length).toBe(1);
   });
+
+  test.each([0, 0.1, 0.5, 0.99])(
+    "the percent marker's suffix never starts with a hex digit (random %d)",
+    (value) => {
+      const hooks = { random: () => value };
+      const plan = ResponseHeaderPayloadGenerator.buildPlan(hooks, [], ["%"]);
+      const suffix = plan.markers[0]?.suf ?? "";
+      expect(suffix).toMatch(/^[g-z][a-z0-9]+$/);
+      expect(suffix.length).toBe(plan.markers[0]?.pre.length);
+    },
+  );
 });
 
 describe("ResponseHeaderPayloadGenerator.detect", () => {
