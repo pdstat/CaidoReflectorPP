@@ -7,7 +7,7 @@ import { mutateParamValue } from "#utils/query";
 import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
 import { gadgetFor, selectReportable } from "#analysis/gadgets";
 import { generateReport } from "#analysis/reporting";
-import { configStore } from "#stores/configStore";
+import { testEngine } from "#fakes/engine";
 import type { RequestParameter } from "#core/types";
 import type { HttpResponse, ProbeSpec } from "#core/http";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk, fakeSpec } from "#fakes/caido";
@@ -141,18 +141,18 @@ function bodyText(probe: ProbeSpec): string {
 
 describe("enumeration and probing", () => {
   beforeAll(() => {
-    configStore.setCheckRequestHeaderReflections(false);
-    configStore.setCheckPathSegmentReflections(false);
+    testEngine.setOptions({ checkRequestHeaderReflections: false });
+    testEngine.setOptions({ checkPathSegmentReflections: false });
   });
   afterAll(() => {
-    configStore.setCheckRequestHeaderReflections(true);
-    configStore.setCheckPathSegmentReflections(true);
+    testEngine.setOptions({ checkRequestHeaderReflections: true });
+    testEngine.setOptions({ checkPathSegmentReflections: true });
   });
 
   function optionsSdk() {
     return {
       hooks: standardHooks(() => undefined),
-      options: configStore.engineOptions(),
+      options: testEngine.options,
       state: createEngineState(testLimits),
     };
   }
@@ -246,13 +246,13 @@ describe("enumeration and probing", () => {
 
 describe("checkBodyReflections on wrapped values", () => {
   beforeAll(() => {
-    configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES);
-    configStore.setCheckRequestHeaderReflections(false);
-    configStore.setCheckPathSegmentReflections(false);
+    testEngine.setOptions({ noSniffContentTypes: DEFAULT_NO_SNIFF_CONTENT_TYPES });
+    testEngine.setOptions({ checkRequestHeaderReflections: false });
+    testEngine.setOptions({ checkPathSegmentReflections: false });
   });
   afterAll(() => {
-    configStore.setCheckRequestHeaderReflections(true);
-    configStore.setCheckPathSegmentReflections(true);
+    testEngine.setOptions({ checkRequestHeaderReflections: true });
+    testEngine.setOptions({ checkPathSegmentReflections: true });
   });
 
   // The server reads `d` from the query and renders the body from it.

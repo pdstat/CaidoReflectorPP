@@ -2,7 +2,7 @@ import { applyBodyContext, contentTypePosition } from "#analysis/contentType";
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { gadgetFor } from "#analysis/gadgets";
 import { generateReport } from "#analysis/reporting";
-import { configStore } from "#stores/configStore";
+import { testEngine } from "#fakes/engine";
 import type { RequestParameter } from "#core/types";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 
@@ -40,10 +40,10 @@ async function finding(
 
 // Extended probes off keeps the CRLF ladder out of these probe counts; Q10 is not gated.
 beforeAll(() => {
-  configStore.set("extendedProbes", false);
+  testEngine.setOptions({ extendedProbes: false });
 });
 afterAll(() => {
-  configStore.set("extendedProbes", true);
+  testEngine.setOptions({ extendedProbes: true });
 });
 
 describe("contentTypePosition", () => {

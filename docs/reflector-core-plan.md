@@ -52,10 +52,14 @@ with a suite diff.
       options, transport, hooks and state; `scan(exchange, options)` returns the reflections
       and encoded signals, or the abort reason, with the JSONP callbacks the page's CSP lets
       run, and a host `signal` aborts it. The plugin keeps the state, one engine per scan
-- [ ] 11. Create the `packages/core` workspace package and move the engine files, their tests,
-      coverage and Stryker configs, the REFLECTOR_DATA schema and the context corpus into it:
-      moves and import rewrites only. Tests move in this step, not earlier: until `analysis/`
-      is clean, most engine code is covered only by tests that also import plugin code
+- [x] 11a. Engine tests scan with `testEngine` (`tests/fakes/engine.ts`: options, limits and
+      state), not the plugin's `configStore` and `engineStateStore`; the tests of `run()` and
+      of the Caido transport are in files of their own. Only plugin tests import plugin code
+- [ ] 11b. Create the `packages/core` workspace package, `@pdstat/reflector-core` (private,
+      `exports` `"./*"` like `shared`), and move the engine files, their tests, coverage and
+      Stryker configs, the REFLECTOR_DATA schema and the context corpus into it: moves and
+      import rewrites only. The backend imports deep paths until a public index (step 13);
+      the real-traffic fixtures and the replay harness stay in the backend
 
 ## Phase 2: its own repo
 

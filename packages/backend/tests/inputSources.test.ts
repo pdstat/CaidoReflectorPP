@@ -3,7 +3,7 @@ import { checkInputSources, sourcesIn } from "#analysis/inputSources";
 import { addPair, encodeForSource, mutateParamValue, rewritePair } from "#utils/query";
 import { generateReport } from "#analysis/reporting";
 import { gadgetFor } from "#analysis/gadgets";
-import { configStore } from "#stores/configStore";
+import { testEngine } from "#fakes/engine";
 import type { RequestParameter } from "#core/types";
 import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
 import type { HttpRequest, Exchange, ProbeSpec } from "#core/http";
@@ -70,10 +70,10 @@ function server(render: Render, path: string) {
 }
 
 beforeAll(() => {
-  configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES);
+  testEngine.setOptions({ noSniffContentTypes: DEFAULT_NO_SNIFF_CONTENT_TYPES });
 });
 beforeEach(() => {
-  configStore.set("extendedProbes", true);
+  testEngine.setOptions({ extendedProbes: true });
 });
 
 describe("sourcesIn", () => {
@@ -230,7 +230,7 @@ describe("checkInputSources", () => {
   });
 
   test("with Extended probes off nothing is sent", async () => {
-    configStore.set("extendedProbes", false);
+    testEngine.setOptions({ extendedProbes: false });
     const { found, sent } = await run((query) => `<p>${query}</p>`, "/off");
     expect(found).toEqual([]);
     expect(sent()).toBe(0);

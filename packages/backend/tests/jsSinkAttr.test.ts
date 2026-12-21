@@ -1,6 +1,6 @@
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
 import type { AnalyzedReflectedParameter } from "#core/types";
-import { configStore } from "#stores/configStore";
+import { testEngine } from "#fakes/engine";
 
 // A value in a quoted attribute of markup a script string hands to innerHTML: the
 // attribute's quote arriving at runtime breaks out of that attribute.
@@ -36,7 +36,7 @@ function confirmed(out: AnalyzedReflectedParameter[]): AnalyzedReflectedParamete
 
 describe("script string into innerHTML, inside an attribute", () => {
   beforeAll(() => {
-    configStore.set("extendedProbes", true);
+    testEngine.setOptions({ extendedProbes: true });
   });
 
   test("a raw ' ends the single-quoted attribute: high", async () => {

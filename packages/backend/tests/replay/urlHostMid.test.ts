@@ -1,5 +1,5 @@
 import { runFixture, type ReplayFixture, type EscapeSpec, required } from "./replayHarness.js";
-import { configStore } from "#stores/configStore";
+import { testEngine } from "#fakes/engine";
 import { generateReport } from "#analysis/reporting";
 
 // Host control in the middle of a URL, scored from the baseline with no request of its own,
@@ -46,10 +46,10 @@ async function finding(replay: ReplayFixture) {
 
 describe("with Extended probes off", () => {
   beforeAll(() => {
-    configStore.set("extendedProbes", false);
+    testEngine.setOptions({ extendedProbes: false });
   });
   afterAll(() => {
-    configStore.set("extendedProbes", true);
+    testEngine.setOptions({ extendedProbes: true });
   });
 
   test.each([

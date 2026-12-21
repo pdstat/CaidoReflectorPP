@@ -1,7 +1,6 @@
 import type { AnalyzedReflectedParameter } from "#core/types";
-import { configStore } from "#stores/configStore";
+import { testEngine } from "#fakes/engine";
 import { runFixture, type EscapeSpec } from "./replay/replayHarness.js";
-import { engineStateStore } from "#stores/engineStateStore";
 import { generateReport } from "#analysis/reporting";
 function firstVia(
   finding: AnalyzedReflectedParameter | undefined,
@@ -41,7 +40,7 @@ function decodeEntities(value: string) {
 }
 
 beforeEach(() => {
-  configStore.set("extendedProbes", true);
+  testEngine.setOptions({ extendedProbes: true });
 });
 
 describe("every probed char that did not arrive live is tried in every form", () => {
@@ -179,7 +178,7 @@ describe("request layout", () => {
   });
 
   test("with Extended probes off no form is sent", async () => {
-    configStore.set("extendedProbes", false);
+    testEngine.setOptions({ extendedProbes: false });
     const sent: string[] = [];
     await found("off", page(`<p>__REFLECT__</p>`), {
       map: { "<": "drop", ">": "drop" },
@@ -195,7 +194,7 @@ describe("request layout", () => {
 describe("on a backlogged domain", () => {
   afterEach(() => vi.restoreAllMocks());
   function backlogged() {
-    return vi.spyOn(engineStateStore.get().limiter, "isBacklogged").mockReturnValue(true);
+    return vi.spyOn(testEngine.state.limiter, "isBacklogged").mockReturnValue(true);
   }
 
   test("a char that raises the severity is still tried; one that raises nothing is not", async () => {

@@ -8,7 +8,7 @@ import {
 import { applyRequestHeaderDelivery } from "#analysis/delivery";
 import { gadgetFor } from "#analysis/gadgets";
 import { generateReport } from "#analysis/reporting";
-import { configStore } from "#stores/configStore";
+import { testEngine } from "#fakes/engine";
 import type { ProbeSpec } from "#core/http";
 import type { AnalyzedReflectedParameter } from "#core/types";
 import { fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
@@ -193,11 +193,11 @@ function run(srv: ReturnType<typeof server>, scan = { body: true, headers: true 
 }
 
 beforeAll(() => {
-  configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES);
+  testEngine.setOptions({ noSniffContentTypes: DEFAULT_NO_SNIFF_CONTENT_TYPES });
 });
 beforeEach(() => {
-  configStore.set("extendedProbes", true);
-  configStore.setCheckRequestHeaderReflections(true);
+  testEngine.setOptions({ extendedProbes: true });
+  testEngine.setOptions({ checkRequestHeaderReflections: true });
 });
 
 describe("forwarding headers (active)", () => {
@@ -316,14 +316,14 @@ describe("forwarding headers (active)", () => {
     [
       "Extended probes are off",
       () => {
-        configStore.set("extendedProbes", false);
+        testEngine.setOptions({ extendedProbes: false });
       },
       "/off1",
     ],
     [
       "request headers are not checked",
       () => {
-        configStore.setCheckRequestHeaderReflections(false);
+        testEngine.setOptions({ checkRequestHeaderReflections: false });
       },
       "/off2",
     ],

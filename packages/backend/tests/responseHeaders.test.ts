@@ -4,15 +4,15 @@ import { classifySeverity } from "#analysis/scoring";
 import { gadgetFor } from "#analysis/gadgets";
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { generateReport } from "#analysis/reporting";
-import { configStore } from "#stores/configStore";
+import { testEngine } from "#fakes/engine";
 import type { RequestParameter } from "#core/types";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 
 beforeAll(() => {
-  configStore.set("extendedProbes", false);
+  testEngine.setOptions({ extendedProbes: false });
 });
 afterAll(() => {
-  configStore.set("extendedProbes", true);
+  testEngine.setOptions({ extendedProbes: true });
 });
 
 describe("dispositionPosition", () => {

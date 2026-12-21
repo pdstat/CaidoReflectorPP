@@ -1,6 +1,6 @@
 import { runFixture, type ReplayFixture, type EscapeSpec, required } from "./replayHarness.js";
 import { gadgetFor } from "#analysis/gadgets";
-import { configStore } from "#stores/configStore";
+import { testEngine } from "#fakes/engine";
 
 // Step 7 of docs/reflection-gap-plan.md: server-side template injection (Q7), end-to-end.
 // Each fixture's `custom` transform plays a template engine over the injected value.
@@ -46,7 +46,7 @@ async function ssti(replay: ReplayFixture) {
 }
 
 afterEach(() => {
-  configStore.set("extendedProbes", true);
+  testEngine.setOptions({ extendedProbes: true });
 });
 
 describe("evaluated arithmetic", () => {
@@ -102,7 +102,7 @@ describe("evaluated arithmetic", () => {
   });
 
   test("Extended probes off sends no template probe", async () => {
-    configStore.set("extendedProbes", false);
+    testEngine.setOptions({ extendedProbes: false });
     const finding = await ssti(fixture("off", { custom: evaluate("{{", "}}") }));
     expect(finding).toBeUndefined();
   });

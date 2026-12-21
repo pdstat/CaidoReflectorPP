@@ -1,5 +1,5 @@
 import { checkHeaderReflections } from "#analysis/headerReflection";
-import { engineStateStore } from "#stores/engineStateStore";
+import { testEngine } from "#fakes/engine";
 import { redirectShapes } from "#analysis/redirectShapes";
 import type { ProbeSpec } from "#core/http";
 import type { ParamSource, RequestParameter } from "#core/types";
@@ -49,7 +49,7 @@ function isUrl(value: string) {
 }
 
 beforeEach(() => {
-  engineStateStore.reset();
+  testEngine.resetState();
 });
 
 describe("a redirect that refuses the plain probe", () => {

@@ -4,13 +4,13 @@ import type { RequestParameter } from "#core/types";
 import type { ScanSdk } from "#core/scan";
 import { fakeExchange, fakeRequest, fakeResponse, fakeScanSdk } from "#fakes/caido";
 import { confirmHeaderReflection } from "#analysis/headerReflection";
-import { engineStateStore } from "#stores/engineStateStore";
+import { testEngine } from "#fakes/engine";
 
 // A header probe is encoded once, as its source needs. A path segment or request header
 // that the server reflects decoded shows its chars; encoding them twice hid every one.
 
 beforeEach(() => {
-  engineStateStore.reset();
+  testEngine.resetState();
 });
 
 test("a path segment after the leading / shows '/', so it can leave the site", async () => {

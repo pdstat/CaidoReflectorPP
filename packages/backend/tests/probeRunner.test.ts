@@ -1,4 +1,4 @@
-import { engineStateStore } from "#stores/engineStateStore";
+import { testEngine } from "#fakes/engine";
 import { standardHooks } from "#core/hooks";
 import {
   runProbes,
@@ -7,7 +7,6 @@ import {
 } from "#analysis/bodyReflection/probeRunner";
 import type { HttpRequest, HttpResponse, ProbeSpec } from "#core/http";
 import type { ParamSource, RequestParameter } from "#core/types";
-import { configStore } from "#stores/configStore";
 import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
 import type * as TextModule from "#utils/text";
 import type * as PayloadGeneratorModule from "#payload/responseBodyPayloadGenerator";
@@ -90,10 +89,10 @@ function buildSdk(
   return {
     hooks: standardHooks(vi.fn()),
     get options() {
-      return configStore.engineOptions();
+      return testEngine.options;
     },
     get state() {
-      return engineStateStore.get();
+      return testEngine.state;
     },
     requests: {
       send: vi.fn((spec: ProbeSpec) =>
@@ -124,16 +123,14 @@ function param(key = "p", value = "orig", source: ParamSource = "URL"): RequestP
 let originalNoSniff: readonly string[];
 
 beforeAll(() => {
-  originalNoSniff = configStore.get("noSniffContentTypes");
-  configStore.set("noSniffContentTypes", [
-    "text/html",
-    "application/xhtml+xml",
-    "application/json",
-  ]);
+  originalNoSniff = testEngine.options.noSniffContentTypes;
+  testEngine.setOptions({
+    noSniffContentTypes: ["text/html", "application/xhtml+xml", "application/json"],
+  });
 });
 
 afterAll(() => {
-  configStore.set("noSniffContentTypes", originalNoSniff);
+  testEngine.setOptions({ noSniffContentTypes: originalNoSniff });
 });
 
 beforeEach(() => {
@@ -197,7 +194,7 @@ describe("runProbes()", () => {
 
   test("Best context upgraded from html to jsInQuote (no successful chars due to gating)", async () => {
     // The mocked markers are all "R"s, so an alternate form would match this body too.
-    configStore.set("extendedProbes", false);
+    testEngine.setOptions({ extendedProbes: false });
     mockDetectImpl.mockImplementation((pre, probeChar, suf, body) =>
       body.includes(pre + encodeURIComponent(probeChar) + suf)
         ? [{ context: "jsInQuote", char: probeChar }]
@@ -221,7 +218,7 @@ describe("runProbes()", () => {
     expect(result.confirmed).toBe(true);
     expect(result.bestContext).toBe("jsInQuote"); // upgraded
     expect(result.successfulChars.size).toBe(0); // gating prevented success addition
-    configStore.set("extendedProbes", true);
+    testEngine.setOptions({ extendedProbes: true });
   });
 
   test("Batching: second batch without reflections does not add chars", async () => {
@@ -643,10 +640,10 @@ describe("runProbes()", () => {
     // Every marker is "RRRRR" here: the alternate-form pass (Extended probes) would add
     // requests this mock server does not model.
     beforeAll(() => {
-      configStore.set("extendedProbes", false);
+      testEngine.setOptions({ extendedProbes: false });
     });
     afterAll(() => {
-      configStore.set("extendedProbes", true);
+      testEngine.setOptions({ extendedProbes: true });
     });
     // Server reflects the decoded "p" value into a double-quoted inline-script string.
     function scriptSdk(transform: (v: string) => string, fail?: (v: string) => boolean) {
@@ -748,10 +745,10 @@ describe("runProbes()", () => {
     // Every marker is "RRRRR" here: the alternate-form pass (Extended probes) would add
     // requests this mock server does not model.
     beforeAll(() => {
-      configStore.set("extendedProbes", false);
+      testEngine.setOptions({ extendedProbes: false });
     });
     afterAll(() => {
-      configStore.set("extendedProbes", true);
+      testEngine.setOptions({ extendedProbes: true });
     });
     // Simulates a server that reflects the decoded "p" value through `transform`.
     function reflectingSdk(transform: (v: string) => string) {

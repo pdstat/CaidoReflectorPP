@@ -1,4 +1,4 @@
-import { engineStateStore } from "#stores/engineStateStore";
+import { testEngine } from "#fakes/engine";
 import {
   checkHeaderReflections,
   confirmHeaderReflection,
@@ -129,7 +129,7 @@ function expectHeaderFinding(
 
 describe("checkHeaderReflections", () => {
   beforeEach(() => {
-    engineStateStore.reset();
+    testEngine.resetState();
   });
   test("query parameter confirmed in single header", async () => {
     const req = makeRequest({ query: "q=val123" });
