@@ -75,5 +75,3 @@ packages/backend/tests/replay/fixtures/real/
 .claude/
 .claudeignore
 
-# ---- Mutation testing (docs/adr/0009) ----
-packages/core/reports/

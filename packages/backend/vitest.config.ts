@@ -7,7 +7,7 @@ export default defineConfig({
     globals: true,
     environment: "node",
     // The engine's checks of every REFLECTOR_DATA block a test builds (docs/adr/0011).
-    setupFiles: ["../core/tests/contracts/setup.ts", "../core/tests/fastCheckSetup.ts"],
+    setupFiles: ["@pdstat/reflector-core/testing/contracts/setup"],
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],

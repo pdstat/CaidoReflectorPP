@@ -1,7 +1,6 @@
 {
   "path": [
     "packages/backend/src",
-    "packages/core/src",
     "packages/frontend/src",
     "packages/shared/src",
     "scripts",

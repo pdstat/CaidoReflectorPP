@@ -69,8 +69,10 @@ with a suite diff.
       and property runs), the relevant ADRs and a CLAUDE.md. Gitignored fixtures stay local.
       Private until 0.1.0; the history keeps each engine file's earlier paths, and PR numbers in
       its messages name pdstat/CaidoReflectorPP. Until step 13, engine changes land here first
-- [ ] 13. Publish 0.1.0 (tag-triggered, npm provenance); Reflector++ drops `packages/core` and
-      pins `@pdstat/reflector-core`
+- [x] 13. Publish 0.1.0 (tag-triggered, npm provenance); Reflector++ drops `packages/core` and
+      pins `@pdstat/reflector-core`. The package is compiled JavaScript with type declarations
+      (reflector-core's ADR-0024) and ships the REFLECTOR_DATA schema and contract setup, which
+      the backend's tests load. Engine changes now land in the core repo
 - [ ] 14. param-repeater's `generate.sh` and the parity notes point at the core repo
 
 ## Phase 3: extension API, toward 1.0

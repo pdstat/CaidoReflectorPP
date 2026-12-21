@@ -38,12 +38,6 @@ repos:
         language: system
         pass_filenames: false
         files: \.(c|m)?js$
-      - id: check-engine
-        name: engine stays host-agnostic
-        entry: node scripts/check-engine.ts
-        language: system
-        pass_filenames: false
-        files: ^(packages/core/(src/|tsconfig\.engine\.json$|engine-globals\.d\.ts$)|scripts/check-engine\.ts$)
       - id: check-adrs
         name: ADR format
         entry: node scripts/check-adrs.ts
