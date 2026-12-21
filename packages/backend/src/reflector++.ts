@@ -2,7 +2,6 @@ import { CAIDO_CAPABILITIES } from "@pdstat/reflector-core/core/transport";
 import { caidoTransport, type PluginSdk } from "#core/caido";
 import type { HttpRequest, HttpResponse, Exchange } from "@pdstat/reflector-core/core/http";
 import { createEngine, type ScanResult } from "@pdstat/reflector-core/core/engine";
-import { DEFAULT_EXTENSIONS } from "@pdstat/reflector-core/core/extensions";
 import { standardHooks } from "@pdstat/reflector-core/core/hooks";
 import { buildEndpoint } from "@pdstat/reflector-core/utils/http";
 import { type AnalyzedReflectedParameter, SEVERITY_ORDER } from "@pdstat/reflector-core/core/types";
@@ -93,7 +92,7 @@ export async function run(input: Exchange, sdk: PluginSdk, attempt = 0): Promise
       sdk.console.log(message);
     }),
     state: engineStateStore.get(),
-    extensions: DEFAULT_EXTENSIONS,
+    extensions: configStore.extensions(),
   });
   logScanStart(sdk, shouldLogUnconfirmed, options);
   const result = await engine.scan(input, { shouldIncludeUnconfirmed: shouldLogUnconfirmed });
