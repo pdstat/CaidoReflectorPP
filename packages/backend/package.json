@@ -20,12 +20,13 @@
     "@caido/sdk-shared": "0.2.2",
     "@types/node": "22.20.8",
     "@vitest/coverage-v8": "5.1.2",
+    "ajv": "8.20.0",
     "typescript": "5.9.3",
     "vite": "7.3.8",
     "vitest": "5.1.2"
   },
   "dependencies": {
-    "@pdstat/reflector-core": "workspace:*",
+    "@pdstat/reflector-core": "0.1.0",
     "shared": "workspace:*"
   }
 }

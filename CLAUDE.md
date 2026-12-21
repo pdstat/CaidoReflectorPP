@@ -31,23 +31,15 @@ pnpm duplication
 # Test the project's own lint rules (eslint-rules/)
 pnpm test:eslint-rules
 
-# Run each package's committed tests with coverage; when coverage rises, the thresholds in
+# Run the backend's committed tests with coverage; when coverage rises, the thresholds in
 # its vitest.config.ts are rewritten to the new floor: commit them (docs/adr/0020)
-cd packages/core && pnpm test
 cd packages/backend && pnpm test
 
 # Run the gitignored real-traffic replay fixtures
 cd packages/backend && pnpm test:real
 
-# Run the property tests (*.property.test.ts) with random seeds, as the weekly job does
-cd packages/core && FC_SEED=random FC_NUM_RUNS=10000 pnpm test:properties
-
-# Mutation-test the deterministic core (incremental after the first run), then check each
-# file's score against packages/core/mutation-thresholds.json; --ratchet raises thresholds
-cd packages/core && pnpm test:mutation && cd ../.. && node scripts/check-mutation-scores.ts
-
 # Run a single test file
-cd packages/core && npx vitest run tests/<filename>.test.ts
+cd packages/backend && npx vitest run tests/<filename>.test.ts
 
 # Install the git hooks, once per clone
 prek install
@@ -62,16 +54,16 @@ are in `.github/workflows/ci.yml` (docs/adr/0014), the hooks in `.pre-commit-con
 
 ## Architecture
 
-**Monorepo** with four packages under `packages/`:
+**Monorepo** with three packages under `packages/`, around the engine:
 
-- **core** — `@pdstat/reflector-core`, the detection and probing engine: no Node, DOM or Caido API
+- **`@pdstat/reflector-core`** (npm, from https://github.com/pdstat/reflector-core, clone at `/mnt/d/hacking/reflector-core`) — the detection and probing engine: no Node, DOM or Caido API
 - **backend** — The Caido plugin around the engine: the intercept handler, settings, findings
 - **frontend** — Settings UI (Vue 3 + PrimeVue + TailwindCSS)
 - **shared** — Pure TypeScript both sides import by package name, such as `shared/settings`: no Caido SDK, no DOM, nothing from the other packages (`docs/adr/0008-shared-package.md`)
 
 ### Backend Entry Flow
 
-`index.ts` → registers Caido event handler `onInterceptResponse` → calls `reflector++.ts:run()`, which checks the path blocklist, builds an engine (`createEngine` in core's `core/engine.ts`) over Caido's transport (`core/caido.ts`) and the plugin's state (`stores/engineStateStore.ts`), runs `engine.scan()`, filters the results by the log settings and creates the finding. `engine.scan()` runs:
+`index.ts` → registers Caido event handler `onInterceptResponse` → calls `reflector++.ts:run()`, which checks the path blocklist, builds an engine (`createEngine` from `@pdstat/reflector-core/core/engine`) over Caido's transport (`core/caido.ts`) and the plugin's state (`stores/engineStateStore.ts`), runs `engine.scan()`, filters the results by the log settings and creates the finding. `engine.scan()` runs:
 
 1. Header reflection check (`analysis/headerReflection.ts`)
 2. Content-type gating and analytics endpoint filtering (`utils/http.ts`, `core/constants.ts`)
@@ -79,7 +71,7 @@ are in `.github/workflows/ci.yml` (docs/adr/0014), the hooks in `.pre-commit-con
 4. Input source, cache header and template checks
 5. Delivery, cacheability and JSONP correlation; the report is built with `analysis/reporting.ts`
 
-### Key Directories (core/src/)
+### Key Directories (reflector-core's src/)
 
 - `analysis/` — Detection logic. `bodyReflection/` handles HTML/JS/JSON context detection, probe generation, and encoded signal detection. `headerReflection.ts` handles response header reflections.
 - `payload/` — Payload generators for probing (body, header, JSON contexts)
@@ -91,14 +83,15 @@ are in `.github/workflows/ci.yml` (docs/adr/0014), the hooks in `.pre-commit-con
 
 Vue 3 app registered at `/reflector-config` in Caido's sidebar. Every user setting is one row of `SETTINGS` in `packages/shared/src/settings.ts` (type, default, label, limits); adding a row adds it to storage, the backend and the settings page. The frontend stores settings in Caido's plugin storage and sends each to the backend's one `updateSetting` API method, which checks it with `parseSetting` before `configStore` applies it.
 
-### Engine boundary
+### Engine
 
-The detection and probing engine is being extracted into a host-agnostic library
-(`docs/adr/0023-extract-reflector-core.md`, steps in `docs/reflector-core-plan.md`). It is
-`packages/core`: its `src/` may import only itself and browser-safe npm packages, and use no
-Node, DOM or Caido API; `node scripts/check-engine.ts` and `tsconfig.engine.json` check this.
-The backend imports it by deep path, `@pdstat/reflector-core/analysis/reporting`, and its test
-helpers (fakes, the replay harness) from `@pdstat/reflector-core/testing/*`.
+The detection and probing engine is the npm package `@pdstat/reflector-core`
+(`docs/adr/0023-extract-reflector-core.md`, steps in `docs/reflector-core-plan.md`), pinned
+exactly in `packages/backend/package.json` and exempt from pnpm's release-age wait. Engine
+changes are made, tested and released in its own repo (its CLAUDE.md and ADRs cover its tests,
+mutation and property runs); here, bump the pin. The backend imports it by deep path,
+`@pdstat/reflector-core/analysis/reporting`, and its test helpers (fakes, the replay harness,
+the contract setup) from `@pdstat/reflector-core/testing/*`.
 
 ## Module System
 
@@ -110,16 +103,12 @@ Source is imported through each package's `package.json` `imports` field, with n
 
 ## Testing
 
-Vitest. The engine's tests are in `packages/core/tests/`, configured in `packages/core/vitest.config.ts`. The plugin's tests are in `packages/backend/tests/`, whose `vitest.config.ts` has two projects: `unit` (the committed tests) and `real` (the gitignored fixtures under `tests/replay/fixtures/real/`). `describe`/`it`/`expect`/`vi` are globals. `packages/shared` and `packages/frontend` have their own `tests/`. No test runs against the Caido SDK; vuln-reflector (below) is the integration test.
-
-Property tests (`docs/adr/0010-property-based-testing.md`, `packages/core/tests/*.property.test.ts`) run with one fixed seed in every test run, set in `tests/fastCheckSetup.ts`; `.github/workflows/properties.yml` runs them weekly with random seeds. A failure prints a seed and path: replay it with `FC_SEED=<seed> FC_PATH=<path> pnpm test:properties`, then keep the shrunk input as an example test next to the fix.
-
-Mutation tests (`docs/adr/0009-mutation-testing.md`) run Stryker over the files in `packages/core/stryker.config.json` with `vitest.mutation.config.ts`; `.github/workflows/mutation.yml` runs them weekly and on demand (workflow_dispatch), not on pull requests, in the shards `packages/core/mutation-shards.json` defines; renaming a method it names as a cut point fails the plan job until the file names another. On WSL, run Stryker from a checkout on the Linux filesystem: under `/mnt/` its sandbox copy is too slow and the initial test run times out.
+Vitest. The engine's tests are in the reflector-core repo. The plugin's tests are in `packages/backend/tests/`, whose `vitest.config.ts` has two projects: `unit` (the committed tests) and `real` (the gitignored fixtures under `tests/replay/fixtures/real/`). `describe`/`it`/`expect`/`vi` are globals. `packages/shared` and `packages/frontend` have their own `tests/`. No test runs against the Caido SDK; vuln-reflector (below) is the integration test.
 
 Contract tests (`docs/adr/0011-contract-tests.md`) guard the outputs other programs read:
 
-- Every `REFLECTOR_DATA` block a test builds, including one per replay fixture, is validated against `packages/core/contracts/reflector-data.schema.json` by `packages/core/tests/contracts/setup.ts` (the backend's tests load it too); the test that built a bad block fails. A field or value change means a schema change in the same PR.
-- `packages/core/contracts/context-corpus/expected.json` holds the context of each case in `cases.json`. When detection changes a context, `tests/contracts/contextCorpus.test.ts` fails; rewrite the file with `cd packages/core && npx vitest run tests/contracts -u` and review its diff.
+- Every `REFLECTOR_DATA` block a backend test builds, including one per replay fixture, is validated against the engine's `contracts/reflector-data.schema.json` by the setup file `@pdstat/reflector-core/testing/contracts/setup`; the test that built a bad block fails.
+- The context corpus (`contracts/context-corpus/` in reflector-core) holds the context of each case; it is tested and updated there.
 
 ## Integration Testing with vuln-reflector
 
@@ -162,7 +151,7 @@ curl -s -o /dev/null -x http://127.0.0.1:8081 "http://localhost:4444/html?xss=re
 Retrieve findings with caido-mode, then verify:
 
 1. **Response verification** — curl each endpoint directly (no proxy) and confirm the reflected value appears in the expected context (HTML text, script tag, attribute, header, etc.)
-2. **REFLECTOR_DATA validation** — every finding contains a `<!-- REFLECTOR_DATA ... -->` structured data block, valid against `packages/core/contracts/reflector-data.schema.json`
+2. **REFLECTOR_DATA validation** — every finding contains a `<!-- REFLECTOR_DATA ... -->` structured data block, valid against `node_modules/@pdstat/reflector-core/contracts/reflector-data.schema.json`
 3. **Severity rules** — unconfirmed must be `info`; confirmed must not be `info`; unconfirmed must have empty chars; a gadget is always confirmed. Low findings are reported only with "Log low severity findings" on, or as gadgets with "Log gadget findings" on (the default)
 4. **Reflection counts** — curl the endpoint and count literal occurrences of the test value; must match the `reflections` count in REFLECTOR_DATA
 5. **Snippet accuracy** — body reflections should have snippets showing the reflected value in surrounding context; header-only reflections must NOT have body snippets
@@ -185,7 +174,7 @@ param-repeater (`/mnt/c/Users/pauls/IdeaProjects/param-repeater`, https://github
 - `analysis/bodyReflection/context.ts` (parser-free fallback)
 - `payload/jsResponseBodyPayloadGenerator.ts` (JS response lexer)
 
-When you change how any of these decide a context, or rename a canonical context, the context corpus test fails (see Testing); the diff of `packages/core/contracts/context-corpus/expected.json` is what to tell the param-repeater side. There, `scripts/reflector-parity/generate.sh /path/to/Reflector++` re-runs this code over its parity corpus, and `ReflectorParityTest` shows where the port now differs.
+These files are in reflector-core. When a change there alters how they decide a context, or renames a canonical context, its context corpus test fails; the diff of reflector-core's `contracts/context-corpus/expected.json` is what to tell the param-repeater side. There, `scripts/reflector-parity/generate.sh` re-runs this code over its parity corpus, and `ReflectorParityTest` shows where the port now differs.
 
 ## Caido SDK & Developer Docs
 

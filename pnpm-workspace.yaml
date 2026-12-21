@@ -2,5 +2,8 @@ packages:
   - "packages/*"
 
 minimumReleaseAge: 1440
+# Our own engine, published from pdstat/reflector-core: no wait after a release.
+minimumReleaseAgeExclude:
+  - "@pdstat/reflector-core"
 ignoreScripts: true
 strictDepBuilds: true
