@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 
 /**
- * The repository's contracts/ directory, found by walking up from this file: tests also run
+ * The package's contracts/ directory, found by walking up from this file: tests also run
  * from Stryker's sandbox copy of the package (docs/adr/0009), at another depth.
  */
 export function contractsDir(): URL {

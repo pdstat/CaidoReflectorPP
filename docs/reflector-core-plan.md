@@ -55,11 +55,12 @@ with a suite diff.
 - [x] 11a. Engine tests scan with `testEngine` (`tests/fakes/engine.ts`: options, limits and
       state), not the plugin's `configStore` and `engineStateStore`; the tests of `run()` and
       of the Caido transport are in files of their own. Only plugin tests import plugin code
-- [ ] 11b. Create the `packages/core` workspace package, `@pdstat/reflector-core` (private,
+- [x] 11b. Create the `packages/core` workspace package, `@pdstat/reflector-core` (private,
       `exports` `"./*"` like `shared`), and move the engine files, their tests, coverage and
       Stryker configs, the REFLECTOR_DATA schema and the context corpus into it: moves and
-      import rewrites only. The backend imports deep paths until a public index (step 13);
-      the real-traffic fixtures and the replay harness stay in the backend
+      import rewrites only. The backend imports deep paths until a public index (step 13),
+      and the fakes and replay harness from `testing/*`; the real-traffic fixtures stay in the
+      backend
 
 ## Phase 2: its own repo
 

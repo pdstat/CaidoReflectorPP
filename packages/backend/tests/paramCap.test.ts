@@ -1,10 +1,19 @@
 import { run } from "#reflector++";
 import { configStore } from "#stores/configStore";
 import { engineStateStore } from "#stores/engineStateStore";
-import { UNCONFIRMED_VALUE_CAP } from "#core/constants";
+import { UNCONFIRMED_VALUE_CAP } from "@pdstat/reflector-core/core/constants";
 import type { FindingSpec, SendOptions } from "#core/caido";
-import type { HttpRequest, HttpResponse, Exchange, ProbeSpec } from "#core/http";
-import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
+import type {
+  HttpRequest,
+  HttpResponse,
+  Exchange,
+  ProbeSpec,
+} from "@pdstat/reflector-core/core/http";
+import {
+  fakeExchange,
+  fakeRequest,
+  fakeResponse,
+} from "@pdstat/reflector-core/testing/fakes/caido";
 
 // End-to-end through run(): a fake target renders each request's `q` value; we count the
 // probes Reflector++ sends per request.

@@ -1,5 +1,5 @@
-import { createEngineState, type EngineState } from "#core/state";
-import type { LimitSettings } from "#net/probeLimiter";
+import { createEngineState, type EngineState } from "@pdstat/reflector-core/core/state";
+import type { LimitSettings } from "@pdstat/reflector-core/net/probeLimiter";
 import { configStore } from "#stores/configStore";
 
 // The user's probe limits, read before each dispatch.

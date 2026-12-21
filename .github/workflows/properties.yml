@@ -25,7 +25,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter backend test:properties
+      - run: pnpm --filter @pdstat/reflector-core test:properties
         env:
           FC_SEED: random
           FC_NUM_RUNS: "10000"

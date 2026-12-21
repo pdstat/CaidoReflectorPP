@@ -1,9 +1,13 @@
 import { run } from "#reflector++";
 import { configStore } from "#stores/configStore";
 import type { FindingSpec } from "#core/caido";
-import type { Exchange, ProbeSpec } from "#core/http";
-import { fakeExchange, fakeRequest, fakeResponse } from "#fakes/caido";
-import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "./replay/replayHarness.js";
+import type { Exchange, ProbeSpec } from "@pdstat/reflector-core/core/http";
+import {
+  fakeExchange,
+  fakeRequest,
+  fakeResponse,
+} from "@pdstat/reflector-core/testing/fakes/caido";
+import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "@pdstat/reflector-core/testing/replay/replayHarness";
 
 // The plugin's run() turns a JSONP callback found earlier into a finding once a page whose CSP
 // allows it is scanned (analysis/jsonp.ts holds the correlation).

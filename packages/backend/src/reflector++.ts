@@ -1,23 +1,23 @@
-import { CAIDO_CAPABILITIES } from "#core/transport";
+import { CAIDO_CAPABILITIES } from "@pdstat/reflector-core/core/transport";
 import { caidoTransport, type PluginSdk } from "#core/caido";
-import type { HttpRequest, HttpResponse, Exchange } from "#core/http";
-import { createEngine, type ScanResult } from "#core/engine";
-import { standardHooks } from "#core/hooks";
-import { buildEndpoint } from "#utils/http";
-import { type AnalyzedReflectedParameter, SEVERITY_ORDER } from "#core/types";
+import type { HttpRequest, HttpResponse, Exchange } from "@pdstat/reflector-core/core/http";
+import { createEngine, type ScanResult } from "@pdstat/reflector-core/core/engine";
+import { standardHooks } from "@pdstat/reflector-core/core/hooks";
+import { buildEndpoint } from "@pdstat/reflector-core/utils/http";
+import { type AnalyzedReflectedParameter, SEVERITY_ORDER } from "@pdstat/reflector-core/core/types";
 import {
   generateReport,
   buildEncodedSignalsSection,
   buildRequestContextLine,
   buildStructuredDataBlock,
   buildFindingTitle,
-} from "#analysis/reporting";
-import { mergeEncodedSignals } from "#analysis/mergeEncodedSignals";
-import { selectReportable } from "#analysis/gadgets";
-import { CONTEXT, prettyPrintContext } from "#analysis/contextMap";
-import type { EncodedSignal } from "#analysis/encodedSignalsStore";
+} from "@pdstat/reflector-core/analysis/reporting";
+import { mergeEncodedSignals } from "@pdstat/reflector-core/analysis/mergeEncodedSignals";
+import { selectReportable } from "@pdstat/reflector-core/analysis/gadgets";
+import { CONTEXT, prettyPrintContext } from "@pdstat/reflector-core/analysis/contextMap";
+import type { EncodedSignal } from "@pdstat/reflector-core/analysis/encodedSignalsStore";
 import { configStore } from "#stores/configStore";
-import type { EngineOptions } from "#core/options";
+import type { EngineOptions } from "@pdstat/reflector-core/core/options";
 import { scanRetries } from "#stores/scanRetryStore";
 import { engineStateStore } from "#stores/engineStateStore";
 

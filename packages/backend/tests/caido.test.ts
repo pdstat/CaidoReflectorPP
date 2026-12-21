@@ -1,7 +1,7 @@
 import { caidoTransport, type PluginSdk } from "#core/caido";
-import { CAIDO_CAPABILITIES } from "#core/transport";
-import { SEND_TIMEOUTS } from "#net/probeLimiter";
-import { fakeExchange, fakeResponse, fakeSpec } from "#fakes/caido";
+import { CAIDO_CAPABILITIES } from "@pdstat/reflector-core/core/transport";
+import { SEND_TIMEOUTS } from "@pdstat/reflector-core/net/probeLimiter";
+import { fakeExchange, fakeResponse, fakeSpec } from "@pdstat/reflector-core/testing/fakes/caido";
 
 describe("caidoTransport", () => {
   test("sends through Caido with the timeouts only, as Caido's capabilities", async () => {

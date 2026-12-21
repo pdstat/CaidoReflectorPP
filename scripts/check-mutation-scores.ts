@@ -3,8 +3,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 // docs/adr/0009: each mutated file has a break threshold in mutation-thresholds.json, set just
 // under its measured score; it only rises. `--ratchet` raises thresholds to the latest scores.
 // Reports named as arguments, one per CI shard (scripts/mutation-shards.ts), are merged first.
-const REPORT_PATH = "packages/backend/reports/mutation/mutation.json";
-const THRESHOLDS_PATH = "packages/backend/mutation-thresholds.json";
+const REPORT_PATH = "packages/core/reports/mutation/mutation.json";
+const THRESHOLDS_PATH = "packages/core/mutation-thresholds.json";
 // Timeouts make a score move by a mutant or two between runs; a threshold sits this far below.
 const MARGIN_IN_POINTS = 1;
 const PERCENT = 100;
@@ -42,7 +42,10 @@ function thresholdFor(score: number): number {
 function mergedReport(paths: string[]): MutationReport {
   const merged: MutationReport = { files: {} };
   for (const path of paths) {
-    const report = readJson(path, 'run "pnpm --filter backend test:mutation".') as MutationReport;
+    const report = readJson(
+      path,
+      'run "pnpm --filter @pdstat/reflector-core test:mutation".',
+    ) as MutationReport;
     for (const [file, { mutants }] of Object.entries(report.files)) {
       merged.files[file] = { mutants: [...(merged.files[file]?.mutants ?? []), ...mutants] };
     }

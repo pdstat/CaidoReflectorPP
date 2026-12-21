@@ -1,7 +1,7 @@
 import { BOOLEAN_SETTING_KEYS, SETTING_KEYS, SETTINGS } from "shared/settings";
 
 import { configStore } from "#stores/configStore";
-import { DEFAULT_ENGINE_OPTIONS } from "#core/options";
+import { DEFAULT_ENGINE_OPTIONS } from "@pdstat/reflector-core/core/options";
 
 describe("configStore defaults", () => {
   test.each(SETTING_KEYS)("%s starts at its shared default", (key) => {

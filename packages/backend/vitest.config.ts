@@ -6,7 +6,8 @@ export default defineConfig({
   test: {
     globals: true,
     environment: "node",
-    setupFiles: ["tests/contracts/setup.ts", "tests/fastCheckSetup.ts"],
+    // The engine's checks of every REFLECTOR_DATA block a test builds (docs/adr/0011).
+    setupFiles: ["../core/tests/contracts/setup.ts", "../core/tests/fastCheckSetup.ts"],
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],
@@ -14,10 +15,10 @@ export default defineConfig({
       // docs/adr/0020: thresholds sit at measured coverage, rounded down, and rise with it.
       thresholds: {
         autoUpdate: (measured: number): number => Math.floor(measured),
-        statements: 95,
-        branches: 89,
-        functions: 98,
-        lines: 95,
+        statements: 73,
+        branches: 62,
+        functions: 72,
+        lines: 73,
       },
     },
     projects: [

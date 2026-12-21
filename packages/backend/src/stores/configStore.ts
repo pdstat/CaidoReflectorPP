@@ -1,5 +1,5 @@
 import { defaultSettings, parseSetting, type SettingKey, type Settings } from "shared/settings";
-import type { EngineOptions } from "#core/options";
+import type { EngineOptions } from "@pdstat/reflector-core/core/options";
 
 /**
  * The settings in force: the shared defaults until the frontend sends the user's own at startup.

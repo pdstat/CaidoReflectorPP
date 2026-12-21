@@ -22,14 +22,14 @@ import { checkBodyReflections } from "#analysis/bodyReflection/bodyReflection";
 import { checkHeaderReflections } from "#analysis/headerReflection";
 import { checkSsti } from "#analysis/ssti";
 import { testEngine } from "#fakes/engine";
+import { DEFAULT_ENGINE_OPTIONS } from "#core/options";
 import { buildStructuredDataBlock } from "#analysis/reporting";
-import { SETTINGS } from "shared/settings";
 import { unescape as lenientUnescape } from "node:querystring";
 
 // Mirror of packages/frontend/src/core/constants.ts NO_SNIFF_CONTENT_TYPES. The backend has
 // no built-in default -- the frontend pushes this set at runtime -- so the harness must seed
 // it to reproduce production gating. Keep in sync with the frontend list.
-export const DEFAULT_NO_SNIFF_CONTENT_TYPES = SETTINGS.noSniffContentTypes.default;
+export const DEFAULT_NO_SNIFF_CONTENT_TYPES = DEFAULT_ENGINE_OPTIONS.noSniffContentTypes;
 
 export type EscapeMode = "raw" | "drop" | "htmlentity" | "backslash" | "percent";
 
