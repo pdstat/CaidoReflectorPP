@@ -84,7 +84,7 @@ with a suite diff.
       extensions are a list given to `createEngine` (`DEFAULT_EXTENSIONS` for the built-ins), with
       ids that key their options, state and errors; a check names the checks it needs
 - [x] 16. Codecs on `Codec`
-- [ ] 17. Input sources on `InputSource`
+- [x] 17. Input sources on `InputSource`
 - [ ] 18. Checks on `Check`: raw query cache first (the worked example), then SSTI, CRLF,
       JSONP, cache, header, body
 - [ ] 19. Enrichers (delivery, cacheability, JSONP correlation), severity and gadget rules
