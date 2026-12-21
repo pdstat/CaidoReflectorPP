@@ -83,7 +83,7 @@ with a suite diff.
       fail-fast option validation, per-check error isolation. ADR-0025 in reflector-core:
       extensions are a list given to `createEngine` (`DEFAULT_EXTENSIONS` for the built-ins), with
       ids that key their options, state and errors; a check names the checks it needs
-- [ ] 16. Codecs on `Codec`
+- [x] 16. Codecs on `Codec`
 - [ ] 17. Input sources on `InputSource`
 - [ ] 18. Checks on `Check`: raw query cache first (the worked example), then SSTI, CRLF,
       JSONP, cache, header, body
