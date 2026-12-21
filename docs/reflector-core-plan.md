@@ -89,9 +89,11 @@ with a suite diff.
       `inputSources` and `cacheHeaders`, with `ScanResult.errors`. CRLF and JSONP stay in the
       header and body checks, the raw query cache in `inputSources`; the Content-Type body
       context stays an engine step after the checks
-- [ ] 19. Enrichers (delivery, cacheability, JSONP correlation), severity and gadget rules
+- [x] 19. Enrichers `delivery`, `cacheability`, `jsonp` and `gadgets` (each reflection carries
+      its gadget), contributed severity rules that only raise; scoring stays in the checks
 - [ ] 20. Per-extension options and state
-- [ ] 21. Namespaced contexts and gadgets, `extra`; REFLECTOR_DATA schema version bump
+- [ ] 21. Namespaced contexts and gadgets, contributed gadget rules, `extra`; REFLECTOR_DATA
+      schema version bump
 - [ ] 22. `/testing` subpath (fake transport, builders, replay harness), `CONTRIBUTING.md` with
       a contributed check as the worked example, QuickJS time budget per replay fixture in CI;
       Reflector++ imports from the package root
