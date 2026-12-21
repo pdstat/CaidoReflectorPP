@@ -79,8 +79,10 @@ with a suite diff.
 
 ## Phase 3: extension API, toward 1.0
 
-- [ ] 15. Extension API ADR: `Check`, `Enricher`, `InputSource`, `Codec`, `SeverityRule`,
-      `engine.use()`, fail-fast option validation, per-check error isolation
+- [x] 15. Extension API ADR: `Check`, `Enricher`, `InputSource`, `Codec`, `SeverityRule`,
+      fail-fast option validation, per-check error isolation. ADR-0025 in reflector-core:
+      extensions are a list given to `createEngine` (`DEFAULT_EXTENSIONS` for the built-ins), with
+      ids that key their options, state and errors; a check names the checks it needs
 - [ ] 16. Codecs on `Codec`
 - [ ] 17. Input sources on `InputSource`
 - [ ] 18. Checks on `Check`: raw query cache first (the worked example), then SSTI, CRLF,
@@ -88,5 +90,5 @@ with a suite diff.
 - [ ] 19. Enrichers (delivery, cacheability, JSONP correlation), severity and gadget rules
 - [ ] 20. Namespaced contexts and gadgets, `extra`; REFLECTOR_DATA schema version bump
 - [ ] 21. `/testing` subpath (fake transport, builders, replay harness), `CONTRIBUTING.md`,
-      QuickJS time budget per replay fixture in CI
-- [ ] 22. 1.0.0
+      QuickJS time budget per replay fixture in CI; Reflector++ imports from the package root
+- [ ] 22. 1.0.0: `exports` keeps only the root, `./testing/*` and `./contracts/*`
