@@ -64,9 +64,11 @@ with a suite diff.
 
 ## Phase 2: its own repo
 
-- [ ] 12. `pdstat/reflector-core` from `git filter-repo` of `packages/core`, with copies of the
+- [x] 12. `pdstat/reflector-core` from `git filter-repo` of `packages/core`, with copies of the
       lint config and rules, hooks, CI (lint, typecheck, test, browser bundle, weekly mutation
-      and property runs), the relevant ADRs and a CLAUDE.md. Gitignored fixtures stay local
+      and property runs), the relevant ADRs and a CLAUDE.md. Gitignored fixtures stay local.
+      Private until 0.1.0; the history keeps each engine file's earlier paths, and PR numbers in
+      its messages name pdstat/CaidoReflectorPP. Until step 13, engine changes land here first
 - [ ] 13. Publish 0.1.0 (tag-triggered, npm provenance); Reflector++ drops `packages/core` and
       pins `@pdstat/reflector-core`
 - [ ] 14. param-repeater's `generate.sh` and the parity notes point at the core repo
