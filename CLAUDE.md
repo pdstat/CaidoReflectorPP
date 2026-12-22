@@ -60,7 +60,7 @@ are in `.github/workflows/ci.yml` (docs/adr/0014), the hooks in `.pre-commit-con
 
 ### Backend Entry Flow
 
-`index.ts` → registers Caido event handler `onInterceptResponse` → calls `reflector++.ts:run()`, which checks the path blocklist, builds an engine (`createEngine` from `@pdstat/reflector-core/core/engine`) over Caido's transport (`core/caido.ts`) and the plugin's state (`stores/engineStateStore.ts`), runs `engine.scan()`, filters the results by the log settings and creates the finding. `engine.scan()` runs:
+`index.ts` → registers Caido event handler `onInterceptResponse` → calls `reflector++.ts:run()`, which checks the path blocklist, builds an engine (`createEngine` from `@pdstat/reflector-core`) over Caido's transport (`core/caido.ts`) and the plugin's state (`stores/engineStateStore.ts`), runs `engine.scan()`, filters the results by the log settings and creates the finding. `engine.scan()` runs:
 
 1. Header reflection check (`analysis/headerReflection.ts`)
 2. Content-type gating and analytics endpoint filtering (`utils/http.ts`, `core/constants.ts`)
