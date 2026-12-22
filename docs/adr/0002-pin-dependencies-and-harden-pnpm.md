@@ -15,8 +15,10 @@ chain attack routes.
 - `pnpm-lock.yaml` is committed; CI installs with `--frozen-lockfile`. Other lockfiles stay ignored.
 - Every dependency is pinned to an exact version.
 - pnpm itself is pinned through `packageManager`.
-- `pnpm-workspace.yaml` sets `minimumReleaseAge: 1440`, `ignoreScripts: true` and
-  `strictDepBuilds: true`.
+- `pnpm-workspace.yaml` sets `minimumReleaseAge: 10080`, `ignoreScripts: true` and
+  `strictDepBuilds: true`. The seven days match Dependabot's cooldown, which it applies to every
+  installed version: one pinned younger fails its whole run. An urgent fix goes in sooner through
+  `minimumReleaseAgeExclude`.
 - Dependabot proposes grouped weekly updates after a seven-day cooldown.
 - CI fails on any `pnpm audit --prod` advisory. The full audit, dev tooling included, is reported
   but does not fail the build until the dev toolchain is replaced (ADR-0003, ADR-0018).
