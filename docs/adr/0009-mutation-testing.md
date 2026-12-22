@@ -37,6 +37,9 @@ reports before checking thresholds, so thresholds stay per file.
 
 ## Consequences
 
+The mutated files, the runs and their thresholds are now in reflector-core, whose copy of this record
+applies to them (ADR-0023). Nothing in this repo is mutated.
+
 Context detection, the logic param-repeater ports, gets the strictest test check in the project.
 Static mutants, those in module-level initialisers, are not tested: each one reruns the whole suite,
 and in the first run they were 8% of the mutants but 41% of the time.

@@ -66,15 +66,16 @@ are in `.github/workflows/ci.yml` (docs/adr/0014), the hooks in `.pre-commit-con
 2. Content-type gating and analytics endpoint filtering (`utils/http.ts`, `core/constants.ts`)
 3. Body reflection check (`analysis/bodyReflection/bodyReflection.ts`)
 4. Input source, cache header and template checks
-5. Delivery, cacheability and JSONP correlation; the report is built with `analysis/reporting.ts`
+5. Contributed severity rules, then the delivery, cacheability, JSONP and gadget enrichers; the report is built with `analysis/reporting.ts`
 
 ### Key Directories (reflector-core's src/)
 
 - `analysis/` — Detection logic. `bodyReflection/` handles HTML/JS/JSON context detection, probe generation, and encoded signal detection. `headerReflection.ts` handles response header reflections.
 - `payload/` — Payload generators for probing (body, header, JSON contexts)
 - `stores/` — `paramStore` (tracked params) and `errorStore` (error tracking), held in `EngineState`. The plugin's own stores (`configStore`, `engineStateStore`, `scanRetryStore`) are in `backend/src/stores/`
-- `utils/` — HTTP helpers, parameter enumeration, query parsing, text matching
-- `core/` — The engine API (`engine.ts`, `transport.ts`, `scan.ts`, `options.ts`, `hooks.ts`, `state.ts`), shared types (`types.ts`) and constants (`constants.ts`)
+- `utils/` — HTTP helpers, parameter enumeration, query parsing, text matching, `Pacer` (splits long work into turns)
+- `net/` — The per-domain probe limiter
+- `core/` — The engine API (`engine.ts`, `transport.ts`, `scan.ts`, `options.ts`, `hooks.ts`, `state.ts`), the extension kinds (`check.ts`, `codec.ts`, `inputSource.ts`, `enricher.ts`, `extensions.ts`), shared types (`types.ts`) and constants (`constants.ts`)
 
 ### Frontend
 
@@ -121,7 +122,7 @@ Contract tests (`docs/adr/0011-contract-tests.md`) guard the outputs other progr
 
 ## Integration Testing with vuln-reflector
 
-**vuln-reflector** (`/mnt/d/hacking/vuln-reflector`) is a deliberately vulnerable Express 5 server that serves as the integration test harness for Reflector++. It reflects user input across ~55 distinct injection contexts without sanitization.
+**vuln-reflector** (`/mnt/d/hacking/vuln-reflector`) is a deliberately vulnerable Express 5 server that serves as the integration test harness for Reflector++. It reflects user input in about 370 endpoints without sanitization.
 
 ### Starting vuln-reflector
 
@@ -129,10 +130,11 @@ Contract tests (`docs/adr/0011-contract-tests.md`) guard the outputs other progr
 cd /mnt/d/hacking/vuln-reflector && node server.js
 ```
 
-This starts two servers:
+This starts three servers:
 
-- **Port 4444** — Express HTTP server (~40 GET/POST endpoints)
+- **Port 4444** — Express HTTP server
 - **Port 4445** — Raw TCP server (CRLF injection testing)
+- **Port 4446** — The Express app over HTTPS
 
 ### How it works
 
@@ -165,7 +167,7 @@ Retrieve findings with caido-mode, then verify:
 4. **Reflection counts** — curl the endpoint and count literal occurrences of the test value; must match the `reflections` count in REFLECTOR_DATA
 5. **Snippet accuracy** — body reflections should have snippets showing the reflected value in surrounding context; header-only reflections must NOT have body snippets
 6. **Multi-param findings** — endpoints reflecting in both headers and body (e.g., `/header-location`) should have separate REFLECTOR_DATA entries for each context
-7. **Dedupe awareness** — Caido deduplicates findings by `METHOD:URL|param@context`. Use a different parameter name (e.g., `?check=...` instead of `?xss=...`) to force new findings when retesting
+7. **Dedupe awareness** — Caido deduplicates findings by `METHOD:URL|param@context` (`#<position>` follows a redirect's context). Use a different parameter name (e.g., `?check=...` instead of `?xss=...`) to force new findings when retesting
 
 Batch requests with `&` and `wait` for throughput. Parallelize finding retrieval with `xargs -P`. Use `--compact` flag on caido-mode when exploring, full output when validating.
 
@@ -181,7 +183,9 @@ param-repeater (`/mnt/c/Users/pauls/IdeaProjects/param-repeater`, https://github
 - `analysis/bodyReflection/contextResolution.ts` (priority order)
 - `analysis/contextMap.ts` (canonical names and aliases)
 - `analysis/bodyReflection/context.ts` (parser-free fallback)
-- `payload/jsResponseBodyPayloadGenerator.ts` (JS response lexer)
+- `payload/jsResponseBodyPayloadGenerator.ts` and `payload/jsQuoteTable.ts` (JS lexers)
+- `payload/tagPositions.ts` (tag and attribute name positions)
+- `analysis/xmlSse.ts` (XML and event-stream labels)
 
 These files are in reflector-core. When a change there alters how they decide a context, or renames a canonical context, its context corpus test fails; the diff of reflector-core's `contracts/context-corpus/expected.json` is what to tell the param-repeater side. There, `scripts/reflector-parity/generate.sh /mnt/d/hacking/reflector-core` re-runs this code over its parity corpus, and `ReflectorParityTest` shows where the port now differs.
 

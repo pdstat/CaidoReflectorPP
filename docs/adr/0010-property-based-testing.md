@@ -28,4 +28,6 @@ seeds; a failure is shrunk and kept as an example test.
 
 ## Consequences
 
+The properties and their weekly job are now in reflector-core, with the code they test (ADR-0023).
+
 Runtime stalls become test failures rather than reports from a browsing session.

@@ -26,4 +26,5 @@ block in each finding, and the context labels param-repeater reproduces in its J
 
 ## Consequences
 
-A change to either output is a visible, reviewed diff.
+A change to either output is a visible, reviewed diff. Both contracts are now in reflector-core
+(ADR-0023); the backend's tests still check the blocks they build, through its published schema.
