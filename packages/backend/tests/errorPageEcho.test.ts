@@ -1,14 +1,9 @@
 import { run } from "#reflector++";
 import { configStore } from "#stores/configStore";
 import { engineStateStore } from "#stores/engineStateStore";
-import { DEFAULT_NO_SNIFF_CONTENT_TYPES } from "@pdstat/reflector-core/testing/replay/replayHarness";
+import { DEFAULT_ENGINE_OPTIONS, type Exchange, type ProbeSpec } from "@pdstat/reflector-core";
+import { fakeExchange, fakeRequest, fakeResponse } from "@pdstat/reflector-core/testing";
 import type { FindingSpec, SendOptions } from "#core/caido";
-import type { Exchange, ProbeSpec } from "@pdstat/reflector-core/core/http";
-import {
-  fakeExchange,
-  fakeRequest,
-  fakeResponse,
-} from "@pdstat/reflector-core/testing/fakes/caido";
 
 // A page-number API: a number gets a JSON list, anything else a 500 HTML error page that
 // `errorPage` builds from the value. Each test uses its own host: the limiter keeps per-domain
@@ -63,7 +58,7 @@ function page(inner: string) {
 }
 
 beforeAll(() => {
-  configStore.set("noSniffContentTypes", DEFAULT_NO_SNIFF_CONTENT_TYPES);
+  configStore.set("noSniffContentTypes", DEFAULT_ENGINE_OPTIONS.noSniffContentTypes);
   configStore.setCheckRequestHeaderReflections(false);
   configStore.set("checkResponseHeaderReflections", false);
   configStore.setCheckPathSegmentReflections(false);

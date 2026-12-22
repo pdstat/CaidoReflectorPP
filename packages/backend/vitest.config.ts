@@ -1,13 +1,12 @@
 import { defineConfig } from "vitest/config";
 
-const REAL_TRAFFIC_FIXTURES = "tests/replay/fixtures/real/**/*.test.ts";
-
 export default defineConfig({
   test: {
     globals: true,
+    include: ["tests/**/*.test.ts"],
     environment: "node",
     // The engine's checks of every REFLECTOR_DATA block a test builds (docs/adr/0011).
-    setupFiles: ["@pdstat/reflector-core/testing/contracts/setup"],
+    setupFiles: ["@pdstat/reflector-core/testing/setup"],
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],
@@ -21,22 +20,5 @@ export default defineConfig({
         lines: 74,
       },
     },
-    projects: [
-      {
-        extends: true,
-        test: {
-          name: "unit",
-          include: ["tests/**/*.test.ts"],
-          exclude: [REAL_TRAFFIC_FIXTURES],
-        },
-      },
-      {
-        extends: true,
-        test: {
-          name: "real",
-          include: [REAL_TRAFFIC_FIXTURES],
-        },
-      },
-    ],
   },
 });

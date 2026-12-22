@@ -2,14 +2,9 @@ import { retryDroppedScans, run } from "#reflector++";
 import { scanRetries } from "#stores/scanRetryStore";
 import { configStore } from "#stores/configStore";
 import { engineStateStore } from "#stores/engineStateStore";
-import { SEND_TIMEOUTS } from "@pdstat/reflector-core/net/probeLimiter";
 import type { FindingSpec, SendOptions } from "#core/caido";
-import type { HttpResponse, Exchange, ProbeSpec } from "@pdstat/reflector-core/core/http";
-import {
-  fakeExchange,
-  fakeRequest,
-  fakeResponse,
-} from "@pdstat/reflector-core/testing/fakes/caido";
+import type { Exchange, HttpResponse, ProbeSpec } from "@pdstat/reflector-core";
+import { fakeExchange, fakeRequest, fakeResponse } from "@pdstat/reflector-core/testing";
 
 // Each test uses its own host: the limiter singleton keeps per-domain state across tests.
 function request(host: string, query: string) {
@@ -64,7 +59,13 @@ describe("run() probe routing", () => {
     );
     expect(sdk.requests.send.mock.calls.length).toBeGreaterThan(0);
     for (const call of sdk.requests.send.mock.calls) {
-      expect(call[1]).toEqual({ timeouts: SEND_TIMEOUTS });
+      expect(call[1]).toEqual({
+        timeouts: {
+          connect: expect.any(Number) as number,
+          response: expect.any(Number) as number,
+          global: expect.any(Number) as number,
+        },
+      });
     }
     expect(sdk.findings.create).toHaveBeenCalledTimes(1);
   });

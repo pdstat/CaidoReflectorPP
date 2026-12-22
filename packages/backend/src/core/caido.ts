@@ -1,6 +1,11 @@
 import type { RequestSendOptions, RequestSpec } from "caido:utils";
-import type { Exchange, HttpRequest, ProbeSpec } from "@pdstat/reflector-core/core/http";
-import { CAIDO_CAPABILITIES, type Transport } from "@pdstat/reflector-core/core/transport";
+import {
+  CAIDO_CAPABILITIES,
+  type Exchange,
+  type HttpRequest,
+  type ProbeSpec,
+  type Transport,
+} from "@pdstat/reflector-core";
 
 // The members of Caido's SDK objects the plugin uses (docs/adr/0021). Caido's own objects
 // fit these; index.ts is where the compiler checks that.

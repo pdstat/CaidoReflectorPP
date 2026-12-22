@@ -1,7 +1,8 @@
 import { caidoTransport, type PluginSdk } from "#core/caido";
-import { CAIDO_CAPABILITIES } from "@pdstat/reflector-core/core/transport";
-import { SEND_TIMEOUTS } from "@pdstat/reflector-core/net/probeLimiter";
-import { fakeExchange, fakeResponse, fakeSpec } from "@pdstat/reflector-core/testing/fakes/caido";
+import { CAIDO_CAPABILITIES } from "@pdstat/reflector-core";
+import { fakeExchange, fakeResponse, fakeSpec } from "@pdstat/reflector-core/testing";
+
+const TIMEOUTS = { connect: 1, response: 2, global: 3 };
 
 describe("caidoTransport", () => {
   test("sends through Caido with the timeouts only, as Caido's capabilities", async () => {
@@ -13,8 +14,8 @@ describe("caidoTransport", () => {
     };
     const transport = caidoTransport(raw);
     const signal = new AbortController().signal;
-    await transport.send(fakeSpec({ url: "https://x.com/" }), { signal, timeouts: SEND_TIMEOUTS });
-    expect(send).toHaveBeenCalledWith(expect.anything(), { timeouts: SEND_TIMEOUTS });
+    await transport.send(fakeSpec({ url: "https://x.com/" }), { signal, timeouts: TIMEOUTS });
+    expect(send).toHaveBeenCalledWith(expect.anything(), { timeouts: TIMEOUTS });
     expect(transport.capabilities).toBe(CAIDO_CAPABILITIES);
   });
 });
