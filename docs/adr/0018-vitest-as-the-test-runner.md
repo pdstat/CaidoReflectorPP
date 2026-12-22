@@ -22,4 +22,5 @@ The migration changes the runner only; test counts and outcomes must match befor
 
 ## Consequences
 
-Stryker uses `@stryker-mutator/vitest-runner`, and fast-check uses `@fast-check/vitest`.
+In reflector-core, Stryker uses `@stryker-mutator/vitest-runner`, and fast-check uses
+`@fast-check/vitest`.

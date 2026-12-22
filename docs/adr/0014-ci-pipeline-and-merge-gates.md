@@ -19,14 +19,13 @@ The project had no CI. Every check depended on someone running it locally.
 - `build`: the plugin bundles, and each bundle stays within its size budget.
 - `workflows`: actionlint and zizmor, through the same prek hooks used locally.
 
-A mutation workflow (ADR-0009) and a weekly deep property run (ADR-0010) sit beside it. Actions are
+The mutation (ADR-0009) and deep property (ADR-0010) workflows are in reflector-core. Actions are
 pinned to commit SHAs, credentials are not persisted, and permissions are read-only. Once the jobs
 have run green, branch protection requires them and blocks direct pushes to `main`.
 
 ## Alternatives considered
 
 - Reporting without required checks: relies on discipline the checks exist to replace.
-- Mutation as report-only: it runs only when the mutated core changes, and incrementally.
 
 ## Consequences
 
