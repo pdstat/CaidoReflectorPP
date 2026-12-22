@@ -93,8 +93,8 @@ importers:
   packages/backend:
     dependencies:
       '@pdstat/reflector-core':
-        specifier: 0.8.1
-        version: 0.8.1(ajv@8.20.0)
+        specifier: 1.0.0
+        version: 1.0.0(ajv@8.20.0)
       shared:
         specifier: workspace:*
         version: link:../shared
@@ -920,8 +920,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@pdstat/reflector-core@0.8.1':
-    resolution: {integrity: sha512-EAF8ewHmcQ1TRVFfpRPB/xZPBBrD9VTZ6KZsI1zejDsInmDFsy9v6OXuB6H2p4RFwpw4s/+uXCcJT6PV30nutg==}
+  '@pdstat/reflector-core@1.0.0':
+    resolution: {integrity: sha512-N9GCZmXHrKf8zV3HaGsXTMWQzSKR+adGzPZDf86U/cUxbyYbmsLxfHSFWJs6WVvu+qBeGuBzCOm9n4ljft34VQ==}
     peerDependencies:
       ajv: 8.20.0
     peerDependenciesMeta:
@@ -3547,7 +3547,7 @@ snapshots:
   '@oxc-resolver/binding-win32-x64-msvc@11.25.0':
     optional: true
 
-  '@pdstat/reflector-core@0.8.1(ajv@8.20.0)':
+  '@pdstat/reflector-core@1.0.0(ajv@8.20.0)':
     dependencies:
       node-html-parser: 9.0.22
       tldts: 7.4.19
