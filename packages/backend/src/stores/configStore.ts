@@ -1,8 +1,12 @@
 import { defaultSettings, parseSetting, type SettingKey, type Settings } from "shared/settings";
-import { HEADER_CHECK_ID } from "@pdstat/reflector-core/analysis/checks";
-import { DEFAULT_EXTENSIONS, type Extension } from "@pdstat/reflector-core/core/extensions";
-import type { EngineOptions } from "@pdstat/reflector-core/core/options";
-import { HEADER_SOURCE_ID, PATH_SOURCE_ID } from "@pdstat/reflector-core/utils/requestSources";
+import {
+  DEFAULT_EXTENSIONS,
+  type EngineOptions,
+  type Extension,
+  HEADER_CHECK_ID,
+  HEADER_SOURCE_ID,
+  PATH_SOURCE_ID,
+} from "@pdstat/reflector-core";
 
 /**
  * The settings in force: the shared defaults until the frontend sends the user's own at startup.

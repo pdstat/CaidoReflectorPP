@@ -133,7 +133,6 @@ export default defineConfig(
       "**/coverage/**",
       "eslint-rules/fixtures/**",
       "validation/**",
-      "packages/backend/tests/replay/fixtures/real/**",
     ],
   },
   eslintJs.configs.recommended,

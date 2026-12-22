@@ -1,19 +1,12 @@
 import { run } from "#reflector++";
 import { configStore } from "#stores/configStore";
 import { engineStateStore } from "#stores/engineStateStore";
-import { UNCONFIRMED_VALUE_CAP } from "@pdstat/reflector-core/core/constants";
 import type { FindingSpec, SendOptions } from "#core/caido";
-import type {
-  HttpRequest,
-  HttpResponse,
-  Exchange,
-  ProbeSpec,
-} from "@pdstat/reflector-core/core/http";
-import {
-  fakeExchange,
-  fakeRequest,
-  fakeResponse,
-} from "@pdstat/reflector-core/testing/fakes/caido";
+import type { Exchange, HttpRequest, HttpResponse, ProbeSpec } from "@pdstat/reflector-core";
+import { fakeExchange, fakeRequest, fakeResponse } from "@pdstat/reflector-core/testing";
+
+// How many safely encoded values of one param the engine probes before it stops.
+const UNCONFIRMED_VALUE_CAP = 3;
 
 // End-to-end through run(): a fake target renders each request's `q` value; we count the
 // probes Reflector++ sends per request.

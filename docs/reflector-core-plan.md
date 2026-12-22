@@ -95,7 +95,7 @@ with a suite diff.
       host leaves a built-in out in place of an on/off flag; `optionalNeeds` for checks
 - [x] 21. Contributed `owner/name` contexts and gadgets, gadget rules, `extra` and `assessment`;
       contributed results checked at run time; REFLECTOR_DATA schema v2
-- [ ] 22. `/testing` subpath (fake transport, builders, replay harness), `CONTRIBUTING.md` with
+- [x] 22. `/testing` subpath (fake transport, builders, replay harness), `CONTRIBUTING.md` with
       a contributed check as the worked example, QuickJS time budget per replay fixture in CI;
-      Reflector++ imports from the package root
+      Reflector++ imports from the package root; the real-traffic fixtures move to the clone
 - [ ] 23. 1.0.0: `exports` keeps only the root, `./testing/*` and `./contracts/*`

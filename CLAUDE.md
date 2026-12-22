@@ -35,9 +35,6 @@ pnpm test:eslint-rules
 # its vitest.config.ts are rewritten to the new floor: commit them (docs/adr/0020)
 cd packages/backend && pnpm test
 
-# Run the gitignored real-traffic replay fixtures
-cd packages/backend && pnpm test:real
-
 # Run a single test file
 cd packages/backend && npx vitest run tests/<filename>.test.ts
 
@@ -89,18 +86,17 @@ The detection and probing engine is the npm package `@pdstat/reflector-core`
 (`docs/adr/0023-extract-reflector-core.md`, steps in `docs/reflector-core-plan.md`), pinned
 exactly in `packages/backend/package.json` and exempt from pnpm's release-age wait. Engine
 changes are made, tested and released in its own repo (its CLAUDE.md and ADRs cover its tests,
-mutation and property runs); here, bump the pin. The backend imports it by deep path,
-`@pdstat/reflector-core/analysis/reporting`, and its test helpers (fakes, the replay harness,
-the contract setup) from `@pdstat/reflector-core/testing/*`.
+mutation and property runs); here, bump the pin. The backend imports it from the package
+root, `@pdstat/reflector-core`, and its test helpers from `@pdstat/reflector-core/testing`.
 
-To check an engine change here before it is released (its unit tests run in reflector-core;
-the real-traffic fixtures and the vuln-reflector suite run here):
+To check an engine change here before it is released (its unit tests and the
+real-traffic fixtures, `pnpm test:real`, run in reflector-core; the vuln-reflector suite runs here):
 
 1. In `/mnt/d/hacking/reflector-core`, on a branch with the change: `pnpm build`.
 2. Here, add `"@pdstat/reflector-core": "link:/mnt/d/hacking/reflector-core"` to `pnpm.overrides`
    in the root `package.json`, then `pnpm install`. The backend now runs the clone's `dist/`:
    rebuild it there after each change.
-3. `cd packages/backend && pnpm test && pnpm test:real`, then `pnpm build` and the suite diff.
+3. `cd packages/backend && pnpm test`, then `pnpm build` and the suite diff.
 4. Merge and release the engine change in reflector-core (its CLAUDE.md, "Releasing"); here,
    remove the override, pin the new version in `packages/backend/package.json` and
    `pnpm install`. `scripts/check-core-pin.ts` (a hook and a CI step) rejects a committed
@@ -116,11 +112,11 @@ Source is imported through each package's `package.json` `imports` field, with n
 
 ## Testing
 
-Vitest. The engine's tests are in the reflector-core repo. The plugin's tests are in `packages/backend/tests/`, whose `vitest.config.ts` has two projects: `unit` (the committed tests) and `real` (the gitignored fixtures under `tests/replay/fixtures/real/`). `describe`/`it`/`expect`/`vi` are globals. `packages/shared` and `packages/frontend` have their own `tests/`. No test runs against the Caido SDK; vuln-reflector (below) is the integration test.
+Vitest. The engine's tests are in the reflector-core repo. The plugin's tests are in `packages/backend/tests/`, and the gitignored real-traffic fixtures are in the reflector-core clone. `describe`/`it`/`expect`/`vi` are globals. `packages/shared` and `packages/frontend` have their own `tests/`. No test runs against the Caido SDK; vuln-reflector (below) is the integration test.
 
 Contract tests (`docs/adr/0011-contract-tests.md`) guard the outputs other programs read:
 
-- Every `REFLECTOR_DATA` block a backend test builds, including one per replay fixture, is validated against the engine's `contracts/reflector-data.schema.json` by the setup file `@pdstat/reflector-core/testing/contracts/setup`; the test that built a bad block fails.
+- Every `REFLECTOR_DATA` block a backend test builds is validated against the engine's `contracts/reflector-data.schema.json` by the setup file `@pdstat/reflector-core/testing/setup`; the test that built a bad block fails.
 - The context corpus (`contracts/context-corpus/` in reflector-core) holds the context of each case; it is tested and updated there.
 
 ## Integration Testing with vuln-reflector

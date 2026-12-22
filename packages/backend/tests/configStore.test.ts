@@ -1,8 +1,14 @@
-import { DEFAULT_EXTENSIONS, extensionProblems } from "@pdstat/reflector-core/core/extensions";
+import {
+  CAIDO_CAPABILITIES,
+  createEngine,
+  createEngineState,
+  DEFAULT_ENGINE_OPTIONS,
+  DEFAULT_EXTENSIONS,
+  standardHooks,
+} from "@pdstat/reflector-core";
 import { BOOLEAN_SETTING_KEYS, SETTING_KEYS, SETTINGS } from "shared/settings";
 
 import { configStore } from "#stores/configStore";
-import { DEFAULT_ENGINE_OPTIONS } from "@pdstat/reflector-core/core/options";
 
 describe("configStore defaults", () => {
   test.each(SETTING_KEYS)("%s starts at its shared default", (key) => {
@@ -53,7 +59,15 @@ describe("configStore extensions", () => {
   test("leave out only response headers when their setting is off, a list the engine takes", () => {
     configStore.set("checkResponseHeaderReflections", false);
     expect(leftOut()).toEqual(["responseHeaders"]);
-    expect(extensionProblems(configStore.extensions())).toEqual([]);
+    expect(() =>
+      createEngine({
+        options: configStore.engineOptions(),
+        transport: { capabilities: CAIDO_CAPABILITIES, send: vi.fn() },
+        hooks: standardHooks(vi.fn()),
+        state: createEngineState(() => ({ concurrency: 1, rps: 0 })),
+        extensions: configStore.extensions(),
+      }),
+    ).not.toThrow();
   });
 
   test("leave out the request sources the test flags switch off", () => {

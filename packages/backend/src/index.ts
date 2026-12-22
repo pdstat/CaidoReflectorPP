@@ -2,12 +2,11 @@ import type { SDK } from "caido:plugin";
 import type { Request, Response } from "caido:utils";
 import type { DefinePluginPackageSpec } from "@caido/sdk-shared";
 import type { PluginSdk } from "#core/caido";
-import type { Exchange } from "@pdstat/reflector-core/core/http";
+import type { Exchange, ThrottledHost } from "@pdstat/reflector-core";
 import { retryDroppedScans, run as reflectorRun } from "#reflector++";
 import { scanRetries, type ScanDropStats } from "#stores/scanRetryStore";
 import { configStore } from "#stores/configStore";
 import { isSettingKey, parseSetting, type SettingKey, type SettingValue } from "shared/settings";
-import type { ThrottledHost } from "@pdstat/reflector-core/net/probeLimiter";
 import { engineStateStore } from "#stores/engineStateStore";
 
 export type API = DefinePluginPackageSpec<{
