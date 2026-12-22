@@ -98,4 +98,4 @@ with a suite diff.
 - [x] 22. `/testing` subpath (fake transport, builders, replay harness), `CONTRIBUTING.md` with
       a contributed check as the worked example, QuickJS time budget per replay fixture in CI;
       Reflector++ imports from the package root; the real-traffic fixtures move to the clone
-- [ ] 23. 1.0.0: `exports` keeps only the root, `./testing/*` and `./contracts/*`
+- [x] 23. 1.0.0: `exports` keeps only the root, `./testing/*` and `./contracts/*`
