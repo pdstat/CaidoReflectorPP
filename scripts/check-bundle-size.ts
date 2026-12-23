@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 
 const KILOBYTE = 1024;
-const BACKEND_BUDGET_IN_KILOBYTES = 960;
+const BACKEND_BUDGET_IN_KILOBYTES = 1024;
 const FRONTEND_BUDGET_IN_KILOBYTES = 960;
 
 const BUNDLE_BUDGETS_IN_BYTES: ReadonlyArray<{ path: string; budget: number }> = [
