@@ -127,8 +127,8 @@ importers:
   packages/frontend:
     dependencies:
       '@caido/primevue':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: 0.5.1
+        version: 0.5.1(primevue@4.1.0(vue@3.5.47(typescript@5.9.3)))
       primevue:
         specifier: 4.1.0
         version: 4.1.0(vue@3.5.47(typescript@5.9.3))
@@ -224,8 +224,10 @@ packages:
   '@caido/plugin-manifest@0.3.0':
     resolution: {integrity: sha512-HRGHf65K2sfSdaEUwkCNDlurJ4zL0bOUg/Db4u6CrwjTTzmg2gOzP6SzLRj+69gWmxOm5LUjhInNHaMIRmQkHw==}
 
-  '@caido/primevue@0.1.2':
-    resolution: {integrity: sha512-PCv6qyvlWEKB97PLRzPHDjs7ZGW5JQrD6jvJiMEiprfu4IR5/dXiqRJ4M5g293qn+RAffBuiXcna0vWSxrg5lQ==}
+  '@caido/primevue@0.5.1':
+    resolution: {integrity: sha512-MoYiLWBqyjdPBKSTbdaUD2T5iytgd38sOQxh7fFpxiwdv8BxI1+P0QIkCOAZjsCp7SJUjQA7qWYbm5esD3rxbQ==}
+    peerDependencies:
+      primevue: 4.1.0
 
   '@caido/quickjs-types@0.26.0':
     resolution: {integrity: sha512-Nnpu87fnTvVxEdLUQXAc9d763vj13GPcQEhSWireuLlDPDgxM/7dK8kZdOhGX/BhWRRZ7nUzNc3IdN+OVdsoSA==}
@@ -3108,7 +3110,9 @@ snapshots:
     dependencies:
       ajv: 8.20.0
 
-  '@caido/primevue@0.1.2': {}
+  '@caido/primevue@0.5.1(primevue@4.1.0(vue@3.5.47(typescript@5.9.3)))':
+    dependencies:
+      primevue: 4.1.0(vue@3.5.47(typescript@5.9.3))
 
   '@caido/quickjs-types@0.26.0': {}
 
