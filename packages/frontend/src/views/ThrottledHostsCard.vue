@@ -67,7 +67,7 @@ onUnmounted(() => {
       Domains that answered 429 (or 503 with Retry-After) are paused; repeated blocks open a circuit
       breaker and stop probing them for 15 minutes. A scan interrupted by a block, or left waiting
       too long behind other scans of its domain, is dropped and runs once more when the domain is
-      idle; dropped again, it is missed.
+      idle; dropped again, it is missed: what it had confirmed is reported, marked incomplete.
     </template>
 
     <template #content>
@@ -102,7 +102,9 @@ onUnmounted(() => {
         {{ drops.missed }} missed
       </p>
       <div v-if="drops.missedRequests.length" class="mt-2">
-        <p class="text-sm text-muted">Missed (newest first), not scanned; revisit to scan them:</p>
+        <p class="text-sm text-muted">
+          Missed (newest first), not fully scanned; revisit to scan them:
+        </p>
         <ul class="text-sm font-mono">
           <li v-for="(r, i) in drops.missedRequests" :key="i">{{ r }}</li>
         </ul>

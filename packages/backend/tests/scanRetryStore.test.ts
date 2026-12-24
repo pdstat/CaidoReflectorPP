@@ -44,6 +44,22 @@ describe("ScanRetryStore", () => {
     expect(store.stats()).toMatchObject({ pending: 0, retried: 4 });
   });
 
+  test("gives back what the dropped scan had confirmed", () => {
+    const found = [
+      {
+        name: "q",
+        matches: [],
+        context: "html",
+        source: "URL" as const,
+        severity: "high" as const,
+        confirmed: true,
+      },
+    ];
+    const store = new ScanRetryStore();
+    store.dropped(input("a.com"), 0, found);
+    expect(store.takeReady(() => true).map((dropped) => dropped.found)).toEqual([found]);
+  });
+
   test("past 100 pending, a drop is missed rather than queued", () => {
     const store = new ScanRetryStore();
     for (let i = 0; i < 100; i++) {

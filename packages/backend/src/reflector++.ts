@@ -28,25 +28,61 @@ import { engineStateStore } from "#stores/engineStateStore";
 
 type ReflectedParameter = AnalyzedReflectedParameter;
 
+// `attempt` is 0 for a first scan, 1 for a retry of a dropped one, with what that one `found`.
+interface ScanAttempt {
+  attempt: number;
+  found: ReflectedParameter[];
+}
+
+const INCOMPLETE_KEY = "#incomplete";
+const FIRST_ATTEMPT: ScanAttempt = { attempt: 0, found: [] };
+
 function firstHeaderValue(raw: unknown): string | undefined {
   const first: unknown = Array.isArray(raw) ? raw[0] : raw;
   return typeof first === "string" ? first : undefined;
 }
 
-// An aborted scan's partial results are discarded; it runs once more when its domain is idle.
-function dropAbortedScan(
+// What a first scan and its retry confirmed, each reflection once, at its higher severity.
+function mergedReflections(
+  first: ReflectedParameter[],
+  retried: ReflectedParameter[],
+): ReflectedParameter[] {
+  const byPlace = new Map<string, ReflectedParameter>();
+  for (const found of [...first, ...retried]) {
+    const place = JSON.stringify([found.source, found.name, found.context]);
+    const known = byPlace.get(place);
+    if (!known || SEVERITY_ORDER[found.severity] <= SEVERITY_ORDER[known.severity]) {
+      byPlace.set(place, found);
+    }
+  }
+  return [...byPlace.values()];
+}
+
+// An aborted scan runs once more when its domain is idle. One that is not retried again
+// reports what it had confirmed, marked incomplete: a finding made before the retry would be a
+// duplicate of the whole one.
+async function dropAbortedScan(
   result: ScanResult & { status: "aborted" },
   sdk: PluginSdk,
   input: Exchange,
-  attempt: number,
-): void {
-  const outcome = scanRetries.dropped(input, attempt);
+  { attempt, found }: ScanAttempt,
+): Promise<void> {
+  const reflections = mergedReflections(found, result.reflections);
+  const isPending = scanRetries.dropped(input, attempt, reflections) === "pending";
   sdk.console.log(
     `[Reflector++] Scan ${String(result.scanId)} dropped (${result.reason}); ` +
-      (outcome === "pending"
-        ? "it runs again when the domain is idle"
-        : "missed, not retried again"),
+      (isPending ? "it runs again when the domain is idle" : "missed, not retried again"),
   );
+  if (!isPending) {
+    await createFinding(sdk, input.request, input.response, reportable(reflections), undefined);
+  }
+}
+
+function reportable(reflections: ReflectedParameter[]): ReflectedParameter[] {
+  return selectReportable(reflections, {
+    logLow: configStore.get("logLowFindings"),
+    logGadgets: configStore.get("logGadgetFindings"),
+  });
 }
 
 /**
@@ -69,7 +105,8 @@ export async function retryDroppedScans(sdk: PluginSdk): Promise<void> {
       await Promise.all(
         ready.map((dropped) => {
           sdk.console.log(`[Reflector++] Retrying dropped scan of ${dropped.label}`);
-          return run(dropped.input, sdk, 1).catch((error: unknown) => {
+          const retry = { attempt: 1, found: dropped.found };
+          return run(dropped.input, sdk, retry).catch((error: unknown) => {
             sdk.console.error(`[Reflector++] Retry failed for ${dropped.label}: ${String(error)}`);
           });
         }),
@@ -80,8 +117,12 @@ export async function retryDroppedScans(sdk: PluginSdk): Promise<void> {
   }
 }
 
-/** Scans one exchange; `attempt` is 0 for a first scan, 1 for a retry of a dropped one. */
-export async function run(input: Exchange, sdk: PluginSdk, attempt = 0): Promise<void> {
+/** Scans one exchange and reports what it reflects. */
+export async function run(
+  input: Exchange,
+  sdk: PluginSdk,
+  attempt: ScanAttempt = FIRST_ATTEMPT,
+): Promise<void> {
   const { request, response } = input;
 
   if (isPathBlocked(request, sdk)) {
@@ -107,13 +148,10 @@ export async function run(input: Exchange, sdk: PluginSdk, attempt = 0): Promise
     await createFinding(sdk, jsonpRequest, jsonpResponse, [param], undefined);
   }
   if (result.status === "aborted") {
-    dropAbortedScan(result, sdk, input, attempt);
+    await dropAbortedScan(result, sdk, input, attempt);
     return;
   }
-  const reflectedParameters = selectReportable(result.reflections, {
-    logLow: configStore.get("logLowFindings"),
-    logGadgets: configStore.get("logGadgetFindings"),
-  });
+  const reflectedParameters = reportable(result.reflections);
   const encodedSignals = shouldLogUnconfirmed ? result.encodedSignals : undefined;
   await createFinding(sdk, request, response, reflectedParameters, encodedSignals);
 }
@@ -227,7 +265,8 @@ function findingDescription(
 
 // A redirect's position is part of the key: a later value of the param that reaches
 // further (a relative path, then an absolute URL on the site's origin) is a finding
-// of its own, where the same position again is a duplicate.
+// of its own, where the same position again is a duplicate. An incomplete finding has a key of
+// its own too, so that it does not hide the whole one of a later visit.
 function dedupeKeyOf(
   target: { method: string; endpoint: string },
   reflectedParameters: ReflectedParameter[],
@@ -236,7 +275,8 @@ function dedupeKeyOf(
     .map(
       (param) =>
         `${param.name}@${(param.context || "").toLowerCase()}` +
-        (param.redirectPosition ? `#${param.redirectPosition}` : ""),
+        (param.redirectPosition ? `#${param.redirectPosition}` : "") +
+        (param.incomplete === undefined ? "" : INCOMPLETE_KEY),
     )
     .sort((left, right) => (left < right ? -1 : Number(left > right)));
   return `${target.method}:${target.endpoint}|${keyParts.join(",")}`;
