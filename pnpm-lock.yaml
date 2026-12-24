@@ -140,14 +140,14 @@ importers:
         version: 3.5.47(typescript@5.9.3)
     devDependencies:
       '@ai-sdk/provider':
-        specifier: 3.0.19
-        version: 3.0.19
+        specifier: 4.0.42
+        version: 4.0.42
       '@caido/sdk-backend':
         specifier: 0.59.2
         version: 0.59.2
       '@caido/sdk-frontend':
         specifier: 0.59.2
-        version: 0.59.2(@ai-sdk/provider@3.0.19)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(vue@3.5.47(typescript@5.9.3))
+        version: 0.59.2(@ai-sdk/provider@4.0.42)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(vue@3.5.47(typescript@5.9.3))
       '@codemirror/state':
         specifier: 6.7.6
         version: 6.7.6
@@ -181,9 +181,9 @@ importers:
 
 packages:
 
-  '@ai-sdk/provider@3.0.19':
-    resolution: {integrity: sha512-5lWq7zSfRaU5ylDESn3sDQjgGl2AI1vjZKO/6JY3aFW70ct4zcP1kN+ZUYOuTXr28fVsYbyu2YFhddLdIgQFZQ==}
-    engines: {node: '>=18'}
+  '@ai-sdk/provider@4.0.42':
+    resolution: {integrity: sha512-hfYfaDo18341zYMhsVHZdM6B0RpLxts4Cc45855/PI+LGRVIbebPvpqpsbGtHpMOsL3hMHw8EKDG+wXPinl0vw==}
+    engines: {node: '>=22'}
 
   '@alloc/quick-lru@5.2.0':
     resolution: {integrity: sha512-UrcABB+4bUrFABwbluTIBErXwvbsU/V7TZWfmbgJfbkwiBuziS9gxdODUyuiecfdGQ85jglMW6juS3+z5TsKLw==}
@@ -3590,7 +3590,7 @@ packages:
 
 snapshots:
 
-  '@ai-sdk/provider@3.0.19':
+  '@ai-sdk/provider@4.0.42':
     dependencies:
       json-schema: 0.4.0
 
@@ -3678,9 +3678,9 @@ snapshots:
       '@caido/quickjs-types': 0.26.0
       '@caido/sdk-shared': 0.2.2
 
-  '@caido/sdk-frontend@0.59.2(@ai-sdk/provider@3.0.19)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(vue@3.5.47(typescript@5.9.3))':
+  '@caido/sdk-frontend@0.59.2(@ai-sdk/provider@4.0.42)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(vue@3.5.47(typescript@5.9.3))':
     dependencies:
-      '@ai-sdk/provider': 3.0.19
+      '@ai-sdk/provider': 4.0.42
       '@codemirror/state': 6.7.6
       '@codemirror/view': 6.44.3
       vue: 3.5.47(typescript@5.9.3)
