@@ -144,6 +144,36 @@ describe("dropped scans run once more when their domain is idle", () => {
     expect(later.requests.send).not.toHaveBeenCalled();
   });
 
+  // Answers the first `count` probes, then 429 to every other.
+  function answering(count: number) {
+    let sent = 0;
+    return makeSdk(() => (++sent > count ? 429 : 200), { "Retry-After": "0" });
+  }
+
+  test("a missed scan reports what either try confirmed, marked incomplete", async () => {
+    const page = {
+      request: request("retry-partial.test", "q=hello"),
+      response: htmlResponse("<p>hello</p>"),
+    };
+    const first = answering(3);
+    await run(page, first);
+    expect(first.findings.create).not.toHaveBeenCalled();
+
+    const retried = answering(0);
+    await retryDroppedScans(retried);
+    expect(retried.findings.create).toHaveBeenCalledTimes(1);
+    const [finding] = retried.findings.create.mock.calls[0] ?? [];
+    expect(finding?.dedupeKey).toMatch(/[|,]q@html#incomplete/);
+    expect(finding?.description).toContain("Scan incomplete: retry-partial.test answered HTTP 429");
+    expect(finding?.description).toContain('"incomplete":true');
+
+    const healthy = makeSdk();
+    await run(page, healthy);
+    const [whole] = healthy.findings.create.mock.calls[0] ?? [];
+    expect(whole?.dedupeKey).not.toContain("incomplete");
+    expect(whole?.description).not.toContain("incomplete");
+  });
+
   test("nothing is retried while the domain is still cooling down", async () => {
     const req = request("retry-cooldown.test", "q=hello");
     await run(

@@ -14,10 +14,10 @@ export default defineConfig({
       // docs/adr/0020: thresholds sit at measured coverage, rounded down, and rise with it.
       thresholds: {
         autoUpdate: (measured: number): number => Math.floor(measured),
-        statements: 74,
-        branches: 63,
-        functions: 73,
-        lines: 74,
+        statements: 76,
+        branches: 65,
+        functions: 74,
+        lines: 76,
       },
     },
   },

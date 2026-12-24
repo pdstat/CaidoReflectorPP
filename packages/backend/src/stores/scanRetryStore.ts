@@ -2,8 +2,9 @@
 // blocked them), kept to run once more when their domain is idle. A scan dropped again, or
 // past a cap, is missed: its request is listed so the user can revisit it. Each domain may
 // hold only part of the queue, so a domain that blocks every scan cannot crowd out the rest.
+// What a scan had confirmed before it was dropped waits with it.
 
-import { type Exchange, hostKey } from "@pdstat/reflector-core";
+import { type AnalyzedReflectedParameter, type Exchange, hostKey } from "@pdstat/reflector-core";
 
 const MAX_PENDING = 100;
 const MAX_PENDING_PER_DOMAIN = 10;
@@ -19,6 +20,8 @@ export interface DroppedScan<Input extends ScanInput> {
   input: Input;
   host: string;
   label: string;
+  // The reflections the scan had confirmed.
+  found: AnalyzedReflectedParameter[];
 }
 
 export interface ScanDropStats {
@@ -40,8 +43,15 @@ export class ScanRetryStore<Input extends ScanInput = ScanInput> {
   private missed = 0;
   private missedRequests: string[] = [];
 
-  /** Records a dropped scan of `input`; `attempt` is 0 for a first scan, 1 for a retry. */
-  dropped(input: Input, attempt: number): "pending" | "missed" {
+  /**
+   * Records a dropped scan of `input`; `attempt` is 0 for a first scan, 1 for a retry. `found`
+   * is what it had confirmed, given back with the scan when it is retried.
+   */
+  dropped(
+    input: Input,
+    attempt: number,
+    found: AnalyzedReflectedParameter[] = [],
+  ): "pending" | "missed" {
     const label = requestLabel(input.request);
     const host = input.request.getHost();
     // The same request already waiting covers this one.
@@ -53,7 +63,7 @@ export class ScanRetryStore<Input extends ScanInput = ScanInput> {
       this.missedRequests = [label, ...this.missedRequests].slice(0, MAX_MISSED_LISTED);
       return "missed";
     }
-    this.pending.push({ input, host, label });
+    this.pending.push({ input, host, label, found });
     return "pending";
   }
 
