@@ -24,7 +24,7 @@
     "@caido/sdk-backend": "0.59.2",
     "@caido/sdk-frontend": "0.59.2",
     "@codemirror/state": "6.7.6",
-    "@codemirror/view": "6.44.3",
+    "@codemirror/view": "6.44.4",
     "@vitest/coverage-v8": "5.1.2",
     "backend": "workspace:*",
     "vitest": "5.1.2",
