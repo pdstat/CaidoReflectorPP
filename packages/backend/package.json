@@ -25,7 +25,7 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
-    "@pdstat/reflector-core": "1.6.1",
+    "@pdstat/reflector-core": "1.7.0",
     "shared": "workspace:*"
   }
 }
